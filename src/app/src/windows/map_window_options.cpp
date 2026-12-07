@@ -14,6 +14,7 @@
 #include "factories.hpp"
 #include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/session.hpp"
+#include "oa4/app/windows/level_peek.hpp"
 #include "oa4/app/windows/map_panel.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/city/state.hpp"
@@ -309,6 +310,13 @@ public:
         return Step::keep;
     }
 
+    std::optional<int> on_level_wheel(WindowContext& ctx, int dir) override {
+        // #210: Alt + wheel while the window is open moves the same row choice a click would; it stays open.
+        settings_.level = std::clamp(settings_.level + dir, 0, kLevels - 1);
+        indicator(ctx);
+        return settings_.level;
+    }
+
     void close(WindowContext& ctx) override {
         close_fmt_windows(ctx);
         if (settings_.level != before_) {
@@ -495,3 +503,28 @@ std::unique_ptr<GameWindow> map_window_options(const WindowEntry& entry) {
 }
 
 }  // namespace oa4::app::factory
+
+namespace oa4::app {
+
+Step LevelPeek::open(WindowContext& ctx) {
+    at_ = {factory::panel_window_x(ctx, 96), factory::kLevelY};
+    set_hit_offset({});
+    draw_fmt(ctx, factory::kLevelWindow, at_);
+    ui::Desktop& desk = ctx.desktop();
+    const ui::CursorPause pause(desk);
+    factory::draw_level_column(desk.canvas(), desk.resources().fonts.asc08s, at_.x + factory::kColumnX,
+                               at_.y + factory::kColumnY, factory::kLevels);
+    return Step::keep;
+}
+
+void LevelPeek::set_level(WindowContext& ctx, int level) {
+    ui::Desktop& desk = ctx.desktop();
+    const ui::CursorPause pause(desk);
+    const bool hovered = desk.hover().suspend(desk.canvas());
+    factory::draw_level_indicator(desk.canvas(), desk.resources().fonts.asc16l, {at_.x + 64, at_.y + 14},
+                                  {at_.x + factory::kColumnX, at_.y + factory::kColumnY}, factory::kLevels,
+                                  std::clamp(level, 0, factory::kLevels - 1));
+    desk.hover().resume(desk.canvas(), hovered);
+}
+
+}  // namespace oa4::app

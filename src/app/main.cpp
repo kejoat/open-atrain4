@@ -1075,6 +1075,7 @@ private:
                 ctrl_left_ = ctrl_right_ = false;
                 app_.set_ctrl_held(false);
                 alt_left_ = alt_right_ = false;
+                app_.set_alt_held(false);
             } else if (we->kind == WindowEvent::Kind::focus_gained) {
                 focused_ = true;
             }
@@ -1094,7 +1095,8 @@ private:
             app_.set_ctrl_held(ctrl_left_ || ctrl_right_);
         }
         if (key.scancode == kScancodeLeftAlt || key.scancode == kScancodeRightAlt) {
-            (key.scancode == kScancodeLeftAlt ? alt_left_ : alt_right_) = key.down;
+            (key.scancode == kScancodeLeftAlt ? alt_left_ : alt_right_) = key.down;  // #210: Alt + wheel = level
+            app_.set_alt_held(alt_left_ || alt_right_);
         }
         if (key.scancode == oa4::viewer::kScancodeLeftShift) {
             shift_left_ = key.down;
@@ -1191,6 +1193,8 @@ private:
     bool overlay_ = false;
     bool mouse_inside_ = false;
     bool focused_ = true;
+    bool alt_left_ = false;
+    bool alt_right_ = false;
     bool shift_left_ = false;
     bool shift_right_ = false;
     bool ctrl_left_ = false;

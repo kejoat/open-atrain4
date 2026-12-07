@@ -21,6 +21,8 @@ public:
     void update(WindowContext& ctx);
     // The mouse wheel over the topmost modal window (GameWindow::on_wheel). False when no modal window is open.
     bool wheel(WindowContext& ctx, int notches, render::Point at);
+    // Alt + wheel (#210): the topmost modal window steps the view level; nullopt when none is open or it has none.
+    std::optional<int> level_wheel(WindowContext& ctx, int dir);
     [[nodiscard]] bool modal_open() const noexcept;
     [[nodiscard]] bool empty() const noexcept { return open_.empty(); }
     [[nodiscard]] std::size_t size() const noexcept { return open_.size(); }

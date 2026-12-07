@@ -4939,6 +4939,86 @@ TEST_CASE("wheel routing: the map zoom works only over the map view (#130)", "[a
     CHECK(g.map_zoom() == ui::kMapZoomHalf);
 }
 
+TEST_CASE("Alt + wheel over the map steps the view level and shows the EBENE window for 1.5 s (#210)",
+          "[app][wheel][level]") {
+    Fixture fx;
+    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    start_game_800(g);
+    const render::Rect view = g.magnifier().view;
+    const render::Point at{view.x + view.w / 2, view.y + view.h / 2};
+    const auto zoom = g.map_zoom();
+    REQUIRE(g.map_window(0).level == 15);
+    CHECK_FALSE(g.level_peek_shown());
+    g.set_alt_held(true);
+    g.wheel(0, -1, false, at);  // down
+    CHECK(g.map_window(0).level == 14);
+    CHECK(g.level_peek_shown());
+    CHECK(g.map_zoom() == zoom);  // Alt takes the wheel from the zoom
+    g.wheel(0, 3, false, at);     // up, clamped at 15
+    CHECK(g.map_window(0).level == 15);
+    g.wheel(0, 1, false, at);
+    CHECK(g.map_window(0).level == 15);
+    g.wheel(0, -20, false, at);  // clamped at 0
+    CHECK(g.map_window(0).level == 0);
+    g.wheel(0, -1, false, at);
+    CHECK(g.map_window(0).level == 0);
+    // Releasing Alt does not close the window early; it closes about 1.5 s after the last notch.
+    g.set_alt_held(false);
+    g.frame(1'000'000, true);
+    CHECK(g.level_peek_shown());
+    g.frame(600'000, true);
+    CHECK_FALSE(g.level_peek_shown());
+    // Without Alt the wheel zooms again and the level stays.
+    g.wheel(0, -1, false, at);
+    CHECK(g.map_zoom() != zoom);
+    CHECK(g.map_window(0).level == 0);
+    CHECK_FALSE(g.level_peek_shown());
+}
+
+TEST_CASE("Alt + wheel: an EBENE window opened by hand stays open, a map tool steps its level (#210)",
+          "[app][wheel][level]") {
+    Fixture fx;
+    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    start_game_800(g);
+    const render::Rect view = g.magnifier().view;
+    const render::Point at{view.x + view.w / 2, view.y + view.h / 2};
+    REQUIRE(g.open_game_window("view_level"));
+    g.set_alt_held(true);
+    g.wheel(0, -1, false, at);
+    CHECK_FALSE(g.level_peek_shown());
+    for (int i = 0; i < 4; ++i) {
+        g.frame(1'000'000, true);
+    }
+    CHECK(g.window_name() == "view_level");  // still open
+}
+
+TEST_CASE("Alt + wheel: a map tool in the foreground takes the level step (#210)", "[app][wheel][level]") {
+    Fixture fx;
+    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    start_game_800(g);
+    const render::Rect view = g.magnifier().view;
+    const render::Point at{view.x + view.w / 2, view.y + view.h / 2};
+    REQUIRE(g.open_game_window("tool_port"));
+    const int before = g.map_window(0).level;
+    g.set_alt_held(true);
+    g.wheel(0, -1, false, at);
+    CHECK(g.map_window(0).level == before - 1);
+    CHECK(g.level_peek_shown());
+}
+
+TEST_CASE("Alt + wheel in the Classic canvas does nothing special (#210)", "[app][wheel][level]") {
+    Fixture fx;
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp g(fx.resources(), fx.config(), classic);
+    start_game_800(g);
+    const render::Rect view = g.magnifier().view;
+    g.set_alt_held(true);
+    g.wheel(0, -1, false, {view.x + view.w / 2, view.y + view.h / 2});
+    CHECK(g.map_window(0).level == 15);
+    CHECK_FALSE(g.level_peek_shown());
+}
+
 TEST_CASE("satellite scroll bar: the thumb follows a pressed pointer in the remake, a click only in Classic (#129)",
           "[app][ui][satellite]") {
     for (const bool classic : {false, true}) {

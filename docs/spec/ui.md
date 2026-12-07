@@ -2456,7 +2456,16 @@ poll codes 0x71 / 0x65 and nothing uses (no hit id, no dispatch entry, verified 
 by the original's diagonal cursor steps (4.2 item 4) and Right Shift scrolling (4.2 item 5), so they stay as they
 are. Classic (`modern_ui()` false) ignores both keys.
 
-**Stations without track.** Not added in Modern either. The keys make choosing among stacked tracks fast (lower D
+**Alt + wheel** (issue #210, Modern only). While an Alt key is held, the wheel over the map view steps the same view
+level D: wheel up = one level up, wheel down = one down, clamped to 0 to 15, with or without a map tool open, ahead of
+zoom and scrolling (`GameApp::wheel_level`; a tool steps through `MapToolWindow::on_level_wheel`, which is the Q / E
+step, and does nothing while a button is down). Without a tool the map window is set like the EBENE window's close does
+(`set_view_settings`). While it steps, the EBENE window is shown passively (`LevelPeek`: the window 22 picture, column
+and level in the title bar, no hit boxes) at its normal place; it closes about 1.5 s after the last notch, and releasing
+Alt does not close it early. If the EBENE window was open already (modal), it stays open and its column follows the
+wheel (`LevelWindow::on_level_wheel`, applied to the map when it is closed). Classic ignores Alt + wheel.
+
+**Stations without track** are not added in Modern either. The keys make choosing among stacked tracks fast (lower D
 under an elevated line to put the station on the track below it), and the extra station rails (transport.md 3.8.4d)
 still lays the rails where the rail drag would start, i.e. on the ground of open land. A station at a chosen level in
 free air or inside the terrain would need rails the original cannot lay there: its rail drag starts only on existing

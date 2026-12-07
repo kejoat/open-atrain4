@@ -708,6 +708,7 @@ void GameApp::rebuild_desktop() {
     help_.drop();
     keybind_.drop();
     game_windows_.drop();
+    level_peek_.reset();
     view_cut_ = 0;
     reset_flow();
     if (picture_show_.is_open()) {
@@ -772,6 +773,7 @@ void GameApp::enter_title_screen() {
     help_.drop();
     keybind_.drop();
     game_windows_.drop();
+    level_peek_.reset();
     view_cut_ = 0;
     mod_dialogs_.clear();  // the ui scripts belong to the game that ended
     shown_mod_dialog_.reset();
@@ -1169,6 +1171,7 @@ void GameApp::enter_map_screen() {
     mod_dialogs_.clear();  // dialogs of an earlier game's ui scripts
     shown_mod_dialog_.reset();
     game_windows_.drop();  // the screen is drawn anew: saved backgrounds of open windows are void
+    level_peek_.reset();
     view_cut_ = 0;
     palette_override_.reset();
     if (intro_due_) {
@@ -1504,6 +1507,7 @@ void GameApp::draw_full_map_screen() {
     map_hits_ = map_tables();
     quick_drawn_ = settings_.quick_menu;
     sats_ = {};
+    level_peek_.reset();  // the whole screen is drawn anew
     ui::draw_map_screen(
         *desk_, layout_, frame_state(), res_.clock_names, [&](ui::Canvas& c) { paint_map_view(c.framebuffer()); },
         [&](ui::Canvas& /*c*/) {
@@ -1621,6 +1625,9 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         draw_full_map_screen();
     }
     update_pick_view();
+    if (level_peek_ && (level_peek_left_us_ -= elapsed_us) <= 0) {
+        hide_level_peek();  // about 1.5 s after the last Alt + wheel notch (#210)
+    }
     reopen_settings_page();
     if (modal_open()) {
         armed_tool_ = 0;  // a pressed tool cell is dropped when something else takes the input
@@ -2602,6 +2609,10 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
         }
         return;
     }
+    if (alt_held_ && !settings_.extras.classic_canvas && screen_ == Screen::map && !windows_.is_open() &&
+        !(flow_.active() && !flow_.covered()) && wheel_over_map(at) && wheel_level(dy)) {
+        return;
+    }
     if (windows_.is_open() || game_windows_.modal_open()) {
         const int notches = ui::take_wheel_notches(modal_rest_, dy);
         if (notches == 0) {
@@ -2646,6 +2657,61 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
         return;
     }
     map_dirty_ = scroller_.wheel(camera_, dx, dy, shift, bounds()) || map_dirty_;
+}
+
+bool GameApp::wheel_level(float dy) {
+    const int window = dual_ ? 1 : 0;
+    const bool manual = game_windows_.contains("view_level");
+    int notches = ui::take_wheel_notches(level_rest_, dy);
+    int level = views_[static_cast<std::size_t>(window)].level;
+    bool handled = !game_windows_.modal_open() || manual;
+    for (; notches != 0; notches += notches > 0 ? -1 : 1) {
+        const int dir = notches > 0 ? 1 : -1;
+        if (game_windows_.modal_open()) {
+            // The topmost modal window decides: a map tool or the EBENE window steps; any other keeps the wheel.
+            const std::optional<int> stepped = game_windows_.level_wheel(*window_ctx_, dir);
+            if (!stepped) {
+                return false;
+            }
+            level = *stepped;
+            handled = true;
+        } else {
+            std::optional<WindowContext::MapViewSettings> s = window_ctx_->map_view_settings(window);
+            if (!s) {
+                return false;
+            }
+            s->level = std::clamp(s->level + dir, 0, 15);
+            set_view_settings(window, *s);
+            level = s->level;
+        }
+    }
+    if (!handled) {
+        return false;
+    }
+    if (!manual) {
+        show_level_peek(window, level);
+    }
+    return true;
+}
+
+void GameApp::show_level_peek(int window, int level) {
+    if (!level_peek_) {
+        panel_window_ = window;
+        level_peek_ = std::make_unique<LevelPeek>();
+        const ui::CursorPause pause(*desk_);
+        level_peek_->open(*window_ctx_);
+    }
+    level_peek_->set_level(*window_ctx_, level);
+    level_peek_left_us_ = 1'500'000;
+    OA4_LOG_DEBUG("app", "level window shown for Alt + wheel: window {}, level {}", window, level);
+}
+
+void GameApp::hide_level_peek() {
+    if (level_peek_ && desk_) {
+        const ui::CursorPause pause(*desk_);
+        level_peek_->close(*window_ctx_);
+    }
+    level_peek_.reset();
 }
 
 bool GameApp::wheel_over_map(render::Point at) const {

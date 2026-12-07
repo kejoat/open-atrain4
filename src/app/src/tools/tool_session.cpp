@@ -390,6 +390,14 @@ bool MapToolWindow::right_click_removal(WindowContext& ctx) {
     return true;
 }
 
+std::optional<int> MapToolWindow::on_level_wheel(WindowContext& ctx, int dir) {
+    if (!pressed_ && !button_held_) {
+        static_cast<void>(step_level(ctx, dir));
+    }  // a drag in progress keeps its level
+    const std::optional<WindowContext::MapViewSettings> s = ctx.map_view_settings(ctx.pick_window());
+    return s ? std::optional<int>{s->level} : std::nullopt;
+}
+
 bool MapToolWindow::step_level(WindowContext& ctx, int dir) {
     const int window = ctx.pick_window();
     std::optional<WindowContext::MapViewSettings> s = ctx.map_view_settings(window);

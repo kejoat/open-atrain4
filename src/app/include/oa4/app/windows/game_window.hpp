@@ -315,6 +315,9 @@ public:
     // The mouse wheel turned `notches` (> 0 = up) over the topmost modal window, mouse at `at` (canvas pixels). The
     // default clicks the window's scroll arrows (set_wheel_codes) once per notch; a window without them ignores it.
     virtual Step on_wheel(WindowContext& ctx, int notches, render::Point at);
+    // Alt + wheel over the map (Modern, #210): the window the topmost modal window is steps the view level by `dir`
+    // (+1 up, -1 down, clamped 0..15). Returns the level afterwards, nullopt when this window has no view level.
+    virtual std::optional<int> on_level_wheel(WindowContext& ctx, int dir);
     // Wheel selection (remake comfort, Modern only; off in the Classic canvas): a window with a selectable list
     // overrides both. When the list cannot scroll further in `dir` (-1 = up / previous, +1 = down / next),
     // the default on_wheel() calls wheel_select() instead of the arrow: it moves the selection by one entry exactly

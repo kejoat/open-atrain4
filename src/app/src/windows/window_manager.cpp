@@ -196,6 +196,16 @@ bool WindowManager::wheel(WindowContext& ctx, int notches, render::Point at) {
     return false;
 }
 
+std::optional<int> WindowManager::level_wheel(WindowContext& ctx, int dir) {
+    for (std::size_t i = open_.size(); i-- > 0;) {
+        GameWindow* window = open_[i].window.get();
+        if (window->modal()) {
+            return paused(ctx, [&] { return window->on_level_wheel(ctx, dir); });
+        }
+    }
+    return std::nullopt;
+}
+
 void WindowManager::collect_tables(std::vector<const ui::HitTable*>& out) const {
     for (const Open& o : open_) {
         if (!o.window->modal()) {

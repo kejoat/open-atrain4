@@ -41,6 +41,7 @@
 #include "oa4/app/user_data.hpp"
 #include "oa4/app/video_player.hpp"
 #include "oa4/app/windows/game_window.hpp"
+#include "oa4/app/windows/level_peek.hpp"
 #include "oa4/app/windows/map_panel.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/system_services.hpp"
@@ -226,6 +227,8 @@ public:
     void set_shift_held(bool held) noexcept { shift_held_ = held; }
     // A Ctrl key is held (Modern: the build tools work in remove mode while it is, #120).
     void set_ctrl_held(bool held) noexcept { ctrl_held_ = held; }
+    // An Alt key is held (Modern: the wheel over the map steps the view level instead of zooming, #210).
+    void set_alt_held(bool held) noexcept { alt_held_ = held; }
     void drag_begin(render::Point canvas);
     void drag_move(render::Point canvas);
     void drag_end();
@@ -387,6 +390,8 @@ public:
     // Game windows of the registry (windows/registry.hpp): open by name (tests, screenshots) and the open ones.
     bool open_game_window(std::string_view name);
     [[nodiscard]] std::vector<std::string_view> game_windows() const { return game_windows_.names(); }
+    // The EBENE window shown by Alt + wheel is up (#210).
+    [[nodiscard]] bool level_peek_shown() const noexcept { return level_peek_ != nullptr; }
     // The programmed pause and the options of the System-menu windows without a remake feature yet.
     [[nodiscard]] const SystemUiState& system_state() const noexcept { return system_state_; }
     // The open rule page's window (tests: its layout and legend); null when none was opened.
@@ -521,6 +526,10 @@ private:
     // while the button is held (#129).
     // True when the wheel at `at` belongs to the map view: inside it and no element on top.
     [[nodiscard]] bool wheel_over_map(render::Point at) const;
+    // #210: Alt + wheel over the map. True when it was used (also at a limit); false hands the wheel on.
+    bool wheel_level(float dy);
+    void show_level_peek(int window, int level);
+    void hide_level_peek();
     void set_sat_scroll(int window, std::int32_t x);
     void update_bar_drag();
     // A camera change of window w: clamp, redraw that window's map (1e19:0104) and, with `marker`, move the marker.
@@ -706,6 +715,7 @@ private:
     bool quit_ = false;
     bool shift_held_ = false;
     bool ctrl_held_ = false;
+    bool alt_held_ = false;
     bool editor_requested_ = false;
     bool classic_restart_requested_ = false;
     bool full_redraw_ = false;
@@ -791,6 +801,9 @@ private:
     std::int32_t hd_map_scale_ = 1;  // 1 = no HD map
     std::int32_t hd_map_tried_ = 1;  // art scale of the last map drawing (a change asks for a new map picture)
     FrameTimes times_{};
+    float level_rest_ = 0;                             // wheel fractions of the Alt + wheel level step
+    std::unique_ptr<LevelPeek> level_peek_;            // the EBENE window shown while the level steps (#210)
+    std::int64_t level_peek_left_us_ = 0;              // time until it closes again
     float zoom_rest_ = 0;                              // wheel fractions of the map zoom
     float modal_rest_ = 0;                             // wheel fractions of a window's list
     std::array<MapWindowView, kMaxMapViews> views_{};  // window 0's camera is camera_

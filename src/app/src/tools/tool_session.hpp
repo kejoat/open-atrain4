@@ -83,6 +83,8 @@ public:
 
     Step open(WindowContext& ctx) final;
     Step on_event(WindowContext& ctx, std::uint16_t code) final;
+    // #210 (Modern): Alt + wheel steps the level like the Q / E keys; returns the level afterwards.
+    std::optional<int> on_level_wheel(WindowContext& ctx, int dir) final;
     void on_poll(WindowContext& ctx) final;
     void close(WindowContext& ctx) override;
     [[nodiscard]] bool report_on_press() const noexcept override { return false; }  // held: map tools (16.1 step 4)

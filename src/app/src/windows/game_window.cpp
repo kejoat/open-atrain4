@@ -93,6 +93,10 @@ void WindowContext::message_buffer(std::uint32_t ds, std::string_view arg) {
 
 void GameWindow::on_poll(WindowContext& /*ctx*/) {}
 
+std::optional<int> GameWindow::on_level_wheel(WindowContext& /*ctx*/, int /*dir*/) {
+    return std::nullopt;
+}
+
 void GameWindow::close(WindowContext& ctx) {
     close_fmt_windows(ctx);
 }
