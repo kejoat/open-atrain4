@@ -67,7 +67,20 @@ struct MapViewport {
     // A view larger than that part (widescreen, half size) then shows a clean edge on the cleared background instead
     // of the never-shown border cells. false = the original's picture.
     bool world_edge = false;
+    // Remake extra (Modern, owner decision on issue #133): every map-edge portal (track piece 0x08, the shipped maps'
+    // and the player's) is drawn as the game's tunnel mouth of its line (0x45 with its back half 0x44 for directions
+    // 1 / 5, 0x47 with 0x46 for 3 / 7; portal_tunnel_piece), so the track visibly runs into a tunnel at the map edge.
+    // false = the original's portal piece.
+    bool portal_tunnels = false;
 };
+
+// The tunnel mouth (0x45 or 0x47, kind 5) a portal at physical map cell (x, y, level) is drawn as with
+// MapViewport::portal_tunnels: the axis of the first neighbour in direction 1, 3, 5, 7 (transport.md 3.2) on that level
+// that holds a track piece (kind > 0 in `track_kind`), failing that one that holds another portal. 0: none (drawn as
+// the portal piece).
+[[nodiscard]] std::uint16_t portal_tunnel_piece(const world::MapFiles& files,
+                                                const std::array<std::int8_t, 256>& track_kind, int x, int y,
+                                                int level);
 
 // The map pixels the original's camera limits can ever bring into view, at both zooms: x from column 1 to the right
 // end of column 124 (x 32 .. 3999: camera x 1 .. 125 - w / 32 plus the view width), y from the top of row 0 to the

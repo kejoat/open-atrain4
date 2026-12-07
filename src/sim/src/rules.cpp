@@ -187,6 +187,14 @@ const std::array kCatalogue{
               "cash is 64-bit and capped at 999,999,999,999,999 units (about 10,000 trillion DM): the full value is kept in "
               "the save's OPENA4.JSON, AV.DAT holds it clamped to 2,147,483,647; money fields abbreviate what does not "
               "fit (12,345 MRD / 12,345 BN); overrides tweak.higher_cash_cap; money adds saturate"),
+    OA4_TWEAK(player_portals, "tweak.player_portals", "transport.md 4.5a",
+              "Modern only: rail track laid to the map edge can be opened as a map-edge portal for a one-time fee "
+              "(base fee + city size class x class fee); the rail tool's remove mode takes a portal away. A game that "
+              "built one is marked remake-only"),
+    OA4_PARAM(portal_base_fee, "tweak.player_portals.amount", "tweak.player_portals", "transport.md 4.5a",
+              "fixed part of the one-time fee in units of 10 DM", 0, 100'000'000),
+    OA4_PARAM(portal_class_fee, "tweak.player_portals.class.amount", "tweak.player_portals", "transport.md 4.5a",
+              "fee per city size class (DS:0x1674, 0..4) in units of 10 DM", 0, 100'000'000),
 };
 // clang-format on
 

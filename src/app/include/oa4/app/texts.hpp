@@ -147,6 +147,10 @@ enum class Text : std::uint8_t {
     better_pictures,     // Optionen caption (#125): the BMP button writes the whole map in true colour
     picture_saved,       // #125: %1 = the file's path
     picture_failed,      // #125: %1 = the file's path
+    portal_question,     // Modern (#133): the question after track laid to the map edge
+    portal_cost,         // ... its second line, %1 = the fee
+    answer_yes,          // buttons of the remake's question window
+    answer_no,
     count_,
 };
 

@@ -246,4 +246,7 @@ rule catalogue version 2, 1482 keys
 | `tweak.no_year_limit` | tweak | economy.md 11; main-loop.md | the calendar stays at year 999 instead of rolling over to year 1 (which loses the game); months and seasons go on and dates after 999 (loan due dates) move one year closer every new year; money adds saturate | yes |
 | `tweak.higher_cash_cap` | tweak | economy.md 2, 11 | cash is capped at 2,147,483,647 units (21.47 bn DM, the 32-bit maximum, still 14 digits with commas) instead of 2,000,000,000; money adds saturate | yes |
 | `tweak.cash_64bit` | tweak | economy.md 2, 11; saves.md 14 | cash is 64-bit and capped at 999,999,999,999,999 units (about 10,000 trillion DM): the full value is kept in the save's OPENA4.JSON, AV.DAT holds it clamped to 2,147,483,647; money fields abbreviate what does not fit (12,345 MRD / 12,345 BN); overrides tweak.higher_cash_cap; money adds saturate | yes |
+| `tweak.player_portals` | tweak | transport.md 4.5a | Modern only: rail track laid to the map edge can be opened as a map-edge portal for a one-time fee (base fee + city size class x class fee); the rail tool's remove mode takes a portal away. A game that built one is marked remake-only | yes |
+| `tweak.player_portals.amount` | number 0..100000000 (with `tweak.player_portals`) | transport.md 4.5a | fixed part of the one-time fee in units of 10 DM | yes |
+| `tweak.player_portals.class.amount` | number 0..100000000 (with `tweak.player_portals`) | transport.md 4.5a | fee per city size class (DS:0x1674, 0..4) in units of 10 DM | yes |
 <!-- end of generated part -->

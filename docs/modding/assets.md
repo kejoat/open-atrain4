@@ -253,6 +253,10 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `better_pictures` | BETTER PICTURES | caption |
 | `picture_saved` | PICTURE SAVED: %1 | message |
 | `picture_failed` | PICTURE NOT SAVED: %1 | message |
+| `portal_question` | BUILD A CONNECTION TO THE OUTSIDE? | caption |
+| `portal_cost` | COST: %1 | caption |
+| `answer_yes` | YES | caption |
+| `answer_no` | NO | caption |
 
 </details>
 

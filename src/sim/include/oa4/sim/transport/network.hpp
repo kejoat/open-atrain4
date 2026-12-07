@@ -174,6 +174,9 @@ struct Network {
     // track variant (0 = straight drag, 1..4 slopes) of the track tools. The station window takes the orientation of
     // its EXPAND land area from it (quirk, transport.md 3.8.4). Not saved by the original.
     std::int16_t tool_variant = 0;
+    // A player portal was built or removed in this game (remake, #133, portal.hpp): the save lists the remake extra
+    // "player_portals" and is remake-only. Not in the original's files; a loaded game keeps its sidecar's list.
+    bool player_portals_used = false;
 
     // Fills the records from the raw files AT/AS/SB/AP/PB (sizes as saves.md 1). Returns false and logs the
     // offending file if a size is wrong (nothing is changed then).

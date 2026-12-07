@@ -97,6 +97,7 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `super_project_pick` | `project` (0), `flag` (0), `x` (-1), `y` (0), `build_over` (0) |
 | `super_project_open` | `project` (0) |
 | `building_demolish` | `x` (0), `ys` (0), `view_level` (3) |
+| `portal_build` | `x` (0), `y` (0), `level` (3), `remove` (0) |
 
 ## Hooks
 

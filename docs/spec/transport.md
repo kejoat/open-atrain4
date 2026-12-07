@@ -1292,6 +1292,56 @@ passenger train at any map edge. The new passengers pay at the next station by t
 full round of the hourly block update and at load ([`city-and-market.md`](city-and-market.md) 1.9) *(code)*. A
 bigger city sends more passengers through the portals and shortens the wait (0: 255 turns, 4: 152 turns).
 
+### 4.5a Remake: player-built portals (issue #133, Modern only) *(remake; owner request 2026-12-07, numbers decided by Claude)*
+
+The original has no tool for portals: only the shipped maps (and the Super Projects, super-projects.md) put piece
+0x08 on the map. The shipped maps have them in the **edge band**, the two outermost columns and rows (x or y 0, 1,
+126, 127), next to a straight piece of their line, some as a chain across the band (Como: four portals at
+(127, 51) … (126, 54), the line 0x43 at (126, 55); every shipped portal touches its track along an axis, direction
+1, 3, 5 or 7). Many maps have a single one-track portal, so a train leaving and one arriving at the same time block
+each other. The remake lets the player build more (owner 2026-12-07), behind the rule switch
+`tweak.player_portals` (off by default) that counts only in a **Modern** run (`RuleOptions::modern_construction`;
+Classic never). Code: `sim/transport/portal.hpp`, command `portal_build`.
+
+- **Where.** A flat straight rail piece along an axis (0x41: directions 1 / 5, 0x43: 3 / 7; no diagonal, curve,
+  switch, slope, bridge, tunnel or road piece) on a cell of the edge band, levels 0…11, whose line leaves the map
+  before it leaves the band (one of its two directions; with the band of two this holds for every axis straight in
+  the band, the test only guards the rule), not a station cell, and no car of any vehicle on that cell and level.
+- **When.** After a rail drag (tool 0, straight variant) that passed its checks, the end cell of the drag and then its
+  start cell are tested; the first that passes is offered: the question "VERBINDUNG NACH AUSSEN BAUEN? / KOSTEN: …"
+  (ui.md 16.10). **Yes** issues `portal_build` (x, y, L, remove 0): the piece becomes 0x08. A drag over existing
+  track that ends at the edge offers it too.
+- **Fee.** One-time, booked as a rail construction expense (category 0, like the drag) after
+  `cash_check_afford(fee)` (message 0x0C when short): **fee = base + size class × class fee**, with the city size
+  class `DS:0x1674` (0…4, 4.5) and the switch's two rule values (parameters on the same page, saved with the game's
+  options, 0…100,000,000 units each): `tweak.player_portals.amount` = base, default **500,000** units (5 million DM),
+  and `tweak.player_portals.class.amount` = class fee, default **250,000** units (2.5 million DM per class); so
+  5 million DM for a village, 15 million DM for Berlin (class 4). Rationale: a connection is worth more where the
+  city sends more passengers through it (4.5: more passengers, shorter wait); 5 to 15 million DM is 4 to 12 % of the
+  new-game cash (125 million DM), a few large stations' worth (station value 1.2 / 2.4 million DM), so a second
+  portal is a real investment but pays back with one busy line. Parameters rather than RuleSet keys, so the vanilla
+  rules hash stays as it was. The sum saturates at 2^31 − 1.
+- **Removal.** The rail tool's remove mode (ENTFERNEN, or Ctrl, 16.8): a click on a cell whose topmost track piece at
+  or below the view level is a portal issues `portal_build` with remove 1 — for player portals and the map's own
+  alike. Refused while a vehicle stands on it ((0x14, 0x63), e.g. a train waiting outside). Price: the fee /
+  `construction.remove_divisor` (5), like every removal; **no refund**. The cell gets the straight piece of the
+  portal's axis back (the axis of the first neighbour in direction 1, 3, 5, 7 with a track piece, else of one with
+  another portal; nothing when neither exists), so the line stays and the ordinary drag removes it.
+- **Refusals** of the command: switch off or Classic → `unavailable` (no message; the game never asks then); a cell
+  that does not qualify → (0x14, 0x4F), removal of no portal → (0x14, 0x28), a vehicle → (0x14, 0x63), the track
+  catalogue full → (0x23, 0xD1). The editor (`free`) books nothing.
+- **Trains** use a player portal exactly like a map portal (4.3 step 2, 4.4, 4.5): drain, wait outside by city size,
+  return with passengers or the freight swap. The piece is the original's 0x08, which the follower handles on any cell
+  by its kind alone, so the original should run a player portal as well (*hypothesis*: read from the code, not run in
+  DOSBox); the save is marked remake-only all the same.
+- **Saves.** A game that built or removed a portal (booked, not free) lists `"remake_extras": ["player_portals"]` in
+  `OPENA4.JSON` and is remake-only (`Network::player_portals_used`; a loaded game keeps its sidecar's list).
+- **Drawing (Modern, owner decision 2026-12-07, variant A of the mockups):** in Modern **every** portal, the shipped
+  maps' too, is drawn as the game's tunnel mouth of its line: 0x45 (back half 0x44) for the axis 1 / 5, 0x47 (back
+  half 0x46) for 3 / 7, drawn like kind 5 (back half, vehicles, mouth), the axis found as for the removal; a portal
+  without an axis neighbour keeps its piece. Classic draws the original piece 0x08 (`MapViewport::portal_tunnels`,
+  ui.md 16.10). Only the picture changes: the map keeps 0x08.
+
 ### 4.6 Stations: stop, schedule, revenue *(code; money verified: oracle)*
 
 **Stop test** after a normal move (r = 0):

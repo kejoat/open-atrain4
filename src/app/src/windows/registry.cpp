@@ -94,6 +94,7 @@ std::vector<WindowEntry> make_registry() {
         entry("station_window", T::map_click, 0xA0, 86, "BAHNHOF", "G2b", &f::station_window),
         entry("bus_stop_window", T::child, 0, 87, "HALTESTELLE", "G2b", &f::station_window),
         entry("text_input", T::child, 0, 19, "EDIT", "G0b", &f::text_input),
+        entry("question", T::child, 0, -1, "FRAGE", "#133", &f::question),
         entry("annual_report", T::child, 0, 73, "JAHRESBERICHT", "G5", &f::report),
     };
 }

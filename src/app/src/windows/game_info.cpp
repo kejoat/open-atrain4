@@ -501,6 +501,7 @@ private:
                 view.redraw = {src_x, kOffscreenTop, cols * col_px, src_h};
                 view.zoom = zoom;
                 view.deepest_level = 15;
+                view.portal_tunnels = ctx.modern_ui();  // #133: Modern draws portals as tunnel mouths
                 if (!ctx.render_map(work, view, state)) {
                     return;
                 }

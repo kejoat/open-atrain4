@@ -98,6 +98,9 @@ constexpr std::array kLabels{
     Label{kExtraProjectMap, "Projekt auf Karte", "Project on map"},
     Label{kExtraBuildOver, "Überbauen (Shift)", "Build over (Shift)"},
     Label{kExtraSpBuildOver, "Projekt überbauen", "Project builds over"},
+    Label{"tweak.player_portals", "Eigene Kartenportale", "Own map-edge portals"},
+    Label{"tweak.player_portals.amount", "Grundgebühr", "Base fee"},
+    Label{"tweak.player_portals.class.amount", "Je Stadtgrößenstufe", "Per city size class"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
@@ -116,7 +119,7 @@ constexpr std::array kTweakGroups{
     TweakGroup{"Bau",
                "Construction",
                {kExtraAutoConnect, kExtraStationRails, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
-                "tweak.unlimited_catalogue"}},
+                "tweak.unlimited_catalogue", "tweak.player_portals"}},
     TweakGroup{"Spielende",
                "Game end",
                {kPresetEndless, "tweak.no_win", "tweak.no_bankruptcy", "tweak.no_takeover", "tweak.no_year_limit"}},
@@ -579,6 +582,27 @@ constexpr std::array kDetails{
            "TWEAK: The project buys such buildings and removes them at ACCEPT. Protected objects still block.\n"
            "COST: The buy-out price, as for build over, adds to the project total; a panel below the project window "
            "shows both. A game in which it buys something is marked remake-only."},
+    Detail{"tweak.player_portals",
+           "ORIGINAL: Nur die Karte selbst hat Verbindungen nach außen. Oft gibt es nur ein eingleisiges Portal, und "
+           "Züge, die gleichzeitig hinaus- und hereinfahren, behindern sich.\n"
+           "ÄNDERUNG (nur Modern): Ein gerades Gleis bis an den Kartenrand wird auf Wunsch zum Portal. Es kostet "
+           "einmalig eine Grundgebühr plus einen Zuschlag je Stadtgrößenstufe (Standard 5 + 2,5 Mio. DM). Abriss mit "
+           "ENTFERNEN des Gleiswerkzeugs. "
+           "Spielstände damit sind nur für das Remake.",
+           "ORIGINAL: Only the map itself has connections to the outside. Often there is a single one-track portal, "
+           "and trains leaving and arriving at the same time get in each other's way.\n"
+           "TWEAK (Modern only): Straight track laid to the map edge can become a portal. It costs a base fee once "
+           "plus a surcharge per city size class (default 5 + 2.5 million DM). Remove it with the rail tool's REMOVE. "
+           "Saves with one are "
+           "remake-only."},
+    Detail{"tweak.player_portals.amount",
+           "Fester Teil der einmaligen Gebühr für ein eigenes Portal (Standard 5 Mio. DM).",
+           "Fixed part of the one-time fee for an own portal (default 5 million DM)."},
+    Detail{"tweak.player_portals.class.amount",
+           "Zuschlag je Stadtgrößenstufe 0 bis 4 (Standard 2,5 Mio. DM): eine große Stadt schickt mehr Fahrgäste "
+           "durch ein Portal.",
+           "Surcharge per city size class 0 to 4 (default 2.5 million DM): a big city sends more passengers "
+           "through a portal."},
 };
 
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {

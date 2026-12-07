@@ -71,6 +71,19 @@ hill ends (up to 32 blocks each way). Tunnel pieces can only be removed with the
 **Monorail** track starts at the fifth track of a twice-expanded large elevated station, stays on that level, has no
 switches and must end at another such station. <Status kind="manual" /> <Status kind="code" />
 
+**Your own map-edge portals (remake, Modern only).** Many maps have just one single-track connection to the outside, so
+a train leaving and one coming in at the same time get in each other's way. The remake's *Gameplay tweaks* page has
+**Own map-edge portals** (`tweak.player_portals`, off by default). With it on, a rail drag that ends (or starts) on a
+straight piece in the two outermost rows or columns asks *Build a connection to the outside? Cost: ...*. **Yes** turns
+that piece into a portal for a one-time fee of **5 million DM plus 2.5 million DM per city size class** (5 million DM
+for a village, 15 million DM for a big city like Berlin; both numbers can be changed on the same page); trains then use it exactly like the map's own portals
+(waiting outside, passengers, free material). The rail tool's *Remove* takes a portal away again for a fifth of the fee,
+without a refund, and leaves the straight track; not while a train waits in it. Diagonal pieces, curves, switches and
+slopes do not qualify. In practice you reach the left and right edges by dragging over the side panels: the top and
+bottom rows lie outside the picture at ground level. A save with a portal you built is remake-only. In Modern every
+portal, the map's own too, is drawn as a tunnel mouth, so you see where the track leaves the map; Classic keeps the
+original picture.
+
 <Screenshot shot="g-track-project" scale={2} alt="The PROJECT sub-menu with the tools TUNNEL, BRIDGE, AIRPORT, PORT and MONORAIL, and the super projects STARLIGHT and MAG-LEV below." caption="The project menu: tunnel and bridge sit above airport, port and monorail - each one a tool you pick before dragging on the map; the two super projects are below." />
 
 ## What it affects

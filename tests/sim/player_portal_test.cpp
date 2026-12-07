@@ -1,0 +1,229 @@
+// Player-built map-edge portals (issue #133, transport.md 4.5a): placement rules, fee, removal, the command and a train
+// that uses a player portal like a map portal. Synthetic build fixture, no game data.
+#include <catch2/catch_test_macros.hpp>
+#include <string>
+
+#include "build_test_util.hpp"
+#include "oa4/sim/commands/execute.hpp"
+#include "oa4/sim/transport/construction.hpp"
+#include "oa4/sim/transport/portal.hpp"
+
+using namespace oa4::sim;
+using namespace oa4::sim::transport;
+using oa4::sim::test::BuildWorld;
+
+namespace {
+
+constexpr std::uint8_t kStraight37 = 0x43;  // rail straight along directions 3 / 7
+constexpr std::uint8_t kStraight15 = 0x41;
+
+void switch_on(BuildWorld& w, bool modern = true, bool tweak = true) {
+    w.net.rules.modern_construction = modern;
+    w.net.rules.tweak.player_portals = tweak;
+}
+
+// A rail line laid by the rail tool from map cell (40, 12) towards the top edge (direction 7) up to row 0.
+Cell lay_to_top_edge(BuildWorld& w) {
+    const Cell start{40, 12};
+    const DragResult r =
+        track_drag(w.net, w.state,
+                   {.tool = TrackTool::rail, .x = start.x, .ys = start.y - 6, .view_level = 3, .dir = 7, .steps = 12},
+                   false, true);
+    REQUIRE(r.ok());
+    REQUIRE(r.level == 3);
+    const Cell end = w.step(start, 7, 12);
+    REQUIRE(end.y == 0);
+    REQUIRE(w.piece(end.x, end.y) == kStraight37);
+    return end;
+}
+
+}  // namespace
+
+TEST_CASE("player portals: the switch counts only in a Modern run", "[transport][portal]") {
+    RuleOptions r;
+    CHECK_FALSE(player_portals_on(r));
+    r.tweak.player_portals = true;
+    CHECK_FALSE(player_portals_on(r));  // Classic never
+    r.modern_construction = true;
+    CHECK(player_portals_on(r));
+    r.tweak.player_portals = false;
+    CHECK_FALSE(player_portals_on(r));
+    CHECK(RuleOptions{}.vanilla());
+    RuleOptions on;
+    on.tweak.player_portals = true;
+    CHECK_FALSE(on.vanilla());  // a game with the switch on is no vanilla game
+}
+
+TEST_CASE("player portals: placement rules", "[transport][portal]") {
+    BuildWorld w;
+    const Cell edge = lay_to_top_edge(w);
+    CHECK(check_portal_build(w.net, edge.x, edge.y, 3) == PortalCheck::disabled);
+    switch_on(w, false, true);
+    CHECK(check_portal_build(w.net, edge.x, edge.y, 3) == PortalCheck::disabled);
+    switch_on(w);
+    CHECK(check_portal_build(w.net, edge.x, edge.y, 3) == PortalCheck::ok);
+    // Row 1 is in the band too; row 2 is not.
+    const Cell row1 = w.step(edge, 3);
+    REQUIRE(row1.y == 1);
+    CHECK(check_portal_build(w.net, row1.x, row1.y, 3) == PortalCheck::ok);
+    const Cell row2 = w.step(edge, 3, 2);
+    CHECK(check_portal_build(w.net, row2.x, row2.y, 3) == PortalCheck::outside);
+    CHECK(in_edge_band(0, 64));
+    CHECK(in_edge_band(126, 64));
+    CHECK(in_edge_band(64, 127));
+    CHECK_FALSE(in_edge_band(2, 2));
+    CHECK_FALSE(in_edge_band(128, 0));
+    // Other levels and pieces.
+    CHECK(check_portal_build(w.net, edge.x, edge.y, 4) == PortalCheck::not_straight);  // nothing there
+    CHECK(check_portal_build(w.net, edge.x, edge.y, 12) == PortalCheck::outside);
+    for (const std::uint8_t other : {std::uint8_t{0x40}, std::uint8_t{0x42}, std::uint8_t{0x48}, std::uint8_t{0x70},
+                                     std::uint8_t{0x8C}, std::uint8_t{0x47}}) {
+        REQUIRE(w.net.map.set_track_sprite(70, 0, 3, other));
+        CHECK(check_portal_build(w.net, 70, 0, 3) == PortalCheck::not_straight);  // diagonals, curves, slopes, ...
+    }
+    // Straights along both axes at every edge.
+    for (const Cell c : {Cell{0, 64}, Cell{1, 65}, Cell{127, 64}, Cell{126, 65}, Cell{64, 127}, Cell{65, 126}}) {
+        for (const std::uint8_t straight : {kStraight15, kStraight37}) {
+            REQUIRE(w.net.map.set_track_sprite(c.x, c.y, 3, straight));
+            INFO("cell " << c.x << "," << c.y << " piece " << int{straight});
+            CHECK(check_portal_build(w.net, c.x, c.y, 3) == PortalCheck::ok);
+        }
+    }
+    // A vehicle on the cell.
+    Vehicle& v = w.net.vehicles[0];
+    v.flags = kFlagOnMap;
+    v.model = static_cast<std::uint8_t>(test::kTrainModel);
+    v.cars_n = 1;
+    v.cars[0] = {.x = static_cast<std::uint8_t>(edge.x), .y = static_cast<std::uint8_t>(edge.y), .level = 3};
+    CHECK(check_portal_build(w.net, edge.x, edge.y, 3) == PortalCheck::vehicle);
+    v = Vehicle{};
+    // The drag's offer: its end first, then its start.
+    const auto site = drag_portal_site(w.net, {40, 12}, edge, 3);
+    REQUIRE(site);
+    CHECK(*site == PortalSite{.x = edge.x, .y = edge.y, .level = 3});
+    CHECK(drag_portal_site(w.net, edge, {40, 12}, 3) == site);
+    CHECK_FALSE(drag_portal_site(w.net, {40, 12}, w.step({40, 12}, 7, 3), 3));
+}
+
+TEST_CASE("player portals: the fee, the booking, the removal and the command", "[transport][portal]") {
+    RuleOptions p;
+    CHECK(portal_fee(p, 0) == 500'000);  // 5 million DM
+    CHECK(portal_fee(p, 4) == 1'500'000);
+    CHECK(portal_fee(p, 9) == 1'500'000);  // the class is 0..4
+    CHECK(portal_removal_fee(p, 4) == 300'000);
+    std::string error;
+    REQUIRE(set_option_number(p, "tweak.player_portals.amount", 100'000'000, &error));
+    REQUIRE(set_option_number(p, "tweak.player_portals.class.amount", 100'000'000, &error));
+    CHECK(portal_fee(p, 4) == 500'000'000);
+    CHECK_FALSE(set_option_number(p, "tweak.player_portals.amount", 100'000'001, &error));
+    p.tweak.portal_base_fee = 2'000'000'000;
+    p.tweak.portal_class_fee = 2'000'000'000;
+    CHECK(portal_fee(p, 4) == 2'147'483'647);  // saturates
+
+    BuildWorld w;
+    const Cell edge = lay_to_top_edge(w);
+    switch_on(w);
+    w.net.city.size_class = 2;
+    const std::int32_t fee = 500'000 + 2 * 250'000;
+    // Not enough cash: nothing changes.
+    w.state.cash = fee - 1;
+    const auto before = w.snapshot();
+    PortalResult r = portal_build(w.net, w.state, edge.x, edge.y, 3, false, false);
+    CHECK(r.refused_cash);
+    CHECK(w.snapshot() == before);
+    CHECK_FALSE(w.net.player_portals_used);
+    // Built: piece 0x08, the fee booked as a rail construction expense, the save marker set.
+    w.state.cash = 10'000'000;
+    const std::int32_t expense = w.state.expense[0][0][0];
+    r = portal_build(w.net, w.state, edge.x, edge.y, 3, false, false);
+    REQUIRE(r.ok());
+    CHECK(r.price == fee);
+    CHECK(r.booked == fee);
+    CHECK(w.piece(edge.x, edge.y) == kPortalPiece);
+    CHECK(w.state.cash == 10'000'000 - fee);
+    CHECK(w.state.expense[0][0][0] == expense + fee);
+    CHECK(w.net.player_portals_used);
+    CHECK(portal_axis(w.net, edge.x, edge.y, 3) == 3);
+    CHECK(check_portal_build(w.net, edge.x, edge.y, 3) == PortalCheck::not_straight);  // already a portal
+    // Removal: the fee / 5, the straight piece of the line comes back.
+    CHECK(check_portal_remove(w.net, 70, 0, 3) == PortalCheck::no_portal);
+    r = portal_build(w.net, w.state, edge.x, edge.y, 3, true, false);
+    REQUIRE(r.ok());
+    CHECK(r.booked == fee / 5);
+    CHECK(w.piece(edge.x, edge.y) == kStraight37);
+    CHECK(w.state.cash == 10'000'000 - fee - fee / 5);
+    // Free (editor): no booking, no marker.
+    BuildWorld f;
+    const Cell e2 = lay_to_top_edge(f);
+    switch_on(f);
+    f.state.cash = 0;
+    r = portal_build(f.net, f.state, e2.x, e2.y, 3, false, true);
+    REQUIRE(r.ok());
+    CHECK(r.booked == 0);
+    CHECK(f.state.cash == 0);
+    CHECK_FALSE(f.net.player_portals_used);
+
+    // The command: refused while the switch is off, the same rules through apply / validate.
+    BuildWorld c;
+    const Cell e3 = lay_to_top_edge(c);
+    const cmd::Target t{.state = &c.state, .rules = &c.rules, .net = &c.net, .city = &c.c};
+    const cmd::PortalBuild build{.x = e3.x, .y = e3.y, .level = 3, .remove = 0};
+    CHECK(cmd::apply(build, t).reason == cmd::Reason::unavailable);
+    switch_on(c);
+    const auto untouched = c.snapshot();
+    const cmd::Result check = cmd::validate(build, t);
+    CHECK(check.ok());
+    CHECK(check.amount == 500'000);  // size class 0
+    CHECK(c.snapshot() == untouched);
+    CHECK(cmd::apply(cmd::PortalBuild{.x = e3.x, .y = e3.y, .level = 3, .remove = 2}, t).reason ==
+          cmd::Reason::invalid_argument);
+    const cmd::Result done = cmd::apply(build, t);
+    REQUIRE(done.ok());
+    CHECK(done.amount == 500'000);
+    CHECK(c.piece(e3.x, e3.y) == kPortalPiece);
+    const cmd::Result again = cmd::apply(build, t);
+    CHECK(again.reason == cmd::Reason::wrong_piece);
+    CHECK(again.message_a == 0x14);
+    CHECK(again.message_b == 0x4F);
+    c.state.cash = 0;
+    const cmd::Result poor = cmd::apply(cmd::PortalBuild{.x = e3.x, .y = e3.y, .level = 3, .remove = 1}, t);
+    CHECK(poor.reason == cmd::Reason::cannot_afford);
+    CHECK(poor.message_b == 0x0C);
+    CHECK(poor.amount == 100'000);
+}
+
+TEST_CASE("player portals: a train drains into a player portal, waits outside and comes back loaded",
+          "[transport][portal]") {
+    BuildWorld w;
+    const Cell edge = lay_to_top_edge(w);
+    switch_on(w);
+    w.net.city.size_class = 4;
+    REQUIRE(portal_build(w.net, w.state, edge.x, edge.y, 3, false, false).ok());
+    // A two-car train two cells before the portal, heading for it (direction 7).
+    const Cell head = w.step(edge, 3, 2);
+    const Cell tail = w.step(edge, 3, 3);
+    Vehicle& v = w.net.vehicles[0];
+    v = Vehicle{};
+    v.flags = kFlagOnMap;
+    v.model = static_cast<std::uint8_t>(test::kTrainModel);
+    v.cars_n = 2;
+    v.state = 2;
+    v.cars[0] = {.x = static_cast<std::uint8_t>(head.x), .y = static_cast<std::uint8_t>(head.y), .level = 3};
+    v.cars[1] = {.x = static_cast<std::uint8_t>(tail.x), .y = static_cast<std::uint8_t>(tail.y), .level = 3};
+    v.dirs.fill(std::uint8_t{7});
+    for (int i = 0; i < 4 && w.net.counters.portal_arrivals == 0; ++i) {
+        vehicle_step(w.net, w.state, 0);
+    }
+    REQUIRE(w.net.counters.portal_arrivals == 1);
+    CHECK((v.flags & kFlagOutside) != 0);
+    CHECK(v.last_x == edge.x);
+    CHECK(v.last_y == edge.y);
+    CHECK(v.countdown == 128 / 5 + 127);  // the map portal's wait by city size (4.5)
+    CHECK(check_portal_remove(w.net, edge.x, edge.y, 3) == PortalCheck::vehicle);  // a train waits in it
+    for (int i = 0; i < 160 && (v.flags & kFlagOutside) != 0; ++i) {
+        vehicle_step(w.net, w.state, 0);
+    }
+    CHECK((v.flags & kFlagOutside) == 0);
+    CHECK(v.cars[0].y > edge.y);  // back on the line, heading inland
+    CHECK(v.dirs[0] == 3);
+}

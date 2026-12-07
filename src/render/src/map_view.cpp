@@ -34,6 +34,7 @@ constexpr int kGroundLevel = 3;      // levels 0..2 lie below the normal ground
 constexpr int kGroundQuarters = 12;  // level 3 in quarter levels
 constexpr int kAboveGround = 15;     // D in the normal view
 constexpr std::uint16_t kNone = 0xFF;
+constexpr std::uint16_t kPortalPiece = 0x08;  // map-edge portal (track kind -1)
 
 // Sprite ids with a rule of their own.
 constexpr std::uint16_t kWater = 0x34;
@@ -131,6 +132,41 @@ std::uint8_t recolour_vehicle_pixel(const world::ViewTables& tables, std::uint8_
     }
     const auto cls = static_cast<std::size_t>(it - kCodes.begin());
     return low ? tables.recolour_low[4 * cls + (pixel - 0x10U)] : tables.recolour_high[4 * cls + (pixel - 0xECU)];
+}
+
+std::uint16_t portal_tunnel_piece(const world::MapFiles& files, const std::array<std::int8_t, 256>& track_kind, int x,
+                                  int y, int level) {
+    // Neighbours along the cell axes (transport.md 3.2): direction 1, 3, 5, 7 by the row's parity.
+    constexpr std::array<std::array<int, 4>, 2> kDx{{{-1, -1, 0, 0}, {0, 0, 1, 1}}};
+    constexpr std::array<int, 4> kDy{-1, 1, 1, -1};
+    constexpr std::array<int, 4> kDir{1, 3, 5, 7};
+    if (level < 0 || level >= world::kDrLevels || files.mr.size() < 2 * world::kMapCells) {
+        return 0;
+    }
+    const auto piece = [&](int cx, int cy) -> std::uint16_t {
+        if (cx < 0 || cx >= world::kMapSize || cy < 0 || cy >= world::kMapSize) {
+            return 0xFF;
+        }
+        const auto i = static_cast<std::size_t>(cy) * world::kMapSize + static_cast<std::size_t>(cx);
+        const unsigned entry = static_cast<unsigned>(files.mr[2 * i] | (files.mr[2 * i + 1] << 8U)) & 0x3FFU;
+        const std::size_t at = static_cast<std::size_t>(entry) * world::kDrLevels + static_cast<std::size_t>(level);
+        if (entry == 0 || at >= files.dr.size()) {
+            return 0xFF;
+        }
+        return files.dr[at];
+    };
+    for (const bool portals : {false, true}) {
+        for (std::size_t k = 0; k < kDir.size(); ++k) {
+            const std::uint16_t t = piece(x + kDx[static_cast<std::size_t>(y & 1)][k], y + kDy[k]);
+            if (t == 0xFF) {
+                continue;
+            }
+            if (portals ? t == kPortalPiece : track_kind[t] > 0) {
+                return (kDir[k] & 3) == 1 ? 0x45 : 0x47;
+            }
+        }
+    }
+    return 0;
 }
 
 CellRange redraw_cells(const MapViewport& view) {
@@ -1029,6 +1065,15 @@ private:
                 level_sprite(q == 0 ? 0x39 : 0x3A, level, yc);
             } else if (f_ == 0 && (q == 1 || q == 3)) {
                 level_sprite(q == 1 ? 3 : 7, level, yc);
+            }
+        }
+        if (track == kPortalPiece && view_.portal_tunnels) {
+            // Modern (#133): the portal drawn as the tunnel mouth of its line, back half, vehicles, front half.
+            const int px = rot_ ? world::kMapSize - 1 - x_ : x_;
+            const int py = rot_ ? world::kMapSize - 1 - y_ : y_;
+            if (const std::uint16_t mouth = portal_tunnel_piece(files_, t_.track_kind, px, py, level); mouth != 0) {
+                track = mouth;
+                k = 5;
             }
         }
         if (k == 5 || k == 7 || k == 9 || k == 10 || k == 12 || k == 13) {

@@ -173,7 +173,9 @@ bool allowed_in_editor(const sim::cmd::Command& c) noexcept {
              std::holds_alternative<SuperProjectPick>(c) || std::holds_alternative<SuperProjectStart>(c) ||
              std::holds_alternative<SuperProjectOpen>(c) ||
              // the game's demolish tool buys out town buildings; the editor has its own demolish
-             std::holds_alternative<BuildingDemolish>(c));
+             std::holds_alternative<BuildingDemolish>(c) ||
+             // the game's player portals; the editor sets portals with set_portal (transport_commands.hpp)
+             std::holds_alternative<PortalBuild>(c));
 }
 
 }  // namespace oa4::editor

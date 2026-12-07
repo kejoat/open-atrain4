@@ -112,6 +112,9 @@ void Simulation::queue_command_events(const cmd::Command& command, const cmd::Re
                 hooks::emit(rules_, HookId::construction_removed, {index, c.x, c.ys + 2 * c.view_level, result.amount});
             } else if constexpr (std::is_same_v<T, cmd::Demolish>) {
                 hooks::emit(rules_, HookId::construction_removed, {index, c.x, c.y, result.amount});
+            } else if constexpr (std::is_same_v<T, cmd::PortalBuild>) {
+                const HookId id = c.remove != 0 ? HookId::construction_removed : HookId::construction_built;
+                hooks::emit(rules_, id, {index, c.x, c.y, result.amount});
             }
         },
         command);

@@ -21,6 +21,7 @@
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/network.hpp"
+#include "oa4/sim/transport/portal.hpp"
 #include "oa4/sim/transport/schedule.hpp"
 #include "oa4/sim/transport/super_project.hpp"
 
@@ -794,6 +795,35 @@ Result run(const BuildingDemolish& c, const Target& t, bool free) {
     return out;
 }
 
+// Remake, Modern only (#133, transport.md 4.5a): build or remove a player portal.
+Result run(const PortalBuild& c, const Target& t, bool free) {
+    if (!flag(c.remove) || c.x < 0 || c.x > 127 || c.y < 0 || c.y > 127 || c.level < 0 || c.level > 11) {
+        return refuse(Reason::invalid_argument);
+    }
+    if (!tr::player_portals_on(t.net->rules)) {
+        return refuse(Reason::unavailable);  // the switch is off or the run is Classic
+    }
+    const tr::PortalResult r = tr::portal_build(*t.net, *t.state, c.x, c.y, c.level, c.remove != 0, free);
+    if (r.refused_cash) {
+        Result out = refuse(Reason::cannot_afford, 0, kMsgCash);
+        out.amount = r.price;  // the price the question shows
+        return out;
+    }
+    if (r.catalogue_full) {
+        return refuse(Reason::catalogue_full, r.refusal.a, r.refusal.b);
+    }
+    if (r.check != tr::PortalCheck::ok) {
+        Result out = refuse(r.check == tr::PortalCheck::vehicle ? Reason::cell_occupied : Reason::wrong_piece,
+                            r.refusal.a, r.refusal.b);
+        out.code = static_cast<std::int32_t>(r.check);
+        return out;
+    }
+    Result out;
+    out.amount = r.booked;
+    out.index = c.level;
+    return out;
+}
+
 Result run_land(bool sell, std::int32_t x0, std::int32_t ys0, std::int32_t x1, std::int32_t ys1, std::int32_t view,
                 const Target& t, bool free) {
     const auto cell = [](std::int32_t x, std::int32_t ys) { return x >= 0 && x <= 127 && ys >= -2 * 15 && ys <= 127; };
@@ -1179,7 +1209,8 @@ constexpr bool kNeedsNet =
     std::is_same_v<T, VehicleRemove> || std::is_same_v<T, VehicleReverse> || std::is_same_v<T, ScheduleSet> ||
     std::is_same_v<T, ScheduleMonths> || std::is_same_v<T, TrackDrag> || std::is_same_v<T, StationTool> ||
     std::is_same_v<T, StationStage> || std::is_same_v<T, TrackSlope> || std::is_same_v<T, ScheduleStop> ||
-    std::is_same_v<T, VehicleRename> || std::is_same_v<T, StationRename> || std::is_same_v<T, SuperProjectPick>;
+    std::is_same_v<T, VehicleRename> || std::is_same_v<T, StationRename> || std::is_same_v<T, SuperProjectPick> ||
+    std::is_same_v<T, PortalBuild>;
 template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||

@@ -131,7 +131,8 @@ render::MapViewport GameApp::window_viewport(int window) const noexcept {
     }
     render::MapViewport vp = render::make_viewport(camera, rect, v.level, v.zoom, v.rotated);
     vp.origin = {kViewLeft, rect.y};  // both windows draw from (32, 16); the rectangle is only the clip
-    vp.world_edge = !settings_.extras.classic_canvas;  // Modern: a clean map edge (#132)
+    vp.world_edge = !settings_.extras.classic_canvas;      // Modern: a clean map edge (#132)
+    vp.portal_tunnels = !settings_.extras.classic_canvas;  // Modern: portals as tunnel mouths (#133)
     return vp;
 }
 

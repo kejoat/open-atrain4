@@ -684,7 +684,7 @@ void GameSession::sync_set() {
     if (mods_) {
         mods_->write(sc, sim_->state());
     }
-    // Rule-changing remake extras used in this game (transport.md 3.8.5g, super-projects.md 12): "remake_extras"
+    // Rule-changing remake extras used in this game (transport.md 3.8.5g, 4.5a, super-projects.md 12): "remake_extras"
     // lists them and marks the game remake-only. A loaded game keeps the list (the sidecar's unknown keys are written
     // back).
     const auto list_extra = [&sc](std::string_view id) {
@@ -708,6 +708,9 @@ void GameSession::sync_set() {
     }
     if (city_ && city_->state.demolish_used) {
         list_extra("demolish");
+    }
+    if (net_ && net_->player_portals_used) {
+        list_extra("player_portals");  // #133: a portal built or removed by the player
     }
     const save::Json* extras = sc.unknown.find("remake_extras");
     const bool extras_used = extras != nullptr && extras->is_array() && !extras->items().empty();

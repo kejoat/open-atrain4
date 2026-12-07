@@ -546,6 +546,25 @@ struct BuildingDemolish {
     }
 };
 
+// Remake, Modern only (#133, transport.md 4.5a; rule switch tweak.player_portals): the flat straight rail piece at map
+// cell (x, y, level) in the map's edge band becomes a map-edge portal 0x08 for a one-time fee, or (remove = 1, the rail
+// tool's remove mode) the portal there becomes the straight piece of its line again for the fee / remove divisor. A
+// game that used it is marked remake-only.
+struct PortalBuild {
+    static constexpr std::string_view kName = "portal_build";
+    std::int32_t x = 0;  // map cell
+    std::int32_t y = 0;
+    std::int32_t level = 3;
+    std::int32_t remove = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("x", s.x);
+        f("y", s.y);
+        f("level", s.level);
+        f("remove", s.remove);
+    }
+};
+
 // --- game controls ---
 struct SetSpeed {  // game speed 0..80 (DS:0x0FAA): pace only, never simulation results (main-loop.md "Game speed")
     static constexpr std::string_view kName = "set_speed";
@@ -586,7 +605,7 @@ using Command =
                  SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
                  BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
                  SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename,
-                 BuildingReplace, SuperProjectPick, SuperProjectOpen, BuildingDemolish>;
+                 BuildingReplace, SuperProjectPick, SuperProjectOpen, BuildingDemolish, PortalBuild>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.

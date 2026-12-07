@@ -5113,7 +5113,9 @@ TEST_CASE("every remake text maps to drawable game font codes", "[app][texts]") 
                     CHECK(code <= (small ? 0x68 : 0x69));
                 }
             }
-            CHECK(game.find('?') == std::string::npos);
+            // No character without a glyph (to_game_text writes '?' for those); a '?' of the text itself is fine.
+            const std::string_view source = oa4::app::text_utf8(static_cast<oa4::app::Text>(i), lang);
+            CHECK(std::ranges::count(game, '?') == std::ranges::count(source, '?'));
         }
         for (const auto& g : oa4::app::rule_groups()) {
             require_drawable("rule group", lang == Language::de ? g.de : g.en, false);

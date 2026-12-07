@@ -11,17 +11,24 @@
 // headless, rail / monorail / tunnel); the ghost shows the start piece a press there begins the line with (a drag of
 // length 0 the way of the tool's last drag; for the tunnel the whole tunnel), red with the reason when refused.
 // The tunnel tool draws its line between the ends of the tunnel extent (454e:184a), not the drag's start and end.
+// Remake extra player portals (Modern, rule switch tweak.player_portals, #133, transport.md 4.5a): a rail drag that
+// ends (or starts) on a flat straight piece in the map's edge band asks whether to build a connection to the outside
+// there (window "question", with the fee); yes issues portal_build. In remove mode a click on a portal removes it.
 #include <algorithm>
 #include <array>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "../windows/factories.hpp"
 #include "oa4/app/texts.hpp"
+#include "oa4/app/windows/question.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/transport/construction.hpp"
+#include "oa4/sim/transport/portal.hpp"
+#include "oa4/ui/input.hpp"
 #include "tool_session.hpp"
 
 namespace oa4::app::tools {
@@ -135,7 +142,25 @@ protected:
         on_cursor(ctx, cursor_cell());
     }
 
+    // The question window closed (#133): a yes builds the portal it asked about.
+    Step on_resume(WindowContext& ctx) override {
+        // A button of the question closes it on the press; the button is still down over the map then and must not
+        // start a line here (held mode reports it as a press on the map).
+        const ui::InputRouter& in = ctx.desktop().input();
+        skip_click_ = in.left_down() || in.left_pressed_pending();
+        const std::optional<tr::PortalSite> site = std::exchange(portal_site_, std::nullopt);
+        const bool yes = std::exchange(*portal_yes_, false);
+        if (site && yes) {
+            build(ctx, sim::cmd::PortalBuild{.x = site->x, .y = site->y, .level = site->level, .remove = 0});
+        }
+        on_cursor(ctx, cursor_cell());
+        return Step::keep;
+    }
+
     void on_press(WindowContext& ctx, ScreenCell cell) override {
+        if (skip_click_) {
+            return;  // the press that answered the question (on_resume); its release is skipped too
+        }
         view_ = view_level(ctx);
         read_extras(ctx);
         if (slope_variant() != 0) {
@@ -155,7 +180,7 @@ protected:
     }
 
     void on_release(WindowContext& ctx, std::optional<ScreenCell> cell) override {
-        if (!start_ || released_) {
+        if (std::exchange(skip_click_, false) || !start_ || released_) {
             return;
         }
         if (cell && *cell != *start_) {
@@ -166,6 +191,9 @@ protected:
     }
 
     void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        if (skip_click_ && !ctx.desktop().input().left_down()) {
+            skip_click_ = false;  // that press never reached the map
+        }
         view_ = view_level(ctx);
         read_extras(ctx);
         if (start_) {
@@ -179,7 +207,9 @@ protected:
             show_price_dash(ctx);  // no preview: 454e:22f8 with all arguments 0 (#89)
             if (cell && remove_mode()) {
                 // P2: the piece a click would remove (a drag of length 0), highlighted; no outline as in the original.
-                show_ghost(ctx, drag_command(*cell, *cell), true, {*cell});
+                const std::optional<sim::cmd::PortalBuild> portal = portal_removal(ctx, *cell);
+                show_ghost(ctx, portal ? sim::cmd::Command{*portal} : sim::cmd::Command{drag_command(*cell, *cell)},
+                           true, {*cell});
             } else if (cell) {
                 show_start_ghost(ctx, *cell);  // P2: the start piece of a line from this cell
             }
@@ -363,10 +393,71 @@ private:
             // start check of 3.8.2 shows it (the command cannot carry a level above 11).
             OA4_LOG_INFO("app", "tunnel tool: view level {} is above ground; refused", view_);
             ctx.message(0x14, 0x39);
+        } else if (const std::optional<sim::cmd::PortalBuild> portal = portal_removal(ctx, start); portal) {
+            build(ctx, *portal);  // #133: the rail tool's remove mode on a portal takes it away
         } else if (!explain_monorail_start(ctx, cmd)) {
-            build(ctx, cmd);
+            const sim::cmd::Result r = build(ctx, cmd);
+            if (r.ok() && offer_portal(ctx, cmd, r.index)) {
+                return;  // the question is open over the map: the cursor is drawn again when it closes (on_resume)
+            }
         }
         on_cursor(ctx, cursor_cell());
+    }
+
+    // #133: the portal removal a remove-mode click on screen cell `cell` issues: the rail tool, the switch on, and the
+    // topmost track piece of the cell at or below the view's level is a portal. nullopt otherwise.
+    [[nodiscard]] std::optional<sim::cmd::PortalBuild> portal_removal(WindowContext& ctx, ScreenCell cell) const {
+        const tr::Network* net = ctx.network();
+        if (track_tool() != tr::TrackTool::rail || !remove_mode() || net == nullptr ||
+            !tr::player_portals_on(net->rules)) {
+            return std::nullopt;
+        }
+        for (int l = std::min(view_, 11); l >= 0; --l) {
+            const int y = cell.ys + 2 * l;
+            if (!tr::MapLayers::inside(cell.x, y)) {
+                continue;
+            }
+            const std::uint8_t t = net->map.track_sprite(cell.x, y, l);
+            if (t == tr::kPortalPiece) {
+                return sim::cmd::PortalBuild{.x = cell.x, .y = y, .level = l, .remove = 1};
+            }
+            if (t != tr::kNoSprite && net->tables.track_kind(t) != 0) {
+                return std::nullopt;  // other track above: the drag decides
+            }
+        }
+        return std::nullopt;
+    }
+
+    // #133: after a rail drag that was built, the question whether to open its end at the map edge as a portal.
+    // True when the question opened.
+    bool offer_portal(WindowContext& ctx, const sim::cmd::TrackDrag& cmd, int level) {
+        const tr::Network* net = ctx.network();
+        if (track_tool() != tr::TrackTool::rail || remove_mode() || net == nullptr ||
+            !tr::player_portals_on(net->rules) || level < 0 || level > 11) {
+            return false;
+        }
+        const ScreenCell end = cmd.dir >= 0 ? step({cmd.x, cmd.ys}, cmd.dir, cmd.steps) : ScreenCell{cmd.x, cmd.ys};
+        const std::optional<tr::PortalSite> site =
+            tr::drag_portal_site(*net, {cmd.x, cmd.ys + 2 * level}, {end.x, end.ys + 2 * level}, level);
+        if (!site) {
+            return false;
+        }
+        const std::int32_t fee = tr::portal_fee(net->rules, net->city.size_class);
+        OA4_LOG_INFO("app", "rail tool: drag reached the map edge at ({}, {}) L{}; asking for a portal ({} units)",
+                     site->x, site->y, site->level, fee);
+        portal_site_ = site;
+        *portal_yes_ = false;
+        const Language lang = ctx.language();
+        request_question({.lines = {text(Text::portal_question, lang),
+                                    fill_text(text(Text::portal_cost, lang),
+                                              {format_dm(static_cast<std::int64_t>(fee) * 10, lang)})},
+                          .on_answer = [yes = portal_yes_](bool answer) { *yes = answer; }});
+        if (!ctx.open_window("question")) {
+            OA4_LOG_WARN("app", "rail tool: the question window did not open; no portal");
+            portal_site_.reset();
+            return false;
+        }
+        return true;
     }
 
     // Modern (#134): a monorail line can only start on monorail track or on the fifth track (platform 5) of a large
@@ -396,6 +487,9 @@ private:
 
     std::optional<ScreenCell> start_{};
     bool released_ = false;
+    bool skip_click_ = false;                      // the press and release of the question's button (on_resume)
+    std::optional<tr::PortalSite> portal_site_{};  // #133: the cell the open question is about
+    std::shared_ptr<bool> portal_yes_ = std::make_shared<bool>(false);  // its answer, set by the question window
     std::int32_t view_ = 15;
     bool connect_ = false;  // Optionen: auto-connect of slopes (off = the original)
 };

@@ -760,3 +760,53 @@ TEST_CASE("map view, world edge (Modern #132): only what the original can show, 
     CHECK(render::world_screen_rect({.cell_x = 40, .cell_y = 80, .zoom = 2, .world_edge = true}) ==
           render::Rect{32 + (32 - 1280) / 2, 16 - 320, 1984, 456});
 }
+
+TEST_CASE("map view, portals (Modern #133): drawn as the tunnel mouth of their line, Classic keeps the portal piece",
+          "[render][mapview][portal]") {
+    world::MapFiles f = make_files();
+    world::GameTables t = make_tables();
+    t.view.track_kind[0x43] = 1;
+    t.view.track_kind[0x41] = 1;
+    t.view.track_kind[0x08] = -1;
+    const auto set_piece = [&f](int x, int y, std::uint8_t entry, std::uint8_t piece) {
+        const auto i = static_cast<std::size_t>(y * 128 + x);
+        f.mr[2 * i] = entry;
+        f.dr[static_cast<std::size_t>(entry) * 12 + 3] = piece;
+    };
+    set_piece(kTestX, kTestY, 1, 0x08);          // the portal
+    set_piece(kTestX - 1, kTestY + 1, 2, 0x43);  // its line: direction 3 of an even row is (x - 1, y + 1)
+    const auto ids = [](const Result& r) {
+        std::vector<std::uint16_t> out;
+        for (const MapDrawCall& c : r.cell()) {
+            if (c.level == 3) {
+                out.push_back(c.id);
+            }
+        }
+        return out;
+    };
+    const auto has = [](const std::vector<std::uint16_t>& v, std::uint16_t id) {
+        return std::ranges::find(v, id) != v.end();
+    };
+    render::MapViewport classic{.cell_x = 8, .cell_y = 0};
+    const std::vector<std::uint16_t> original = ids(draw_view(f, classic, t));
+    CHECK(has(original, 0x08));
+    CHECK_FALSE(has(original, 0x47));
+    render::MapViewport modern = classic;
+    modern.portal_tunnels = true;
+    const std::vector<std::uint16_t> tunnel = ids(draw_view(f, modern, t));
+    CHECK_FALSE(has(tunnel, 0x08));
+    CHECK(has(tunnel, 0x46));  // back half, the vehicles, then the mouth
+    CHECK(has(tunnel, 0x47));
+    CHECK(std::ranges::find(tunnel, 0x46) < std::ranges::find(tunnel, 0x47));
+
+    // The axis rule on its own: a line along 1 / 5 gives 0x45, a chain of portals the chain's axis, nothing 0.
+    CHECK(render::portal_tunnel_piece(f, t.view.track_kind, kTestX, kTestY, 3) == 0x47);
+    set_piece(kTestX - 1, kTestY + 1, 2, 0xFF);
+    CHECK(render::portal_tunnel_piece(f, t.view.track_kind, kTestX, kTestY, 3) == 0);
+    CHECK(ids(draw_view(f, modern, t)) == ids(draw_view(f, classic, t)));  // no line: the portal piece stays
+    set_piece(kTestX, kTestY - 1, 3, 0x08);  // direction 7 of an even row: (x, y - 1), another portal
+    CHECK(render::portal_tunnel_piece(f, t.view.track_kind, kTestX, kTestY, 3) == 0x47);
+    set_piece(kTestX - 1, kTestY - 1, 4, 0x41);  // direction 1: (x - 1, y - 1), track wins over the portal chain
+    CHECK(render::portal_tunnel_piece(f, t.view.track_kind, kTestX, kTestY, 3) == 0x45);
+    CHECK(render::portal_tunnel_piece(f, t.view.track_kind, kTestX, kTestY, 12) == 0);
+}

@@ -2200,6 +2200,33 @@ bus stops. Town buildings, landmarks of the map and track are never offered (ABR
 Code: `MapToolWindow::update_cursor` / `right_click_removal` (`src/app/src/tools/tool_session.cpp`). Tests:
 `tests/app/tools/building_tools_test.cpp` `[hover]`.
 
+### 16.10 Remake: own map-edge portals and the tunnel-mouth picture (issue #133, Modern only) *(remake; owner request and decision 2026-12-07)*
+
+Rules, fee and removal: transport.md 4.5a. With the rule switch `tweak.player_portals` (SPIELREGELN / Gameplay tweaks,
+label EIGENE KARTENPORTALE / OWN MAP-EDGE PORTALS, off by default) in a Modern run:
+
+- **Question.** A rail drag (tool 0, straight variant, build mode) that was built and whose end (else start) cell
+  qualifies opens the registered window `question` (the remake's own, `src/app/src/windows/question.cpp`, background id
+  2133): a grey window of 304 pixels, centred in the dialog area (`WindowContext::dialog_origin` + the middle of
+  640 × 480), the lines VERBINDUNG NACH AUSSEN BAUEN? and KOSTEN: <fee in DM> (BUILD A CONNECTION TO THE OUTSIDE? /
+  COST: …) centred in the large font, and two C buttons JA / NEIN (YES / NO, 112 × 18, hit ids 1000 / 1001). Keys J or
+  Y answer yes, N no; Esc or a right click closes it as no. When it closes, the rail tool (`on_resume`) issues
+  `portal_build` for a yes through its build path (the original's message for a refusal, the map repainted). The fee
+  shown is the one the command books; the price box of the tool keeps the drag's price.
+- **Removal.** In remove mode (ENTFERNEN or Ctrl) the rail tool's hover ghost and click use `portal_build` remove when
+  the topmost track piece of the cell at or below the view level is a portal; any other track above it leaves the
+  ordinary drag in charge.
+- **Picture.** `render::MapViewport::portal_tunnels` (set for every map viewport of a Modern run: map windows, the
+  magnified view, the Filialen site preview, the Spielinfo maps; off in Classic, the editor and the CLI) draws every
+  piece 0x08 as the tunnel mouth of its line (`render::portal_tunnel_piece`: 0x44 + 0x45 for the axis 1 / 5,
+  0x46 + 0x47 for 3 / 7, in the order back half, vehicles, mouth), the shipped maps' portals included (variant A of
+  the owner's mockups: the track visibly runs into a tunnel at the edge). A portal without a neighbour on an axis
+  keeps the original piece.
+
+Code: `src/app/src/tools/track_tools.cpp` (`offer_portal`, `portal_removal`, `on_resume`), `src/render/src/map_view.cpp`.
+Tests: `tests/sim/player_portal_test.cpp` `[portal]`, `tests/render/map_view_test.cpp` `[portal]`,
+`tests/app/tools/track_tools_test.cpp` `[portal]`.
+
 ## 17. System-menu windows in `A4.FMT` look **[new 2026-12-05]**
 
 Package G10 (2026-12-05): Optionen, Spieltakt, Pause Prog., Beenden, the text input and the BMP export window run on

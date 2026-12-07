@@ -109,6 +109,12 @@ struct TweakOptions {
     // 64-bit cash up to kCashMax64 units (#152): the full value in the save sidecar, AV.DAT clamped to 0x7FFFFFFF;
     // money fields abbreviate what no longer fits (12,345 MRD). Overrides higher_cash_cap.
     bool cash_64bit = false;
+    // Modern only (#133, transport.md 4.5a): track laid to the map edge may be opened as a map-edge portal (piece
+    // 0x08) for a one-time fee of portal_base_fee + city size class x portal_class_fee units; the track tool's remove
+    // mode takes a portal away. Counts only together with RuleOptions::modern_construction.
+    bool player_portals = false;
+    std::int32_t portal_base_fee = 500'000;   // units (5 million DM)
+    std::int32_t portal_class_fee = 250'000;  // units per size class 0..4 (2.5 million DM)
 
     bool operator==(const TweakOptions&) const = default;
 };

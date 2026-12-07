@@ -21,6 +21,7 @@
 #include "oa4/render/camera.hpp"
 #include "oa4/render/picking.hpp"
 #include "oa4/sim/transport/construction.hpp"
+#include "oa4/sim/transport/portal.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
@@ -94,7 +95,11 @@ public:
     void own_message(const std::string& text) override { messages.push_back(text); }
     [[nodiscard]] bool modern_rules() override { return modern; }
     bool modern = false;  // a Modern run (#134)
-    bool open_window(std::string_view /*name*/) override { return false; }
+    bool open_window(std::string_view name) override {
+        const app::WindowEntry* e = child_windows ? app::find_window(name) : nullptr;
+        return e != nullptr && manager.open(*this, *e);
+    }
+    bool child_windows = false;  // open_window opens registered windows (the question of #133)
     void open_legacy(app::LegacyWindow /*w*/) override {}
     void redraw_map() override { ++map_redraws; }
     void view_bounds_changed() override {}
@@ -102,11 +107,11 @@ public:
     void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
     std::optional<render::MapViewport> map_viewport() override {
         const render::Magnifier m = map_magnifier();
-        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20},
-                                     m.scale() > 1 ? m.source_rect() : kView, deepest);
+        return render::make_viewport(camera, m.scale() > 1 ? m.source_rect() : kView, deepest);
     }
     const sim::transport::Network* network() override { return &world.net; }
     std::int32_t deepest = 15;  // the view's deepest level D (2: the tunnel view of level 2)
+    render::Camera camera{.cell_x = 30, .cell_y = 20};
     render::Magnifier map_magnifier() override { return {kView, magnify}; }
     std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect clip) override { paints.push_back(clip); }
@@ -166,9 +171,9 @@ public:
 namespace {
 
 // The screen point of map cell `cell` at the ground level (the middle of its diamond).
-render::Point cell_point(sim::transport::Cell cell) {
+render::Point cell_point(sim::transport::Cell cell, render::Camera camera = {.cell_x = 30, .cell_y = 20}) {
     static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
-    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    const render::MapViewport view = render::make_viewport(camera, kView);
     const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
     const render::Point p{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
     REQUIRE(p.x >= 128);  // right of the tool window, inside the view
@@ -629,4 +634,66 @@ TEST_CASE("track tools: on a map magnified 2x a click hits the cell under the mo
     CHECK(drag->ys == start.y - 6);
     CHECK(drag->dir == 3);
     CHECK(drag->steps == 3);
+}
+
+TEST_CASE("track tools: a rail drag to the map edge asks for a portal, yes builds it, remove mode takes it (#133)",
+          "[app][tools][portal]") {
+    for (const bool on : {false, true}) {
+        INFO("switch " << on);
+        ToolContext ctx;
+        ctx.child_windows = true;
+        ctx.camera = {.cell_x = 33, .cell_y = 73};  // the bottom edge in view
+        ctx.world.net.rules.modern_construction = true;
+        ctx.world.net.rules.tweak.player_portals = on;
+        open_fresh(ctx, "tool_rail");
+        // Row 126 (row 127 is never drawn or picked, maps.md): the band's inner row at the bottom edge.
+        const sim::transport::Cell start{44, 114};
+        const sim::transport::Cell end = ctx.world.step(start, 3, 12);
+        REQUIRE(end.y == 126);
+        ctx.press(cell_point(start, ctx.camera));
+        ctx.move(cell_point(end, ctx.camera));
+        ctx.release();
+        REQUIRE(ctx.issued.size() == 1);
+        REQUIRE(ctx.world.piece(end.x, end.y) == 0x43);
+        if (!on) {
+            CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_rail"});  // no question
+            continue;
+        }
+        REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_rail", "question"});
+        // NEIN: nothing is built.
+        const render::Point no{168 + 152 + 8 + 50, 199 + 54 + 9};
+        const render::Point yes{168 + 152 - 8 - 112 + 50, 199 + 54 + 9};
+        ctx.click(no);
+        CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_rail"});
+        CHECK(ctx.issued.size() == 1);
+        CHECK(ctx.world.piece(end.x, end.y) == 0x43);
+        // The same drag again, JA: portal_build with the fee of the size class.
+        const std::int32_t cash = ctx.world.state.cash;
+        ctx.press(cell_point(start, ctx.camera));
+        ctx.move(cell_point(end, ctx.camera));
+        ctx.release();
+        REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_rail", "question"});
+        const std::int32_t drag_cost = cash - ctx.world.state.cash;
+        ctx.click(yes);
+        CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_rail"});
+        REQUIRE(ctx.issued.size() == 3);
+        const auto* portal = std::get_if<cmd::PortalBuild>(&ctx.issued.back());
+        REQUIRE(portal != nullptr);
+        CHECK(cmd::to_string(*portal) == cmd::to_string(cmd::PortalBuild{.x = end.x, .y = end.y, .level = 3}));
+        CHECK(ctx.world.piece(end.x, end.y) == sim::transport::kPortalPiece);
+        CHECK(ctx.world.state.cash == cash - drag_cost - 500'000);
+        CHECK(ctx.world.net.player_portals_used);
+        CHECK(ctx.messages.empty());
+        // Remove mode: a click on the portal (press and release on it, then the click that ends the line).
+        ctx.click(kRemove);
+        ctx.move(cell_point(end, ctx.camera));
+        ctx.click(cell_point(end, ctx.camera));
+        ctx.click(cell_point(end, ctx.camera));
+        REQUIRE(ctx.issued.size() == 4);
+        const auto* removal = std::get_if<cmd::PortalBuild>(&ctx.issued.back());
+        REQUIRE(removal != nullptr);
+        CHECK(removal->remove == 1);
+        CHECK(ctx.world.piece(end.x, end.y) == 0x43);
+        ctx.click(kBuild);
+    }
 }
