@@ -56,16 +56,17 @@ my_mods/lost_state: FAILED, 1 error(s), 1 warning(s)
 | `package` | the [package rules](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/packages.md#what-a-package-may-contain) (file types, paths, zip limits, no original game files) and `mod.json` against the [manifest rules](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/manifest.md) | every problem; the later stages need a valid package | — |
 | `compat` | the mod's `game` range and `api` against this OpenA4 | wrong OpenA4 version or Lua API | missing or mismatched dependencies (the mod is checked alone) |
 | `art` | the files below `hd/` ([HD art and palette colours](/open-atrain4/modding/hd-colours/)): path, PNG format, alpha, size a multiple of the scale (the exact size and the palette are checked when the game loads the art) | each bad file | — |
+| `assets` | fonts, sounds and music ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#what-the-files-must-look-like)): font names, sheet size and metrics, sound formats (WAV, Ogg Vorbis, CD-format FLAC), sample rate, length, music track names | each bad file | characters and umlauts a font leaves out (the game font's glyphs are drawn for them) |
 | `rules` | every file of `contents.rules`: known keys, whole numbers, inside each key's range ([rule-patches.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rule-patches.md)) | each rejected file with the key and value | a key set by two of your files |
-| `texts` | `texts/en.json` and `texts/de.json`: format, keys, characters of the game font ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#texts)) | each rejected text | — |
+| `texts` | `texts/en.json` and `texts/de.json`: format, keys, characters of the game font, the ids and fit of `remake` texts and the message box fit of `messages` ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#texts)) | each rejected text | — |
 | `maps` | every `maps/<folder>/map.json` and the original-map guard ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#new-maps)) | each rejected map | — |
 | `scripts` | the sim and ui scripts load in the game's sandbox: syntax, `require` of your files, registration of hooks, the main script within the budget | the Lua error with its traceback | — |
 | `lint` | every `.lua` file against the rules below; the literal text keys against `texts/en.json` | see the table | see the table |
 | `determinism` | the sim script plays a test game ([below](#the-determinism-run)) | the first difference, script errors during the run | refused effects |
 
 What it cannot check without the game data, so the game checks it when it loads the mod (and logs every problem):
-rule values against your own `_.EXE` (the check uses the ranges only), whether a replaced picture or sound has the size
-and palette of the original it replaces, whether a replaced game text fits its window, and the map files themselves
+rule values against your own `_.EXE` (the check uses the ranges only), whether a replaced picture has the size
+and palette of the original it replaces, whether a replaced game text (`fmt`) fits its window, and the map files themselves
 (run the map editor's validator, [map-rules.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/map-rules.md), on your map folder).
 
 ## The determinism run

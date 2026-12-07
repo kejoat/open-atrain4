@@ -37,8 +37,8 @@ installed now.
 | [mod-check.md](mod-check.md) | checking and packaging a mod: `openA4-cli mod check` |
 | [example-monthly-subsidy.md](example-monthly-subsidy.md) | a Lua mod explained line by line |
 
-The sample mods are in [`examples/mods`](../../examples/mods/README.md): `cheap_stations` (rule patch and texts) and
-`loyalty_bonus` (Lua). Both are CC0: copy them as the start of your own mod.
+The sample mods are in [`examples/mods`](../../examples/mods/README.md): `cheap_stations` (rule patch and texts),
+`loyalty_bonus` (Lua), `hd_colours` (HD art) and `sound_and_type` (font, sounds, music, texts). All are CC0: copy them as the start of your own mod.
 
 ## What may not be in a mod
 

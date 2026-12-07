@@ -324,11 +324,11 @@ the imported game data, in load order; the last layer wins per item.
 | Area | Override point | Format in the mod | Validation |
 |---|---|---|---|
 | Rule values | `RuleSet` keys, e.g. `economy.tax.income_divisor`, `economy.bank.limit_factor` (7/10), `economy.bank.rate_clamp`, `economy.win_cash`, `transport.model.<m>.price/fare/capacity/speed_delay` (transport.md 2.3), construction prices (3.8), `city.growth_budget_cap` (30,000), `market.index_clamp`, `newgame.cash` (economy.md 12), news tables A/CE/CJ and the random pool (city-and-market.md 6.1) | `rules/*.json`: `{ "set": { "<key>": value } }` | key exists, type, range; **range = what the original's field can hold** (u8/u16/i32), so files stay loadable in DOSBox |
-| Texts | `A4.FMT` window/message strings by window and record id, model names, own mod texts | `texts/<lang>.json` (lang `de`, `en`) | encoding to the game font's character set, length fits the window field |
+| Texts | `A4.FMT` window/message strings by window and record id, the remake's own texts by id, own mod texts | `texts/<lang>.json` (lang `de`, `en`; `fmt`, `messages`, `remake`, `mod`) | encoding to the game font's character set, length fits the window field, messages fit the box (`ui::message_text_fits` / `message_record_fits`), placeholders |
 | Pictures | `.256` pictures by file name, palettes (`.COL` bank, `.PAL`) | indexed PNG, same size as the original, the original's palette | size, colour type, palette match |
 | Sprites | map sprites by sheet and index (formats/sprites.md) | indexed PNG per sprite | size per slot, transparency index |
-| Fonts | glyphs of `ASC08?`/`ASC16?` | 1-bit PNG sheet | glyph grid |
-| Sounds, music | VOC by name, CD tracks | WAV/FLAC (OGG if the audio module gains a decoder) | length, sample format |
+| Fonts | glyphs of `ASC08?`/`ASC16?` | 1-bit PNG sheet, optional metrics `fonts/<FILE>.json` (cell height, the sheet's characters) | glyph grid, characters of the font; missing glyphs fall back to the game font |
+| Sounds, music | VOC and `.CD` voices by name, CD tracks 02..13 | WAV, Ogg Vorbis, CD-format FLAC | length, sample format, rate; loudness normalised at playback |
 | Maps | new map folders (original 16-file set + `map.json` with name/description de/en) | `maps/<folder>/` | the original map validator (M5); file hashes must **not** match any known original map |
 
 **Built (M8.5):** `src/content` `vfs.hpp` (layers, D3 content classes: maps/rules/scripts are game content, the rest
@@ -346,8 +346,19 @@ true colour follows the palette effects through an anchor index (design [`hd-art
 **Built (2026-12-06):** the game applies cosmetic mods itself (`app::GameArt`: palettes, pictures, map sprites of the
 enabled mods in load order, replaced in place, again when the mod manager's selection changes, also in a running game;
 never recorded in saves) and shows HD art in the window as layers under the 8-bit canvas (`ui::LayerPlane`,
-`app::HdComposer`, `platform::Window::present` with under-layers; design [`hd-art.md`](hd-art.md) 5.1). Fonts, sounds
-and texts of mods are still applied by the asset viewer only.
+`app::HdComposer`, `platform::Window::present` with under-layers; design [`hd-art.md`](hd-art.md) 5.1).
+
+**Built (issue #26):** fonts, sounds, music and texts in the game, all cosmetic (D3 (c)): `app::GameArt` keeps the
+four fonts and `A4.FMT`, `DIALH.TXT`, `PNAME.TXT` and replaces them in place (game texts in the menu language,
+`ArtSource::set_text_language`); the remake's own texts (`app::Text`) are replaced by id through
+`app::set_text_overrides` after `app::check_mod_texts` (ids, placeholders, caption length, message box fit), the
+same check `mod check` runs. Fonts: `content::read_font_sheet` with optional metrics (`mods::parse_font_metrics`;
+the JSON reader lives in `mods`), glyphs the sheet leaves out keep the game font's. Sounds and music:
+`content/sound_file.hpp` (WAV, Ogg Vorbis via libvorbisfile, CD-format FLAC; per layer WAV > Ogg > FLAC);
+`audio::SoundBoard` takes clips and tracks from `audio::ModSounds` (GameArt), normalises a clip to the RMS of the
+original it replaces and music to -16 dBFS RMS (at most +12 dB, peak -1 dBFS), converts music to CD format and
+decodes it on the worker thread (a broken file: the CD track). `mod check` stage `assets`
+(`mods::check_mod_assets`). Classic loads no mod (#87), so everything is the original there.
 
 Rules: rule patches are merged in load order; two mods setting the same key is a **conflict warning** in the browser
 (the later mod wins). The final `RuleSet` is serialized canonically and hashed (SHA-256) = **effective rules hash**;

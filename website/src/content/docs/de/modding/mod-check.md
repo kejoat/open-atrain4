@@ -57,16 +57,17 @@ my_mods/lost_state: FAILED, 1 error(s), 1 warning(s)
 | `package` | die [Paketregeln](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/packages.md#what-a-package-may-contain) (Dateitypen, Pfade, Zip-Grenzen, keine Originaldateien) und `mod.json` gegen die [Manifest-Regeln](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/manifest.md) | jedes Problem; die späteren Stufen brauchen ein gültiges Paket | — |
 | `compat` | der `game`-Bereich und `api` des Mods gegen dieses OpenA4 | falsche OpenA4-Version oder Lua-API | fehlende oder nicht passende Abhängigkeiten (der Mod wird allein geprüft) |
 | `art` | die Dateien unter `hd/` ([HD-Grafik und Palettenfarben](/open-atrain4/de/modding/hd-colours/)): Pfad, PNG-Format, Alpha, Größe ein Vielfaches des Maßstabs (die genaue Größe und die Palette prüft das Spiel beim Laden) | jede fehlerhafte Datei | — |
+| `assets` | Schriften, Klänge und Musik ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#what-the-files-must-look-like)): Schriftnamen, Größe des Zeichenblatts und Metrik, Klangformate (WAV, Ogg Vorbis, FLAC im CD-Format), Abtastrate, Länge, Namen der Musikstücke | jede fehlerhafte Datei | Zeichen und Umlaute, die eine Schrift auslässt (dafür zeichnet das Spiel die Glyphen der Spielschrift) |
 | `rules` | jede Datei aus `contents.rules`: bekannte Schlüssel, ganze Zahlen, im Bereich des Schlüssels ([rule-patches.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rule-patches.md)) | jede abgelehnte Datei mit Schlüssel und Wert | ein Schlüssel, den zwei eigene Dateien setzen |
-| `texts` | `texts/en.json` und `texts/de.json`: Format, Schlüssel, Zeichen der Spielschrift ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#texts)) | jeder abgelehnte Text | — |
+| `texts` | `texts/en.json` und `texts/de.json`: Format, Schlüssel, Zeichen der Spielschrift, Kennungen und Länge der `remake`-Texte und ob `messages` ins Meldungsfenster passen ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#texts)) | jeder abgelehnte Text | — |
 | `maps` | jede `maps/<folder>/map.json` und die Prüfung auf Original-Karten ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#new-maps)) | jede abgelehnte Karte | — |
 | `scripts` | die sim- und ui-Skripte laden in der Sandbox des Spiels: Syntax, `require` eigener Dateien, Anmeldung der Hooks, das Hauptskript im Budget | der Lua-Fehler mit Traceback | — |
 | `lint` | jede `.lua`-Datei gegen die Regeln unten; die Textschlüssel im Quelltext gegen `texts/en.json` | siehe Tabelle | siehe Tabelle |
 | `determinism` | das sim-Skript spielt ein Testspiel ([unten](#der-determinismus-lauf)) | der erste Unterschied, Skriptfehler während des Laufs | abgelehnte Effekte |
 
 Was ohne die Spieldaten nicht geprüft werden kann und deshalb das Spiel beim Laden des Mods prüft (und jedes Problem
-loggt): Regelwerte gegen die eigene `_.EXE` (die Prüfung benutzt nur die Bereiche), ob ein ersetztes Bild oder ein
-ersetzter Klang Größe und Palette des Originals hat, ob ein ersetzter Spieltext in sein Fenster passt, und die
+loggt): Regelwerte gegen die eigene `_.EXE` (die Prüfung benutzt nur die Bereiche), ob ein ersetztes Bild
+Größe und Palette des Originals hat, ob ein ersetzter Spieltext (`fmt`) in sein Fenster passt, und die
 Kartendateien selbst (den Validator des Karteneditors, [map-rules.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/map-rules.md), auf den Kartenordner anwenden).
 
 ## Der Determinismus-Lauf

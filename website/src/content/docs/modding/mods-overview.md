@@ -17,7 +17,7 @@ New here? Start with **[Getting started](/open-atrain4/modding/getting-started/)
 | Kind | What it changes | Needs code? | Pages |
 |---|---|---|---|
 | Rule patch | prices, fares, upkeep, taxes, loan limits, stock market, news timers ... | no | [rule-patches.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rule-patches.md), [rules.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rules.md) |
-| Assets and texts | pictures, sprites, palettes, sounds, the game's texts, your own texts | no | [assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md) |
+| Assets and texts | pictures, sprites, palettes, fonts, sounds, music, the game's and the remake's texts, your own texts | no | [assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md) |
 | Maps | new maps for the new-game list | no (the map editor makes them) | [assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#new-maps), [map-rules.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/map-rules.md) |
 | Lua script (sim) | reacts to game events (a month starts, a tax is paid ...) and changes money, the bank, news, town growth | Lua | [scripting.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md), [lua-api.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/lua-api.md), [determinism.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/determinism.md) |
 | Lua script (ui) | messages, entries in the Extras menu, simple dialogs, player commands | Lua | [scripting.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md), [lua-api.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/lua-api.md) |
@@ -43,8 +43,8 @@ installed now.
 | [Checking a mod](/open-atrain4/modding/mod-check/) | checking and packaging a mod: `openA4-cli mod check` |
 | [example-monthly-subsidy.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/example-monthly-subsidy.md) | a Lua mod explained line by line |
 
-The sample mods are in [`examples/mods`](https://github.com/kejoat/open-atrain4/blob/main/examples/mods/README.md): `cheap_stations` (rule patch and texts) and
-`loyalty_bonus` (Lua). Both are CC0: copy them as the start of your own mod.
+The sample mods are in [`examples/mods`](https://github.com/kejoat/open-atrain4/blob/main/examples/mods/README.md): `cheap_stations` (rule patch and texts),
+`loyalty_bonus` (Lua), `hd_colours` (HD art) and `sound_and_type` (font, sounds, music, texts). All are CC0: copy them as the start of your own mod.
 
 ## What may not be in a mod
 

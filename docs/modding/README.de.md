@@ -23,8 +23,8 @@ richten sich nach den Mods, die gerade installiert sind.
 
 Die Referenzseiten (mod.json, Regelschlüssel, Lua-API, Determinismus, `mod check`) gibt es nur auf Englisch; die
 Übersicht aller Seiten steht in [README.md](README.md#all-pages). Die Beispiel-Mods liegen in
-[`examples/mods`](../../examples/mods/README.de.md): `cheap_stations` (Regel-Patch und Texte) und `loyalty_bonus`
-(Lua). Beide sind CC0: Kopieren und als Grundlage für einen eigenen Mod nehmen.
+[`examples/mods`](../../examples/mods/README.de.md): `cheap_stations` (Regel-Patch und Texte), `loyalty_bonus`
+(Lua), `hd_colours` (HD-Grafik) und `sound_and_type` (Schrift, Klänge, Musik, Texte). Alle sind CC0: Kopieren und als Grundlage für einen eigenen Mod nehmen.
 
 ## Was nicht in einen Mod gehört
 

@@ -15,6 +15,7 @@ distributions. What each library is used for: [docs/building.md](docs/building.m
 | libdwarf | debug information for cpptrace (Linux) | LGPL-2.1 (static; the complete OpenA4 source is available under the AGPL, so it can be relinked) | Linux |
 | zstd | compressed debug sections (Linux, via libdwarf) | BSD-3-Clause | Linux |
 | libFLAC, libogg | CD music as FLAC (import and playback) | BSD-3-Clause | all packages |
+| libvorbis | Ogg Vorbis sounds and music of mods | BSD-3-Clause | all packages |
 | libzip | mod packages | BSD-3-Clause (text below) | all packages |
 | zlib | deflate | zlib (text below) | all packages |
 | stb (`stb_image_write.h`) | PNG and JPEG files of the BMP button | public domain / MIT (dual, the file carries both) | all packages |

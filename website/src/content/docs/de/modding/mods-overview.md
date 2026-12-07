@@ -18,7 +18,7 @@ Schritt für Schritt.
 | Art | Was sie ändert | Code nötig? | Seiten (englisch) |
 |---|---|---|---|
 | Regel-Patch | Preise, Fahrpreise, Unterhalt, Steuern, Kreditgrenzen, Börse, News-Zeiten ... | nein | [rule-patches.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rule-patches.md), [rules.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rules.md) |
-| Grafik und Texte | Bilder, Sprites, Paletten, Klänge, die Texte des Spiels, eigene Texte | nein | [assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md) |
+| Grafik und Texte | Bilder, Sprites, Paletten, Schriften, Klänge, Musik, die Texte des Spiels und des Remakes, eigene Texte | nein | [assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md) |
 | Karten | neue Karten in der Liste für ein neues Spiel | nein (der Karteneditor erstellt sie) | [assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#new-maps), [map-rules.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/map-rules.md) |
 | Lua-Skript (sim) | reagiert auf Ereignisse (ein Monat beginnt, Steuern werden bezahlt ...) und ändert Geld, Bank, News, Stadtwachstum | Lua | [scripting.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md), [lua-api.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/lua-api.md), [determinism.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/determinism.md) |
 | Lua-Skript (ui) | Meldungen, Einträge im Extras-Menü, einfache Dialoge, Spielerbefehle | Lua | [scripting.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md), [lua-api.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/lua-api.md) |
@@ -29,8 +29,8 @@ richten sich nach den Mods, die gerade installiert sind.
 
 Die Referenzseiten (mod.json, Regelschlüssel, Lua-API, Determinismus, `mod check`) gibt es nur auf Englisch; die
 Übersicht aller Seiten steht in [englischen Übersicht](/open-atrain4/modding/mods-overview/#all-pages). Die Beispiel-Mods liegen in
-[`examples/mods`](https://github.com/kejoat/open-atrain4/blob/main/examples/mods/README.de.md): `cheap_stations` (Regel-Patch und Texte) und `loyalty_bonus`
-(Lua). Beide sind CC0: Kopieren und als Grundlage für einen eigenen Mod nehmen.
+[`examples/mods`](https://github.com/kejoat/open-atrain4/blob/main/examples/mods/README.de.md): `cheap_stations` (Regel-Patch und Texte), `loyalty_bonus`
+(Lua), `hd_colours` (HD-Grafik) und `sound_and_type` (Schrift, Klänge, Musik, Texte). Alle sind CC0: Kopieren und als Grundlage für einen eigenen Mod nehmen.
 
 ## Was nicht in einen Mod gehört
 
