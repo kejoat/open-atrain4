@@ -400,7 +400,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         print(stderr, "openA4: --save-as and --editor-mode are editor options (use them with --editor)\n");
         return kExitUsage;
     }
-    if (o.editor && (o.press != 0 || !o.press_window.empty())) {
+    if (o.editor && (!o.press.empty() || !o.press_window.empty())) {
         print(stderr, "openA4: --press is not supported with --editor (use --editor-mode for its modes)\n");
         return kExitUsage;
     }

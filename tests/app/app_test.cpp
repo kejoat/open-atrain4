@@ -3041,7 +3041,8 @@ TEST_CASE("rule pages: the demolish-town switch is a construction tweak, titled 
     for (const app::Language lang : {app::Language::de, app::Language::en}) {
         CAPTURE(app::language_code(lang));
         const std::string caption = app::to_small_text(app::rule_option_label("tweak.demolish_town", lang));
-        CHECK_FALSE(app::rule_heading(caption, "").small);
+        const app::RuleHeading h = app::rule_heading(caption, "");  // fits the large font (#176)
+        CHECK(h.width <= h.room);
         sim::RuleOptions opts;
         app::Extras ex;
         const app::RulePage page(opts, lang, false, app::RuleMode::tweaks, nullptr, &ex);

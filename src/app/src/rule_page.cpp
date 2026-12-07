@@ -102,7 +102,7 @@ constexpr std::array kLabels{
     Label{"tweak.player_portals", "Eigene Kartenportale", "Own map-edge portals"},
     Label{"tweak.player_portals.amount", "Grundgebühr", "Base fee"},
     Label{"tweak.player_portals.class.amount", "Je Stadtgrößenstufe", "Per city size class"},
-    Label{"tweak.land_content_surcharge", "Aufpreis bebautes Land", "Surcharge on used land"},
+    Label{"tweak.land_content_surcharge", "Bebautes Land teurer", "Surcharge on used land"},
     Label{"tweak.land_content_surcharge.field.percent", "Feld, Prozent", "Field, percent"},
     Label{"tweak.land_content_surcharge.house.percent", "Haus, Prozent", "House, percent"},
     Label{"tweak.demolish_town", "Stadt abreißen", "Demolish the town"},

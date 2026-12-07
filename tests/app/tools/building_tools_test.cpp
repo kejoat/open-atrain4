@@ -1644,6 +1644,7 @@ TEST_CASE("land tool: the hover shows the original's preview in Classic and the 
         CHECK(cash - ctx.world.state.cash == *mixed);
         ctx.click(cell_point(far), ui::Button::right);
         CHECK(ctx.manager.empty());
+    }
 }
 
 TEST_CASE("level keys: Q / E change the view level of the building, land and demolish tools (#198)",

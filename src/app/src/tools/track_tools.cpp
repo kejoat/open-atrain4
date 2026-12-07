@@ -505,8 +505,7 @@ private:
         // #199: with tweak.monorail_any_platform every track of an elevated station is a valid start.
         const tr::Network* net = ctx.network();
         const bool any = net != nullptr && tr::monorail_any_platform_on(net->rules);
-        ctx.own_message_as(kSiteManager,
-                          text(any ? Text::monorail_start_any : Text::monorail_start, ctx.language()));
+        ctx.own_message_as(kSiteManager, text(any ? Text::monorail_start_any : Text::monorail_start, ctx.language()));
         return true;
     }
 

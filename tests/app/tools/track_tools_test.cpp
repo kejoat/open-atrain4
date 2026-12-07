@@ -795,6 +795,7 @@ TEST_CASE("track tools: the bridge window's price field - empty while idle, no '
         CHECK(field_ink(ctx, 198) == std::vector<std::int32_t>{108});
         ctx.click(cell_point({38, 60}), ui::Button::right);
         CHECK(ctx.manager.empty());
+    }
 }
 
 TEST_CASE("track tools: with S-Bahn any platform on, Modern names any platform of an elevated station (#199)",
@@ -817,7 +818,8 @@ TEST_CASE("track tools: with S-Bahn any platform on, Modern names any platform o
         CAPTURE(app::language_code(lang));
         CHECK(ui::message_text_fits(app::text(app::Text::monorail_start_any, lang)));
         const std::string caption = app::to_small_text(app::rule_option_label("tweak.monorail_any_platform", lang));
-        CHECK_FALSE(app::rule_heading(caption, "").small);
+        const app::RuleHeading h = app::rule_heading(caption, "");  // fits the large font (#176)
+        CHECK(h.width <= h.room);
     }
 }
 
