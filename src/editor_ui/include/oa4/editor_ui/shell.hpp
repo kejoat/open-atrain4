@@ -360,7 +360,7 @@ private:
     std::uint32_t dock_id_ = 0;
     bool layout_built_ = false;
     bool reset_layout_ = false;
-    int layout_scale_ = 0;  // panel scale the dock layout was built for
+    int layout_scale_ = 0;           // panel scale the dock layout was built for
     std::optional<Action> pending_;  // waits for "discard changes?"
     bool open_dialog_ = false;
     bool save_dialog_ = false;
