@@ -197,20 +197,20 @@ ManifestHeader read_manifest_header(const fs::path& manifest) {
     std::ifstream in(manifest);
     std::string line;
     for (int n = 0; n < 64 && std::getline(in, line); ++n) {  // the header comes before the file lines
-        if (!line.empty() && line.back() == '') {
+        if (!line.empty() && line.back() == '\r') {
             line.pop_back();
-    }
-    if (line.starts_with("priority	")) {
-        try {
-            h.priority = std::stoi(line.substr(9));
-        } catch (const std::exception&) {
-            OA4_LOG_WARN("viewer", "{}: priority '{}' is not a number", manifest.string(), line.substr(9));
         }
-    } else if (line.starts_with("language	")) {
-        h.language = line.substr(9);
+        if (line.starts_with("priority\t")) {
+            try {
+                h.priority = std::stoi(line.substr(9));
+            } catch (const std::exception&) {
+                OA4_LOG_WARN("viewer", "{}: priority '{}' is not a number", manifest.string(), line.substr(9));
+            }
+        } else if (line.starts_with("language\t")) {
+            h.language = line.substr(9);
+        }
     }
-}
-return h;
+    return h;
 }
 
 }  // namespace
