@@ -1,11 +1,10 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
 // NACHRICHT, TAG/NACHT; chosen button green with white text). In the Classic canvas that is all. Otherwise the content
 // continues below a rule with the remake's own options in the same look (on/off sections in rows of two: language,
-// canvas, scrolling, build preview, auto-connect of slopes, super project on the main map, title edge fill, one-click
-// messages, the full edge areas, right click closes the sub-menu, the Börse refresh, the news
-// animations, build over, super-project build over; then the
-// volume row), and the window scrolls as a whole with one scroll column along its full height (issue #36, owner
-// decision): arrows, or the mouse wheel anywhere over the window. The content is drawn off screen and the visible
+// scrolling, build preview, title edge fill, one-click messages, the full edge areas, right click closes the sub-menu,
+// the Börse refresh, the videos and news animations; then the volume row; the rule-changing extras are on the
+// SPIELREGELN page, #101), and the window scrolls as a whole with one scroll column along its full height (issue #36,
+// owner decision): arrows, or the mouse wheel anywhere over the window. The content is drawn off screen and the visible
 // slice is copied into the window, so any new section simply appears in the list. The records come from the player's
 // A4.FMT; without window 93 there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record
 // index, so the original's buttons keep the ids of the original (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE
@@ -40,7 +39,29 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
-constexpr int kExtraSections = 18;  // build over and super-project build over change rules; the last: better menus
+// The remake's on/off sections in display order. The rule-changing extras are on the SPIELREGELN page (#101).
+enum class Section : std::uint8_t {
+    language,
+    smooth_scrolling,
+    edge_scrolling,
+    wheel,
+    drag_scrolling,
+    ghost_preview,
+    title_edge_fill,
+    one_click_messages,
+    full_system_button,
+    right_click_menu,
+    boerse_refresh,
+    mux_videos,
+    news_animations,
+    better_menus,
+};
+constexpr std::array kSections{
+    Section::language,           Section::smooth_scrolling, Section::edge_scrolling,  Section::wheel,
+    Section::drag_scrolling,     Section::ghost_preview,    Section::title_edge_fill, Section::one_click_messages,
+    Section::full_system_button, Section::right_click_menu, Section::boerse_refresh,  Section::mux_videos,
+    Section::news_animations,    Section::better_menus};
+constexpr int kExtraSections = static_cast<int>(kSections.size());
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 // The last row of the content holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
 // settings_changed() hands them to the sound board and saves): a caption, then a - button, the value and a + button,
@@ -344,60 +365,48 @@ private:
 
     static void set_extra(Settings& s, int section, bool left) {
         Extras& x = s.extras;
-        switch (section) {
-            case 0:
+        switch (kSections.at(static_cast<std::size_t>(section))) {
+            case Section::language:
                 s.language = left ? Language::de : Language::en;
                 break;
-            case 1:
+            case Section::smooth_scrolling:
                 x.smooth_scrolling = left;
                 break;
-            case 2:
+            case Section::edge_scrolling:
                 x.edge_scrolling = left;
                 break;
-            case 3:
+            case Section::wheel:
                 x.wheel = left ? WheelMode::zoom : WheelMode::scroll;
                 break;
-            case 4:
+            case Section::drag_scrolling:
                 x.drag_scrolling = left;
                 break;
-            case 5:
+            case Section::ghost_preview:
                 x.ghost_preview = left;
                 break;
-            case 6:
-                x.auto_connect = left;
-                break;
-            case 7:
-                x.project_map = left;
-                break;
-            case 8:
+            case Section::title_edge_fill:
                 x.title_edge_fill = left;
                 break;
-            case 9:
+            case Section::one_click_messages:
                 x.one_click_messages = left;
                 break;
-            case 10:
+            case Section::full_system_button:
                 x.full_system_button = left;
                 break;
-            case 11:
+            case Section::right_click_menu:
                 x.right_click_closes_menu = left;
                 break;
-            case 12:
+            case Section::boerse_refresh:
                 x.boerse_refresh = left;
                 break;
-            case 13:
+            case Section::mux_videos:
                 s.mux_videos = left;
                 break;
-            case 14:
+            case Section::news_animations:
                 // The original's /NV as a setting; Classic leaves it alone (the vanilla original plays them).
                 s.news_videos = left;
                 break;
-            case 15:
-                x.build_over = left;
-                break;
-            case 16:
-                x.sp_build_over = left;
-                break;
-            default:
+            case Section::better_menus:
                 x.better_menus = left;
                 break;
         }
@@ -431,26 +440,39 @@ private:
             set_layout(std::move(records), kWidth, kOriginalHeight);
             return;
         }
-        const std::array<ExtraSection, kExtraSections> sections{{
-            {Text::language, lang == Language::de, Text::language_name, Text::language_name},
-            {Text::smooth_scrolling, e.smooth_scrolling, Text::on, Text::off},
-            {Text::edge_scrolling, e.edge_scrolling, Text::on, Text::off},
-            {Text::mouse_wheel, e.wheel == WheelMode::zoom, Text::wheel_zoom, Text::wheel_scroll},
-            {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off},
-            {Text::ghost_preview, e.ghost_preview, Text::on, Text::off},
-            {Text::auto_connect, e.auto_connect, Text::on, Text::off},
-            {Text::project_map, e.project_map, Text::on, Text::off},
-            {Text::title_edge_fill, e.title_edge_fill, Text::on, Text::off},
-            {Text::one_click_messages, e.one_click_messages, Text::on, Text::off},
-            {Text::full_system_button, e.full_system_button, Text::on, Text::off},
-            {Text::right_click_menu, e.right_click_closes_menu, Text::on, Text::off},
-            {Text::boerse_refresh, e.boerse_refresh, Text::on, Text::off},
-            {Text::mux_videos, s.mux_videos, Text::on, Text::off},
-            {Text::news_animations, s.news_videos, Text::on, Text::off},
-            {Text::build_over, e.build_over, Text::on, Text::off},
-            {Text::sp_build_over, e.sp_build_over, Text::on, Text::off},
-            {Text::better_menus, e.better_menus, Text::on, Text::off},
-        }};
+        const auto section = [&](Section k) -> ExtraSection {
+            switch (k) {
+                case Section::language:
+                    return {Text::language, lang == Language::de, Text::language_name, Text::language_name};
+                case Section::smooth_scrolling:
+                    return {Text::smooth_scrolling, e.smooth_scrolling, Text::on, Text::off};
+                case Section::edge_scrolling:
+                    return {Text::edge_scrolling, e.edge_scrolling, Text::on, Text::off};
+                case Section::wheel:
+                    return {Text::mouse_wheel, e.wheel == WheelMode::zoom, Text::wheel_zoom, Text::wheel_scroll};
+                case Section::drag_scrolling:
+                    return {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off};
+                case Section::ghost_preview:
+                    return {Text::ghost_preview, e.ghost_preview, Text::on, Text::off};
+                case Section::title_edge_fill:
+                    return {Text::title_edge_fill, e.title_edge_fill, Text::on, Text::off};
+                case Section::one_click_messages:
+                    return {Text::one_click_messages, e.one_click_messages, Text::on, Text::off};
+                case Section::full_system_button:
+                    return {Text::full_system_button, e.full_system_button, Text::on, Text::off};
+                case Section::right_click_menu:
+                    return {Text::right_click_menu, e.right_click_closes_menu, Text::on, Text::off};
+                case Section::boerse_refresh:
+                    return {Text::boerse_refresh, e.boerse_refresh, Text::on, Text::off};
+                case Section::mux_videos:
+                    return {Text::mux_videos, s.mux_videos, Text::on, Text::off};
+                case Section::news_animations:
+                    break;
+                case Section::better_menus:
+                    return {Text::better_menus, e.better_menus, Text::on, Text::off};
+            }
+            return {Text::news_animations, s.news_videos, Text::on, Text::off};
+        };
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
         // Volumes: caption, then - / value / + in one row (the value is a bar, not a button).
         const std::array<std::pair<Text, int>, kVolumeSections> volumes{
@@ -473,7 +495,7 @@ private:
         }
         // The sections in rows of two (the last row of an odd count has one).
         for (int k = 0; k < kExtraSections; ++k) {
-            const ExtraSection& sec = sections[static_cast<std::size_t>(k)];
+            const ExtraSection sec = section(kSections[static_cast<std::size_t>(k)]);
             const std::int32_t x = 8 + (k % 2) * (kExtraColumnW + kExtraColumnGap);
             const std::int32_t y = kExtrasY + kExtrasPitch * (k / 2);
             const std::string caption = to_small_text(text(sec.caption, lang));

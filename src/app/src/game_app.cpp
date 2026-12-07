@@ -2664,8 +2664,11 @@ void GameApp::open_rules(RuleMode mode) {
     if (running) {
         rules_view_ = session_->rules();
     }
+    // The rule-changing remake extras sit on the tweaks page (#101), switchable also in a running game; never in
+    // Classic.
+    Extras* extras = settings_.extras.classic_canvas ? nullptr : &settings_.extras;
     rules_page_ = std::make_unique<RulePage>(running ? rules_view_ : new_rules_, language(), running, mode,
-                                             running ? nullptr : &new_fixes_profile_);
+                                             running ? nullptr : &new_fixes_profile_, extras);
     rules_scroll_ = 0;
     rules_sel_ = 0;
     OA4_LOG_INFO("app", "{} page, {}", mode == RuleMode::fixes ? "bug fixes" : "gameplay tweaks",
@@ -2775,7 +2778,8 @@ ModalWindow GameApp::rules_window() {
         } else if (!rules_page_->editing() && (code == 'i' || code == 'I')) {
             const std::vector<RuleRow> rows = rules_page_->rows();
             rules_select(0);
-            if (static_cast<std::size_t>(rules_sel_) < rows.size() && rows[static_cast<std::size_t>(rules_sel_)].info) {
+            if (static_cast<std::size_t>(rules_sel_) < rows.size() &&
+                !rows[static_cast<std::size_t>(rules_sel_)].id.empty()) {
                 detail_row_ = rules_sel_;
                 return WindowAction::close;
             }
@@ -2798,9 +2802,9 @@ ModalWindow GameApp::rule_detail_window(std::size_t row) {
     const std::vector<RuleRow> rows = rules_page_->rows();
     std::string label;
     std::string body;
-    if (row < rows.size() && rows[row].info != nullptr) {
+    if (row < rows.size() && !rows[row].id.empty()) {
         label = rows[row].label;
-        body = rule_option_detail(rows[row].info->id, language());
+        body = rule_option_detail(rows[row].id, language());
     }
     std::vector<std::string> lines{label,
                                    std::string{}};  // the caption font has no umlauts, so the name is the first line
@@ -2875,6 +2879,7 @@ void GameApp::rules_remember() {
 
 bool GameApp::rules_click(std::int32_t id) {
     bool close = false;
+    const Extras extras_before = settings_.extras;
     rules_page_->finish_edit();  // a click elsewhere commits the field being typed (#104)
     if (id >= kRuleRowFirst && id < kRuleRowFirst + 2 * kRuleSlots) {
         // Value button 1001 + 2 slot (odd), info button 1002 + 2 slot (even): both belong to `slot`.
@@ -2884,7 +2889,7 @@ bool GameApp::rules_click(std::int32_t id) {
             rules_sel_ = static_cast<int>(idx);
             if ((id & 1) != 0) {
                 rules_page_->activate(rows[idx]);
-            } else if (rows[idx].info != nullptr) {
+            } else if (!rows[idx].id.empty()) {
                 detail_row_ = rules_sel_;
                 close = true;
             }
@@ -2903,6 +2908,9 @@ bool GameApp::rules_click(std::int32_t id) {
         close = true;
     }
     rules_remember();
+    if (rules_page_->read_only() && settings_.extras != extras_before) {
+        settings_changed();  // a remake extra in a running game: stored at once like Optionen
+    }
     if (!close) {
         rules_scroll(0);  // the list may have become shorter
         refresh_window(rules_window());

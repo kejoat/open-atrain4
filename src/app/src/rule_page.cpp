@@ -84,7 +84,47 @@ constexpr std::array kLabels{
     Label{"tweak.real_time_rng", "Echtzeit-Zufall", "Real-time random"},
     Label{"tweak.full_share_volume", "Volle Aktienmengen", "Full share volumes"},
     Label{"tweak.unlimited_catalogue", "Unbegrenzter Katalog", "Unlimited catalogue"},
+    Label{kExtraAutoConnect, "Rampen anschließen", "Auto-connect ramps"},
+    Label{kExtraProjectMap, "Projekt auf Karte", "Project on map"},
+    Label{kExtraBuildOver, "Überbauen (Shift)", "Build over (Shift)"},
+    Label{kExtraSpBuildOver, "Projekt überbauen", "Project builds over"},
 };
+
+// The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
+struct TweakGroup {
+    std::string_view de;
+    std::string_view en;
+    std::array<std::string_view, 5> ids;
+};
+
+constexpr std::array kTweakGroups{
+    TweakGroup{"Wirtschaft",
+               "Economy",
+               {"tweak.bank_always_open", "tweak.no_tax", "tweak.monthly_payment", "tweak.start_capital",
+                "tweak.higher_loan_limit"}},
+    TweakGroup{"Börse", "Stock market", {"tweak.full_share_volume"}},
+    TweakGroup{"Bau",
+               "Construction",
+               {kExtraAutoConnect, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap, "tweak.unlimited_catalogue"}},
+    TweakGroup{"Spielablauf", "Game", {"tweak.real_time_rng"}},
+};
+
+// The extras' switches in Settings::extras.
+bool* extra_flag(Extras& e, std::string_view id) noexcept {
+    if (id == kExtraAutoConnect) {
+        return &e.auto_connect;
+    }
+    if (id == kExtraProjectMap) {
+        return &e.project_map;
+    }
+    if (id == kExtraBuildOver) {
+        return &e.build_over;
+    }
+    if (id == kExtraSpBuildOver) {
+        return &e.sp_build_over;
+    }
+    return nullptr;
+}
 
 // One entry per option: the quirk of the original and what the option changes (ORIGINAL / FIX or TWEAK paragraphs).
 struct Detail {
@@ -418,6 +458,38 @@ constexpr std::array kDetails{
            "refuses further building.\n"
            "TWEAK: The catalogue grows as needed. Maps and saves with more than 511 stacks are remake-only: the "
            "original shows the slot as empty."},
+    Detail{kExtraAutoConnect,
+           "ORIGINAL: Eine Rampe neben einem Straßen- oder Gleisende, das keine Seite zu ihr hat, bleibt ohne "
+           "Anschluss.\n"
+           "ÄNDERUNG: Die Rampe öffnet dieses Ende. Die Endstücke kosten wie beim Ziehen.",
+           "ORIGINAL: A slope next to a road or track end that has no side toward it stays unconnected.\n"
+           "TWEAK: The slope opens that end. The end pieces cost as when dragged."},
+    Detail{kExtraProjectMap,
+           "ORIGINAL: Die Strecke eines Superprojekts wird nur auf der kleinen Karte des Projektfensters gewählt.\n"
+           "ÄNDERUNG: Sie lässt sich auch über ein Feld der Hauptkarte wählen, R dreht die Richtung. Regeln und "
+           "Preis bleiben gleich.",
+           "ORIGINAL: The line of a Super Project is picked on the project window's small map only.\n"
+           "TWEAK: It can also be picked through a cell of the main map, R turns the direction. Rules and price stay "
+           "the same."},
+    Detail{kExtraBuildOver,
+           "ORIGINAL: Gebäude, die Ihnen nicht gehören (Hotels, Läden, Häuser, Bürotürme), blockieren den Bauplatz.\n"
+           "ÄNDERUNG: Mit gedrückter Umschalttaste ersetzt das Bauwerkzeug solche einzelligen Gebäude.\n"
+           "KOSTEN: Das neue Gebäude, der Kauf der ersetzten zum Marktwert, ihr Abriss und das Land; das Preisfeld "
+           "zeigt die Summe. Ein Spiel, in dem Sie es nutzen, gilt als Remake-Spiel.",
+           "ORIGINAL: Buildings you do not own (hotels, shops, houses, office towers) block the site.\n"
+           "TWEAK: With Shift held the building tool replaces such single-cell buildings.\n"
+           "COST: The new building, buying the replaced ones at their market value, their removal and the land; the "
+           "price box shows the total. A game in which you use it is marked remake-only."},
+    Detail{kExtraSpBuildOver,
+           "ORIGINAL: Gebäude auf der Strecke eines Superprojekts (HGV, Schwebebahn) verhindern den Bau.\n"
+           "ÄNDERUNG: Das Projekt kauft solche Gebäude auf und reißt sie bei ANNEHMEN ab. Geschützte Bauten "
+           "blockieren weiter.\n"
+           "KOSTEN: Der Kaufpreis wie beim Überbauen kommt zur Projektsumme; ein Feld unter dem Projektfenster zeigt "
+           "beides. Ein Spiel, in dem dabei gekauft wird, gilt als Remake-Spiel.",
+           "ORIGINAL: Buildings on the line of a Super Project (HGV, Schwebebahn) prevent it.\n"
+           "TWEAK: The project buys such buildings and removes them at ACCEPT. Protected objects still block.\n"
+           "COST: The buy-out price, as for build over, adds to the project total; a panel below the project window "
+           "shows both. A game in which it buys something is marked remake-only."},
 };
 
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {
@@ -492,8 +564,14 @@ std::vector<std::string> wrap_text(std::string_view text, std::size_t columns) {
     return lines;
 }
 
-RulePage::RulePage(sim::RuleOptions& options, Language language, bool read_only, RuleMode mode, FixesProfile* profile)
-    : options_(&options), language_(language), read_only_(read_only), mode_(mode), profile_(profile) {}
+RulePage::RulePage(sim::RuleOptions& options, Language language, bool read_only, RuleMode mode, FixesProfile* profile,
+                   Extras* extras)
+    : options_(&options),
+      language_(language),
+      read_only_(read_only),
+      mode_(mode),
+      profile_(profile),
+      extras_(mode == RuleMode::tweaks ? extras : nullptr) {}
 
 std::string RulePage::number_text(const sim::OptionInfo& info) const {
     const std::int32_t units = sim::option_number(*options_, info);
@@ -519,6 +597,7 @@ std::vector<RuleRow> RulePage::rows() const {
         r.value = text(sim::option_flag(*options_, info) ? Text::on : Text::off, language_);
         r.indent = indent;
         r.editable = !read_only_;
+        r.id = info.id;
         r.info = &info;
         return r;
     };
@@ -538,33 +617,71 @@ std::vector<RuleRow> RulePage::rows() const {
         return out;
     }
 
+    // A tweak switch, then its numbers while it is on (a number counts only then).
+    const auto add_tweak = [&](const sim::OptionInfo& info) {
+        out.push_back(switch_row(info, 1));
+        if (!sim::option_flag(*options_, info)) {
+            return;
+        }
+        for (const sim::OptionInfo& p : sim::option_catalogue()) {
+            if (p.is_switch() || p.parent != info.id) {
+                continue;
+            }
+            RuleRow r;
+            r.kind = RowKind::number;
+            r.label = label_of(p);
+            r.indent = 2;
+            r.editable = !read_only_;
+            r.id = p.id;
+            r.info = &p;
+            r.value = edit_ == &p ? typed_ + "_" : number_text(p);
+            out.push_back(std::move(r));
+        }
+    };
+    std::vector<std::string_view> listed;
+    for (const TweakGroup& g : kTweakGroups) {
+        RuleRow heading;
+        heading.kind = RowKind::heading;
+        heading.label = to_game_text(language_ == Language::de ? g.de : g.en);
+        out.push_back(std::move(heading));
+        for (const std::string_view id : g.ids) {
+            if (id.empty()) {
+                break;
+            }
+            listed.push_back(id);
+            if (bool* flag = extras_ != nullptr ? extra_flag(*extras_, id) : nullptr) {
+                RuleRow r;
+                r.label = rule_option_label(id, language_);
+                r.value = text(*flag ? Text::on : Text::off, language_);
+                r.indent = 1;
+                r.editable = true;  // an app setting: also in a running game
+                r.id = id;
+                r.extra = flag;
+                out.push_back(std::move(r));
+            } else if (const sim::OptionInfo* info = sim::find_option(id); info != nullptr && info->is_switch()) {
+                add_tweak(*info);
+            }
+        }
+    }
+    // A tweak no group lists (a new one) still appears, in the last group.
     for (const sim::OptionInfo& info : sim::option_catalogue()) {
-        if (info.kind != sim::OptionKind::tweak) {
-            continue;
+        if (info.kind == sim::OptionKind::tweak && info.is_switch() &&
+            std::ranges::find(listed, info.id) == listed.end()) {
+            add_tweak(info);
         }
-        if (info.is_switch()) {
-            out.push_back(switch_row(info, 0));
-            continue;
-        }
-        // A number belongs to its switch and counts only while that switch is on.
-        const sim::OptionInfo* parent = sim::find_option(info.parent);
-        if (parent == nullptr || !sim::option_flag(*options_, *parent)) {
-            continue;
-        }
-        RuleRow r;
-        r.kind = RowKind::number;
-        r.label = label_of(info);
-        r.indent = 1;
-        r.editable = !read_only_;
-        r.info = &info;
-        r.value = edit_ == &info ? typed_ + "_" : number_text(info);
-        out.push_back(std::move(r));
     }
     return out;
 }
 
 void RulePage::activate(const RuleRow& row) {
     finish_edit();
+    if (row.extra != nullptr) {
+        if (extras_ != nullptr) {
+            *row.extra = !*row.extra;
+            OA4_LOG_INFO("app", "remake extra {} {}", row.id, *row.extra ? "on" : "off");
+        }
+        return;
+    }
     if (read_only_ || row.info == nullptr) {
         return;
     }
@@ -646,6 +763,11 @@ void RulePage::set_all(bool on) {
             sim::set_option(*options_, info.id, on);
         } else if (!on) {
             sim::set_option_number(*options_, info.id, sim::option_number(defaults, info));
+        }
+    }
+    if (extras_ != nullptr && !on) {  // "All off" on the tweaks page: the remake extras too
+        for (const std::string_view id : {kExtraAutoConnect, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
+            *extra_flag(*extras_, id) = false;
         }
     }
 }

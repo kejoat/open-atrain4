@@ -39,32 +39,44 @@ struct RuleGroup {
 enum class RuleMode : std::uint8_t { fixes, tweaks };
 enum class RowKind : std::uint8_t { option, number, heading };
 
+// The rule-changing remake extras on the tweaks page (#101): switches of Settings::extras, not rule options. Like the
+// other remake settings they act at once, also in a running game (the rule options there are read-only), and a game
+// that used one is marked remake-only ("remake_extras").
+inline constexpr std::string_view kExtraAutoConnect = "extra.auto_connect";
+inline constexpr std::string_view kExtraProjectMap = "extra.project_map";
+inline constexpr std::string_view kExtraBuildOver = "extra.build_over";
+inline constexpr std::string_view kExtraSpBuildOver = "extra.sp_build_over";
+
 struct RuleRow {
     RowKind kind = RowKind::option;
     std::string label;      // game encoding
     std::string value;      // "ON", "OFF", "50.000.000 DM", "100 %" or the digits being typed
-    int indent = 0;         // 0..1
+    int indent = 0;         // 0..2
     bool editable = false;  // the value can be changed (not read-only, a value row)
+    std::string_view id;    // option or extra id (labels, info texts); empty for a heading
     const sim::OptionInfo* info = nullptr;
+    bool* extra = nullptr;  // a remake extra's switch (then info is null)
 };
 
 class RulePage {
 public:
-    // `options` (and `profile`, when given) must outlive the page. On the fixes page the profile follows the player:
-    // Fix all = all, None = none, a single toggle = custom.
+    // `options` (and `profile`, `extras`, when given) must outlive the page. On the fixes page the profile follows the
+    // player: Fix all = all, None = none, a single toggle = custom. With `extras` the tweaks page also lists the
+    // rule-changing remake extras (none in a Classic run).
     RulePage(sim::RuleOptions& options, Language language, bool read_only, RuleMode mode,
-             FixesProfile* profile = nullptr);
+             FixesProfile* profile = nullptr, Extras* extras = nullptr);
     [[nodiscard]] FixesProfile profile() const noexcept {
         return profile_ != nullptr ? *profile_ : FixesProfile::custom;
     }
 
     [[nodiscard]] RuleMode mode() const noexcept { return mode_; }
     [[nodiscard]] bool read_only() const noexcept { return read_only_; }
-    // Every row of the page, in order (fixes: a heading per area, then its options; all are always shown).
+    // Every row of the page, in order: a heading per group, then its options (fixes by area; tweaks by topic, the
+    // remake extras in the construction group); a number row follows its switch while that is on.
     [[nodiscard]] std::vector<RuleRow> rows() const;
 
     // Value click: a switch toggles, a number field starts being typed (a field being typed is committed first). No
-    // effect when read-only.
+    // effect when read-only, except on a remake extra.
     void activate(const RuleRow& row);
     // Digits and backspace go to the number field being typed (the value changes on commit); true when the key was
     // used.
@@ -93,6 +105,7 @@ private:
     bool read_only_;
     RuleMode mode_;
     FixesProfile* profile_;
+    Extras* extras_;
     const sim::OptionInfo* edit_ = nullptr;  // number field being typed
     std::string typed_;
     std::string hint_;

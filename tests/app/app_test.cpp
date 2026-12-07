@@ -2069,7 +2069,7 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
     // Tweaks: a number appears with its switch and is typed in DM (a unit is 10 DM); the range is enforced.
     app::RulePage page(opts, app::Language::en, false, app::RuleMode::tweaks);
     for (const app::RuleRow& r : page.rows()) {
-        CHECK(r.info->kind == sim::OptionKind::tweak);
+        CHECK((r.info == nullptr ? r.kind == app::RowKind::heading : r.info->kind == sim::OptionKind::tweak));
     }
     page.fix_all();  // not a tweak function: no effect
     CHECK(opts.vanilla());
@@ -2292,8 +2292,9 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     REQUIRE(a.window_name() == "rules");
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({w.x + 300, w.y + 35}) == ui::colour::grey);
-    click(a, {w.x + 300, w.y + 40});
+    CHECK(fb.at({w.x + 300, w.y + 35}) == ui::colour::light_grey);  // the Economy heading
+    CHECK(fb.at({w.x + 300, w.y + 55}) == ui::colour::grey);
+    click(a, {w.x + 300, w.y + 60});
     CHECK(a.new_game_rules().tweak.bank_always_open);
     click(a, {w.x + 100, w.y + 278});
     CHECK_FALSE(a.new_game_rules().tweak.bank_always_open);
@@ -2335,8 +2336,8 @@ TEST_CASE("rule pages: Enter commits a value field and leaves it, Esc restores i
     click(a, menu_item(4));  // Spielregeln
     REQUIRE(a.window_name() == "rules");
     const render::Point w{80, 88};
-    const render::Point monthly{w.x + 300, w.y + 75};
-    const render::Point amount{w.x + 300, w.y + 95};
+    const render::Point monthly{w.x + 300, w.y + 95};  // row 3, under the Economy heading
+    const render::Point amount{w.x + 300, w.y + 115};
     const auto type = [&](std::string_view digits) {
         for (const char c : digits) {
             a.input().key({.key = ui::Key::character, .ch = c});
@@ -2362,6 +2363,81 @@ TEST_CASE("rule pages: Enter commits a value field and leaves it, Esc restores i
     a.input().key({.key = ui::Key::escape});
     a.frame(0);
     CHECK_FALSE(a.window_open());
+}
+
+TEST_CASE("rule pages: the rule-changing extras are on the tweaks page, also in a running game (#101)",
+          "[app][rules][settings]") {
+    // The page model: grouped tweaks, the four extras in the construction group, labels and info texts in both
+    // languages; a running game's page still switches them, "All off" clears them, the fixes page has none.
+    sim::RuleOptions opts;
+    app::Extras extras;
+    const std::array<std::string_view, 4> ids{app::kExtraAutoConnect, app::kExtraProjectMap, app::kExtraBuildOver,
+                                              app::kExtraSpBuildOver};
+    for (const std::string_view id : ids) {
+        for (const app::Language lang : {app::Language::de, app::Language::en}) {
+            CHECK_FALSE(app::rule_option_label(id, lang).empty());
+            CHECK_FALSE(app::rule_option_detail(id, lang).empty());
+        }
+    }
+    const auto row_of = [](const std::vector<app::RuleRow>& rows, std::string_view id) -> const app::RuleRow* {
+        for (const app::RuleRow& r : rows) {
+            if (r.id == id) {
+                return &r;
+            }
+        }
+        return nullptr;
+    };
+    app::RulePage running(opts, app::Language::de, true, app::RuleMode::tweaks, nullptr, &extras);
+    const std::vector<app::RuleRow> running_rows = running.rows();
+    std::size_t tweaks = 0;
+    for (const app::RuleRow& r : running_rows) {
+        tweaks += r.info != nullptr && r.info->is_switch() ? 1U : 0U;
+    }
+    std::size_t catalogue_tweaks = 0;
+    for (const sim::OptionInfo& o : sim::option_catalogue()) {
+        catalogue_tweaks += o.kind == sim::OptionKind::tweak && o.is_switch() ? 1U : 0U;
+    }
+    CHECK(tweaks == catalogue_tweaks);  // every tweak in some group
+    const app::RuleRow* build_over = row_of(running_rows, app::kExtraBuildOver);
+    REQUIRE(build_over != nullptr);
+    CHECK(build_over->editable);
+    CHECK(build_over->label == "hBERBAUEN (SHIFT)");
+    running.activate(*build_over);
+    CHECK(extras.build_over);
+    running.activate(*row_of(running_rows, "tweak.no_tax"));  // the game's rules stay read-only
+    CHECK(opts.vanilla());
+    app::RulePage page(opts, app::Language::en, false, app::RuleMode::tweaks, nullptr, &extras);
+    page.activate(*row_of(page.rows(), app::kExtraAutoConnect));
+    CHECK(extras.auto_connect);
+    page.clear_all();
+    CHECK(extras == app::Extras{});
+    app::RulePage fixes(opts, app::Language::en, false, app::RuleMode::fixes, nullptr, &extras);
+    CHECK(row_of(fixes.rows(), app::kExtraBuildOver) == nullptr);
+    app::RulePage classic(opts, app::Language::en, false, app::RuleMode::tweaks);  // no extras (Classic)
+    CHECK(row_of(classic.rows(), app::kExtraBuildOver) == nullptr);
+
+    // Settings: stored under "rule_extras"; a file from before (#101) has them in "extras" and is moved once.
+    const fs::path dir = temp_dir("rule-extras");
+    bool found = false;
+    {
+        std::ofstream(dir / "old.json")
+            << R"({"extras":{"build_over":true,"auto_connect":true,"smooth_scrolling":true}})";
+    }
+    app::Settings s = app::load_settings(dir / "old.json", found);
+    CHECK(s.extras.build_over);
+    CHECK(s.extras.auto_connect);
+    CHECK_FALSE(s.extras.project_map);
+    CHECK(s.extras.smooth_scrolling);
+    REQUIRE(app::save_settings(dir / "old.json", s, nullptr));
+    std::ifstream in(dir / "old.json");
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const auto extras_at = text.find("\"extras\"");
+    const auto rule_at = text.find("\"rule_extras\"");
+    REQUIRE(rule_at != std::string::npos);
+    CHECK(text.find("\"build_over\"") > rule_at);  // written under rule_extras only
+    CHECK(text.find("\"build_over\"", rule_at) == text.rfind("\"build_over\""));
+    CHECK(extras_at != std::string::npos);
+    CHECK(app::load_settings(dir / "old.json", found) == s);
 }
 
 TEST_CASE("press(info) on the map screen without the System menu opens Spielinfo and returns",
@@ -2604,6 +2680,40 @@ TEST_CASE("Neues Spiel list: more than ten maps grow the window outside Classic;
     }
 }
 
+namespace {
+
+// The remake part of Optionen outside Classic (ui.md 17) on a 640 x 480 canvas: on/off sections in rows of two from
+// content row 209, 37 apart, then the volume row; scrolled to the end the window shows the content's last rows.
+enum OptSection : int {
+    kOptLanguage,
+    kOptSmooth,
+    kOptEdge,
+    kOptWheel,
+    kOptDrag,
+    kOptGhost,
+    kOptTitleFill,
+    kOptOneClick,
+    kOptFullEdge,
+    kOptRightClick,
+    kOptBoerse,
+    kOptVideos,
+    kOptNews,
+    kOptCount,
+};
+constexpr std::int32_t kOptContent = 209 + 37 * ((kOptCount + 1) / 2) + 15 + 18 + 11;
+// The content row at the window's top when scrolled to the end: the window reaches down to the bottom bar (32 rows),
+// at least 364 rows.
+constexpr std::int32_t opt_end(std::int32_t window_y) {
+    return kOptContent - std::clamp(480 - 32 - window_y, 364, kOptContent);
+}
+
+// Window-relative point on the left (on) or right (off) button of section k with the content scrolled by `offset`.
+render::Point opt_button(int k, bool left, std::int32_t offset) {
+    return {8 + (k % 2) * 190 + (left ? 0 : 93) + 20, 209 + 37 * (k / 2) + 15 + 5 - offset};
+}
+
+}  // namespace
+
 TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake extras, chosen = green",
           "[app][options][ui]") {
     Fixture fx;
@@ -2636,11 +2746,20 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     // The rule between the original's options and the remake's.
     CHECK(fb.at({o.x + 8, o.y + 200}) == ui::colour::grey);
     CHECK(fb.at({o.x + 300, o.y + 199}) == ui::colour::light_grey);
-    // Remake extras (columns of 186 at x 8 and 198): language Deutsch chosen, the canvas option off = right button.
-    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 224 + 2}) == 0xCB);
+    // Remake sections (two columns at x 8 and 198): language Deutsch chosen = left button, smooth scrolling off =
+    // right.
+    const auto at = [&o](int k, bool left, std::int32_t offset) {
+        const render::Point p = opt_button(k, left, offset);
+        return render::Point{o.x + p.x, o.y + p.y};
+    };
+    const auto chosen = [&](int k, bool left, std::int32_t offset) {
+        const render::Point p = at(k, left, offset);
+        return fb.at({p.x - 18, p.y - 3}) == 0xCB;
+    };
+    CHECK(chosen(kOptLanguage, true, 0));
+    CHECK_FALSE(chosen(kOptLanguage, false, 0));
+    CHECK_FALSE(chosen(kOptSmooth, true, 0));
+    CHECK(chosen(kOptSmooth, false, 0));
     // The scroll column along the full height (x 407, y 9..354): arrow boxes, the white thumb at the top of the track.
     CHECK(fb.at({o.x + 407 + 6, o.y + 9 + 1}) == ui::colour::grey);
     CHECK(fb.at({o.x + 407 + 6, o.y + 338 + 1}) == ui::colour::grey);
@@ -2652,46 +2771,37 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     click(a, {o.x + 136 + 20, o.y + 27 + 5});  // 12 ST. (id 1000)
     CHECK(a.settings().hour12);
     CHECK(fb.at({o.x + 136 + 2, o.y + 27 + 2}) == 0xCB);
-    click(a, {o.x + 8 + 93 + 20, o.y + 224 + 5});  // language: English
+    click(a, at(kOptLanguage, false, 0));  // language: English
     CHECK(a.language() == app::Language::en);
-    click(a, {o.x + 198 + 20, o.y + 209 + 15 + 5});  // smooth scrolling ON (section 1, right column, left button)
+    click(a, at(kOptSmooth, true, 0));
     CHECK(a.settings().extras.smooth_scrolling);
-    click(a, {o.x + 8 + 20, o.y + 283 + 15 + 5});  // drag scrolling ON (section 4, left button)
+    click(a, at(kOptDrag, true, 0));
     CHECK(a.settings().extras.drag_scrolling);
 
     // The arrow at the bottom of the column moves the whole content one stop down (48 rows): the original's part
-    // moves up with the remake rows (NACHRICHT AUS at y 123 - 48), the build preview / auto-connect row is at 272.
+    // moves up with the remake rows (NACHRICHT AUS at y 123 - 48).
     click(a, {o.x + 407 + 5, o.y + 334 + 10});
     a.input().mouse_move({620, 470});
     a.frame(0);
     CHECK(fb.at({o.x + 336 + 2, o.y + 123 - 48 + 2}) == 0xCB);  // NACHRICHT AUS chosen
-    CHECK(fb.at({o.x + 198 + 2, o.y + 176 + 2}) == 0xCB);       // smooth scrolling ON (row 0, now at 161)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 250 + 2}) == 0xCB);       // BAUVORSCHAU EIN (on by default)
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 287 + 2}) == 0xCB);    // auto-connect off
-    click(a, {o.x + 198 + 93 + 20, o.y + 250 + 5});             // BAUVORSCHAU AUS
+    CHECK(chosen(kOptSmooth, true, 48));
+    CHECK(chosen(kOptGhost, true, 48));  // BAUVORSCHAU EIN (on by default)
+    click(a, at(kOptGhost, false, 48));  // BAUVORSCHAU AUS
     CHECK_FALSE(a.settings().extras.ghost_preview);
-    CHECK_FALSE(a.settings().extras.auto_connect);
-    click(a, {o.x + 8 + 20, o.y + 287 + 5});  // auto-connect of slopes ON
-    CHECK(a.settings().extras.auto_connect);
-    // The wheel anywhere over the window scrolls too (here over the original's part); at the end (content row 222)
-    // the last five remake rows show the super project on the main map (SP.4) / the title edge fill, one-click
-    // messages / the full edge areas, right click closes the sub-menu / the Börse refresh, the news animations /
-    // the rule-changing build over and, alone in the last row, the rule-changing super-project build over; then the
-    // volumes.
+    // The wheel anywhere over the window scrolls too (here over the original's part); at the end the last remake rows
+    // and then the volumes. The rule-changing extras are on the SPIELREGELN page (#101).
+    const std::int32_t end = opt_end(o.y);
     a.wheel(0, -2, false, {o.x + 300, o.y + 40});
-    a.wheel(0, -3, false, {o.x + 300, o.y + 40});  // kept at the end
+    a.wheel(0, -5, false, {o.x + 300, o.y + 40});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 117 + 2}) == 0xCB);          // project on the map off (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 154 + 2}) == 0xCB);                 // title edge fill on (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 154 + 2}) == 0xCB);               // one-click messages on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 191 + 2}) == 0xCB);                 // full edge areas on (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 191 + 2}) == 0xCB);               // right click closes the sub-menu on
-    CHECK(fb.at({o.x + 8 + 2, o.y + 228 + 2}) == 0xCB);                 // refresh exchange on (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 228 + 2}) == 0xCB);               // VIDEOS on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 265 + 2}) == 0xCB);                 // news animations on (default)
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 265 + 2}) == 0xCB);          // build over off
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 302 + 2}) == 0xCB);            // super-project build over off
+    CHECK(chosen(kOptTitleFill, true, end));                            // title edge fill on (default)
+    CHECK(chosen(kOptOneClick, true, end));                             // one-click messages on (default)
+    CHECK(chosen(kOptFullEdge, true, end));                             // full edge areas on (default)
+    CHECK(chosen(kOptRightClick, true, end));                           // right click closes the sub-menu on
+    CHECK(chosen(kOptBoerse, true, end));                               // refresh exchange on (default)
+    CHECK(chosen(kOptVideos, true, end));                               // VIDEOS on (default)
+    CHECK(chosen(kOptNews, true, end));                                 // news animations on (default)
     CHECK(fb.at({o.x + 407 + 6, o.y + 337 - 2}) == ui::colour::white);  // the thumb at the bottom
     // Volume row (y 320 at the end): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
     CHECK(fb.at({o.x + 8, o.y + 324}) == ui::colour::grey);
@@ -2701,38 +2811,28 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 339 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 8 + 57, o.y + 339}) == ui::colour::grey);  // the value bar's outline
     CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 339 + 1}) == ui::colour::white);
-    CHECK_FALSE(a.settings().extras.project_map);
-    CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 198 + 20, o.y + 117 + 5});  // project on the map ON (section 7, left button)
-    CHECK(a.settings().extras.project_map);
-    click(a, {o.x + 8 + 93 + 20, o.y + 154 + 5});  // title edge fill OFF (section 8, right button)
+    click(a, at(kOptTitleFill, false, end));  // title edge fill OFF
     CHECK_FALSE(a.settings().extras.title_edge_fill);
     CHECK(a.edge_fill_picture() == nullptr);
-    click(a, {o.x + 8 + 20, o.y + 154 + 5});  // and ON again
+    click(a, at(kOptTitleFill, true, end));  // and ON again
     CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 198 + 93 + 20, o.y + 154 + 5});  // one-click messages OFF (section 9, right button)
+    click(a, at(kOptOneClick, false, end));
     CHECK_FALSE(a.settings().extras.one_click_messages);
-    click(a, {o.x + 8 + 93 + 20, o.y + 191 + 5});  // full edge areas OFF (section 10, right button)
+    click(a, at(kOptFullEdge, false, end));
     CHECK_FALSE(a.settings().extras.full_system_button);
-    CHECK_FALSE(a.settings().extras.build_over);
-    CHECK_FALSE(a.settings().extras.sp_build_over);
-    click(a, {o.x + 198 + 93 + 20, o.y + 191 + 5});  // right click closes the sub-menu OFF (section 11, right button)
+    click(a, at(kOptRightClick, false, end));
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
-    click(a, {o.x + 8 + 93 + 20, o.y + 228 + 5});  // refresh exchange OFF (section 12, right button)
+    click(a, at(kOptBoerse, false, end));
     CHECK_FALSE(a.settings().extras.boerse_refresh);
     CHECK(a.settings().mux_videos);
-    click(a, {o.x + 198 + 93 + 20, o.y + 228 + 5});  // VIDEOS OFF (section 13, right button)
+    click(a, at(kOptVideos, false, end));
     CHECK_FALSE(a.settings().mux_videos);
-    click(a, {o.x + 198 + 20, o.y + 228 + 5});  // and ON again
+    click(a, at(kOptVideos, true, end));  // and ON again
     CHECK(a.settings().mux_videos);
-    click(a, {o.x + 8 + 93 + 20, o.y + 265 + 5});  // news animations OFF (section 14, right button): the /NV
+    click(a, at(kOptNews, false, end));  // news animations OFF: the /NV
     CHECK_FALSE(a.settings().news_videos);
-    click(a, {o.x + 198 + 20, o.y + 265 + 5});  // build over ON (section 15, left button)
-    CHECK(a.settings().extras.build_over);
-    CHECK_FALSE(a.settings().extras.sp_build_over);
-    click(a, {o.x + 8 + 20, o.y + 302 + 5});  // super-project build over ON (section 16, alone in the last row)
-    CHECK(a.settings().extras.sp_build_over);
-    CHECK(a.settings().extras.auto_connect);
+    CHECK_FALSE(a.settings().extras.build_over);  // not in Optionen any more (#101)
+    CHECK_FALSE(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again at y 209
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -2853,21 +2953,24 @@ TEST_CASE("Optionen: NACHRICHTENFILME switches the news animations and is saved 
     click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
     const render::Point o{136, ui::system_menu_slot_position(2).y};
-    a.wheel(0, -5, false, {o.x + 100, o.y + 250});  // the end: news animations right in the second-to-last row
+    a.wheel(0, -5, false, {o.x + 100, o.y + 250});  // the end
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    CHECK(fb.at({o.x + 8 + 2, o.y + 265 + 2}) == 0xCB);  // EIN: the original's default
-    click(a, {o.x + 8 + 93 + 20, o.y + 265 + 5});        // AUS
+    const std::int32_t end = opt_end(o.y);
+    const render::Point on = opt_button(kOptNews, true, end);
+    const render::Point off = opt_button(kOptNews, false, end);
+    CHECK(fb.at({o.x + on.x - 18, o.y + on.y - 3}) == 0xCB);  // EIN: the original's default
+    click(a, {o.x + off.x, o.y + off.y});                     // AUS
     CHECK_FALSE(a.settings().news_videos);
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 265 + 2}) == 0xCB);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 265 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + off.x - 18, o.y + off.y - 3}) == 0xCB);
+    CHECK(fb.at({o.x + on.x - 18, o.y + on.y - 3}) == ui::colour::grey);
     bool found = false;
     CHECK_FALSE(app::load_settings(file, found).news_videos);  // saved at once
     CHECK(found);
-    click(a, {o.x + 8 + 20, o.y + 265 + 5});  // EIN again
+    click(a, {o.x + on.x, o.y + on.y});  // EIN again
     CHECK(a.settings().news_videos);
     CHECK(app::load_settings(file, found).news_videos);
     click(a, {300, 300}, ui::Button::right);
@@ -3060,7 +3163,7 @@ void check_rule_info_buttons(app::GameApp& a, const std::vector<app::RuleRow>& r
     const render::Point w{80, 88};  // the rules page, centred
     for (int slot = 0; slot < 10; ++slot) {
         const auto idx = static_cast<std::size_t>(a.rules_first_row() + slot);
-        if (idx >= rows.size() || rows[idx].info == nullptr) {
+        if (idx >= rows.size() || rows[idx].id.empty()) {
             continue;
         }
         INFO("slot " << slot << " row " << idx);
@@ -3082,7 +3185,8 @@ TEST_CASE("rule pages: the info button and key I open the box of their own row, 
         app::GameApp a(fx.resources(), fx.config(), app::Settings{});
         a.set_canvas({640, 480});
         sim::RuleOptions options;
-        const app::RulePage page(options, a.language(), false, mode);
+        app::Extras extras;  // the tweaks page lists the remake extras too (#101)
+        const app::RulePage page(options, a.language(), false, mode, nullptr, &extras);
         const std::vector<app::RuleRow> rows = page.rows();
         click(a, menu_item(mode == app::RuleMode::fixes ? 3 : 4));
         REQUIRE(a.window_name() == "rules");
@@ -3100,7 +3204,7 @@ TEST_CASE("rule pages: the info button and key I open the box of their own row, 
         REQUIRE(a.window_name() == "rule_detail");
         const int marked = a.rule_detail_row();
         REQUIRE(marked >= 0);
-        CHECK(rows[static_cast<std::size_t>(marked)].info != nullptr);
+        CHECK_FALSE(rows[static_cast<std::size_t>(marked)].id.empty());
         a.input().key({.key = ui::Key::escape});
         a.frame(0);
         a.input().key({.key = ui::Key::character, .ch = 'n'});

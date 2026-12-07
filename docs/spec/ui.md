@@ -2190,11 +2190,9 @@ session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
 of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
-the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: eighteen on/off
+the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: fourteen on/off
 sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language,
-smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS
-(P3; slopes open a blocking end piece, transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the
-super-project dialog picks through a main-map cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
+smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
 picture's edges in the bars, section 5, on by default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
 RANDZONEN GANZ / FULL EDGE AREAS (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BÖRSE
 AKTUALISIEREN / REFRESH EXCHANGE (15.1, issue #49), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
@@ -2202,9 +2200,9 @@ video, every other NETMUX clip; `Settings::mux_videos`, `"mux_videos"` in `openA
 screen stays as if the player had skipped the video; Classic plays them whatever is stored; the city-entry clip
 ENTERING.MUX is the last video of the start list, so the switch covers it), NACHRICHTENFILME / NEWS ANIMATIONS (the
 original's `/NV` as a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays
-them) and last the two rule-changing options ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and
-PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12; both off by default); the last section is BESSERE MENÜS /
-BETTER MENUS (16.1, issue #114; on by default, off with the Classic canvas). The last row of the content
+them). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN)
+are on the SPIELREGELN page since issue #101 (section 17.5); the last section is BESSERE MENÜS / BETTER MENUS (16.1,
+issue #114; on by default, off with the Classic canvas). The last row of the content
 (y 209 + 37 x rows = 542) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
 VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+`; it scrolls with the rest. The content is 408 x
 (volume row + 33 + 11) = 586 rows. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10; keys
@@ -2378,6 +2376,18 @@ Remake (`windows/game_info.cpp`, `bmp_export.cpp`): pages 6–9 as above at the 
 and jumps to a click on the bar (the original drags it). Pixel checks: Gesamtplan 1/8 and 1/4, Linien (ZÜGE) and
 Fahrpläne (train 1) are identical to the oracle's pictures of the Berlin snapshot at 10:00 *(verified: oracle)*.
 
+### 17.5 Patches and Spielregeln pages (remake only)
+
+The two rule pages of the System menu (and of Spielinfo's PATCHES / SPIELREGELN) list the rule options of
+[`../modding/rules.md`](../modding/rules.md): *Patches* every `fix.*` option under a heading per area, *Spielregeln*
+the `tweak.*` options under the headings WIRTSCHAFT, BÖRSE, BAU, SPIELABLAUF (ECONOMY, STOCK MARKET, CONSTRUCTION,
+GAME), a number field below its switch while that is on. The BAU group also holds the four **rule-changing remake
+extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF
+KARTE. They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game,
+whose rule options the pages only show; a Classic run lists none. **Value fields** (issue #104): a click starts typing
+digits (Backspace deletes); **Enter** or a click elsewhere keeps the value, clamped to the option's range with a note
+in place of the page hint when it was outside; **Esc** leaves the field with the old value (a second Esc closes the
+page).
 ## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
 
 ### 18.1 Digital sounds (`voice_play` `1000:0190`, only with digital sound on, `DS:0x255E`)

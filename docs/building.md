@@ -139,22 +139,10 @@ used). Missing files are named in an error window and in the log; nothing is eve
   also while its voice plays; the map screen's System button, the left ZÜGE/BUSSE and BAUEN/PROJEKT strips (and their
   open sub-menus) react up to the screen edge, x 0 / y 0, [`spec/ui.md`](spec/ui.md) sections 3 and 1), *Börse
   aktualisieren* / *Refresh exchange* (on by default, off in a Classic run: after a buy the
-  Börse redraws the offered quantity and WERT / GEBÜHR at once, [`spec/ui.md`](spec/ui.md) 15.1), *Rampen anschliessen* / *Auto-connect ramps* (P3: a slope opens a
-  road or track end that has no side toward it, [`spec/transport.md`](spec/transport.md) 3.8.3a), *Nachrichtenfilme* /
-  *News animations* (on by default like the original; AUS = the original's `/NV`, a Classic run leaves it alone), and the
-  rule-changing *Überbauen (Shift)* / *Build over (Shift)*: with it on, holding **Shift** while placing a building lets
-  the building tools replace buildings the player does not own: single-cell ones (hotels, shops, houses, office
-  towers, landmarks of the city or the map) and, whole, the town's amusement parks, stadiums, leisure buildings and
-  exhibition halls (all their cells are bought, also those outside the new building); the price box then shows the
-  total (building + buying the replaced buildings at their market value, per cell for the big ones + their removal +
-  land), also when the cash cannot pay it, as soon as Shift goes down. Own buildings, factories, the big towers,
-  parks and other public objects, airport, port, stations and track stay protected
-  ([`spec/transport.md`](spec/transport.md) 3.8.5g). A game in which it was used is marked remake-only (load list,
-  `OPENA4.JSON`). Next to it the rule-changing *Projekt überbauen* / *Project builds over*: a Super Project (HGV,
-  Schwebebahn) buys out the same kind of buildings on its line at the same price and removes them at ANNEHMEN, so a
-  line that only such buildings block can be built; a panel below the project window shows the buy-out and the total
-  with it. Protected objects still block the line as in the original; a game in which it bought something is marked
-  remake-only ([`spec/super-projects.md`](spec/super-projects.md) 12). The two volume rows (music, effects) come last.
+  Börse redraws the offered quantity and WERT / GEBÜHR at once, [`spec/ui.md`](spec/ui.md) 15.1), *Nachrichtenfilme* /
+  *News animations* (on by default like the original; AUS = the original's `/NV`, a Classic run leaves it alone). The
+  rule-changing extras are on the *Spielregeln / Gameplay tweaks* page (below). The two volume rows (music, effects)
+  come last.
   The whole window content scrolls with one scroll column along the window's full height (its arrows, or the mouse
   wheel anywhere over the window); on a taller screen the window grows down to the bottom bar and shows more, up to
   everything. With Klassisch on, Optionen is the original's window alone (no remake options, no scroll column); there
@@ -205,7 +193,24 @@ used). Missing files are named in an error window and in the log; nothing is eve
   choice applies to the next new game; it is remembered between runs in `openA4.json` (`"rules"`, by id), not per
   save (saves record what their game used). On a fresh install everything is off (= the original's rules).
   A running game shows its options read-only (System menu or Spielinfo) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
-  ([`modding/rules.md`](modding/rules.md)).
+  ([`modding/rules.md`](modding/rules.md)). *Gameplay tweaks* groups its rows under headings (Economy, Stock market,
+  Construction, Game); the Construction group also holds the **rule-changing remake extras** (issue #101; until then
+  in Optionen). They are settings of the program, not of a game: they act at once, also in a running game (where the
+  rule options are read-only), are off in a Classic run, and are stored in `openA4.json` under `"rule_extras"` (an
+  older file's values in `"extras"` are moved once, with a log line):
+  *Rampen anschließen* / *Auto-connect ramps* (P3: a slope opens a road or track end that has no side toward it,
+  [`spec/transport.md`](spec/transport.md) 3.8.3a); *Überbauen (Shift)* / *Build over (Shift)*: with it on, holding
+  **Shift** while placing a building lets the building tools replace single-cell buildings the player does not own
+  (hotels, shops, houses, office towers, landmarks of the city or the map); the price box then shows the total
+  (building + buying the replaced buildings at their market value + their removal + land), also when the cash cannot
+  pay it, as soon as Shift goes down. Own buildings, multi-cell buildings, stations and track stay protected
+  ([`spec/transport.md`](spec/transport.md) 3.8.5g). A game in which it was used is marked remake-only (load list,
+  `OPENA4.JSON`). *Projekt überbauen* / *Project builds over*: a Super Project (HGV, Schwebebahn) buys out the same
+  kind of buildings on its line at the same price and removes them at ANNEHMEN, so a line that only such buildings
+  block can be built; a panel below the project window shows the buy-out and the total with it. Protected objects
+  still block the line as in the original; a game in which it bought something is marked remake-only
+  ([`spec/super-projects.md`](spec/super-projects.md) 12). *Projekt auf Karte* / *Project on map* (SP.4): the
+  super-project dialog also picks its line through a cell of the main map (R turns the direction).
 - **Mod manager** (System menu → *Mods*, M8.11; player guide: [`modding/packages.md`](modding/packages.md)): a window in
   the style of the other pages. The left list shows every mod of the `mods` folder with its status (on, off, error,
   incompatible, missing dependency); the right box shows author, licence, status with the exact reason, what the mod

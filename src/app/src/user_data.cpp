@@ -37,6 +37,9 @@ std::string env(const char* name) {
 // catalogue then had 30 or more fixes; one or a few hand-picked fixes stay custom).
 constexpr std::size_t kLegacyFixAllMin = 30;
 
+// The rule-changing extras ("rule_extras"; before #101 inside "extras").
+constexpr std::array<std::string_view, 4> kRuleExtraKeys{"auto_connect", "project_map", "build_over", "sp_build_over"};
+
 // "mods": {"enabled": ["id", ...], "defaults": {"id": {"setting": value}}}; wrong types are skipped with a warning.
 ModChoices read_mod_choices(const save::Json& j) {
     ModChoices out;
@@ -246,11 +249,7 @@ Settings load_settings(const fs::path& file, bool& found) {
                 s.extras.wheel = WheelMode::scroll;
             }
             s.extras.drag_scrolling = get_bool(*e, "drag_scrolling", false);
-            s.extras.build_over = get_bool(*e, "build_over", false);
-            s.extras.sp_build_over = get_bool(*e, "sp_build_over", false);
-            s.extras.auto_connect = get_bool(*e, "auto_connect", false);
             s.extras.ghost_preview = get_bool(*e, "ghost_preview", true);
-            s.extras.project_map = get_bool(*e, "project_map", false);
             s.extras.title_edge_fill = get_bool(*e, "title_edge_fill", true);
             s.extras.one_click_messages = get_bool(*e, "one_click_messages", true);
             s.extras.full_system_button = get_bool(*e, "full_system_button", true);
@@ -268,6 +267,29 @@ Settings load_settings(const fs::path& file, bool& found) {
             if (const save::Json* m = e->find("magnify")) {
                 s.extras.max_magnify = static_cast<int>(std::clamp<std::int64_t>(m->as_int(3), 1, 3));
             }
+        }
+        // The rule-changing extras live on the SPIELREGELN page and in "rule_extras" (#101); a file from before keeps
+        // them in "extras" and is moved once (the old keys are not written again).
+        const save::Json* rx = j.find("rule_extras");
+        if (rx == nullptr || !rx->is_object()) {
+            rx = nullptr;
+            if (const save::Json* e = j.find("extras"); e != nullptr && e->is_object()) {
+                for (const std::string_view key : kRuleExtraKeys) {
+                    if (e->find(key) != nullptr) {
+                        rx = e;
+                        OA4_LOG_INFO("app",
+                                     "settings: the rule extras moved from \"extras\" to \"rule_extras\" "
+                                     "(SPIELREGELN page)");
+                        break;
+                    }
+                }
+            }
+        }
+        if (rx != nullptr) {
+            s.extras.auto_connect = get_bool(*rx, "auto_connect", false);
+            s.extras.project_map = get_bool(*rx, "project_map", false);
+            s.extras.build_over = get_bool(*rx, "build_over", false);
+            s.extras.sp_build_over = get_bool(*rx, "sp_build_over", false);
         }
         if (const save::Json* r = j.find("rules"); r != nullptr && r->is_object()) {
             if (r->find("tweak.cash_floor") != nullptr || r->find("tweak.cash_floor.amount") != nullptr) {
@@ -441,11 +463,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("edge_scrolling", save::Json::boolean(s.extras.edge_scrolling));
     e.set("wheel", save::Json::string(s.extras.wheel == WheelMode::scroll ? "scroll" : "zoom"));
     e.set("drag_scrolling", save::Json::boolean(s.extras.drag_scrolling));
-    e.set("build_over", save::Json::boolean(s.extras.build_over));
-    e.set("sp_build_over", save::Json::boolean(s.extras.sp_build_over));
-    e.set("auto_connect", save::Json::boolean(s.extras.auto_connect));
     e.set("ghost_preview", save::Json::boolean(s.extras.ghost_preview));
-    e.set("project_map", save::Json::boolean(s.extras.project_map));
     e.set("title_edge_fill", save::Json::boolean(s.extras.title_edge_fill));
     e.set("one_click_messages", save::Json::boolean(s.extras.one_click_messages));
     e.set("full_system_button", save::Json::boolean(s.extras.full_system_button));
@@ -454,6 +472,12 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("better_menus", save::Json::boolean(s.extras.better_menus));
     e.set("magnify", save::Json::number(s.extras.max_magnify));
     j.set("extras", std::move(e));
+    save::Json rx = save::Json::object();
+    rx.set("auto_connect", save::Json::boolean(s.extras.auto_connect));
+    rx.set("project_map", save::Json::boolean(s.extras.project_map));
+    rx.set("build_over", save::Json::boolean(s.extras.build_over));
+    rx.set("sp_build_over", save::Json::boolean(s.extras.sp_build_over));
+    j.set("rule_extras", std::move(rx));
     // Options by id: a switch that is on as true, the number of a tweak that is on (like the save sidecar).
     save::Json r = save::Json::object();
     for (const sim::OptionInfo& info : sim::option_catalogue()) {

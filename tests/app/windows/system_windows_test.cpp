@@ -3,6 +3,7 @@
 // 11 and banner 15) runs in app_test.cpp, which has a running game.
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -276,61 +277,40 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
     r.wm.wheel(r.ctx, 5, {10, 10});
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) == ui::colour::white);
 
-    // At the end the remake rows 1..8 are shown (row r's bar at y 37 r - 13; row 0 only at the top, its bar at y
-    // 209) and the volume row at y 320. Each section: the right button turns it off, the left one on (language: English
-    // / Deutsch, wheel: SCROLLEN / ZOOM).
-    const auto on = [&s](int k) {
-        const app::Extras& x = s.extras;
-        switch (k) {
-            case 0:
-                return s.language == app::Language::de;
-            case 1:
-                return x.smooth_scrolling;
-            case 2:
-                return x.edge_scrolling;
-            case 3:
-                return x.wheel == app::WheelMode::zoom;
-            case 4:
-                return x.drag_scrolling;
-            case 5:
-                return x.ghost_preview;
-            case 6:
-                return x.auto_connect;
-            case 7:
-                return x.project_map;
-            case 8:
-                return x.title_edge_fill;
-            case 9:
-                return x.one_click_messages;
-            case 10:
-                return x.full_system_button;
-            case 11:
-                return x.right_click_closes_menu;
-            case 12:
-                return x.boerse_refresh;
-            case 13:
-                return s.mux_videos;
-            case 14:
-                return s.news_videos;
-            case 15:
-                return x.build_over;
-            default:
-                return x.sp_build_over;
-        }
+    // At the end the content's last row is at the window's bottom: remake row r's bar at content row 209 + 37 r, the
+    // volume row last at y 320. Each section: the right button turns it off, the left one on (language: English /
+    // Deutsch, wheel: SCROLLEN / ZOOM). The rule-changing extras are on the SPIELREGELN page (#101).
+    const std::vector<std::function<bool()>> sections{
+        [&s] { return s.language == app::Language::de; },
+        [&s] { return s.extras.smooth_scrolling; },
+        [&s] { return s.extras.edge_scrolling; },
+        [&s] { return s.extras.wheel == app::WheelMode::zoom; },
+        [&s] { return s.extras.drag_scrolling; },
+        [&s] { return s.extras.ghost_preview; },
+        [&s] { return s.extras.title_edge_fill; },
+        [&s] { return s.extras.one_click_messages; },
+        [&s] { return s.extras.full_system_button; },
+        [&s] { return s.extras.right_click_closes_menu; },
+        [&s] { return s.extras.boerse_refresh; },
+        [&s] { return s.mux_videos; },
+        [&s] { return s.news_videos; },
     };
-    constexpr int kSections = 17;
-    for (int k = 0; k < kSections; ++k) {
+    const auto rows = static_cast<std::int32_t>((sections.size() + 1) / 2);
+    const std::int32_t end = 209 + 37 * rows + 15 + 18 + 11 - 364;  // the last scroll stop
+    for (std::size_t k = 0; k < sections.size(); ++k) {
         CAPTURE(k);
-        const std::int32_t x = o.x + 8 + (k % 2) * 190;
-        const bool top = k < 2;  // row 0 is above the window at the end
+        const auto on = sections[k];
+        const std::int32_t x = o.x + 8 + static_cast<std::int32_t>(k % 2) * 190;
+        const std::int32_t bar = 209 + 37 * static_cast<std::int32_t>(k / 2) - end;
+        const bool top = bar < 9;  // above the window at the end
         if (top) {
             r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});
         }
-        const std::int32_t y = top ? o.y + 209 + 15 + 5 : o.y + 37 * (k / 2) - 13 + 15 + 5;
+        const std::int32_t y = (top ? o.y + bar + end : o.y + bar) + 15 + 5;
         r.ctx.click({x + 93 + 20, y});
-        CHECK_FALSE(on(k));
+        CHECK_FALSE(on());
         r.ctx.click({x + 20, y});
-        CHECK(on(k));
+        CHECK(on());
         CHECK(r.ctx.fb.at({x + 2, y - 3}) == 0xCB);  // the left button chosen
         if (top) {
             r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});
