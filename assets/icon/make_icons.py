@@ -1,12 +1,17 @@
-"""Builds the OpenA4 app icon files from the owner's picture (source/openA4-source.jpg, issue #153).
+"""Builds the OpenA4 app icon files from the owner's artwork (issue #153).
 
     py -3 -I assets/icon/make_icons.py [--out assets/icon] [--verbose]      (needs Pillow, e.g. in a venv)
 
-Writes openA4-1024.png (master), openA4-<512|256|128|64|48|32|16>.png and openA4.ico (256 as PNG, 128..16 as 32-bit
-BMP). The picture's light background outside the rounded frame becomes transparent through a mask fitted to the
-frame's outer edge. 512..48 are Lanczos downscales (64 and 48 lightly sharpened); 32 and 16 are hand-placed pixel art
-in the picture's colours, because a downscale of the picture is mush at those sizes. The outputs are committed, so
-building and packaging need neither Python nor Pillow; run this only after changing the source or this script.
+Writes openA4-<1024|512|256|128|64|48|32|24|16>.png and openA4.ico (256 as PNG, 128..16 as 32-bit BMP). Each size
+comes from the source that reads best there (owner's picks, 2026-12-07):
+
+- 1024..128: the base artwork (source/openA4-source.jpg), Lanczos downscales;
+- 64, 48: the pixel-look artwork (source/openA4-pixel-source.jpg), whose chunky pixels survive the downscale better;
+- 32, 16: hand-placed pixel art (pixel_grids.py), because a downscale is mush there;
+- 24: the 32 px grid scaled down smoothly (crisper than a downscale of the artwork).
+
+Both pictures get a transparent outside through a mask fitted to their rounded frame. The outputs are committed, so
+building and packaging need neither Python nor Pillow; run this only after changing a source or this script.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ import logging
 import math
 import struct
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 try:
@@ -24,91 +30,44 @@ try:
 except ImportError:  # pragma: no cover - a clear message instead of a traceback
     sys.exit("make_icons: Pillow is missing (pip install pillow, preferably in a venv)")
 
-LOG = logging.getLogger("make_icons")
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE / "source" / "openA4-source.jpg"
-SOURCE_SIZE = 2048
+sys.path.insert(0, str(HERE))  # pixel_grids.py next to this script (python -I leaves the script folder out)
+from pixel_grids import ICON16, ICON32, PALETTE  # noqa: E402
 
-# The frame's outer edge per corner, fitted to the source (max. error 1 px at 2048): a superellipse
-# |1 - u'/R|^n + |1 - v'/R|^n = 1 with u' = u - ex, v' = v - ey, where u and v run inward from the picture's sides.
-# The straight parts of the frame touch the picture's border, so only the corners are cut.
-CORNERS = {  # name: (R, n, ex, ey)
-    "tl": (427.0, 2.00, 1.0, -1.0),
-    "tr": (427.0, 2.00, 1.0, -1.0),
-    "bl": (463.0, 2.20, 0.0, 0.5),
-    "br": (467.0, 2.22, -0.5, 0.25),
-}
-DECONTAMINATE_PX = 3.0  # edge pixels take the colour this far inside the frame (no white JPEG bleed)
+LOG = logging.getLogger("make_icons")
+WORK_SIZE = 2048  # both pictures are masked at this size
 
-DOWNSCALED = (512, 256, 128, 64, 48)
+
+@dataclass(frozen=True)
+class Artwork:
+    """A source picture: the crop that holds its rounded frame and the frame's outer edge per corner, fitted at
+    WORK_SIZE as a superellipse |1 - u'/R|^n + |1 - v'/R|^n = 1 with u' = u - ex, v' = v - ey, where u and v run
+    inward from the picture's sides. The straight parts of the frame touch the crop's border, so only the corners
+    are cut."""
+
+    path: Path
+    crop: tuple[int, int, int, int] | None  # (left, top, right, bottom) or None for the whole picture
+    corners: dict[str, tuple[float, float, float, float]]  # name: (R, n, ex, ey)
+
+
+BASE = Artwork(  # the owner's picture, 2048 x 2048, frame edge fitted to max. 1 px
+    HERE / "source" / "openA4-source.jpg",
+    None,
+    {"tl": (427.0, 2.00, 1.0, -1.0), "tr": (427.0, 2.00, 1.0, -1.0),
+     "bl": (463.0, 2.20, 0.0, 0.5), "br": (467.0, 2.22, -0.5, 0.25)},
+)
+PIXEL = Artwork(  # the owner's pixel-look version: its light ground and painted checkerboard outside the frame go
+    HERE / "source" / "openA4-pixel-source.jpg",  # radii inscribed in the stair-stepped frame edge (no grey left)
+    (84, 91, 1964, 1961),
+    {"tl": (464.0, 2.0, 0.0, 0.0), "tr": (464.0, 2.0, 0.0, 0.0),
+     "bl": (484.0, 2.0, 0.0, 0.0), "br": (484.0, 2.0, 0.0, 0.0)},
+)
+DECONTAMINATE_PX = 3.0  # edge pixels take the colour this far inside the frame (no light JPEG bleed)
+
+FROM_BASE = (512, 256, 128)
+FROM_PIXEL = (64, 48)
 SHARPENED = (64, 48)
-ICO_SIZES = (256, 128, 64, 48, 32, 16)
-
-# 32 and 16: the red "4" dominates (owner: it must read at 16 px), a small locomotive on a track below it, on a
-# plain light ground with a dark rounded frame, so the icon reads on light and dark taskbars alike.
-PALETTE = {
-    ".": None,
-    "K": "#1a1f2a",  # outline, frame
-    "l": "#e4edf0",  # ground (the picture's pale sky)
-    "R": "#dc3329", "D": "#8c1c1a", "h": "#f07a62",  # red 4, shade, highlight
-    "B": "#203260", "b": "#34508c", "L": "#5a6d86",  # loco underframe, body, roof
-    "y": "#f2c230", "w": "#a8d8f0",  # stripe, cab window
-    "r": "#7c8290", "n": "#a89c84", "t": "#5a3e2c",  # rail, ballast, tie
-}
-PIXEL_ART = {
-    32: [
-        "...KKKKKKKKKKKKKKKKKKKKKKKKKK...",
-        ".KKlllllllllllllKKKKKKKKKKKKlKK.",
-        ".KlllllllllllllKKhRRRRRRRRDKllK.",
-        "KlllllllllllllKKhRRRDKRRRRDKlllK",
-        "KllllllllllllKKhRRRDKKRRRRDKlllK",
-        "KlllllllllllKKhRRRDKKKRRRRDKlllK",
-        "KllllllllllKKhRRRDKKlKRRRRDKlllK",
-        "KlllllllllKKhRRRDKKllKRRRRDKlllK",
-        "KllllllllKKhRRRDKKlllKRRRRDKlllK",
-        "KlllllllKKhRRRDKKllllKRRRRDKlllK",
-        "KllllllKKhRRRDKKKKKKKKRRRRDKlllK",
-        "KllllllKhRRRRRRRRRRRRRRRRRDKlllK",
-        "KllllllKhRRRRRRRRRRRRRRRRRDKlllK",
-        "KllllllKhRRRRRRRRRRRRRRRRRDKlllK",
-        "KllllllKDDDDDDDDDDDDDDRRRRDKlllK",
-        "KllllllKKKKKKKKKKKKKKKRRRRDKlllK",
-        "KllllllllllllllllllllKRRRRDKlllK",
-        "KllllllllllllllllllllKRRRRDKlllK",
-        "KllllllllllllllllllllKRRRRDKlllK",
-        "KllllllllllllllllllllKKKKKKKlllK",
-        "KllllllllllllllllllllllllllllllK",
-        "KllllllllllllllllllllllllllllllK",
-        "KllllllllllLLLLllllllllllllllllK",
-        "KllLLLLLLLLbwwbblllllllllllllllK",
-        "KllbbbbbbbbbwwbbbllllllllllllllK",
-        "KllyyyyyyyyyyyyyyllllllllllllllK",
-        "KllbbbbbbbbbbbbbbllllllllllllllK",
-        "KllBBBBBBBBBBBBBBllllllllllllllK",
-        "KlllKKlKKllKKlKKlllllllllllllllK",
-        ".KrrrrrrrrrrrrrrrrrrrrrrrrrrrrK.",
-        ".KKtnntnntnntnntnntnntnntnntnKK.",
-        "...KKKKKKKKKKKKKKKKKKKKKKKKKK...",
-    ],
-    16: [
-        "..KKKKKKKKKKKK..",
-        ".KllllKhRRRDKlK.",
-        "KllllKhRRRRDKllK",
-        "KlllKhRDKRRDKllK",
-        "KllKhRDKlKRRDKlK",
-        "KlKhRDKllKRRDKlK",
-        "KlKRRRRRRRRRRKlK",
-        "KlKDDDDDDDRRDKlK",
-        "KllKKKKKKKRRDKlK",
-        "KllllllllKRRDKlK",
-        "KlllllbbllKKKllK",
-        "KlbbbbbwBllllllK",
-        "KlyyyyyyyllllllK",
-        "KlBKBBBKBllllllK",
-        "KrrrrrrrrrrrrrrK",
-        ".KKKKKKKKKKKKKK.",
-    ],
-}
+ICO_SIZES = (256, 128, 64, 48, 32, 24, 16)
 
 
 def corner_point(u: float, v: float, corner: tuple[float, float, float, float]) -> tuple[float, float, float] | None:
@@ -123,13 +82,12 @@ def corner_point(u: float, v: float, corner: tuple[float, float, float, float]) 
     return radius * (s - 1.0) * math.hypot(a, b) / s, a, b
 
 
-def cut_corners(src: Image.Image) -> Image.Image:
-    """RGBA copy of the source with the area outside the frame transparent and an anti-aliased edge."""
-    rgb = src.convert("RGB")
+def cut_corners(rgb: Image.Image, corners: dict[str, tuple[float, float, float, float]]) -> Image.Image:
+    """RGBA copy of the picture with the area outside the frame transparent and an anti-aliased edge."""
     out = rgb.convert("RGBA")
     w, h = out.size
     px, colours = out.load(), rgb.load()
-    for name, corner in CORNERS.items():
+    for name, corner in corners.items():
         flip_x, flip_y = name[1] == "r", name[0] == "b"
         span = int(corner[0]) + 4
         for j in range(span):
@@ -154,6 +112,20 @@ def cut_corners(src: Image.Image) -> Image.Image:
     return out
 
 
+def load_masked(art: Artwork) -> Image.Image:
+    src = Image.open(art.path).convert("RGB")
+    if art.crop:
+        left, top, right, bottom = art.crop
+        if right > src.width or bottom > src.height:
+            raise ValueError(f"{art.path}: crop {art.crop} does not fit a {src.width}x{src.height} picture")
+        src = src.crop(art.crop)
+    if src.size != (WORK_SIZE, WORK_SIZE):
+        if abs(src.width - src.height) > src.width // 100:
+            raise ValueError(f"{art.path}: expected a square frame, got {src.width}x{src.height}")
+        src = src.resize((WORK_SIZE, WORK_SIZE), Image.Resampling.LANCZOS)
+    return cut_corners(src, art.corners)
+
+
 def downscale(image: Image.Image, size: int, sharpen: bool) -> Image.Image:
     out = image.resize((size, size), Image.Resampling.LANCZOS)  # Pillow resamples RGBA premultiplied
     if sharpen:
@@ -170,9 +142,11 @@ def pixel_art(rows: list[str]) -> Image.Image:
     im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
     for y, row in enumerate(rows):
         for x, key in enumerate(row):
+            if key not in PALETTE:
+                raise ValueError(f"pixel art {n}x{n}: unknown colour key {key!r} at ({x}, {y})")
             colour = PALETTE[key]
             if colour:
-                im.putpixel((x, y), (*(int(colour[k : k + 2], 16) for k in (1, 3, 5)), 255))
+                im.putpixel((x, y), (*colour, 255))
     return im
 
 
@@ -209,13 +183,13 @@ def ico_bytes(images: list[Image.Image]) -> bytes:
 
 
 def build(out_dir: Path) -> dict[int, Image.Image]:
-    src = Image.open(SOURCE)
-    if src.size != (SOURCE_SIZE, SOURCE_SIZE):
-        raise ValueError(f"{SOURCE}: expected {SOURCE_SIZE}x{SOURCE_SIZE}, got {src.size[0]}x{src.size[1]}")
-    full = cut_corners(src)
-    images = {1024: full.resize((1024, 1024), Image.Resampling.LANCZOS)}
-    images.update({s: downscale(full, s, s in SHARPENED) for s in DOWNSCALED})
-    images.update({s: pixel_art(rows) for s, rows in PIXEL_ART.items()})
+    base, pixel = load_masked(BASE), load_masked(PIXEL)
+    images = {1024: base.resize((1024, 1024), Image.Resampling.LANCZOS)}
+    images.update({s: downscale(base, s, s in SHARPENED) for s in FROM_BASE})
+    images.update({s: downscale(pixel, s, s in SHARPENED) for s in FROM_PIXEL})
+    images[32] = pixel_art(ICON32)
+    images[24] = images[32].resize((24, 24), Image.Resampling.LANCZOS)
+    images[16] = pixel_art(ICON16)
     out_dir.mkdir(parents=True, exist_ok=True)
     for size, im in sorted(images.items(), reverse=True):
         path = out_dir / f"openA4-{size}.png"

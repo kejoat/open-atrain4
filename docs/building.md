@@ -836,11 +836,12 @@ tree) or Program Files. The script `packaging/windows/openA4.iss` is UTF-8 with 
 bash packaging/linux/build-appimage.sh local/build/linux-gcc-release local/package/linux   # -> OpenA4-<v>-x86_64.AppImage
 ```
 
-The app icon lives in `assets/icon/` (issue #153): the owner's picture as source, the 1024 master, PNGs 512 to 16 and
+The app icon lives in `assets/icon/` (issue #153): the owner's base artwork (1024 to 128), its pixel-look version (64, 48),
+hand-placed pixel art (32, 16; `pixel_grids.py`; 24 is the 32 scaled down), the PNGs and
 `openA4.ico` (256 as PNG, 128 to 16 as 32-bit BMP), all committed, so packaging needs no image tools. On Windows the
 icon is a resource of `openA4.exe` and `openA4-cli.exe` (`openA4_add_program_icon` in `cmake/OpenA4Options.cmake`;
 SDL's window class takes it from there), the installer uses `openA4.ico` for the setup and the shortcuts. On Linux
 `cmake --install` adds the desktop entry and the hicolor PNGs (16 to 512) that the AppImage uses, and the game sets
 the 128 PNG (embedded in `oa4::app::app_icon()`) as the window icon; macOS gets the same window icon (the build makes
-no app bundle, so there is no `.icns`). After changing the source, rebuild the files with
+no app bundle, so there is no `.icns`). After changing a source, rebuild the files with
 `py -3 -I assets/icon/make_icons.py` (needs Pillow, e.g. in a venv) and commit them.

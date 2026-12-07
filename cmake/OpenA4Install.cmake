@@ -18,7 +18,7 @@ install(FILES LICENSE COMMERCIAL.md THIRD_PARTY_NOTICES.md README.md DESTINATION
 # (openA4_add_program_icon) and the installer copies openA4.ico itself.
 if(UNIX AND NOT APPLE)
     install(FILES packaging/linux/openA4.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-    foreach(size IN ITEMS 16 32 48 64 128 256 512)
+    foreach(size IN ITEMS 16 24 32 48 64 128 256 512)
         install(FILES assets/icon/openA4-${size}.png RENAME openA4.png
                 DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/${size}x${size}/apps)
     endforeach()
