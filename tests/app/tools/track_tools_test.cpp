@@ -103,6 +103,8 @@ public:
     std::vector<int> speakers;
     [[nodiscard]] bool modern_rules() override { return modern; }
     bool modern = false;  // a Modern run (#134)
+    [[nodiscard]] bool modern_ui() override { return modern_canvas; }
+    bool modern_canvas = false;  // the Modern canvas (#232: the nearest-cell drag line)
     bool open_window(std::string_view name) override {
         const app::WindowEntry* e = child_windows ? app::find_window(name) : nullptr;
         return e != nullptr && manager.open(*this, *e);
@@ -648,6 +650,70 @@ TEST_CASE("track tools: the tunnel line runs between the tunnel's extent ends, n
     CHECK(changed(c.map) > changed(a.map));
 }
 
+TEST_CASE("track tools: tunnel drag directions - both axes, no vertical drag in Classic (#232)",
+          "[app][tools][g2a][tunnel]") {
+    namespace tr = sim::transport;
+    // The ridge of the test above (columns 37..39), the tunnel view of level 2. The original (Unicorn, Goeteborg):
+    // drags left/right and along the four axis directions build; a vertical drag picks direction 5 or 7 but its end
+    // stays on the start cell, and that as well as a click without a drag is refused with (0x14, 0x28).
+    const tr::Cell start{38, 40};
+    struct Outcome {
+        std::vector<std::string> messages;
+        int dir = -2;  // of the issued drag; -2: nothing issued
+        bool built = false;
+    };
+    const auto drag = [&start](tr::Cell end_cell, bool modern) {
+        ToolContext ctx;
+        ctx.deepest = 2;
+        ctx.modern_canvas = modern;
+        ctx.world.state.cash = 1'500'000'000;
+        ctx.world.valley(20, 36, 10, 90);
+        ctx.world.valley(40, 80, 10, 90);
+        REQUIRE(ctx.open("tool_tunnel"));
+        ctx.click(kBuild);
+        ctx.click(cell_point(start));
+        ctx.move(cell_point(end_cell));
+        ctx.click(cell_point(end_cell));
+        Outcome out;
+        out.messages = ctx.messages;
+        if (!ctx.issued.empty()) {
+            const auto* d = std::get_if<cmd::TrackDrag>(&ctx.issued.back());
+            REQUIRE(d != nullptr);
+            out.dir = d->dir;
+            out.built = ctx.world.piece(d->x, d->ys + 2 * 2, 2) != tr::kNoSprite;
+        }
+        return out;
+    };
+    ToolContext probe;
+    for (const int d : {1, 3, 5, 7}) {  // along each axis direction
+        CAPTURE(d);
+        const Outcome o = drag(probe.world.step(start, d, 2), false);
+        CHECK(o.messages.empty());
+        CHECK(o.dir == d);
+        CHECK(o.built);
+    }
+    for (const int d : {2, 6}) {  // screen left / right: 1 / 5
+        CAPTURE(d);
+        const Outcome o = drag(probe.world.step(start, d, 3), false);
+        CHECK(o.dir == (d == 2 ? 1 : 5));
+        CHECK(o.built);
+    }
+    for (const int d : {0, 4}) {  // screen up / down
+        CAPTURE(d);
+        const Outcome classic = drag(probe.world.step(start, d, 3), false);
+        CHECK(classic.dir == -1);
+        CHECK_FALSE(classic.built);
+        CHECK(classic.messages == std::vector<std::string>{"20/40"});
+        const Outcome modern = drag(probe.world.step(start, d, 3), true);  // the nearest axis cell
+        CHECK(modern.messages.empty());
+        CHECK(modern.dir % 2 == 1);
+        CHECK(modern.built);
+    }
+    const Outcome no_drag = drag(start, false);  // a click on the start cell
+    CHECK(no_drag.dir == -1);
+    CHECK(no_drag.messages == std::vector<std::string>{"20/40"});
+}
+
 TEST_CASE("track tools: windows of the bridge and monorail tools and their commands", "[app][tools][g2a]") {
     ToolContext ctx;
     REQUIRE(ctx.open("tool_bridge"));
@@ -836,6 +902,68 @@ TEST_CASE("track tools: drag line and neighbours", "[app][tools][g2a]") {
     // Road: only the axis directions; a target due east (direction 6) snaps to 5 or 7.
     const app::tools::DragLine r = app::tools::drag_line(s, app::tools::step(s, 6, 4), true);
     CHECK(r.dir % 2 == 1);
+}
+
+TEST_CASE("track tools: drag direction and end cell as the original's 454e:2120 (#232)", "[app][tools][g2a]") {
+    using app::tools::ScreenCell;
+    struct Case {
+        ScreenCell start;
+        ScreenCell target;
+        bool axis_only;
+        int dir;
+        int steps;
+    };
+    // 454e:2120 run in Unicorn on random drags (screen cells; dir and the walk to the end cell it returned).
+    constexpr std::array kCases{
+        Case{{51, 23}, {17, -39}, false, 1, 66},
+        Case{{115, 72}, {115, 68}, true, 7, 0},
+        Case{{74, 31}, {72, 33}, false, 2, 2},
+        Case{{63, 12}, {59, 19}, true, 3, 7},
+        Case{{64, 11}, {63, 7}, false, 1, 2},
+        Case{{83, 78}, {49, 54}, true, 1, 54},
+        Case{{15, 75}, {14, 78}, false, 3, 3},
+        Case{{28, 73}, {30, 73}, true, 5, 3},
+        Case{{81, 108}, {77, 116}, false, 3, 8},
+        Case{{83, 85}, {83, 78}, true, 1, 1},
+        Case{{80, 95}, {82, 91}, false, 7, 4},
+        Case{{89, 30}, {117, 59}, true, 5, 48},
+        Case{{109, 44}, {143, 80}, false, 5, 58},
+        Case{{56, 42}, {53, 39}, true, 1, 5},
+        Case{{20, 77}, {24, 84}, false, 5, 7},
+        Case{{53, 97}, {49, 172}, true, 3, 9},
+        Case{{19, 19}, {0, 26}, false, 2, 19},
+        Case{{29, 66}, {-6, 5}, true, 1, 67},
+        Case{{107, 75}, {105, 95}, false, 4, 10},
+        Case{{54, 80}, {88, 116}, true, 5, 58},
+        Case{{18, 111}, {18, 114}, false, 3, 1},
+        Case{{99, 89}, {97, 89}, true, 1, 3},
+        Case{{92, 77}, {88, 95}, false, 3, 8},
+        Case{{95, 48}, {96, 49}, true, 5, 3},
+        // Vertical drags: the axis-only tools pick 5 (down) or 7 (up) and never leave the start cell; the rail tool
+        // goes along 4 / 0 until the 16-bit ratio wraps (82 rows: 5, the start cell; 84 rows: 4 again).
+        Case{{60, 60}, {60, 62}, true, 5, 0},
+        Case{{60, 60}, {60, 62}, false, 4, 1},
+        Case{{60, 60}, {60, 142}, false, 5, 0},
+        Case{{60, 60}, {60, 144}, false, 4, 42},
+        Case{{60, 60}, {60, -22}, true, 7, 0},
+        // Horizontal drags of the axis-only tools: left 1, right 5.
+        Case{{60, 60}, {57, 60}, true, 1, 4},
+        Case{{60, 60}, {63, 60}, true, 5, 4},
+    };
+    for (const Case& c : kCases) {
+        CAPTURE(c.start.x, c.start.ys, c.target.x, c.target.ys, c.axis_only);
+        const app::tools::DragLine l = app::tools::drag_line(c.start, c.target, c.axis_only);
+        CHECK(l.dir == c.dir);
+        CHECK(l.steps == c.steps);
+        CHECK(app::tools::drag_sector(c.start, c.target, c.axis_only) == c.dir);
+    }
+    // Modern: the nearest cell of an allowed direction, at least one step, so a vertical road or tunnel drag works.
+    const app::tools::DragLine down = app::tools::drag_line({60, 60}, {60, 62}, true, true);
+    CHECK(down.dir % 2 == 1);
+    CHECK(down.steps == 1);
+    const app::tools::DragLine up = app::tools::drag_line({60, 60}, {60, 50}, true, true);
+    CHECK((up.dir == 1 || up.dir == 7));
+    CHECK(up.steps >= 1);
 }
 
 TEST_CASE("track tools: on a map magnified 2x a click hits the cell under the mouse", "[app][tools][g2a][magnify]") {

@@ -314,8 +314,12 @@ private:
         connect_ = sys != nullptr && sys->settings().extras.auto_connect;
     }
 
-    [[nodiscard]] sim::cmd::TrackDrag drag_command(ScreenCell start, ScreenCell target) const {
-        const DragLine line = drag_line(start, target, axis_only());
+    // `modern`: the remake's nearest-cell line (#232), so a vertical drag of road, road bridge and tunnel works.
+    [[nodiscard]] sim::cmd::TrackDrag drag_command(ScreenCell start, ScreenCell target, bool modern = false) const {
+        DragLine line = drag_line(start, target, axis_only(), modern);
+        if (tunnel() && line.steps == 0) {
+            line.dir = -1;  // 454e:0006 takes the tunnel's direction from start to end: none when the end is the start
+        }
         return {.tool = static_cast<std::int32_t>(track_tool()),
                 .remove = remove_mode() ? 1 : 0,
                 .x = start.x,
@@ -345,7 +349,7 @@ private:
 
     void preview(WindowContext& ctx, ScreenCell target) {
         view_ = view_level(ctx);
-        const sim::cmd::TrackDrag cmd = drag_command(*start_, target);
+        const sim::cmd::TrackDrag cmd = drag_command(*start_, target, ctx.modern_ui());
         if (cmd.dir >= 0) {
             last_dir_of(tool()) = cmd.dir;
         }
@@ -414,8 +418,9 @@ private:
         // 454e:1262 calls 22f8(0, ...) again after the drag: the price gives way to the dash, in the same 11 cells, so
         // nothing of the price is left beside it (#194).
         show_drag_dash(ctx);
-        const sim::cmd::TrackDrag cmd = drag_command(start, target);
-        if (cmd.dir < 0 && !remove_mode()) {
+        const sim::cmd::TrackDrag cmd = drag_command(start, target, ctx.modern_ui());
+        if (cmd.dir < 0 && !remove_mode() && !tunnel()) {
+            // The tunnel goes on: 454e:0006 refuses a drag without direction with (0x14, 0x28) (#232).
             OA4_LOG_DEBUG("app", "track tool {}: drag ended on its start cell; nothing to build", tool());
         } else if (tunnel_above_ground(ctx)) {
             // The tunnel works on the tunnel view's level; above ground it is outside 0..11: (0x14, 0x39) as the

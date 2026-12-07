@@ -321,11 +321,32 @@ in a station track 0…3 is saved with `"remake_extras": ["monorail_station_trac
 rebuild would turn the track back). Refused starts on open land say Text
 `monorail_start_any` ("S-Bahn nur ab einem Bahnsteig eines Hochbahnhofs ab Ebene 4 oder an ihrer Strecke").
 
-**Direction and end cell** (`454e:2120`, UI): the direction d is the screen direction from the start to the cursor
-cell (`1e54:070a`, 8 sectors; road, road bridge and tunnel allow only the four axis directions 1, 3, 5, 7); the end is
-the cell of the line start + k·d that comes closest to the cursor. Start = cursor → d = −1: in build mode nothing
-happens (the preview still shows the price of the one cell, s = 0: DOSBox, GLEIS "50" on BERLIN; remake:
-`track_drag` prices it and returns, `Result::price`); in remove mode the start cell alone is processed with d = −1.
+**Direction and end cell** (`454e:2120`, UI) *(code; verified: oracle, 3,524 random drags incl. the wrap below,
+issue #232)*: the direction d is the screen sector of the cursor cell seen from the start (`1e54:070a`). With the
+cells' pixel centres (x·32 + (row & 1)·16, row·8) the routine takes run = x₁ − x₀ (0 counts as 1, i.e. a vertical line
+leans right) and rise = y₀ − y₁ (upwards positive) and q = 100·rise / run (32-bit, truncated toward zero) **cut to 16
+bits** (signed). Eight sectors (rail, rail bridge, monorail): run ≥ 0 → q > 150: 0, > 25: 7, > −25: 6, > −150: 5,
+else 4; run < 0 → q > 150: 4, > 25: 3, > −25: 2, > −150: 1, else 0. Road, road bridge and tunnel (`DS:0x1EBA` = 1)
+take the four axis directions by quadrant only: run ≥ 0 → q > 0: 7, else 5; run < 0 → q > 0: 3, else 1. The end: from
+the start cell (k = 0) the line is walked along d while the distance to the cursor, max + min/2 of the pixel offsets
+(`1e54:0684`, −1 on the cursor cell), still shrinks; the end is the last cell before it grows (no map bounds). So the
+end can be the **start cell itself with d ≥ 0**:
+
+- A **vertical drag** of road, road bridge or tunnel picks 7 (up) or 5 (down), but the first step along it is never
+  closer (the distance stays equal), so the line stays on the start cell: the road builds the start cell alone in
+  that direction, the **tunnel is refused** (0x14, 0x28), because `454e:0006` recomputes the tunnel's direction from
+  start to end (−1). Screen-horizontal drags work (left 1, right 5), as do drags along any of the four axes. So the
+  original's tunnel tool builds along both grid axes, but a screen-vertical drag never builds a tunnel (#232).
+- A vertical drag of more than 40 rows wraps q (82 rows: 65,600 → 64): the rail tool then gets 5 or 7 and stays on
+  its start cell too (84 rows: 4 again).
+
+Start = cursor → d = −1: in build mode nothing happens, except the tunnel tool, which shows (0x14, 0x28) (the click
+without a drag of 3.8.2 "Tunnel extent"); in remove mode the start cell alone is processed with d = −1.
+**Modern** (`app/tools/tool_session.cpp`, `drag_line(..., nearest)`, issue #232): the end is the cell of the allowed
+directions nearest to the cursor (Euclidean, at least one step), so vertical drags of road, road bridge and tunnel
+choose an axis and build; the sim is the same. Classic follows `454e:2120` exactly. Tunnels have no diagonal
+directions in either mode (no diagonal tunnel pieces exist; `drag_price` gives 0 for a diagonal tunnel), so the remake's
+"easier tunnels" switch (#202) keeps the same four axis directions as the original's tool.
 
 **Tunnel extent** (`454e:184a`, tunnel tool only): from the clicked cell the line is extended in d and in d + 4 to the
 first cell on each side whose four corners are all ≤ 4L (outside the terrain): the clicked cell itself is tested

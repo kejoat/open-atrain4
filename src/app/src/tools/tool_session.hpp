@@ -56,13 +56,19 @@ struct ScreenCell {
 // the same tables hold on every level plane).
 [[nodiscard]] ScreenCell step(ScreenCell c, int d, int n = 1) noexcept;
 
-// The straight line of a drag (454e:2120): direction d and steps k whose cell start + k d comes closest to `target` on
-// the screen; `axis_only` allows only 1, 3, 5, 7. start = target: d = -1, k = 0.
+// The straight line of a drag (454e:2120, transport.md 3.8.2 "Direction and end cell"): the direction d is the screen
+// sector of `target` seen from `start` (1e54:070a; `axis_only` = road, road bridge, tunnel: 1, 3, 5, 7 only), the end
+// the first cell start + k d (k >= 0) after which the distance max + min / 2 to `target` stops shrinking. So k can be 0
+// with d >= 0 (a vertical drag of an axis-only tool: the original builds the start cell alone, the tunnel refuses).
+// `nearest` (Modern, #232): instead the cell of any allowed direction nearest to `target`, k >= 1, so vertical drags of
+// the axis-only tools work. start = target: d = -1, k = 0.
 struct DragLine {
     int dir = -1;
     int steps = 0;
 };
-[[nodiscard]] DragLine drag_line(ScreenCell start, ScreenCell target, bool axis_only) noexcept;
+[[nodiscard]] DragLine drag_line(ScreenCell start, ScreenCell target, bool axis_only, bool nearest = false) noexcept;
+// 1e54:070a: the sector of `target` seen from `start` (-1 for the same cell).
+[[nodiscard]] int drag_sector(ScreenCell start, ScreenCell target, bool axis_only) noexcept;
 
 // `a` without the part `cut` covers: up to four rectangles (above, below, left, right of the cut), none empty.
 [[nodiscard]] std::vector<render::Rect> subtract_rect(const render::Rect& a, const render::Rect& cut);

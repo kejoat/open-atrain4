@@ -92,11 +92,48 @@ ScreenCell step(ScreenCell c, int d, int n) noexcept {
     return c;
 }
 
-DragLine drag_line(ScreenCell start, ScreenCell target, bool axis_only) noexcept {
-    DragLine best{};
+int drag_sector(ScreenCell start, ScreenCell target, bool axis_only) noexcept {
     if (start == target) {
-        return best;
+        return -1;
     }
+    const auto [x0, y0] = plane_xy(start);
+    const auto [x1, y1] = plane_xy(target);
+    const std::int64_t dx = x1 == x0 ? 1 : x1 - x0;  // a vertical line counts as one pixel to the right
+    // 100 * rise / run as the original's 32-bit division (truncated toward zero), kept as its low 16 bits: a long
+    // vertical drag (over 40 rows) wraps and points the other way (#232).
+    const auto ratio = static_cast<std::int16_t>(static_cast<std::uint16_t>((100 * (y0 - y1) / dx) & 0xFFFF));
+    if (axis_only) {
+        if (dx >= 0) {
+            return ratio > 0 ? 7 : 5;
+        }
+        return ratio > 0 ? 3 : 1;
+    }
+    constexpr std::int16_t kSteep = 150;  // tan of about 56 degrees, x 100
+    constexpr std::int16_t kFlat = 25;    // tan of about 14 degrees, x 100
+    if (dx >= 0) {
+        return ratio > kSteep ? 0 : ratio > kFlat ? 7 : ratio > -kFlat ? 6 : ratio > -kSteep ? 5 : 4;
+    }
+    return ratio > kSteep ? 4 : ratio > kFlat ? 3 : ratio > -kFlat ? 2 : ratio > -kSteep ? 1 : 0;
+}
+
+namespace {
+
+// 1e54:0684: the screen distance of two cells as max + min / 2 of the pixel offsets; -1 for the same cell.
+std::int64_t drag_distance(ScreenCell a, ScreenCell b) noexcept {
+    if (a == b) {
+        return -1;
+    }
+    const auto [ax, ay] = plane_xy(a);
+    const auto [bx, by] = plane_xy(b);
+    const std::int64_t dx = std::abs(bx - ax);
+    const std::int64_t dy = std::abs(by - ay);
+    return dy >= dx ? dy + dx / 2 : dx + dy / 2;
+}
+
+// The remake's line (Modern): the cell of any allowed direction nearest to the target (Euclidean, at least one step),
+// so a vertical drag of an axis-only tool still finds a line.
+DragLine nearest_line(ScreenCell start, ScreenCell target, bool axis_only) noexcept {
+    DragLine best{};
     const auto [tx, ty] = plane_xy(target);
     std::int64_t best_dist = std::numeric_limits<std::int64_t>::max();
     for (int d = 0; d < 8; ++d) {
@@ -118,6 +155,34 @@ DragLine drag_line(ScreenCell start, ScreenCell target, bool axis_only) noexcept
         }
     }
     return best;
+}
+
+}  // namespace
+
+DragLine drag_line(ScreenCell start, ScreenCell target, bool axis_only, bool nearest) noexcept {
+    if (start == target) {
+        return {};
+    }
+    if (nearest) {
+        return nearest_line(start, target, axis_only);
+    }
+    // 454e:2120: walk from the start (k = 0) along the sector's direction while the distance to the target shrinks;
+    // the end is the last cell before it grows again, so it can be the start itself (#232: a vertical drag of an
+    // axis-only tool). No map bounds: the distance alone ends the walk.
+    const int d = drag_sector(start, target, axis_only);
+    constexpr int kMaxWalk = 1024;  // safety only: the distance falls by at least 1 per step from below 0x7FFF
+    std::int64_t best = 0x7FFF;
+    ScreenCell c = start;
+    int k = 0;
+    for (; k < kMaxWalk; ++k) {
+        const std::int64_t dist = drag_distance(target, c);
+        if (dist >= best) {
+            break;
+        }
+        best = dist;
+        c = step(c, d);
+    }
+    return {.dir = d, .steps = std::max(0, k - 1)};
 }
 
 std::uint8_t& tool_mode(int k) noexcept {
