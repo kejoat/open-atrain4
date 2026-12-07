@@ -151,8 +151,8 @@ enum class Text : std::uint8_t {
     portal_cost,         // ... its second line, %1 = the fee
     answer_yes,          // buttons of the remake's question window
     answer_no,
-    rule_lock_money,     // rule pages (#148): RuleLock::money_over_cap
-    rule_lock_classic,   // rule pages (#148): a Classic game keeps its rules (set_rule: Reason::rules_classic)
+    rule_lock_money,    // rule pages (#148): RuleLock::money_over_cap
+    rule_lock_classic,  // rule pages (#148): a Classic game keeps its rules (set_rule: Reason::rules_classic)
     count_,
 };
 

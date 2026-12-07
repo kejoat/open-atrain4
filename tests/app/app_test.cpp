@@ -196,6 +196,7 @@ render::Point menu_item(int n, int menu_x = 248) {
     return {menu_x + 20, 13 + 20 * n + 5};
 }
 constexpr int kMenuX800 = (800 - 144) / 2;  // the System button of an 800 wide map screen
+constexpr int kMapInfoRow = 7;
 constexpr int kMapSpeedRow = 8;
 constexpr int kMapQuitRow = 10;
 constexpr int kClassicMapQuitRow = 7;  // a Classic game has the original's rows only (#87)

@@ -620,8 +620,7 @@ using Command =
                  SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
                  BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
                  SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename,
-                 BuildingReplace, SuperProjectPick, SuperProjectOpen, BuildingDemolish, PortalBuild,
-                 SetRule>;
+                 BuildingReplace, SuperProjectPick, SuperProjectOpen, BuildingDemolish, PortalBuild, SetRule>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals; set_rule shows its option's id ("option=tweak.no_tax").

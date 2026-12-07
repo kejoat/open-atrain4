@@ -668,12 +668,12 @@ TEST_CASE("track tools: a rail drag to the map edge asks for a portal, yes build
         CHECK(ctx.issued.size() == 1);
         CHECK(ctx.world.piece(end.x, end.y) == 0x43);
         // The same drag again, JA: portal_build with the fee of the size class.
-        const std::int32_t cash = ctx.world.state.cash;
+        const std::int64_t cash = ctx.world.state.cash;
         ctx.press(cell_point(start, ctx.camera));
         ctx.move(cell_point(end, ctx.camera));
         ctx.release();
         REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_rail", "question"});
-        const std::int32_t drag_cost = cash - ctx.world.state.cash;
+        const std::int64_t drag_cost = cash - ctx.world.state.cash;
         ctx.click(yes);
         CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_rail"});
         REQUIRE(ctx.issued.size() == 3);
