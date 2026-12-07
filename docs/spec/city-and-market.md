@@ -738,10 +738,25 @@ All values u16; "·k/100" as in 4.3 (16-bit product, then / 100).
 - *Quirk with a balance effect:* the 16-bit product caps the weekly release. A-IV (18,500 shares) releases only
   84 / 169 / 269 / 354 / 454 / 639 shares for k = 4…9 instead of 740…1,665, so the outside holder gains about
   140 shares per slump week. **Pace without player action** *(verified: lock-step, original vs remake week by week,
-  Monday values identical)*: Wien (scenario 5, both start with 4,000) first warning 7 September year 1, no takeover
-  (the Christmas boom from 28 December makes the holder sell 5 % a week); Moskau (scenario 6, player 3,000, holder
-  4,000) first warning in August and **takeover in the first December** (remake 14 December 0:00; the oracle's original
-  run, identical up to then, stops at the same point on an unemulated DOS memory call, *presumably the ending*). With the 32-bit product (remake option `tweak.full_share_volume`) the
+  Monday values identical)*. The dates are one random path each, not fixed properties: they depend on the time term and
+  on whether the game is the **first new game after the program start** (`DS:0x255A` = 1: intro, news 0x38 sets the
+  A-IV price to 2000 and phase 1, so prices and news memory differ from day 1) or a later one. Takeover = Monday 0:00;
+  the remake's weekly debug line carries the date before the day change (the Sunday). Wien = scenario 5 (player and
+  holder 4,000), Moskau = scenario 6 (player 3,000, holder 4,000), German CD maps, installed `PLT1..3.COL`, `BASE.DAT`,
+  `DIP.DAT` (day/night on), no player action:
+
+  | Setup | Time term | Wien | Moskau |
+  |---|---|---|---|
+  | first new game: `openA4 --headless --new-game N` vs the oracle's `--first` run | game clock | warning 7 Sep, no takeover in 5 years | warning 17 Aug, takeover Mon 14 Dec |
+  | first new game, same | nominal clock (session default) | warning 16 Nov, no takeover in 5 years | warning 10 Aug, takeover Mon 30 Nov |
+  | second new game of a run: `openA4-cli sim run --map` (no news 0x38) vs the oracle without `--first` | game clock (CLI default) | takeover Mon 21 Dec | takeover Mon 16 Nov |
+  | second new game, same | `--rng-clock nominal` | no takeover in 2 years (remake only) | takeover Mon 23 Nov |
+
+  Wien survives where the Christmas boom (news 0x37, 25 December, phase 5) comes first: the holder then sells 5 % a
+  week. The oracle runs stop at the takeover on the ending's unemulated DOS memory call (INT 21h 0x48). Re-measured for
+  issue #163 on main cf42928a and on fd99e967 (the #51 fix): identical week by week, so no later merge changed this.
+  A vanilla DOSBox sample with `rng-gameclock` (first new game, real set-up term) took Moskau over on Mon 21 Dec;
+  Wien was in the boom with the holder selling on 15 January year 2. With the 32-bit product (remake option `tweak.full_share_volume`) the
   holder gains about 500 shares a week: Wien and Moskau are taken over around 1 June / 25 May year 1 *(remake run)*.
   The player's own trades never touch D728 (`518d:0f24` buy: held += Q, volume −= Q only; *static-read*); buying
   A-IV shares only shrinks the free shares and with them later releases.
