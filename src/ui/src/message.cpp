@@ -60,6 +60,10 @@ bool message_text_fits(std::string_view text) {
         lines, [](const std::string& l) { return static_cast<std::int32_t>(l.size()) * 8 <= kMessageRowPixels; });
 }
 
+bool message_record_fits(std::string_view text) {
+    return wrap_message(text, kMessageMaxLines + 4).size() <= kMessageMaxLines;
+}
+
 std::optional<ResolvedMessage> resolve_message(const MessageRequest& request, const formats::MessageTable& dial,
                                                const formats::MessageTable& pname, bool messages_on,
                                                PortraitRemap remap) {

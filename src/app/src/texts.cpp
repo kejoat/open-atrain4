@@ -1,10 +1,19 @@
 #include "oa4/app/texts.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cstddef>
+#include <format>
+#include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <vector>
+
+#include "oa4/formats/font.hpp"
+#include "oa4/mods/mod_texts.hpp"
+#include "oa4/ui/message.hpp"
 
 namespace oa4::app {
 
@@ -152,6 +161,185 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"BILD NICHT GESPEICHERT: %1", "PICTURE NOT SAVED: %1"},
 }};
 
+// The ids of the Text enum, in its order (mods name texts by them).
+constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> kNames{{
+    "options",
+    "speed",
+    "pause",
+    "pause_hint",
+    "info",
+    "not_implemented",
+    "ok",
+    "close",
+    "on",
+    "off",
+    "messages",
+    "clock",
+    "clock_24",
+    "clock_12",
+    "day_night",
+    "language",
+    "language_name",
+    "classic_canvas",
+    "smooth_scrolling",
+    "edge_scrolling",
+    "mouse_wheel",
+    "wheel_zoom",
+    "wheel_scroll",
+    "drag_scrolling",
+    "mux_videos",
+    "music_volume",
+    "effects_volume",
+    "slow",
+    "fast",
+    "sales",
+    "report",
+    "subsidiaries",
+    "growth",
+    "stocks",
+    "bank",
+    "trains_buses",
+    "build",
+    "project",
+    "rate",
+    "credit_limit",
+    "amount",
+    "term",
+    "year_one",
+    "years",
+    "interest",
+    "loans",
+    "due",
+    "balance_sheet",
+    "cash",
+    "land",
+    "buildings",
+    "vehicles",
+    "shares",
+    "total_assets",
+    "income_tax",
+    "wealth_tax",
+    "liabilities",
+    "share_capital",
+    "retained_profit",
+    "equity",
+    "revenue_ytd",
+    "expenses_ytd",
+    "profit_ytd",
+    "tax_due",
+    "bank_closed",
+    "no_loan_slot",
+    "game_won",
+    "game_lost",
+    "game_lost_bankrupt",
+    "game_lost_year",
+    "game_lost_takeover",
+    "load_failed",
+    "save_failed",
+    "slot_empty",
+    "classic_save_refused",
+    "bug_fixes",
+    "gameplay_tweaks",
+    "fixes_profile_all",
+    "fixes_profile_none",
+    "fixes_profile_custom",
+    "rules_hint_new",
+    "rules_hint_running",
+    "all_off",
+    "modified_rules",
+    "original_rules",
+    "info_map",
+    "info_date",
+    "info_rules",
+    "map_editor",
+    "classic_restart",
+    "rules_hint_keys",
+    "mods",
+    "mods_later",
+    "mods_changed",
+    "main_menu",
+    "main_menu_unsaved",
+    "mod_suspended",
+    "mod_cause_errors",
+    "mod_cause_budget",
+    "mod_cause_memory",
+    "mod_cannot_start",
+    "mod_not_loaded",
+    "ghost_preview",
+    "ghost_refused",
+    "one_click_messages",
+    "right_click_menu",
+    "news_animations",
+    "demolish",
+    "demolish_row",
+    "monorail_start",
+    "better_menus",
+    "rule_clamped",
+    "all_on",
+    "rule_new_game_only",
+    "rules_legend_usage",
+    "rules_badge_note",
+    "rule_locked",
+    "rule_lock_new_game",
+    "rule_lock_random",
+    "rule_lock_saved",
+    "rule_lock_project",
+    "rule_lock_prices",
+    "picture_format",
+    "better_pictures",
+    "picture_saved",
+    "picture_failed",
+}};
+
+// Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.
+using Overrides = std::map<Text, std::string>;
+std::mutex g_overrides_mutex;
+std::array<std::shared_ptr<const Overrides>, 2> g_overrides;
+
+std::shared_ptr<const Overrides> overrides(Language language) {
+    const std::scoped_lock lock(g_overrides_mutex);
+    return g_overrides[static_cast<std::size_t>(language)];
+}
+
+// How a text is shown (check_text_override).
+enum class Fit : std::uint8_t { caption, message, message_with_values };
+
+Fit fit_of(Text id) noexcept {
+    switch (id) {
+        case Text::bank_closed:
+        case Text::no_loan_slot:
+        case Text::game_won:
+        case Text::game_lost:
+        case Text::game_lost_bankrupt:
+        case Text::game_lost_year:
+        case Text::load_failed:
+        case Text::save_failed:
+        case Text::slot_empty:
+        case Text::classic_save_refused:
+        case Text::mods_later:
+        case Text::ghost_refused:
+            return Fit::message;
+        case Text::game_lost_takeover:
+        case Text::mods_changed:
+        case Text::mod_suspended:
+        case Text::mod_cannot_start:
+        case Text::mod_not_loaded:
+            return Fit::message_with_values;
+        default:
+            return Fit::caption;
+    }
+}
+
+std::set<char> placeholders(std::string_view text) {
+    std::set<char> out;
+    for (std::size_t i = 0; i + 1 < text.size(); ++i) {
+        if (text[i] == '%' && text[i + 1] >= '1' && text[i + 1] <= '9') {
+            out.insert(text[++i]);
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 std::string_view language_code(Language language) noexcept {
@@ -169,13 +357,105 @@ std::optional<Language> parse_language(std::string_view code) noexcept {
 }
 
 std::string text(Text id, Language language) {
+    if (const auto table = overrides(language)) {
+        if (const auto it = table->find(id); it != table->end()) {
+            return it->second;
+        }
+    }
+    return to_game_text(builtin_text(id, language));
+}
+
+std::string_view builtin_text(Text id, Language language) {
     const Entry& e = kTexts.at(static_cast<std::size_t>(id));
-    return to_game_text(language == Language::de ? e.de : e.en);
+    return language == Language::de ? e.de : e.en;
+}
+
+std::string_view text_id_name(Text id) noexcept {
+    const auto i = static_cast<std::size_t>(id);
+    return i < kNames.size() ? kNames[i] : std::string_view{};
+}
+
+std::optional<Text> parse_text_id(std::string_view name) noexcept {
+    const auto it = std::ranges::find(kNames, name);
+    if (it == kNames.end()) {
+        return std::nullopt;
+    }
+    return static_cast<Text>(it - kNames.begin());
+}
+
+void set_text_overrides(Language language, std::map<Text, std::string> texts) {
+    auto table = texts.empty() ? nullptr : std::make_shared<const Overrides>(std::move(texts));
+    const std::scoped_lock lock(g_overrides_mutex);
+    g_overrides[static_cast<std::size_t>(language)] = std::move(table);
+}
+
+void clear_text_overrides() {
+    const std::scoped_lock lock(g_overrides_mutex);
+    g_overrides = {};
+}
+
+std::optional<std::string> check_text_override(Text id, std::string_view game_text) {
+    const std::string de = to_game_text(builtin_text(id, Language::de));
+    const std::string en = to_game_text(builtin_text(id, Language::en));
+    const std::set<char> allowed = [&] {
+        std::set<char> a = placeholders(de);
+        a.merge(placeholders(en));
+        return a;
+    }();
+    for (const char p : placeholders(game_text)) {
+        if (!allowed.contains(p)) {
+            std::string have;
+            for (const char a : allowed) {
+                have += std::format("{}%{}", have.empty() ? "" : " ", a);
+            }
+            return std::format("placeholder %{} is not filled in for this text ({})", p,
+                               have.empty() ? std::string{"it has none"} : "it has " + have);
+        }
+    }
+    const std::size_t longest = std::max(de.size(), en.size());
+    const Fit fit = fit_of(id);
+    if (fit != Fit::caption && !ui::message_text_fits(game_text)) {
+        return std::format("\"{}\" does not fit the message box (at most {} lines of {} characters)",
+                           formats::game_text_to_utf8(game_text), ui::kMessageFitLines, ui::kMessageColumns);
+    }
+    if (fit != Fit::message && game_text.size() > longest) {
+        return std::format("\"{}\" has {} characters, the built-in text at most {}",
+                           formats::game_text_to_utf8(game_text), game_text.size(), longest);
+    }
+    return std::nullopt;
+}
+
+std::size_t check_mod_texts(mods::ModTexts& texts) {
+    std::size_t rejected =
+        texts.check_remake([](std::string_view key, const mods::ModText& t) -> std::optional<std::string> {
+            const std::optional<Text> id = parse_text_id(key);
+            if (!id) {
+                return std::string{"no such text id (the list is in docs/modding/assets.md)"};
+            }
+            return check_text_override(*id, t.game_text);
+        });
+    rejected += texts.check_messages([](std::string_view key, const mods::ModText& t) -> std::optional<std::string> {
+        if (key.starts_with("PNAME.TXT/") || ui::message_record_fits(t.game_text)) {
+            return std::nullopt;
+        }
+        return std::format("\"{}\" does not fit the message box (at most {} lines of {} characters)", t.utf8,
+                           ui::kMessageMaxLines, ui::kMessageColumns);
+    });
+    return rejected;
+}
+
+std::map<Text, std::string> remake_overrides(const mods::ModTexts& texts) {
+    std::map<Text, std::string> out;
+    for (const auto& [key, t] : texts.remake()) {
+        if (const std::optional<Text> id = parse_text_id(key)) {
+            out.emplace(*id, t.game_text);
+        }
+    }
+    return out;
 }
 
 std::string_view text_utf8(Text id, Language language) {
-    const Entry& e = kTexts.at(static_cast<std::size_t>(id));
-    return language == Language::de ? e.de : e.en;
+    return builtin_text(id, language);
 }
 
 std::string to_game_text(std::string_view utf8) {

@@ -30,6 +30,9 @@ inline constexpr std::int32_t kMessageRowPixels = static_cast<std::int32_t>(kMes
 // True when a remake-added message text wraps into at most kMessageFitLines lines, none wider than kMessageRowPixels.
 // Use it for every own text (speaker >= 1000) and in tests with the widest values the text can take.
 [[nodiscard]] bool message_text_fits(std::string_view text);
+// True when a mod's replacement of an original message (DIALH.TXT / DIALF.TXT record) wraps into at most
+// kMessageMaxLines lines like the original's own texts.
+[[nodiscard]] bool message_record_fits(std::string_view text);
 
 // Game-state flags that remap portraits (DS:0x2557, 0x2559, 0x2558, 0x2556).
 struct PortraitRemap {

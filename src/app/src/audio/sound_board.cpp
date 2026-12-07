@@ -11,6 +11,7 @@
 
 #include "data_set.hpp"  // oa4::viewer::DataSet
 #include "oa4/content/flac.hpp"
+#include "oa4/content/sound_file.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/sim/clock.hpp"
@@ -220,6 +221,29 @@ SoundBoard::~SoundBoard() {
     }
 }
 
+void SoundBoard::set_mod_sounds(ModSounds* mods) {
+    mod_sounds_ = mods;
+    mod_generation_ = mods != nullptr ? mods->sound_generation() : 0;
+    clip_cache_.clear();
+    missing_clips_.clear();
+}
+
+void SoundBoard::check_mod_generation() {
+    if (mod_sounds_ == nullptr || mod_sounds_->sound_generation() == mod_generation_) {
+        return;
+    }
+    mod_generation_ = mod_sounds_->sound_generation();
+    OA4_LOG_INFO("audio", "mod selection changed: clips and music are loaded again");
+    clip_cache_.clear();
+    missing_clips_.clear();
+    bad_tracks_.clear();
+    track_.clear();
+    track_number_ = 0;
+    if (playing_ != 0) {
+        start_track(director_.current());  // a decode still running for the old mods is dropped in update()
+    }
+}
+
 void SoundBoard::set_volumes(int music_volume, int effects_volume) {
     const int mv = std::clamp(music_volume, 0, 100);
     const int ev = std::clamp(effects_volume, 0, 100);
@@ -324,8 +348,10 @@ void SoundBoard::start_track(int n) {
     if (decoding_.valid() && decoding_number_ == n) {
         return;  // update() starts it when the decode is done
     }
+    std::optional<content::MusicFile> mod =
+        mod_sounds_ != nullptr ? mod_sounds_->mod_music(n) : std::optional<content::MusicFile>{};
     const std::filesystem::path* path = library_.find_track(n);
-    if (path == nullptr) {
+    if (path == nullptr && !mod) {
         if (bad_tracks_.insert(n).second) {
             OA4_LOG_WARN("audio", "music {}: no CD track {:02} (audio/track{:02}.flac) in the data folder; silent", n,
                          n + 1, n + 1);
@@ -337,20 +363,43 @@ void SoundBoard::start_track(int n) {
         decoding_.wait();  // an older request; its result is dropped below
         static_cast<void>(decoding_.get());
     }
-    OA4_LOG_INFO("audio", "music {} (CD track {}): decoding {}", n, n + 1, path->string());
+    OA4_LOG_INFO("audio", "music {} (CD track {}): decoding {}", n, n + 1,
+                 mod ? mod->source.to_string() : path->string());
     decoding_number_ = n;
-    decoding_ = std::async(std::launch::async, [file = *path, n]() {
+    std::optional<std::filesystem::path> cd = path != nullptr ? std::optional{*path} : std::nullopt;
+    decoding_ = std::async(std::launch::async, [cd = std::move(cd), mod = std::move(mod), n, gen = mod_generation_]() {
         Decoded d;
         d.number = n;
+        d.generation = gen;
+        if (mod) {
+            try {
+                const std::string label = mod->source.to_string();
+                formats::PcmSound s = content::decode_sound_file(mod->bytes, mod->kind, label);
+                if (const auto problem = content::check_sound(s)) {
+                    throw std::runtime_error(*problem);
+                }
+                s = content::to_cd_format(s);
+                d.gain = content::normalise_loudness(s, content::kDefaultTargetRms);
+                d.pcm = std::move(s.samples);
+                d.mod_source = label;
+                return d;
+            } catch (const std::exception& e) {
+                d.mod_problem = std::string{e.what()} + " (" + mod->source.to_string() + ")";
+            }
+        }
+        if (!cd) {
+            d.error = "no CD track to fall back to";
+            return d;
+        }
         try {
-            const std::vector<std::uint8_t> pcm = content::decode_flac(read_file(file));
+            const std::vector<std::uint8_t> pcm = content::decode_flac(read_file(*cd));
             d.pcm.resize(pcm.size() / 2);
             for (std::size_t i = 0; i < d.pcm.size(); ++i) {  // 16-bit little endian
                 d.pcm[i] = static_cast<std::int16_t>(static_cast<std::uint16_t>(pcm[2 * i]) |
                                                      static_cast<std::uint16_t>(pcm[2 * i + 1] << 8U));
             }
         } catch (const std::exception& e) {
-            d.error = std::string{e.what()} + " (" + file.string() + ")";
+            d.error = std::string{e.what()} + " (" + cd->string() + ")";
         }
         return d;
     });
@@ -365,10 +414,23 @@ void SoundBoard::wait_for_music() {
 
 void SoundBoard::update(std::int64_t elapsed_us) {
     frame_clip_.clear();
+    check_mod_generation();
     if (decoding_.valid() && decoding_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         Decoded d = decoding_.get();
         decoding_number_ = 0;
-        if (!d.error.empty() || d.pcm.empty()) {
+        if (!d.mod_problem.empty()) {
+            OA4_LOG_WARN("mods", "music {}: the mod's track is not used: {}; the CD track plays", d.number,
+                         log::untrusted(d.mod_problem, 400));
+        }
+        if (!d.mod_source.empty()) {
+            OA4_LOG_INFO("mods", "music {}: {} (loudness gain {:.2f})", d.number, d.mod_source, d.gain);
+        }
+        if (d.generation != mod_generation_) {
+            OA4_LOG_DEBUG("audio", "music {} decoded for an older mod selection; dropped", d.number);
+            if (director_.current() == d.number && playing_ == 0 && hold_us_ < 0) {
+                start_track(d.number);
+            }
+        } else if (!d.error.empty() || d.pcm.empty()) {
             bad_tracks_.insert(d.number);
             OA4_LOG_WARN("audio", "music {}: cannot decode: {}; silent", d.number,
                          d.error.empty() ? std::string{"empty track"} : d.error);
@@ -416,24 +478,34 @@ const formats::PcmSound* SoundBoard::load_clip(std::string_view name) {
     if (missing_clips_.contains(key)) {
         return nullptr;
     }
-    const std::filesystem::path* path = library_.find_clip(key);
-    if (path == nullptr) {
-        missing_clips_.insert(key);
-        OA4_LOG_INFO("audio", "clip {} is not in the data folder; silent", key);
-        return nullptr;
-    }
-    try {
-        const formats::FileSource src(*path);
-        formats::Voc voc = formats::read_voc(src);
-        if (voc.sound.samples.empty() || voc.sound.sample_rate == 0) {
-            throw std::runtime_error("no sound data");
+    std::optional<formats::PcmSound> original;
+    if (const std::filesystem::path* path = library_.find_clip(key); path != nullptr) {
+        try {
+            const formats::FileSource src(*path);
+            formats::Voc voc = formats::read_voc(src);
+            if (voc.sound.samples.empty() || voc.sound.sample_rate == 0) {
+                throw std::runtime_error("no sound data");
+            }
+            original = std::move(voc.sound);
+        } catch (const std::exception& e) {
+            OA4_LOG_WARN("audio", "clip {} ({}) cannot be read: {}", key, path->string(), e.what());
         }
-        return &clip_cache_.emplace(key, std::move(voc.sound)).first->second;
-    } catch (const std::exception& e) {
+    }
+    if (mod_sounds_ != nullptr) {
+        if (std::optional<formats::PcmSound> mod = mod_sounds_->mod_clip(key)) {
+            // As loud as the clip it replaces, so a mod's sound neither drowns nor vanishes in the original's mix.
+            const double target = original ? content::measure_loudness(*original).rms : 0.0;
+            const double gain = content::normalise_loudness(*mod, target > 0.0 ? target : content::kDefaultTargetRms);
+            OA4_LOG_DEBUG("audio", "clip {} from a mod, loudness gain {:.2f}", key, gain);
+            return &clip_cache_.insert_or_assign(key, std::move(*mod)).first->second;
+        }
+    }
+    if (!original) {
         missing_clips_.insert(key);
-        OA4_LOG_WARN("audio", "clip {} ({}) cannot be read: {}; silent", key, path->string(), e.what());
+        OA4_LOG_INFO("audio", "clip {} is not in the data folder or cannot be read; silent", key);
         return nullptr;
     }
+    return &clip_cache_.emplace(key, std::move(*original)).first->second;
 }
 
 bool SoundBoard::play_clip(std::string_view name) {

@@ -8,6 +8,10 @@
 //    game end, the speed > 61 rule); SoundBoard decodes the track in the background and loops it.
 //  - Missing data (no tracks, no clip, no audio device) is logged once and stays silent; the game never stops for it.
 //  - Volumes 0..100 (Settings::music_volume / effects_volume); 0 = off (the original's "digital sound off").
+//  - Mods (issue #26, ModSounds): a clip or voice of a cosmetic mod replaces the original and is normalised to the
+//    original's loudness (RMS; content::kDefaultTargetRms when there is none); a mod's music track replaces the CD
+//    track and is normalised to kDefaultTargetRms. A broken mod track is logged and the CD track plays. A new mod
+//    selection (ModSounds::sound_generation) drops every decoded sound and restarts the playing music.
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -22,6 +26,7 @@
 #include <string_view>
 #include <vector>
 
+#include "oa4/content/replacements.hpp"
 #include "oa4/formats/voc.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/ui/message.hpp"
@@ -63,6 +68,24 @@ struct SoundLibrary {
     // Upper-cases `name`; nullptr when the clip is not there.
     [[nodiscard]] const std::filesystem::path* find_clip(std::string_view name) const;
     [[nodiscard]] const std::filesystem::path* find_track(int number) const;
+};
+
+// Sounds of the enabled cosmetic mods (app::GameArt; tests use fakes).
+class ModSounds {
+public:
+    ModSounds() = default;
+    ModSounds(const ModSounds&) = delete;
+    ModSounds& operator=(const ModSounds&) = delete;
+    ModSounds(ModSounds&&) = delete;
+    ModSounds& operator=(ModSounds&&) = delete;
+    virtual ~ModSounds() = default;
+
+    // Changes whenever the mod selection changed.
+    [[nodiscard]] virtual std::uint64_t sound_generation() const noexcept = 0;
+    // A mod's replacement of clip `name` (upper case), decoded and checked, not normalised; nullopt: the original.
+    [[nodiscard]] virtual std::optional<formats::PcmSound> mod_clip(std::string_view name) = 0;
+    // A mod's music file for music number `number` (read, not decoded); nullopt: the CD track.
+    [[nodiscard]] virtual std::optional<content::MusicFile> mod_music(int number) = 0;
 };
 
 // Music number of a CD track file name "trackNN.flac" (any case): NN - 1, nullopt for other names or NN < 2.
@@ -172,6 +195,8 @@ public:
     void set_volumes(int music_volume, int effects_volume);
     // Game speed (Spieltakt) for the speed > 61 rule.
     void set_speed(int speed) noexcept { speed_ = speed; }
+    // Sounds of the cosmetic mods (null: none); must outlive the board.
+    void set_mod_sounds(ModSounds* mods);
 
     // Game flow hooks.
     void on_tick(const sim::GameState& state);
@@ -213,12 +238,19 @@ private:
 
     struct Decoded {
         int number = 0;
+        std::uint64_t generation = 0;   // mod generation it was decoded for
         std::vector<std::int16_t> pcm;  // 44.1 kHz stereo
         std::string error;
+        std::string mod_source;   // the mod file played, empty for the CD track
+        std::string mod_problem;  // why the mod file was not used (the CD track was decoded instead)
+        double gain = 1.0;        // loudness normalisation of the mod file
     };
+    void check_mod_generation();
 
     SoundLibrary library_;
     AudioSink* sink_;
+    ModSounds* mod_sounds_ = nullptr;
+    std::uint64_t mod_generation_ = 0;
     MusicDirector director_;
     int speed_ = 0;
     int music_volume_ = 100;

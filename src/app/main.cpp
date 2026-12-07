@@ -448,6 +448,7 @@ struct LoadedData {
                                        int frame, oa4::render::Rect clip) { r->draw_sprite(fb, id, at, frame, clip); });
         // Cosmetic mod art (pictures, sprites, palettes, HD art): applied with the mods (apply_mods).
         art = std::make_unique<oa4::app::GameArt>(set, ui.cache, graphics.sprites);
+        art->attach_ui(ui.fonts, &ui.fmt, &dial, &pname);  // fonts and texts of mods (issue #26)
         art->on_sprites_changed([this] {
             painter->renderer().graphics_changed();
             tile_pictures->clear();
@@ -456,6 +457,7 @@ struct LoadedData {
 
     [[nodiscard]] oa4::ui::UiResources ui_resources() {
         oa4::ui::UiResources r = ui.resources(&dial, &pname);
+        r.fonts = art->fonts();
         r.pictures = art.get();
         r.tile_pictures = tile_pictures.get();
         return r;
@@ -617,6 +619,7 @@ public:
                 .sounds = oa4::app::audio::SoundLibrary::from_data_set(data.set),
                 .audio_out = &sink_,
                 .art = data.art.get(),
+                .mod_sounds = data.art.get(),
                 .palettes = [&data](const std::string& file, int bank) { return data.palette(file, bank); },
                 .find_media = [&data](std::string_view name) -> std::optional<fs::path> {
                     if (const oa4::viewer::AssetFile* f = data.set.find(name)) {
@@ -1233,6 +1236,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
     const auto game_mods = std::make_shared<const oa4::app::GameMods>(
         dirs.mods, language == oa4::app::Language::de ? "de" : "en", settings.mods);
     add_mods(*data, o.data, *game_mods);
+    static_cast<void>(data->art->set_text_language(language));
     data->art->apply_mods(game_mods.get());  // cosmetic content: the player's current selection (D3 (c))
     if (o.editor) {
         return run_editor_mode(o, dirs, window, data.get(), language);

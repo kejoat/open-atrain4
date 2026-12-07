@@ -99,6 +99,8 @@ struct AppResources {
     // Cosmetic mod art (pictures, sprites, palettes) and HD art (D6 (b)); null: the originals, no HD layers. Must
     // outlive the GameApp; `ui.pictures` and `palettes` should be the same art.
     ArtSource* art = nullptr;
+    // Sounds and music of the enabled cosmetic mods (issue #26); null: the originals. Must outlive the GameApp.
+    audio::ModSounds* mod_sounds = nullptr;
     // Palette of a .COL file and bank from the data folder (null: unknown); empty in tests.
     std::function<const formats::Palette*(const std::string& file, int bank)> palettes{};
     // A file of the data folder by name (the CD's MUXS*.CFG lists and *.MUX videos); empty: no videos.
@@ -634,8 +636,9 @@ private:
     std::vector<std::int32_t> sprite_scales_;
     std::vector<std::int32_t> picture_scales_;
     std::uint64_t art_generation_ = 0;
-    render::HdMap hd_map_;              // kept between frames: only the changed tiles are drawn again
-    render::Framebuffer8 hd_snapshot_;  // 8-bit map picture of hd_map_'s area
+    std::optional<Language> text_language_;  // the language the art's game texts were last set to
+    render::HdMap hd_map_;                   // kept between frames: only the changed tiles are drawn again
+    render::Framebuffer8 hd_snapshot_;       // 8-bit map picture of hd_map_'s area
     render::Magnifier hd_magnifier_{};
     std::int32_t hd_map_scale_ = 1;  // 1 = no HD map
     std::int32_t hd_map_tried_ = 1;  // art scale of the last map drawing (a change asks for a new map picture)

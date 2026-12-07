@@ -15,6 +15,7 @@
 #include <span>
 #include <vector>
 
+#include "oa4/app/texts.hpp"
 #include "oa4/formats/hd_image.hpp"
 #include "oa4/formats/indexed_image.hpp"
 #include "oa4/formats/palette.hpp"
@@ -57,6 +58,9 @@ public:
     };
     // HD art at `scale` of a picture this source handed out (looked up by address); {} when it has none.
     [[nodiscard]] virtual HdPicture hd_picture(const formats::IndexedImage& picture, std::int32_t scale) = 0;
+    // The menu language for the mods' replacements of the game's own texts (A4.FMT, messages); true when the texts
+    // changed (the screen must be drawn again). Default: no texts.
+    virtual bool set_text_language(Language /*language*/) { return false; }
 };
 
 // The map view as the HD layer shows it.

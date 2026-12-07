@@ -4,15 +4,20 @@
 
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "../../test_tmp.hpp"
 #include "data_set.hpp"
 #include "oa4/content/flac.hpp"
+#include "oa4/content/sound_file.hpp"
+#include "oa4/formats/wav.hpp"
 #include "oa4/sim/clock.hpp"
 
 namespace {
@@ -64,6 +69,7 @@ struct FakeSink final : AudioSink {
     void play(Channel c, std::span<const std::int16_t> s, std::uint32_t rate, std::uint16_t ch) override {
         calls.push_back({c, "play", s.size(), rate, ch});
         queued[static_cast<std::size_t>(c)] = s.size();
+        last[static_cast<std::size_t>(c)].assign(s.begin(), s.end());
     }
     void queue(Channel c, std::span<const std::int16_t> s) override {
         calls.push_back({c, "queue", s.size(), 0, 0});
@@ -87,6 +93,7 @@ struct FakeSink final : AudioSink {
     std::vector<Call> calls;
     std::array<std::size_t, 2> queued{};
     std::array<float, 2> gain{1.0F, 1.0F};
+    std::array<std::vector<std::int16_t>, 2> last;  // samples of the last play() per channel
 };
 
 // A Creative Voice file with one 8-bit block of `n` samples at 1,000,000 / (256 - 0xA6) = 11111 Hz.
@@ -390,4 +397,90 @@ TEST_CASE("sound board: without data or device it stays silent", "[app][audio]")
     CHECK_FALSE(none.play_clip(clip::stock));
     CHECK_FALSE(none.clip_playing());
     CHECK(none.director().current() == 1);  // tracked, but nothing to play to
+}
+
+namespace {
+
+// Sounds of a mod (app::GameArt in the game).
+struct FakeModSounds final : ModSounds {
+    [[nodiscard]] std::uint64_t sound_generation() const noexcept override { return generation; }
+    [[nodiscard]] std::optional<oa4::formats::PcmSound> mod_clip(std::string_view name) override {
+        const auto it = clips.find(std::string(name));
+        return it == clips.end() ? std::nullopt : std::optional{it->second};
+    }
+    [[nodiscard]] std::optional<oa4::content::MusicFile> mod_music(int number) override {
+        return number == 1 ? music : std::nullopt;
+    }
+    std::uint64_t generation = 1;
+    std::map<std::string, oa4::formats::PcmSound> clips;
+    std::optional<oa4::content::MusicFile> music;
+};
+
+oa4::formats::PcmSound square(std::uint32_t rate, std::size_t frames, std::int16_t level) {
+    oa4::formats::PcmSound s;
+    s.sample_rate = rate;
+    s.channels = 1;
+    for (std::size_t i = 0; i < frames; ++i) {
+        s.samples.push_back(static_cast<std::int16_t>((i / 8) % 2 == 0 ? level : -level));
+    }
+    return s;
+}
+
+}  // namespace
+
+TEST_CASE("sound board: mod clips and music, normalised, back to the originals", "[app][audio][mods]") {
+    const fs::path root = make_data("mods");
+    FakeSink sink;
+    SoundBoard board(SoundLibrary::from_data_set(oa4::viewer::DataSet::scan(root)), &sink);
+    FakeModSounds mods;
+    mods.clips["TURNPAGE.VOC"] = square(8000, 400, 20000);
+    oa4::content::MusicFile music;
+    music.bytes = oa4::formats::encode_wav(square(22050, 11025, 1000));  // 0.5 s, quiet
+    music.kind = oa4::content::SoundFileKind::wav;
+    music.source.layer = "'m' (test)";
+    music.source.path = "music/TRACK02.wav";
+    mods.music = music;
+    board.set_mod_sounds(&mods);
+    const auto last_play = [&sink](Channel c) {
+        for (auto it = sink.calls.rbegin(); it != sink.calls.rend(); ++it) {
+            if (it->channel == c && it->what == "play") {
+                return *it;
+            }
+        }
+        return FakeSink::Call{c, "none", 0, 0, 0};
+    };
+
+    // The clip is the mod's, as loud as the original it replaces (0x90 = +16 of 128: RMS 0.125).
+    REQUIRE(board.play_clip(clip::turn_page));
+    CHECK(last_play(Channel::effects).rate == 8000);
+    CHECK(last_play(Channel::effects).samples == 400);
+    oa4::formats::PcmSound played{.sample_rate = 8000, .channels = 1, .samples = sink.last[0]};
+    CHECK(std::abs(oa4::content::measure_loudness(played).rms - 0.125) < 0.005);
+    board.update(0);
+
+    // The music: the mod's track in CD format (0.5 s = 22050 stereo frames), raised towards the target loudness.
+    board.game_started(at(4, 1, 0, 1));
+    board.wait_for_music();
+    REQUIRE(board.playing_track() == 1);
+    CHECK(last_play(Channel::music).rate == oa4::content::kCdSampleRate);
+    CHECK(last_play(Channel::music).samples == 22050U * 2);
+    played = {.sample_rate = 44100, .channels = 2, .samples = sink.last[1]};
+    CHECK(oa4::content::measure_loudness(played).rms > 0.1);
+
+    // A broken mod track: the CD track plays (0.1 s = 4410 stereo frames).
+    mods.music->bytes = {1, 2, 3};
+    ++mods.generation;
+    board.update(0);  // new generation: caches dropped, the playing music restarts
+    board.wait_for_music();
+    REQUIRE(board.playing_track() == 1);
+    CHECK(last_play(Channel::music).samples == 4410U * 2);
+
+    // No mods any more: the original clip (100 samples at 11111 Hz).
+    mods.clips.clear();
+    mods.music.reset();
+    ++mods.generation;
+    board.update(0);
+    REQUIRE(board.play_clip(clip::turn_page));
+    CHECK(last_play(Channel::effects).samples == 100);
+    board.wait_for_music();
 }

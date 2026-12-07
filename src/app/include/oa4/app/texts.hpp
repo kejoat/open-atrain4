@@ -3,10 +3,15 @@
 // come from the player's edition; these are only the windows and notes the remake adds. Texts are returned in the
 // game's encoding (upper case, umlauts as the font's glyph letters f/g/h, see docs/spec/formats/texts.md).
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
+
+namespace oa4::mods {
+class ModTexts;
+}
 
 namespace oa4::app {
 
@@ -145,10 +150,34 @@ enum class Text : std::uint8_t {
     count_,
 };
 
-// The text in the game's encoding.
+// The text in the game's encoding: a mod's replacement (set_text_overrides) or the built-in text.
 [[nodiscard]] std::string text(Text id, Language language);
-// The text as written in the table (UTF-8), for the remake's own lettering (ui::draw_menu_label).
+// The text as written in the table (UTF-8, without mods), for the remake's own lettering (ui::draw_menu_label).
 [[nodiscard]] std::string_view text_utf8(Text id, Language language);
+// The built-in text, without mods (UTF-8).
+[[nodiscard]] std::string_view builtin_text(Text id, Language language);
+
+// The id of a text as mods name it in texts/<lang>.json "remake" ("bank_closed"); parse_text_id is the reverse.
+[[nodiscard]] std::string_view text_id_name(Text id) noexcept;
+[[nodiscard]] std::optional<Text> parse_text_id(std::string_view name) noexcept;
+
+// Replacements of the remake's texts from the enabled cosmetic mods (issue #26), game encoding, per language; text()
+// returns them from now on. Set by app::GameArt on every mod change (an empty map clears the language); thread-safe.
+void set_text_overrides(Language language, std::map<Text, std::string> texts);
+void clear_text_overrides();
+
+// Whether `game_text` may replace text `id`: only placeholders (%1..%9) the built-in text has; a message-box text must
+// fit the box (ui::message_text_fits: at most 3 lines of 32 columns) and, when values are filled in or appended, be no
+// longer than the longer built-in text; every other text (captions, buttons, menu rows) no longer than the longer
+// built-in text. A reason with the values, nullopt when it may.
+[[nodiscard]] std::optional<std::string> check_text_override(Text id, std::string_view game_text);
+
+// The checks of a mod's texts that need the game's rules (the game and `mod check` run them before using the texts):
+// "remake" ids exist and fit (check_text_override); DIALH.TXT / DIALF.TXT messages wrap into the box like the
+// original's own texts (ui::message_record_fits). Rejected entries are logged and dropped. Returns how many.
+std::size_t check_mod_texts(mods::ModTexts& texts);
+// The "remake" entries of checked `texts` as a table for set_text_overrides.
+[[nodiscard]] std::map<Text, std::string> remake_overrides(const mods::ModTexts& texts);
 
 // UTF-8 to the game's encoding: ASCII letters upper case, Ae/Oe/Ue (either case) -> 'f'/'g'/'h', sharp s -> "SS";
 // other non-ASCII characters become '?'.

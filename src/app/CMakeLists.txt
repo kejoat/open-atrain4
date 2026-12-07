@@ -3,6 +3,11 @@
 # Game windows, tools and audio (docs/roadmap/game-ui.md) are globbed: a package adds its file without editing this.
 file(GLOB OA4_APP_GAME_UI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/windows/*.cpp"
      "${CMAKE_CURRENT_SOURCE_DIR}/src/tools/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/*.cpp")
+# The remake's own texts and the checks of mod texts against them: a module of its own, so `openA4-cli mod check`
+# can use them without the game (oa4::app pulls in the viewer data and the platform layer).
+openA4_add_module(app_texts
+    SOURCES src/texts.cpp
+    DEPS oa4::core oa4::formats oa4::mods oa4::ui)
 openA4_add_module(app
     SOURCES
         src/app_window.cpp
@@ -19,11 +24,10 @@ openA4_add_module(app
         src/rule_page.cpp
         src/rule_window.cpp
         src/session.cpp
-        src/texts.cpp
         src/user_data.cpp
         src/video_player.cpp
         ${OA4_APP_GAME_UI_SOURCES}
-    DEPS oa4::core oa4::formats oa4::content oa4::mods oa4::scripting oa4::world oa4::sim oa4::save oa4::render oa4::ui
+    DEPS oa4::app_texts oa4::core oa4::formats oa4::content oa4::mods oa4::scripting oa4::world oa4::sim oa4::save oa4::render oa4::ui
          oa4::viewer_data)
 
 find_package(imgui CONFIG REQUIRED)

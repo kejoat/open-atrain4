@@ -427,6 +427,7 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
       window_ctx_(std::make_unique<AppWindowContext>(*this)),
       new_rules_(settings.rules),
       new_fixes_profile_(settings.fixes_profile) {
+    audio_->set_mod_sounds(res_.mod_sounds);
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
     reset_flow();
     apply_scroll_options();
@@ -1345,6 +1346,13 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     if (video_) {
         update_video(elapsed_us);
         return;
+    }
+    if (const Language menu = language(); res_.art != nullptr && text_language_ != menu) {
+        // The mods' replacements of the game's texts follow the menu language (the remake's own texts switch alone).
+        text_language_ = menu;
+        if (res_.art->set_text_language(menu)) {
+            art_dirty_ = true;
+        }
     }
     if (art_dirty_ && !windows_.is_open() && !game_windows_.modal_open()) {
         art_dirty_ = false;

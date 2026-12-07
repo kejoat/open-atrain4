@@ -1,6 +1,7 @@
 #include "oa4/app/game_art.hpp"
 
 #include <algorithm>
+#include <array>
 #include <exception>
 #include <format>
 
@@ -8,6 +9,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/hd_image.hpp"
+#include "oa4/mods/asset_check.hpp"
 
 namespace oa4::app {
 namespace {
@@ -60,7 +62,94 @@ GameArt::GameArt(const viewer::DataSet& data, const viewer::AssetCache& palettes
     }
 }
 
-GameArt::~GameArt() = default;
+GameArt::~GameArt() {
+    clear_text_overrides();  // the remake's texts are the built-in ones again
+}
+
+void GameArt::attach_ui(const ui::FmtFonts& fonts, formats::A4Fmt* fmt, formats::MessageTable* dial,
+                        formats::MessageTable* pname) {
+    fonts_.clear();
+    const std::array<std::pair<std::string_view, const formats::BitmapFont*>, 4> given{{{"ASC16L.M16", fonts.asc16l},
+                                                                                        {"ASC16S.M16", fonts.asc16s},
+                                                                                        {"ASC08L.M08", fonts.asc08l},
+                                                                                        {"ASC08S.M08", fonts.asc08s}}};
+    for (const auto& [name, f] : given) {
+        if (f != nullptr) {
+            fonts_.emplace(std::string(name), FontEntry{.original = *f, .shown = *f});
+        }
+    }
+    fmt_ = fmt;
+    dial_ = dial;
+    pname_ = pname;
+    fmt_original_.reset();
+    dial_original_.reset();
+    pname_original_.reset();
+    if (fmt != nullptr) {
+        fmt_original_ = *fmt;
+    }
+    if (dial != nullptr) {
+        dial_original_ = *dial;
+    }
+    if (pname != nullptr) {
+        pname_original_ = *pname;
+    }
+}
+
+ui::FmtFonts GameArt::fonts() const {
+    const auto find = [this](std::string_view name) -> const formats::BitmapFont* {
+        const auto it = fonts_.find(name);
+        return it == fonts_.end() ? nullptr : &it->second.shown;
+    };
+    return {.asc16l = find("ASC16L.M16"),
+            .asc16s = find("ASC16S.M16"),
+            .asc08l = find("ASC08L.M08"),
+            .asc08s = find("ASC08S.M08")};
+}
+
+void GameArt::apply_game_texts() {
+    mods::ModTexts& texts = text_language_ == Language::de ? texts_de_ : texts_en_;
+    stats_.texts = 0;
+    if (fmt_ != nullptr && fmt_original_) {
+        *fmt_ = *fmt_original_;
+        stats_.texts += texts.apply(*fmt_);
+    }
+    if (dial_ != nullptr && dial_original_) {
+        *dial_ = *dial_original_;
+        stats_.texts += texts.apply("DIALH.TXT", *dial_);
+    }
+    if (pname_ != nullptr && pname_original_) {
+        *pname_ = *pname_original_;
+        stats_.texts += texts.apply("PNAME.TXT", *pname_);
+    }
+}
+
+bool GameArt::set_text_language(Language language) {
+    if (language == text_language_) {
+        return false;
+    }
+    text_language_ = language;
+    const std::size_t before = stats_.texts;
+    apply_game_texts();
+    OA4_LOG_INFO("mods", "game texts in '{}': {} from mods", language_code(language), stats_.texts);
+    return before != 0 || stats_.texts != 0;
+}
+
+std::optional<formats::PcmSound> GameArt::mod_clip(std::string_view name) {
+    if (vfs_->size() == 0) {
+        return std::nullopt;
+    }
+    if (auto r = replacements_->sound(name)) {
+        return std::move(r->sound);
+    }
+    return std::nullopt;
+}
+
+std::optional<content::MusicFile> GameArt::mod_music(int number) {
+    if (vfs_->size() == 0) {
+        return std::nullopt;
+    }
+    return replacements_->music(number);
+}
 
 const formats::Palette* GameArt::palette_by_label(const std::string& label) const {
     const auto it = palettes_.find(label);
@@ -195,6 +284,29 @@ void GameArt::apply_mods(const GameMods* mods) {
     for (auto& [key, entry] : pictures_) {
         replace_picture(entry);
     }
+
+    for (auto& [name, f] : fonts_) {
+        f.shown = f.original;
+        if (any) {
+            if (auto r = replacements_->font(name, f.original, mods::parse_font_metrics)) {
+                f.shown = std::move(*r);
+                ++stats_.fonts;
+            }
+        }
+    }
+
+    // Texts: both languages (the remake's own texts switch with the menu language at once), checked like mod check.
+    text_rejected_before_ += texts_de_.rejections().size() + texts_en_.rejections().size();
+    texts_de_ = any ? mods::ModTexts::load(*vfs_, "de") : mods::ModTexts{};
+    texts_en_ = any ? mods::ModTexts::load(*vfs_, "en") : mods::ModTexts{};
+    static_cast<void>(check_mod_texts(texts_de_));
+    static_cast<void>(check_mod_texts(texts_en_));
+    std::map<Text, std::string> remake_de = remake_overrides(texts_de_);
+    std::map<Text, std::string> remake_en = remake_overrides(texts_en_);
+    stats_.remake_texts = remake_de.size() + remake_en.size();
+    set_text_overrides(Language::de, std::move(remake_de));
+    set_text_overrides(Language::en, std::move(remake_en));
+    apply_game_texts();
     sprite_scales_ = any ? hd_scales(*vfs_, "sprites") : std::vector<std::int32_t>{};
     picture_scales_ = any ? hd_scales(*vfs_, "pictures") : std::vector<std::int32_t>{};
     ++generation_;
@@ -202,10 +314,11 @@ void GameArt::apply_mods(const GameMods* mods) {
         sprites_changed_();
     }
     OA4_LOG_INFO("mods",
-                 "cosmetic art: {} mod layer(s); replaced {} palette(s), {} sprite(s), {} of {} loaded picture(s); HD "
-                 "art: sprites {}, pictures {}",
-                 stats_.layers, stats_.palettes, stats_.sprites, stats_.pictures, pictures_.size(),
-                 join_scales(sprite_scales_), join_scales(picture_scales_));
+                 "cosmetic art: {} mod layer(s); replaced {} palette(s), {} sprite(s), {} of {} loaded picture(s), {} "
+                 "font(s), {} game text(s) ('{}'), {} remake text(s); HD art: sprites {}, pictures {}",
+                 stats_.layers, stats_.palettes, stats_.sprites, stats_.pictures, pictures_.size(), stats_.fonts,
+                 stats_.texts, language_code(text_language_), stats_.remake_texts, join_scales(sprite_scales_),
+                 join_scales(picture_scales_));
 }
 
 const render::HdSpriteSet* GameArt::hd_sprites(std::int32_t scale) {
@@ -258,7 +371,8 @@ ArtSource::HdPicture GameArt::hd_picture(const formats::IndexedImage& picture, s
 }
 
 std::size_t GameArt::rejected() const noexcept {
-    return rejected_before_ + replacements_->rejections().size();
+    return rejected_before_ + replacements_->rejections().size() + text_rejected_before_ +
+           texts_de_.rejections().size() + texts_en_.rejections().size();
 }
 
 }  // namespace oa4::app
