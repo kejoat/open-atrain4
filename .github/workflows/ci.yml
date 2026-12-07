@@ -57,6 +57,7 @@ jobs:
       windows_presets: ${{ steps.tier.outputs.windows_presets }}
       linux_presets: ${{ steps.tier.outputs.linux_presets }}
       installer: ${{ steps.tier.outputs.installer }}
+      skip_dup: ${{ steps.dup.outputs.skip_dup }}
       # Self-hosted runners (ci/runner/README.md): only for push, nightly and manual runs of this repository and only
       # while the owner switches them on with the repository variables; pull requests (also from forks) never use them.
       # Both tiers use them: the fast core's windows-debug/linux-gcc-debug and the full tier's sanitizer and package
@@ -381,8 +382,9 @@ jobs:
     name: package
     needs: changes
     # #156/#75: the installer must also be built on a push to main that the #75 duplicate skip cleared (the batch run
-    # on int-batch* no longer builds it), so the job runs when code OR installer is set; the AppImage follows code.
-    if: needs.changes.outputs.full == 'true' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.installer == 'true')
+    # on int-batch* no longer builds it), so the job runs for code changes or for such a cleared push; the AppImage
+    # follows code. A docs-only push to main (#157) builds neither.
+    if: needs.changes.outputs.full == 'true' && (needs.changes.outputs.code == 'true' || (needs.changes.outputs.installer == 'true' && needs.changes.outputs.skip_dup == 'true'))
     uses: ./.github/workflows/package.yml
     with:
       windows: ${{ needs.changes.outputs.installer == 'true' }}
