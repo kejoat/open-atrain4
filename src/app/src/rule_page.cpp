@@ -105,6 +105,7 @@ constexpr std::array kLabels{
     Label{"tweak.land_content_surcharge", "Aufpreis bebautes Land", "Surcharge on used land"},
     Label{"tweak.land_content_surcharge.field.percent", "Feld, Prozent", "Field, percent"},
     Label{"tweak.land_content_surcharge.house.percent", "Haus, Prozent", "House, percent"},
+    Label{"tweak.demolish_town", "Stadt abreißen", "Demolish the town"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
@@ -123,7 +124,7 @@ constexpr std::array kTweakGroups{
     TweakGroup{"Bau",
                "Construction",
                {kExtraAutoConnect, kExtraStationRails, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
-                "tweak.unlimited_catalogue", "tweak.player_portals"}},
+                "tweak.unlimited_catalogue", "tweak.player_portals", "tweak.demolish_town"}},
     TweakGroup{"Spielende", "Game end", {kPresetEndless, "tweak.no_win", "tweak.no_year_limit"}},
     TweakGroup{"Spielablauf", "Game", {"tweak.real_time_rng"}},
     TweakGroup{"Mogeln",
@@ -618,6 +619,16 @@ constexpr std::array kDetails{
            "plus a surcharge per city size class (default 5 + 2.5 million DM). Remove it with the rail tool's REMOVE. "
            "Saves with one are "
            "remake-only."},
+    Detail{"tweak.demolish_town",
+           "ORIGINAL: Das Abrisswerkzeug lehnt Häuser und Felder der Stadt und Gebäude, die niemandem gehören, ab.\n"
+           "ÄNDERUNG (nur Modern): Es reißt sie ab, auch große Gebäude ganz. Die Fläche wird Ihr Grundstück; der Stadt "
+           "fehlt, was dort stand (Einwohner, Arbeit, Wachstum).\n"
+           "KOSTEN: Der Grundstückspreis plus der Abriss, die Preisanzeige zeigt die Summe. Spielstände damit sind nur "
+           "für das Remake.",
+           "ORIGINAL: The demolish tool refuses the town's houses and fields and buildings nobody owns.\n"
+           "TWEAK (Modern only): It takes them away, large buildings whole. The land becomes yours; the town loses "
+           "what stood there (residents, jobs, growth).\n"
+           "COST: The land price plus the demolition; the price box shows the total. Saves with it are remake-only."},
     Detail{"tweak.player_portals.amount",
            "Fester Teil der einmaligen Gebühr für ein eigenes Portal (Standard 5 Mio. DM).",
            "Fixed part of the one-time fee for an own portal (default 5 million DM)."},

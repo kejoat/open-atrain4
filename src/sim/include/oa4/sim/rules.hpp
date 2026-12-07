@@ -124,6 +124,11 @@ struct TweakOptions {
     bool land_content_surcharge = false;
     std::int32_t land_field_surcharge = 25;  // percent of the cell's price
     std::int32_t land_house_surcharge = 50;  // percent of the cell's price
+    // Modern only (#191, transport.md 3.8.5h item 2a): the demolish tool also buys out and removes what the town owns
+    // and the market never sells - the town's houses 0xBC / 0xBD, fields 0xB3 and buildings of the tools' kinds nobody
+    // owns (factories, the big towers) - at the land price of its cells plus the removal. Counts only together with
+    // RuleOptions::modern_construction.
+    bool demolish_town = false;
 
     bool operator==(const TweakOptions&) const = default;
 };

@@ -148,6 +148,9 @@ struct CityState {
     bool sp_build_over_used = false;
     // The Modern demolish tool bought out a town building (transport.md 3.8.5h, issue #81; same marking).
     bool demolish_used = false;
+    // The Modern demolish tool removed a town house, a field or a building nobody owns under the rule switch
+    // tweak.demolish_town (transport.md 3.8.5h item 2a, issue #191; same marking, "demolish_town").
+    bool demolish_town_used = false;
 };
 
 // Inputs of the stock base prices (4.2). Vanilla reads the 36 words at DS:0x1F26: the far pointer to the BASE.DAT

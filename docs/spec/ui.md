@@ -2283,7 +2283,9 @@ entry, so the vanilla screens stay pixel-identical.
   has none). Refusals show the message of that object's own tool only on the click (no hover box, #77): a building
   the player does not own and the tool cannot buy (factories, the big towers, landmarks, a multi-cell building it
   cannot buy whole) the remove click's (0x14, 0x2E) *Dieses Gebäude gehört nicht der AIV-Gruppe*, ground and water
-  (0x14, 0x28).
+  (0x14, 0x28), as do the town's houses and fields. With the rule switch `tweak.demolish_town` (Spielregeln, Bau:
+  **Stadt abreißen / Demolish the town**, Modern only, #191) the town's houses and fields and the buildings nobody owns
+  go too, outlined whole, priced land + removal (transport.md 3.8.5h item 2a).
 - **Click**: the plan's command, the object's own tool in remove mode with its rules, price, booking and messages:
   `building_demolish {x, ys, view_level}` for buildings, `station_tool` with `remove` 1 (bus 0 / 1) for a station or
   bus stop, `track_slope` remove for a slope, `track_drag` remove with `steps` 0 for a track, road, bridge or monorail

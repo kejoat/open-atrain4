@@ -794,3 +794,47 @@ TEST_CASE("set_rule: a mid-game rule change replays bit-exactly, also after a sa
     CHECK(reasons(vanilla.sim) == std::vector<Reason>{Reason::over_limit});
     CHECK(vanilla.sim.state().loans < a.sim.state().loans);
 }
+
+TEST_CASE("demolish_town (#191): a set_rule and a demolish of a field replay bit-exactly", "[sim][cmd][rules]") {
+    constexpr std::uint64_t kTicks = 600;
+    const BuildingDemolish field{.x = 60, .ys = 60 - 2 * 3, .view_level = 15};
+    const std::vector<Issued> list{
+        {.tick = 10, .free = false, .command = field},  // the switch is off: the original's refusal
+        {.tick = 20, .free = false, .command = make_set_rule("tweak.demolish_town", 1)},
+        {.tick = 30, .free = false, .command = field}};
+    const auto start = [&](Run& r) {
+        r.sim.set_modern_construction(true);
+        REQUIRE(r.f.net.map.set_cell_sprite(60, 60, 3, 0xB3));
+    };
+    Run a;
+    start(a);
+    for (const Issued& i : list) {
+        REQUIRE(a.sim.schedule(i));
+    }
+    (void)a.sim.run_ticks(kTicks);
+    std::vector<Reason> reasons;
+    for (const Simulation::Executed& e : a.sim.take_results()) {
+        reasons.push_back(e.result.reason);
+    }
+    CHECK(reasons == std::vector<Reason>{Reason::building_refused, Reason::none, Reason::none});
+    CHECK(a.f.net.map.cell_sprite(60, 60, 3) == 1);
+    CHECK(a.f.c.state.demolish_town_used);
+    const auto expect = state_bytes(a.f, a.sim);
+
+    Run replay;
+    start(replay);
+    for (const Issued& i : oa4::save::parse_commands(oa4::save::commands_to_json(a.sim.journal()).dump())) {
+        REQUIRE(replay.sim.schedule(i));
+    }
+    (void)replay.sim.run_ticks(kTicks);
+    CHECK(state_bytes(replay.f, replay.sim) == expect);
+
+    // Without the rule change the field stays.
+    Run vanilla;
+    start(vanilla);
+    REQUIRE(vanilla.sim.schedule(list[0]));
+    REQUIRE(vanilla.sim.schedule(list[2]));
+    (void)vanilla.sim.run_ticks(kTicks);
+    CHECK(vanilla.f.net.map.cell_sprite(60, 60, 3) == 0xB3);
+    CHECK(state_bytes(vanilla.f, vanilla.sim) != expect);
+}

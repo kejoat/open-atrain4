@@ -1054,6 +1054,37 @@ TEST_CASE("demolish tool: a town building shows its buy-out before the click and
     CHECK(ctx.world.c.state.demolish_used);
 }
 
+TEST_CASE("demolish tool: a town house refuses as in the original, with tweak.demolish_town it goes at the shown price",
+          "[app][tools][demolish]") {
+    ToolContext ctx;
+    REQUIRE(ctx.world.net.map.set_cell_sprite(kTown.x, kTown.y, 3, 0xBD));
+    REQUIRE(ctx.open("tool_demolish"));
+    // Off: the dash in the box, the original's message (0x14, 0x28) on the click, nothing changes.
+    const auto before = ctx.world.snapshot();
+    ctx.move(cell_point(kTown));
+    CHECK(price_ink_columns(ctx, kDemolishPriceRow) == 1);
+    ctx.click(cell_point(kTown));
+    REQUIRE(ctx.messages.size() == 1);
+    CHECK(ctx.messages.front() == "20/40");
+    CHECK(ctx.world.snapshot() == before);
+    // On in a Modern run: the land price plus the removal in the box, the same amount charged.
+    ctx.world.net.rules.modern_construction = true;
+    ctx.world.net.rules.tweak.demolish_town = true;
+    const sim::city::DemolishResult plan =
+        sim::city::demolish_target(ctx.world.c, ctx.world.state, kTown.x, kTown.y - 6, 15);
+    REQUIRE(plan.target == sim::city::DemolishTarget::neutral);
+    REQUIRE(plan.total > 0);
+    ctx.move({300, 40});
+    ctx.move(cell_point(kTown));
+    CHECK(price_ink_columns(ctx, kDemolishPriceRow) == digit_cells(plan.total));
+    const std::int64_t cash = ctx.world.state.cash;
+    ctx.click(cell_point(kTown));
+    CHECK(ctx.messages.size() == 1);
+    CHECK(ctx.world.state.cash == cash - plan.total);
+    CHECK(ctx.world.net.map.cell_sprite(kTown.x, kTown.y, 3) == 1);
+    CHECK(ctx.world.c.state.demolish_town_used);
+}
+
 TEST_CASE("demolish tool: the ghost shows what goes in green, a refusal in red", "[app][tools][g2c][demolish][ghost]") {
     ToolContext ctx;
     ctx.ghost = true;

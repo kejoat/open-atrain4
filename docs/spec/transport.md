@@ -1141,6 +1141,39 @@ mode's pick (`top_level`, 3.8.5b) and the cell c = (x, ys + 2 L):
    (0x14, 0x39)); the cash below the total (message 0x0C, the total
    is the command's amount so the price box shows it). A game that bought one is marked remake-only like build over
    (`CityState::demolish_used`, `"remake_extras": ["demolish"]` in `OPENA4.JSON`).
+2a. **The town's own cells** (issue #191; rule switch `tweak.demolish_town`, construction group of the Spielregeln
+   tweaks page, off by default, counts only in a Modern run: `city::demolish_town_on`). Without it they refuse as in
+   item 3. With it, when item 2 finds nothing, the tool also takes away:
+   - the town's houses and fields (`city::town_land_sprite`): the small houses 0xBD, the bigger building 0xBC and the
+     field 0xB3 that town growth builds and declines through (city-and-market.md 1.3); no tool builds or removes them;
+   - a building of the tools' land classes (footprint, single, tower, pieces; not the tool-15 objects, the airport,
+     the port, the water projects or the ski slopes) that nobody owns and the market never sells: found from any of
+     its cells like item 1 (its remove validation 3.8.5b passes), with no subsidiary of its category on any of its
+     cells and no protected tower (`MA` bit 3) – in practice the map's factories (tool 10) and the big towers
+     0xA2…0xA6 (category 20) with their extra cells.
+
+   **Price** (`DemolishResult::land` + `bought.removal`, the command's amount, shown in the price box): the **land**
+   of its cells at the land tool's rule (3.8.5f) as one drag – Σ 2 · `land_price(x, y, 1, 1)`, or 100 when that is
+   ≤ 0, × 5 / 4, through the `construction.price` filter of tool 19 – the rule the Super Project land buy-out uses
+   (super-projects.md 12, issue #42; one helper, `land_drag_price`), plus the **removal**: for a building its own
+   remove click's price (3.8.5c, a tool-18 tower at its built storeys), for a house the remove click's price of the
+   player's Häuser kind of its size (0xBD as Häuser 1 = 0x93, tool 17 variant 3; 0xBC as Häuser 3 = 0x95, variant 5),
+   for a field none. A market valuation does not exist for these cells (city-and-market.md 3.2: no category, or one
+   the market never lists). Refused before anything changes: a track piece on its level on any of its cells (−32,
+   message (0x14, 0x39)); the cash below the total (message 0x0C). **Booked** like the land tool's purchase
+   (cash −= land, land assets `DS:0x1180` += land) and the remove click (`book_expense(2, removal)`). **Map**: every
+   cell becomes own land (sprite 0x01) on its level, a tower's `MA` is cleared on all its cells (the remove click's
+   class-2 write, 3.8.5d). **The town's figures**: nothing else is written. Population, jobs, the city size, the city
+   type, passenger demand, land class and turnover are all derived from the map by the hourly block and land-class
+   updates (city-and-market.md 1.9), the same path that follows town growth's own removals (decline: houses → 0,
+   `tower_remove`, 1.3 / 1.5), so they drop as each block is next updated (or at once when the Wachstum window opens
+   or a game is loaded). Unlike the decline's bare lot 0x00 the cells are own land, which town growth does not build
+   on (as after the land buy-out of #42). **Saves**: a game that did it lists `"demolish_town"` in `"remake_extras"`
+   (`CityState::demolish_town_used`). **Running game** (#148): allowed – read at each click, nothing derived is kept;
+   switching it off leaves demolished cells as they are. *Design choices decided by Claude, pending owner review
+   (2026-12-07):* the land price rather than a market price, the Häuser removal price for houses, own land rather
+   than a bare lot. (The original's land tool KAUF already turns houses and fields into own land at the land price,
+   3.8.5f; the switch lets the demolish tool do it and adds the removal.)
 3. **Anything else** refuses without changing anything: a building of the tools' kinds the player does not own and the
    extra cannot buy (factories, the big towers, tool-15 objects, a multi-cell building with a subsidiary of the
    player on a cell other than its anchor or one the map does not show whole, landmarks of the map) with the remove
@@ -1171,7 +1204,7 @@ the first candidate's message, or (0x14, 0x28). The Super Projects keep their ow
 `free` (the ghost's free run) skips the cash test and the booking. *Design choices decided by Claude, pending owner
 review (2026-12-06):* the own path keeps the original's rules exactly (it is the remove click), the town path is the
 build-over price for one building; multi-cell town buildings with a market category go whole since P1b (issue #22,
-2026-12-07), the others stay refused (as for build over).
+2026-12-07), the others stay refused (as for build over) unless `tweak.demolish_town` is on (item 2a, #191).
 
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 

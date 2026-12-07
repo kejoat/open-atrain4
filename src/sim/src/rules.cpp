@@ -207,6 +207,10 @@ const std::array kCatalogue{
               "transport.md 3.8.5f", "surcharge on a field cell in percent of its price", 0, 1000),
     OA4_PARAM(land_house_surcharge, "tweak.land_content_surcharge.house.percent", "tweak.land_content_surcharge",
               "transport.md 3.8.5f", "surcharge on a town house cell in percent of its price", 0, 1000),
+    OA4_TWEAK(demolish_town, "tweak.demolish_town", "transport.md 3.8.5h",
+              "Modern only: the demolish tool also takes away the town's houses, its fields and buildings nobody owns "
+              "that the market never sells (factories, the big towers): the player pays the land price of the cells "
+              "(land tool rule) plus the removal, the cells become own land. A game that did is marked remake-only"),
 };
 // clang-format on
 

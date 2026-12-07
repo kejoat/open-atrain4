@@ -7,6 +7,7 @@
 #include "build_test_util.hpp"
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/buildings.hpp"
+#include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/city/land.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/commands/demolish.hpp"
@@ -1173,6 +1174,207 @@ TEST_CASE("demolish: track, ground, stations, other kinds and short cash refuse 
     CHECK(poor.amount > 1'000);  // the price, shown in the box also on a cash refusal
     CHECK(w.snapshot() == poor_snap);
     CHECK_FALSE(w.c.state.demolish_used);
+}
+
+// --- tweak.demolish_town (issue #191): the town's houses, fields and buildings nobody owns ---
+
+namespace {
+
+void demolish_town(BuildingWorld& w, bool modern = true, bool on = true) {
+    w.net.rules.modern_construction = modern;
+    w.net.rules.tweak.demolish_town = on;
+}
+
+// The land tool's price of one drag over `cells` (transport.md 3.8.5f; no mod filter in these worlds).
+std::int32_t land_price_of(BuildingWorld& w, const std::vector<tr::Cell>& cells) {
+    std::int64_t sum = 0;
+    for (const tr::Cell c : cells) {
+        sum += 2 * static_cast<std::int64_t>(tr::land_price(w.net, c.x, c.y, 1, 1));
+    }
+    return static_cast<std::int32_t>((sum <= 0 ? 100 : sum) * 5 / 4);
+}
+
+// The town's figures as the load-time rebuild counts them from the map (city-and-market.md 1.9).
+struct TownFigures {
+    std::uint16_t population = 0;
+    std::uint16_t farming = 0;  // distribution percentage of the fields (c4)
+};
+TownFigures town_figures(BuildingWorld& w) {
+    ct::rebuild_on_load(w.c, w.state);
+    return {.population = w.c.state.stats.population, .farming = w.c.state.stats.distribution[0]};
+}
+
+// A factory of the map nobody owns: tool 10 variant 0, 2 x 2 pieces anchored at (x, y), no subsidiary.
+std::vector<tr::Cell> map_factory(BuildingWorld& w, int x, int y) {
+    w.c.tables.set_u8(ct::kDsFootprints + 0, 0x22);
+    static constexpr std::array<std::uint16_t, 4> kPieces{0xA8, 0x10, 0x11, 0x37};
+    for (std::uint32_t i = 0; i < kPieces.size(); ++i) {
+        w.c.tables.set_u16(ct::kDsPieces + 2 * i, kPieces[i]);
+    }
+    w.c.tables.set_u16(ct::kDsPieces + 2 * 4, 0xBA);  // the airport's piece moves behind the factory's four
+    const tr::Cell a{x, y};
+    const std::vector<tr::Cell> cells{a, w.step(a, 3), w.step(a, 5), w.step(w.step(a, 5), 3)};
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+        REQUIRE(w.net.map.set_cell_sprite(cells[i].x, cells[i].y, kLevel, static_cast<std::uint8_t>(kPieces[i])));
+    }
+    return cells;
+}
+
+}  // namespace
+
+TEST_CASE("demolish town: Classic and the switch off keep the original refusal",
+          "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    city_building(w, 40, 40, 0xBD);
+    city_building(w, 50, 50, 0xB3);
+    const std::vector<tr::Cell> factory = map_factory(w, 70, 70);
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    const auto snap = w.snapshot();
+    const std::int64_t cash = w.state.cash;
+    for (const auto& [modern, on] : {std::pair{false, false}, std::pair{false, true}, std::pair{true, false}}) {
+        CAPTURE(modern, on);
+        demolish_town(w, modern, on);
+        CHECK_FALSE(ct::demolish_town_on(w.net.rules));
+        for (const int xy : {40, 50}) {
+            const cmd::Result r = cmd::apply(demolish_cmd(xy, xy), t);
+            CHECK(r.reason == cmd::Reason::building_refused);
+            CHECK(r.message_a == 0x14);
+            CHECK(r.message_b == 0x28);  // BEDAURE, DIESE OPERATION KÖNNEN SIE NICHT DURCHFÜHREN
+            CHECK(ct::demolish_target(w.c, w.state, xy, xy - 2 * kLevel, 15).target == ct::DemolishTarget::none);
+        }
+        const cmd::Result f = cmd::apply(demolish_cmd(factory[0].x, factory[0].y), t);
+        CHECK(f.reason == cmd::Reason::building_refused);
+        CHECK(f.message_b == 0x2E);  // the remove click's own refusal: not the player's
+    }
+    CHECK(w.snapshot() == snap);
+    CHECK(w.state.cash == cash);
+    CHECK_FALSE(w.c.state.demolish_town_used);
+}
+
+TEST_CASE("demolish town: a house goes for its land price plus the house removal, the town loses its residents",
+          "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    demolish_town(w);
+    w.c.tables.set_u8(ct::kDsBlockWeights + 0xBD, 19);  // a small house counts as housing c0
+    w.c.tables.set_u8(ct::kDsBlockWeights + 0xBC, 19);
+    city_building(w, 40, 40, 0xBD);
+    city_building(w, 46, 40, 0xBC);
+    const TownFigures before = town_figures(w);
+    REQUIRE(before.population > 0);
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    for (const int x : {40, 46}) {
+        CAPTURE(x);
+        const std::int32_t land = land_price_of(w, {{x, 40}});
+        const std::int32_t removal = 2 * kPrice * 1000;  // the remove click of tool 17 (Häuser 1 / 3)
+        const ct::DemolishResult plan = ct::demolish_target(w.c, w.state, x, 40 - 2 * kLevel, 15);
+        CHECK(plan.target == ct::DemolishTarget::neutral);
+        CHECK(plan.cells == std::vector<tr::Cell>{{x, 40}});
+        CHECK(plan.total == land + removal);
+        const cmd::Result preview = cmd::validate(demolish_cmd(x, 40), t);
+        REQUIRE(preview.ok());
+        CHECK(preview.amount == land + removal);
+        const std::int64_t cash = w.state.cash;
+        const std::int32_t land_assets = w.state.land;
+        const cmd::Result r = cmd::apply(demolish_cmd(x, 40), t);
+        REQUIRE(r.ok());
+        CHECK(r.amount == preview.amount);
+        CHECK(w.state.cash == cash - preview.amount);
+        CHECK(w.state.land == land_assets + land);
+        CHECK(w.sprite(x, 40) == 1);  // plain flat land, now the player's
+    }
+    CHECK(town_figures(w).population < before.population);
+    CHECK(town_figures(w).population == 0);
+    CHECK(w.c.state.demolish_town_used);
+    CHECK_FALSE(w.c.state.demolish_used);
+    CHECK_FALSE(w.c.state.build_over_used);
+}
+
+TEST_CASE("demolish town: a field goes for its land price, the farming share drops",
+          "[sim][city][buildings][demolish]") {
+    BuildingWorld w;
+    demolish_town(w);
+    w.c.tables.set_u8(ct::kDsBlockWeights + 0xB3, 255);  // agriculture c4, the most one cell gives
+    city_building(w, 50, 50, 0xB3);
+    const TownFigures before = town_figures(w);
+    REQUIRE(before.farming > 0);
+    const std::int32_t land = land_price_of(w, {{50, 50}});
+    const std::int64_t cash = w.state.cash;
+    const ct::DemolishResult r = ct::building_demolish(w.c, w.state, 50, 50 - 2 * kLevel, 15, false);
+    REQUIRE(r.ok());
+    CHECK(r.target == ct::DemolishTarget::neutral);
+    CHECK(r.land == land);
+    CHECK(r.bought.removal == 0);  // nothing stands on a field
+    CHECK(r.booked == land);
+    CHECK(w.state.cash == cash - land);
+    CHECK(w.sprite(50, 50) == 1);
+    CHECK(town_figures(w).farming == 0);
+}
+
+TEST_CASE("demolish town: a map factory goes whole from any of its cells", "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    const std::vector<tr::Cell> cells = map_factory(w, 70, 70);
+    for (const std::uint32_t s : {0xA8U, 0x10U, 0x11U, 0x37U}) {
+        w.c.tables.set_u8(ct::kDsBlockWeights + s, 40 + 19);  // business / transport c2
+    }
+    demolish_town(w);
+    const TownFigures before = town_figures(w);
+    REQUIRE(before.population > 0);
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    const ct::DemolishResult plan = ct::demolish_target(w.c, w.state, cells[3].x, cells[3].y - 2 * kLevel, 15);
+    REQUIRE(plan.target == ct::DemolishTarget::neutral);
+    CHECK(plan.cells == cells);
+    const std::int32_t land = land_price_of(w, cells);
+    const std::int32_t removal = 2 * kPrice * 1000;  // the factory's own remove click, once
+    CHECK(plan.total == land + removal);
+    const cmd::Result preview = cmd::validate(demolish_cmd(cells[3].x, cells[3].y), t);
+    REQUIRE(preview.ok());
+    CHECK(preview.amount == land + removal);
+    const std::int64_t cash = w.state.cash;
+    const cmd::Result r = cmd::apply(demolish_cmd(cells[3].x, cells[3].y), t);
+    REQUIRE(r.ok());
+    CHECK(r.amount == preview.amount);
+    CHECK(w.state.cash == cash - preview.amount);
+    for (const tr::Cell c : cells) {
+        CHECK(w.sprite(c.x, c.y) == 1);
+    }
+    CHECK(w.c.state.subs.count[0] == 0);
+    CHECK(town_figures(w).population == 0);
+    CHECK(w.c.state.demolish_town_used);
+}
+
+TEST_CASE("demolish town: track, the player's buildings, short cash and the free run",
+          "[sim][city][buildings][demolish]") {
+    BuildingWorld w;
+    demolish_town(w);
+    city_building(w, 40, 40, 0xBD);
+    REQUIRE(w.net.map.set_track_sprite(40, 40, kLevel, 0x41));
+    city_building(w, 50, 50, 0xBC);
+    w.pile(62, 60);
+    REQUIRE(w.place(12, 0, 60, 60).ok());  // the player's hotel: its own ENTFERNEN, not the switch
+    w.state.cash = 1'000;
+    const auto snap = w.snapshot();
+
+    const ct::DemolishResult track = ct::building_demolish(w.c, w.state, 40, 40 - 2 * kLevel, 15, false);
+    CHECK(track.target == ct::DemolishTarget::neutral);
+    CHECK(track.code == ct::kReplaceTrack);
+    CHECK(track.message == tr::Message{.a = 0x14, .b = 0x39});
+    CHECK(ct::demolish_target(w.c, w.state, 60, 60 - 2 * kLevel, 15).target == ct::DemolishTarget::own);
+
+    const ct::DemolishResult poor = ct::building_demolish(w.c, w.state, 50, 50 - 2 * kLevel, 15, false);
+    CHECK(poor.refused_cash);
+    CHECK(poor.total > 1'000);
+    CHECK(w.snapshot() == snap);
+
+    // The ghost's free run clears the cell and books nothing.
+    const ct::DemolishResult free = ct::building_demolish(w.c, w.state, 50, 50 - 2 * kLevel, 15, true);
+    REQUIRE(free.ok());
+    CHECK(free.booked == 0);
+    CHECK(w.state.cash == 1'000);
+    CHECK(w.sprite(50, 50) == 1);
+    CHECK_FALSE(w.c.state.demolish_town_used);
 }
 
 // --- the demolish plan: every object with its own tool's remove click (issue #119) and the build tools' hover (#117)

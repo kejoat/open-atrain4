@@ -720,6 +720,9 @@ void GameSession::sync_set() {
     if (city_ && city_->state.demolish_used) {
         list_extra("demolish");
     }
+    if (city_ && city_->state.demolish_town_used) {
+        list_extra("demolish_town");  // #191: a town house, field or building nobody owns demolished
+    }
     if (net_ && net_->player_portals_used) {
         list_extra("player_portals");  // #133: a portal built or removed by the player
     }

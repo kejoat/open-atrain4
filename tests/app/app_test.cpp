@@ -699,6 +699,20 @@ TEST_CASE("session: the super-project build over marks the save remake-only", "[
     CHECK(app::read_slot_info(root / "SAV03").remake_only);
 }
 
+// Issue #191: a game in which the demolish tool took away a town house or field (tweak.demolish_town) is saved as
+// remake-only with "demolish_town".
+TEST_CASE("session: demolishing the town marks the save remake-only", "[app][session][demolish]") {
+    const fs::path root = temp_dir("session-demolish-town");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = synthetic_model_tables();
+    auto s = app::GameSession::new_game(map, 1, &tables);
+    REQUIRE(s->city() != nullptr);
+    city_state(*s).demolish_town_used = true;
+    REQUIRE(s->save(root / "SAV01").ok());
+    CHECK(remake_extras(root / "SAV01") == std::vector<std::string>{"demolish_town"});
+    CHECK(app::read_slot_info(root / "SAV01").remake_only);
+}
+
 // The session's new game against the sim run (`openA4-cli sim run`), which is in step with the original's true new game
 // (city-and-market.md 11): A4_TEST_EXE = the unpatched _.EXE (its folder holds PLT1..3.COL, BASE.DAT, DIP.DAT),
 // A4_TEST_MAPS = map folders MAPnn separated by ';'. Berlin's start cash is the original's (economy.md 12). The game
@@ -3003,6 +3017,31 @@ TEST_CASE("rule pages layout: two columns without overlaps, every heading fits i
     CHECK(heading_y("tweak.higher_loan_limit") == off);
     CHECK(off > 0);
 }
+TEST_CASE("rule pages: the demolish-town switch is a construction tweak, titled in the large font (#191)",
+          "[app][rules]") {
+    for (const app::Language lang : {app::Language::de, app::Language::en}) {
+        CAPTURE(app::language_code(lang));
+        const std::string caption = app::to_small_text(app::rule_option_label("tweak.demolish_town", lang));
+        CHECK_FALSE(app::rule_heading(caption, "").small);
+        sim::RuleOptions opts;
+        app::Extras ex;
+        const app::RulePage page(opts, lang, false, app::RuleMode::tweaks, nullptr, &ex);
+        std::string heading;
+        bool found = false;
+        for (const app::RuleRow& r : page.rows()) {
+            if (r.kind == app::RowKind::heading) {
+                heading = r.label;
+            } else if (r.id == "tweak.demolish_town") {
+                found = true;
+                CHECK(heading == app::to_game_text(lang == app::Language::de ? "Bau" : "Construction"));
+                CHECK(r.editable);
+            }
+        }
+        CHECK(found);
+    }
+    CHECK(sim::option_mid_game("tweak.demolish_town") == sim::MidGame::allowed);
+}
+
 TEST_CASE("rule pages: the rule-changing extras are on the tweaks page, also in a running game (#101)",
           "[app][rules][settings]") {
     // The page model: grouped tweaks, the four extras in the construction group, labels and info texts in both

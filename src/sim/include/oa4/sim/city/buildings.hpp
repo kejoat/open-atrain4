@@ -196,10 +196,17 @@ inline constexpr int kRemoveNotOwned = -9;
 // What the general demolish tool does at the cursor (screen cell x, ys at the view level; the building's level is the
 // top occupied level there, the remove mode's pick).
 enum class DemolishTarget : std::uint8_t {
-    none,  // nothing it may remove: ground, track, a station, water, a town building the market never sells
-    own,   // one of the player's buildings: the remove click of its own tool and variant
-    town,  // a building with a market category the player does not own (town_building): bought out and removed
+    none,     // nothing it may remove: ground, track, a station, water, a town building the market never sells
+    own,      // one of the player's buildings: the remove click of its own tool and variant
+    town,     // a building with a market category the player does not own (town_building): bought out and removed
+    neutral,  // tweak.demolish_town (#191): a town house, a field or a building nobody owns, its land bought
 };
+
+// The town's houses (0xBD small houses, 0xBC bigger building) and fields (0xB3) of town growth (city-and-market.md
+// 1.3): cells no building tool builds or removes.
+[[nodiscard]] bool town_land_sprite(int sprite) noexcept;
+// tweak.demolish_town counts: the switch is on and the run is Modern (RuleOptions::modern_construction).
+[[nodiscard]] bool demolish_town_on(const RuleOptions& rules) noexcept;
 
 struct DemolishResult {
     DemolishTarget target = DemolishTarget::none;
@@ -207,11 +214,14 @@ struct DemolishResult {
     std::vector<transport::Cell> cells{};  // map cells of the building at `level` (the ghost's footprint)
     BuildingRequest request{};             // own: the remove click (tool, variant, group, anchor cell)
     BuildingResult remove{};               // own: its result (codes, message, price, booking)
-    ReplacedBuilding bought{};             // town: the building bought and removed
+    ReplacedBuilding bought{};             // town: the building bought and removed; neutral: sprite, anchor, cells,
+                                           // removal (purchase 0)
+    std::int32_t land = 0;                 // neutral: the land price of its cells (booked as land assets)
     int code = 0;                          // 0, a status code of 3.8.5b/d, kReplaceTrack
     transport::Message message{};          // the original's message of the refusal
     bool refused_cash = false;
-    std::int32_t total = 0;   // the price: own the remove click's, town purchase + removal (also on a cash refusal)
+    std::int32_t total = 0;   // own: the remove click's price, town: purchase + removal, neutral: land + removal (also
+                              // on a cash refusal)
     std::int32_t booked = 0;  // what was booked (0 in free mode and on a refusal before the booking)
     [[nodiscard]] bool ok() const noexcept { return code == 0 && message.none() && !refused_cash; }
 };
@@ -223,9 +233,16 @@ struct DemolishResult {
 // tool-18 tower is priced at its built storeys. A town building the player does not own (town_building: a
 // replaceable_sprite, or a whole replaceable_multi_sprite building from any of its cells) is bought and removed as
 // building_replace prices it (purchase + removal, booked the same way, its cells become own land,
-// CityState::demolish_used is set); a track piece on its level refuses with kReplaceTrack. Anything else refuses: a
-// building of the tools' kinds that is not the player's with the remove click's message (-9), the rest (ground,
-// track, stations, water) with (0x14, 0x28). `free`: no cash test, no booking (the free run of the ghost).
+// CityState::demolish_used is set); a track piece on its level refuses with kReplaceTrack. With tweak.demolish_town
+// in a Modern run (#191) the town's houses and fields (town_land_sprite) and a building of the tools' land classes
+// (not tool 15, the airport, the port, the water projects or ski slopes) that nobody owns - no subsidiary of its
+// category on any of its cells, no protected tower - go too (DemolishTarget::neutral): the land price of its cells
+// (the land tool's rule, as the Super Project land buy-out of #42) plus the removal (a house: the remove click's price
+// of the player's Häuser kind, a field none, a building its own remove click's price), booked as land assets and
+// subsidiary expense; its cells become own land, a tower's MA is cleared, CityState::demolish_town_used is set.
+// Anything else refuses: a building of the tools' kinds that is not the player's with the remove click's message
+// (-9), the rest (ground, track, stations, water; houses and fields without the switch) with (0x14, 0x28). `free`: no
+// cash test, no booking (the free run of the ghost).
 DemolishResult building_demolish(City& city, GameState& state, int x, int ys, int view_level, bool free);
 // What building_demolish would act on, without changing anything (the tool's outline, ghost footprint and price):
 // target, level, cells, the own remove request with its validated price in `remove`, or the town building's price.

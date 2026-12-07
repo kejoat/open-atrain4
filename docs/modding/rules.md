@@ -65,6 +65,9 @@ colour, the chosen button still green), takes no clicks and the legend says why:
 | `fix.construction.super_project_cost` | not while a Super Project is picked but not accepted (`project_planned`) | the pick stores its cost lines in the width of its moment (`project_pick`), ACCEPT charges in the width of its own: a switch in between mixes both. Once accepted (or before a pick) it may change |
 | `tweak.cash_64bit`, `tweak.higher_cash_cap` | on at any time; off only while the money fits the lower cap (`money_over_cap`) | switching off lowers the cash cap (or ends 64-bit money): cash above the new cap, or a balance-sheet value outside the i32 range, would be cut |
 
+`tweak.demolish_town` (#191) is read at each demolish click: switching it off leaves the cells it cleared as they
+are.
+
 The money lock holds for every change that lowers `RuleOptions::cash_max()` below the cash held. A change reaches the
 simulation, the transport / city rules and the money limits at once; the effective rules hash follows and the game
 counts as changed since its last save, whose `OPENA4.JSON` then stores the new options. The next new game's choice
@@ -264,4 +267,5 @@ rule catalogue version 2, 1482 keys
 | `tweak.land_content_surcharge` | tweak | transport.md 3.8.5f; economy.md 13.3 | Modern only: buying a cell that holds a field or a town house costs a surcharge on top of the land price (the original charges the same for empty land, fields and houses) | yes |
 | `tweak.land_content_surcharge.field.percent` | number 0..1000 (with `tweak.land_content_surcharge`) | transport.md 3.8.5f | surcharge on a field cell in percent of its price | yes |
 | `tweak.land_content_surcharge.house.percent` | number 0..1000 (with `tweak.land_content_surcharge`) | transport.md 3.8.5f | surcharge on a town house cell in percent of its price | yes |
+| `tweak.demolish_town` | tweak | transport.md 3.8.5h | Modern only: the demolish tool also takes away the town's houses, its fields and buildings nobody owns that the market never sells (factories, the big towers): the player pays the land price of the cells (land tool rule) plus the removal, the cells become own land. A game that did is marked remake-only | yes |
 <!-- end of generated part -->

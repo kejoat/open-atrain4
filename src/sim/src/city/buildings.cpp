@@ -46,7 +46,7 @@ constexpr std::uint8_t kOwnLand = 0x01;
 constexpr std::uint8_t kSoil = 0x36;
 constexpr std::uint8_t kHouses = 0xBC;  // town growth's bigger building and small houses (city-and-market.md 1.3)
 constexpr std::uint8_t kSmallHouses = 0xBD;
-constexpr std::uint8_t kField = 0xB3;
+constexpr std::uint8_t kField = 0xB3;  // town growth's field / fallow land (city-and-market.md 1.3)
 // Flags of the building tools' single-cell test (transport.md 3.8.5b): no track piece (1), storeys rule (0x100).
 constexpr unsigned kHoverCellTest = 0x101;
 
@@ -1161,6 +1161,14 @@ bool replaceable_multi_sprite(int sprite) noexcept {
     return sprite == 0xAA || sprite == 0xAB || sprite == 0xAC || sprite == 0xAE || sprite == 0xAF || sprite == 0xB2;
 }
 
+bool town_land_sprite(int sprite) noexcept {
+    return sprite == kField || sprite == kHouses || sprite == kSmallHouses;
+}
+
+bool demolish_town_on(const RuleOptions& rules) noexcept {
+    return rules.modern_construction && rules.tweak.demolish_town;
+}
+
 std::vector<Cell> footprint_cells(const City& city, int x, int y, int level) {
     const Cell at{.x = x, .y = y};
     if (!MapLayers::inside(x, y)) {
@@ -1545,13 +1553,37 @@ std::vector<BuildingRequest> demolish_kinds(const City& city, Cell at, int level
     return out;
 }
 
-// Looks for the player's building that covers `at` (level `level`): its remove request, validated (price in
+// Whose building the demolish search looks for.
+enum class Owner : std::uint8_t {
+    player,  // the player's own (what the remove click of its tool would remove)
+    nobody,  // tweak.demolish_town (#191): a building of the tools' land classes nobody owns
+};
+
+// The kinds the switch may take when nobody owns them: not the public tool-15 objects (the player removes any of
+// them already), the airport, the port, the water projects or the ski slopes (their removal writes water back or
+// tests counters, not a building).
+bool neutral_kind(int tool, const BuildingKind& kind) noexcept {
+    return tool != 15 && tool != kAirportTool && tool != kPortTool &&
+           (kind.cls == BuildingClass::footprint || kind.cls == BuildingClass::single ||
+            kind.cls == BuildingClass::tower || kind.cls == BuildingClass::pieces);
+}
+
+// Nobody owns the building of `kind` anchored at `anchor` with `cells`: no subsidiary of its category on any of its
+// cells (the market may list a multi-cell building on another piece), no protected tower (MA bit 3).
+bool nobody_owns(const City& city, const BuildingKind& kind, Cell anchor, const std::vector<Cell>& cells) {
+    if (kind.cls == BuildingClass::tower && (ma_of(city, anchor) & kTowerMark) != 0) {
+        return false;
+    }
+    return std::ranges::none_of(cells, [&](Cell c) { return has_subsidiary(city, kind.id, c); });
+}
+
+// Looks for the building of `owner` that covers `at` (level `level`): its remove request, validated (price in
 // `checked`), or nullopt.
-std::optional<BuildingRequest> find_own(City& city, GameState& state, Cell at, int level, BuildingResult& checked,
-                                        std::vector<Cell>& cells) {
+std::optional<BuildingRequest> find_building(City& city, GameState& state, Cell at, int level, Owner owner,
+                                             BuildingResult& checked, std::vector<Cell>& cells) {
     for (const BuildingRequest& k : demolish_kinds(city, at, level)) {
         const BuildingKind kind = building_kind(city, k.tool, k.variant, k.group);
-        if (kind.cls == BuildingClass::none) {
+        if (kind.cls == BuildingClass::none || (owner == Owner::nobody && !neutral_kind(k.tool, kind))) {
             continue;
         }
         // Anchors whose area can reach `at`: back along both axes of the area; a tower's extra cells lie up to two
@@ -1592,7 +1624,9 @@ std::optional<BuildingRequest> find_own(City& city, GameState& state, Cell at, i
                 if (!v.valid || (kind.cls != BuildingClass::ski && v.level != level)) {
                     continue;
                 }
-                if (!removable_own(city, r.tool, kind, {.x = v.x, .y = v.y})) {
+                const Cell anchor{.x = v.x, .y = v.y};
+                if (owner == Owner::player ? !removable_own(city, r.tool, kind, anchor)
+                                           : !nobody_owns(city, kind, anchor, area)) {
                     continue;
                 }
                 checked = v;
@@ -1604,8 +1638,85 @@ std::optional<BuildingRequest> find_own(City& city, GameState& state, Cell at, i
     return std::nullopt;
 }
 
+// The land tool's price (3.8.5f) of one KAUF drag over `cells` on `level`: (sum of 2 x land_price(x, y, 1, 1), or 100
+// when that is <= 0) x 5 / 4, through the construction.price filter of tool 19; 0..INT32_MAX, never wrapped (#79).
+// 0 without cells (no filter call).
+std::int32_t land_drag_price(const City& city, const GameState& state, const std::vector<Cell>& cells, int level) {
+    if (cells.empty()) {
+        return 0;
+    }
+    std::int64_t sum = 0;
+    for (const Cell c : cells) {
+        sum += 2 * static_cast<std::int64_t>(transport::land_price(*city.net, c.x, c.y, 1, 1));
+    }
+    if (sum <= 0) {
+        sum = 100;
+    }
+    const auto n = static_cast<int>(cells.size());
+    return capped_price(
+        transport::filtered_price(*city.net, state, kLandTool, n, level, false, capped_price(sum * 5 / 4)));
+}
+
+// The removal part of a town house under tweak.demolish_town: the remove click's price (3.8.5c, 2 x word x 1000) of
+// the player's Häuser kind that matches it - small houses 0xBD as Häuser 1 (0x93, tool 17 variant 3), the bigger
+// building 0xBC as Häuser 3 (0x95, variant 5). A field has nothing to remove.
+std::int32_t town_land_removal(const City& city, int s) {
+    if (s != kHouses && s != kSmallHouses) {
+        return 0;
+    }
+    const BuildingRequest r{.tool = 17, .variant = s == kSmallHouses ? 3 : 5};
+    return std::max(2 * price_word(city, city.net->tables.tool_price_index(r.tool, price_variant(r))) * 1000, 0);
+}
+
+// tweak.demolish_town (#191): a town house or field at `at`, or a building of the tools' land classes nobody owns
+// that covers it. Fills target, cells, the anchor, the removal and the land price (or the track refusal); false when
+// there is none (the caller refuses as without the switch).
+bool detect_neutral(City& city, GameState& scratch, const GameState& state, Cell at, DemolishResult& out) {
+    ReplacedBuilding b{.x = at.x, .y = at.y, .level = out.level, .sprite = sprite(city, at, out.level)};
+    if (town_land_sprite(b.sprite)) {
+        b.cells = {at};
+        b.removal = town_land_removal(city, b.sprite);
+    } else {
+        BuildingResult checked;
+        if (!find_building(city, scratch, at, out.level, Owner::nobody, checked, b.cells)) {
+            return false;
+        }
+        b.x = checked.x;
+        b.y = checked.y;
+        b.sprite = checked.id;
+        b.removal = std::max(checked.build, 0);  // its own remove click's price (a tool-18 tower at its built storeys)
+    }
+    out.target = DemolishTarget::neutral;
+    out.cells = b.cells;
+    if (std::ranges::any_of(b.cells, [&](Cell c) { return track(city, c, out.level) != kNoSprite; })) {
+        out.code = kReplaceTrack;  // track on the cell, as for a town building
+        out.message = kMsgNotBuildable;
+        return true;
+    }
+    out.land = land_drag_price(city, state, b.cells, out.level);
+    out.total = capped_price(static_cast<std::int64_t>(out.land) + b.removal);
+    out.bought = std::move(b);
+    return true;
+}
+
+// The cells of a neutral building as after its removal: own land (sprite 1) on its level, a tower's MA cleared on all
+// of its cells (the remove click's class-2 write, 3.8.5d).
+void clear_neutral(MapLayers& map, const ReplacedBuilding& b) {
+    for (const Cell c : b.cells) {
+        if (!MapLayers::inside(c.x, c.y)) {
+            OA4_LOG_WARN("city", "demolish: cell ({}, {}) outside the map skipped", c.x, c.y);
+            continue;
+        }
+        if (b.sprite >= 0x96 && b.sprite <= 0xA7) {
+            map.ma[MapLayers::index(c.x, c.y)] = 0;
+        }
+        set_sprite(map, c.x, c.y, b.level, kOwnLand);
+    }
+}
+
 // What the tool finds at screen cell (x, ys): target, level, cells and the own remove request (validated, its price in
-// out.remove) or the town building's buy-out price; refusals with their code and message. Writes nothing to the map.
+// out.remove), the town building's buy-out price or the neutral building's land and removal price; refusals with
+// their code and message. Writes nothing to the map.
 void demolish_detect(City& city, const GameState& state, int x, int ys, int view_level, DemolishResult& out) {
     out.level = top_level(city, x, ys, view_level);
     const auto refuse = [&](int code, Message m) {
@@ -1618,7 +1729,8 @@ void demolish_detect(City& city, const GameState& state, int x, int ys, int view
     }
     const Cell at{.x = x, .y = ys + 2 * out.level};
     GameState scratch = state;  // building_tool takes the state mutable; the validation does not change it
-    if (const std::optional<BuildingRequest> own = find_own(city, scratch, at, out.level, out.remove, out.cells)) {
+    if (const std::optional<BuildingRequest> own =
+            find_building(city, scratch, at, out.level, Owner::player, out.remove, out.cells)) {
         out.target = DemolishTarget::own;
         out.request = *own;
         out.total = out.remove.build + out.remove.land;
@@ -1626,6 +1738,9 @@ void demolish_detect(City& city, const GameState& state, int x, int ys, int view
     }
     int code = 0;
     std::optional<ReplacedBuilding> town = town_building(city, state, at.x, at.y, out.level, code);
+    if (!town && demolish_town_on(city.net->rules) && detect_neutral(city, scratch, state, at, out)) {
+        return;
+    }
     if (!town || code == kReplaceOwn) {
         // A building of the player's kinds that is not the player's: the remove click's own refusal (13ea).
         BuildingRequest any;
@@ -1672,6 +1787,31 @@ DemolishResult building_demolish(City& city, GameState& state, int x, int ys, in
     if (!out.ok()) {
         OA4_LOG_DEBUG("city", "demolish at ({}, {}) L{}: refused with {} ({:#x}, {:#x})", x, ys + 2 * out.level,
                       out.level, out.code, out.message.a, out.message.b);
+        return out;
+    }
+    if (out.target == DemolishTarget::neutral) {
+        if (!free && !transport::can_afford(state, out.total)) {
+            out.refused_cash = true;
+            OA4_LOG_DEBUG("city", "demolish: town cell {:#04x} at ({}, {}) L{} costs {}, cash {}: refused",
+                          out.bought.sprite, out.bought.x, out.bought.y, out.level, out.total, state.cash);
+            return out;
+        }
+        if (!free) {
+            // The land as the land tool books it, the removal as the remove click (book_expense(2), 3.8.5d).
+            book_land(state, out.land);
+            if (out.bought.removal != 0) {
+                economy::book_expense(state, Category::subsidiaries, out.bought.removal);
+            }
+            out.booked = out.total;
+            city.state.demolish_town_used = true;
+        }
+        // The town's figures follow from the map like after town growth's own removals (city-and-market.md 1.9: the
+        // hourly block and land-class updates read the cells).
+        clear_neutral(city.net->map, out.bought);
+        OA4_LOG_INFO("city",
+                     "demolish: town cell {:#04x} at ({}, {}) L{} ({} cells) removed: land {}, removal {}, booked {}",
+                     out.bought.sprite, out.bought.x, out.bought.y, out.level, out.bought.cells.size(), out.land,
+                     out.bought.removal, out.booked);
         return out;
     }
     if (!free && !transport::can_afford(state, out.total)) {
@@ -1757,7 +1897,7 @@ LineBuyOut project_line_buy_out(const City& city, const GameState& state, int fl
 LineLand project_line_land(const City& city, const GameState& state, int flag, int px, int py) {
     LineLand out;
     const MapLayers& map = city.net->map;
-    std::int64_t sum = 0;
+    std::vector<Cell> cells;
     for (const Cell c : transport::project_cells(city.net->tables, flag, px, py)) {
         const int l = map.ground_level(c.x, c.y);
         const std::uint8_t s = sprite(city, c, l);
@@ -1766,19 +1906,12 @@ LineLand project_line_land(const City& city, const GameState& state, int flag, i
             s == kHouses || s == kSmallHouses || track(city, c, l) != kNoSprite) {
             continue;
         }
-        sum += 2 * static_cast<std::int64_t>(transport::land_price(*city.net, c.x, c.y, 1, 1));
+        cells.push_back(c);
         out.cells.push_back({.x = c.x, .y = c.y, .level = l});
     }
-    if (out.cells.empty()) {
-        return out;  // nothing to buy: no price and no filter call
-    }
-    if (sum <= 0) {
-        sum = 100;
-    }
-    const auto n = static_cast<int>(out.cells.size());
-    // Issue #79: never negative and never wrapped (the land joins LineBuyOut::total with capped adds).
-    out.price = capped_price(transport::filtered_price(*city.net, state, kLandTool, n, out.cells.front().level, false,
-                                                       capped_price(sum * 5 / 4)));
+    // Nothing to buy: no price and no filter call. Issue #79: never negative and never wrapped (the land joins
+    // LineBuyOut::total with capped adds).
+    out.price = land_drag_price(city, state, cells, out.cells.empty() ? 0 : out.cells.front().level);
     return out;
 }
 
