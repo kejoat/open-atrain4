@@ -132,19 +132,42 @@ TEST_CASE("scenario tool: the panel draws in a bare ImGui frame", "[editor_ui][s
     io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
     for (const editor_ui::Lang lang : {editor_ui::Lang::de, editor_ui::Lang::en}) {
         for (const bool remake : {false, true}) {
-            shell.scenario_tool().values().options.start_cash =
-                remake ? std::optional<std::int32_t>{1'000'000} : std::nullopt;
-            for (int frame = 0; frame < 2; ++frame) {
-                ImGui::NewFrame();
-                ImGui::Begin("scenario");
-                CHECK_FALSE(shell.scenario_tool().ui_panel(lang, &doc, render::Point{12, 34}).has_value());
-                CHECK_FALSE(shell.scenario_tool().ui_panel(lang, nullptr).has_value());
-                ImGui::End();
-                ImGui::Render();
+            for (const bool expert : {false, true}) {
+                shell.scenario_tool().values().options.start_cash =
+                    remake ? std::optional<std::int32_t>{1'000'000} : std::nullopt;
+                for (int frame = 0; frame < 2; ++frame) {
+                    ImGui::NewFrame();
+                    ImGui::Begin("scenario");
+                    CHECK_FALSE(shell.scenario_tool().ui_panel(lang, &doc, render::Point{12, 34}, expert).has_value());
+                    CHECK_FALSE(shell.scenario_tool().ui_panel(lang, nullptr).has_value());
+                    ImGui::End();
+                    ImGui::Render();
+                }
+                CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
             }
-            CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
         }
     }
     ImGui::DestroyContext();
     CHECK(doc.state_hash() == hash);
+}
+
+TEST_CASE("scenario tool: the profile by map name, loans in percent and date", "[editor_ui][scenario]") {
+    using editor_ui::Lang;
+    CHECK(editor_ui::scenario_profile_name(1, Lang::de) == "Berlin");
+    CHECK(editor_ui::scenario_profile_name(5, Lang::de) == "Wien");
+    CHECK(editor_ui::scenario_profile_name(5, Lang::en) == "Vienna");
+    CHECK(editor_ui::scenario_profile_name(10, Lang::en) == "Washington D.C.");
+    CHECK(editor_ui::scenario_profile_name(0, Lang::en).empty());
+    CHECK(editor_ui::scenario_profile_name(11, Lang::de).empty());
+
+    const auto lines = editor_ui::scenario_profile_lines(save::scenario_profile(5), Lang::en);
+    REQUIRE(lines.size() == 3);  // slot 5 switches two news items off
+    CHECK(lines[0].find("shares") != std::string::npos);
+    CHECK(editor_ui::scenario_profile_lines(save::scenario_profile(1), Lang::de).size() == 2);
+
+    editor_ui::StartLoan loan;
+    CHECK(editor_ui::loan_summary(loan, Lang::de).empty());
+    loan = {.amount = 50'000, .rate = 9, .year = 3, .month = 4, .day = 1};
+    CHECK(editor_ui::loan_summary(loan, Lang::de) == "9 % pro Jahr, fällig 1.4. im Jahr 3");
+    CHECK(editor_ui::loan_summary(loan, Lang::en) == "9 % per year, due 4/1 in year 3");
 }

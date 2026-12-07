@@ -15,6 +15,7 @@
 #include "oa4/editor/scenario.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/render/geometry.hpp"
+#include "oa4/save/new_game.hpp"
 
 namespace oa4::editor {
 class Document;
@@ -53,6 +54,13 @@ struct ScenarioValues {
 
 [[nodiscard]] ScenarioValues read_scenario(const editor::Document& doc);
 
+// Simple mode (#93, #71 item 15), pure so they are unit-tested. The map a profile slot plays like ("Berlin" for 1,
+// "Göteborg" 2, "Seattle" 3 ... "Washington D.C." 10; empty outside 1..10), the profile's effects as sentences
+// (shareholders, news), and a loan as "9 % pro Jahr, fällig 1.4. im Jahr 3" (nothing for an empty slot).
+[[nodiscard]] std::string scenario_profile_name(std::int32_t slot, Lang lang);
+[[nodiscard]] std::vector<std::string> scenario_profile_lines(const save::ScenarioProfile& p, Lang lang);
+[[nodiscard]] std::string loan_summary(const StartLoan& loan, Lang lang);
+
 // What "Apply" hands to the shell: the commands for the changed AV fields (in field order, each a scenario command of
 // commands.hpp) and the remake-only options when they changed.
 struct ScenarioEdit {
@@ -74,8 +82,10 @@ public:
 
     // The panel (ImGui; call inside a window). `view` = the top-left cell of the editor's map view (button "start
     // camera = current view"). Returns the edit of the Apply button for the shell (EditorShell::apply_scenario).
+    // Simple mode (`expert` false, #93): the profile by map name, loans in DM, percent and date, no Stammkapital /
+    // economy index / deepest level; expert mode keeps the raw values.
     std::optional<ScenarioEdit> ui_panel(Lang lang, const editor::Document* doc,
-                                         std::optional<render::Point> view = std::nullopt);
+                                         std::optional<render::Point> view = std::nullopt, bool expert = true);
 
 private:
     ScenarioValues base_{};
