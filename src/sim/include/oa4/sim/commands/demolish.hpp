@@ -44,6 +44,9 @@ struct DemolishPlan {
     int level = -1;                        // the object's level
     std::vector<transport::Cell> cells{};  // the object's map cells at `level` (outline and ghost footprint)
     bool own = false;  // the player's own building, a station or a bus stop (what #117 offers for removal)
+    // The build tool of the object's kind (event 0x100 + tool): an own building's tool, 3 for a station, 8 for a bus
+    // stop; -1 for anything else. The build tools offer only objects of their own kind for removal (#226).
+    int tool = -1;
     [[nodiscard]] bool ok() const noexcept { return command.has_value() && result.ok(); }
 };
 

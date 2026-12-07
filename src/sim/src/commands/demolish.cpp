@@ -22,6 +22,9 @@ using TT = tr::TrackTool;
 constexpr std::array<int, 4> kRowDirection{3, 5, 5, 3};
 // How far around the clicked cell the station's cells are looked up (a station is at most 5 x 5 cells).
 constexpr int kStationReach = 6;
+// The build tools of stations and bus stops (events 0x103 / 0x108).
+constexpr int kStationTool = 3;
+constexpr int kBusStopTool = 8;
 
 Result refusal(std::int32_t a, std::int32_t b) {
     Result r;
@@ -250,6 +253,7 @@ DemolishPlan plan_demolish(const transport::Network& net, const city::City* city
         out.level = building->level;
         out.cells = building->cells;
         out.own = building->target == city::DemolishTarget::own;
+        out.tool = out.own ? building->request.tool : -1;
         if (scope == DemolishScope::own_buildings && !out.own) {
             return DemolishPlan{};
         }
@@ -265,6 +269,9 @@ DemolishPlan plan_demolish(const transport::Network& net, const city::City* city
             return DemolishPlan{};
         }
         plan_transport(net, state, transport, check, out);
+        if (own_kind) {
+            out.tool = transport.kind == DemolishKind::station ? kStationTool : kBusStopTool;
+        }
         return out;
     }
     if (scope == DemolishScope::own_buildings) {

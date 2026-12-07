@@ -1457,6 +1457,7 @@ TEST_CASE("demolish plan: a station goes from any of its cells, a bus stop from 
     REQUIRE(station != nullptr);
     CHECK(station->remove == 1);
     CHECK(station->bus == 0);
+    CHECK(plan.tool == 3);  // the station tool's kind (#226)
     CHECK(plan_at(w, controls, {70, 70}, cmd::DemolishScope::own_buildings).kind == cmd::DemolishKind::station);
     const std::int64_t cash = w.state.cash;
     const cmd::Result r = cmd::apply(*plan.command, t);
@@ -1475,6 +1476,7 @@ TEST_CASE("demolish plan: a station goes from any of its cells, a bus stop from 
     REQUIRE(w.net.bus_stops.active(0));
     const cmd::DemolishPlan bus = plan_at(w, controls, stop);
     CHECK(bus.kind == cmd::DemolishKind::bus_stop);
+    CHECK(bus.tool == 8);
     REQUIRE(bus.ok());
     REQUIRE(cmd::apply(*bus.command, t).ok());
     CHECK_FALSE(w.net.bus_stops.active(0));
@@ -1493,11 +1495,13 @@ TEST_CASE("demolish plan: buildings, refusals and the own-buildings scope", "[si
     CHECK(own.own);
     REQUIRE(own.ok());
     CHECK(std::holds_alternative<cmd::BuildingDemolish>(*own.command));
+    CHECK(own.tool == 12);  // the hotel tool's kind (#226)
     CHECK(plan_at(w, controls, {40, 40}, cmd::DemolishScope::own_buildings).ok());
 
     const cmd::DemolishPlan town = plan_at(w, controls, {60, 60});
     CHECK(town.kind == cmd::DemolishKind::building);
     CHECK_FALSE(town.own);
+    CHECK(town.tool == -1);
     CHECK(town.command.has_value());
     CHECK(plan_at(w, controls, {60, 60}, cmd::DemolishScope::own_buildings).kind == cmd::DemolishKind::none);
 

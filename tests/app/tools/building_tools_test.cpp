@@ -1443,6 +1443,33 @@ TEST_CASE("building tools: with Ctrl held the hover removal gives way to the too
     CHECK(ctx.manager.empty());
 }
 
+TEST_CASE("build tools: with Ctrl held an own building of another kind is not offered for removal (#226)",
+          "[app][tools][g2c][hover][ctrl]") {
+    ToolContext ctx;
+    ctx.hover = true;
+    own_hotel(ctx);
+    // The airport tool (22) over the player's hotel (tool 12): its own remove cursor with the refusal's dash, no
+    // removal price of the hotel, and a right click ends the tool instead of removing the hotel.
+    REQUIRE(ctx.open("tool_airport"));
+    constexpr std::int32_t kAirportPriceRow = 16 + 150 + 2 + 5;
+    ctx.move(cell_point({40, 40}));
+    ctx.ctrl = true;
+    ctx.run();
+    CHECK(price_ink_columns(ctx, kAirportPriceRow) == 1);
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.manager.empty());
+    CHECK(ctx.world.sprite(40, 40) == 0xF0);
+    // The hotel tool itself still offers it.
+    open_hotel(ctx);
+    ctx.move(cell_point({40, 40}));
+    ctx.run();
+    CHECK(price_ink_columns(ctx, kPriceRow) > 1);
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::holds_alternative<cmd::BuildingDemolish>(ctx.issued.front()));
+}
+
 // --- remake extra P1b: multi-cell town buildings bought whole (#22) ---
 
 namespace {

@@ -357,7 +357,11 @@ void MapToolWindow::update_cursor(WindowContext& ctx, std::optional<ScreenCell> 
     hover_.reset();
     if (cell && hover_removal_applies(ctx)) {
         sim::cmd::DemolishPlan plan = removal_plan(ctx, *cell, sim::cmd::DemolishScope::own_buildings);
-        if (plan.own && plan.command) {
+        // Only an object of the tool's own kind (#226): the hotel tool never offers a station or an office.
+        if (plan.own && plan.command && plan.tool != tool_) {
+            OA4_LOG_TRACE("app", "tool {}: own object of tool {} at ({}, {}) not offered for removal", tool_, plan.tool,
+                          cell->x, cell->ys);
+        } else if (plan.own && plan.command) {
             OA4_LOG_TRACE("app", "tool {}: own building at ({}, {}) highlighted for removal: {}", tool_, cell->x,
                           cell->ys, sim::cmd::to_string(*plan.command));
             std::vector<ScreenCell> cells = plan_cells(plan);

@@ -2394,6 +2394,11 @@ With Ctrl held (the tool is then in its remove mode, 16.8) the build tools of 16
 with `sim::cmd::plan_demolish` in the scope `own_buildings` (transport.md 3.8.5h): the player's own buildings (a
 subsidiary at its anchor, a tool-15 object, the airport, a port; from any of its cells), stations (all their cells) and
 bus stops. Town buildings, landmarks of the map and track are never offered (ABREISSEN or ÜBERBAUEN are for those).
+**Only objects of the tool's own kind** *(issue #226)*: an object is removed only with ABREISSEN or with the build tool
+that builds it (`DemolishPlan::tool` = the own building's tool, 3 for a station, 8 for a bus stop; `MapToolWindow::
+update_cursor` compares it with the open tool). Any other tool shows its normal remove cursor there (with its own
+refusal, e.g. the dash of the hotel tool's ENTFERNEN on an office) and a right click ends the tool: no station from the
+hotel tool, no hotel from the airport or a track tool.
 
 - **Hover.** Over such a building the tool draws, instead of its own build cursor, the building's outline, the price of
   its removal in the tool's own price field (`show_removal_price`: the building tools' box, the station tools' field,
