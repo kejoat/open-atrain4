@@ -134,7 +134,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   its "modified rules" strip only outside a Classic run) Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN),
   Ziehen (middle button), Bauvorschau (on by default; off in a Classic run), *Nachricht 1 Klick* / *One click messages* (on by default,
   off in a Classic run: a message box closes on the first click, also while its voice plays,
-  [`spec/ui.md`](spec/ui.md) section 3), *Nachrichtenfilme* / *News animations* (on by default like the original; AUS =
+  [`spec/ui.md`](spec/ui.md) section 3), *News-Clips* / *News animations* (on by default like the original; AUS =
   the original's `/NV`, a Classic run leaves it alone). The rule-changing extras are on the *Spielregeln / Gameplay
   tweaks* page (below). The two volume rows (music, effects) come last. Always on outside Classic, without a row
   (#99): the **full edge areas**, i.e. the map screen's System button, the left ZÜGE/BUSSE and BAUEN/PROJEKT strips (and
@@ -238,7 +238,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   shows its newspaper picture (`NEWS<n>.256` with its palette and `NEWS.VOC`) and then the secretary's message, the
   first new game of a run the secretary's greeting and the newspaper of news 0x38 (city-and-market.md 6.8). The 35
   news ids with an animation play `RE_<n>.FLC` in the picture `RE_<n>.256` instead, as the original does (ui.md 3.2);
-  Optionen -> *Nachrichtenfilme* AUS (saved as `"news_videos": false` in `openA4.json`) or `--no-news-anims` (this
+  Optionen -> *News-Clips* AUS (saved as `"news_videos": false` in `openA4.json`) or `--no-news-anims` (this
   run) show the newspaper, like the original's `/NV`. Saves keep the news memory (CI/CE/CJ.DAT).
 - **Bottom bar**: Bank (opening hours and refusals, rate, limit, amount digit by digit, term, loans; economy.md 9) and
   Bericht (balance sheet of the current fiscal month) work; Umsatz, Filialen, Wachstum, Börse and the left panels show

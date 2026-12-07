@@ -2923,7 +2923,7 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     CHECK(stored.effects_volume == a.settings().effects_volume);
 }
 
-TEST_CASE("Optionen: NACHRICHTENFILME switches the news animations and is saved (the /NV as a setting)",
+TEST_CASE("Optionen: NEWS-CLIPS switches the news animations and is saved (the /NV as a setting)",
           "[app][options][news]") {
     Fixture fx;
     app::AppConfig config = fx.config();

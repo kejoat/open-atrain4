@@ -146,7 +146,7 @@ struct Settings {
     int music_volume = 100;
     int effects_volume = 100;
     // The news animations RE_<n>.FLC (DS:0x255F, on unless the original is started with /NV): Optionen
-    // NACHRICHTENFILME / NEWS ANIMATIONS, openA4.json "news_videos". On by default like the original; the Classic
+    // NEWS-CLIPS / NEWS ANIMATIONS, openA4.json "news_videos". On by default like the original; the Classic
     // canvas leaves it alone (the vanilla original plays them).
     bool news_videos = true;
     // The CD's MUX videos (intro, entering a city, other NETMUX clips): Optionen VIDEOS. On = the original; Classic

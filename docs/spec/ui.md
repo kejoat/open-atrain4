@@ -531,7 +531,7 @@ round rate at which every file (up to 61 frames, 7.5 s) still ends before `NEWS.
 one stays up as in the original. The palette of a frame applies one step later, before the next frame (the
 original's four-step cycle is not modelled inside a frame). `NEWS.VOC` follows the effects volume; volume 0 is the
 original's digital sound off and runs the frames alone. Not copied: the tile wipe and the fade-in (as for the
-newspaper). `/NV` equivalent: Optionen NACHRICHTENFILME / NEWS ANIMATIONS AUS (section 14, `Settings::news_videos`,
+newspaper). `/NV` equivalent: Optionen NEWS-CLIPS / NEWS ANIMATIONS AUS (section 14, `Settings::news_videos`,
 saved as `"news_videos"` in `openA4.json`; on by default like the original, the Classic canvas leaves it alone) or
 `--no-news-anims` (this run). A missing or broken `.FLC` behaves like the original's error case (logged). The frame rate
 (issue #30, replacing an earlier 18 ms that matched only DOSBox at 25,000 cycles), and the missing
@@ -2196,7 +2196,7 @@ smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), NACHRI
 RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
 video, every other NETMUX clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title
 screen stays as if the player had skipped the video; Classic plays them whatever is stored; the city-entry clip
-ENTERING.MUX is the last video of the start list, so the switch covers it), NACHRICHTENFILME / NEWS ANIMATIONS (the
+ENTERING.MUX is the last video of the start list, so the switch covers it), NEWS-CLIPS / NEWS ANIMATIONS (until #98 NACHRICHTENFILME; the
 original's `/NV` as a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays
 them). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN)
 are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102) are always on in Modern; the last section is BESSERE MENÜS / BETTER MENUS (16.1, issue #114; on by default,
