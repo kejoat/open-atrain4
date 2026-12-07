@@ -21,7 +21,9 @@ interface Props {
 }
 
 const { shot, alt, caption, scale = 1, class: className, eager = false } = Astro.props;
-const img = SHOTS[shot];
+// English pages show the English edition's picture (`<shot>.en.webp`, scripts/make-en-screenshots.mjs) when there is one
+const english = Astro.locals.starlightRoute.lang !== 'de';
+const img = (english && SHOTS[`${shot}.en`]) || SHOTS[shot];
 if (!img) throw new Error(`Screenshot: unknown shot "${shot}"`);
 ---
 

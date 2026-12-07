@@ -3,15 +3,24 @@
  * Article head of the wiki (mockup B3): a wide screenshot banner of the running game with a title card on top
  * (breadcrumbs, section kicker, title, one-sentence dek from the description, edit link).
  */
-import mapScreen from '../assets/screenshots/map-screen.webp';
-import stockExchange from '../assets/screenshots/stock-exchange.webp';
-import titleSystem from '../assets/screenshots/title-system.webp';
-import newGame from '../assets/screenshots/new-game.webp';
-import messageWindow from '../assets/screenshots/message-window.webp';
+import mapScreenDe from '../assets/screenshots/map-screen.webp';
+import stockExchangeDe from '../assets/screenshots/stock-exchange.webp';
+import titleSystemDe from '../assets/screenshots/title-system.webp';
+import newGameDe from '../assets/screenshots/new-game.webp';
+import messageWindowDe from '../assets/screenshots/message-window.webp';
 import { page } from '../lib/paths';
 
 const { entry, sidebar, lang, editUrl } = Astro.locals.starlightRoute;
 const de = lang === 'de';
+// English pages use the English edition's pictures (`<name>.en.webp`) where they exist (scripts/make-en-screenshots.mjs)
+const enShots = import.meta.glob<{ default: ImageMetadata }>('../assets/screenshots/*.en.webp', { eager: true });
+const pick = (german: typeof mapScreenDe, name: string) =>
+	de ? german : (enShots[`../assets/screenshots/${name}.en.webp`]?.default ?? german);
+const mapScreen = pick(mapScreenDe, 'map-screen');
+const stockExchange = pick(stockExchangeDe, 'stock-exchange');
+const titleSystem = pick(titleSystemDe, 'title-system');
+const newGame = pick(newGameDe, 'new-game');
+const messageWindow = pick(messageWindowDe, 'message-window');
 const group = sidebar.find((e) => e.type === 'group' && JSON.stringify(e.entries).includes('"isCurrent":true'));
 const section = (entry.id.replace(/^de\//, '').split('/')[0] ?? '') as string;
 const BANNERS: Record<string, typeof mapScreen> = {
@@ -24,7 +33,11 @@ const BANNERS: Record<string, typeof mapScreen> = {
 // per-page banner (src/assets/banners/<section>/<page>.webp, made by scripts/make-guide-pics.mjs), else the section's
 const pageBanners = import.meta.glob<{ default: ImageMetadata }>('../assets/banners/**/*.webp', { eager: true });
 const slug = entry.id.replace(/^de\//, '').replace(/\.mdx?$/, '');
-const own = (pageBanners[`../assets/banners/${slug}.webp`] ?? pageBanners[`../assets/banners/${slug}/index.webp`])?.default;
+const own = (
+	(!de && (pageBanners[`../assets/banners/${slug}.en.webp`] ?? pageBanners[`../assets/banners/${slug}/index.en.webp`])) ||
+	pageBanners[`../assets/banners/${slug}.webp`] ||
+	pageBanners[`../assets/banners/${slug}/index.webp`]
+)?.default;
 const banner = own ?? BANNERS[section] ?? mapScreen;
 const home = page(lang, '/');
 ---
