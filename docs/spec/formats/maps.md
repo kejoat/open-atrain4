@@ -338,6 +338,10 @@ the map. Remake, Modern (`MapViewport::world_edge`, `render::kWorldPixels`): onl
 background, with a 24-pixel (12 at half size) earth band below its front edge (the bare-ground wall colours 0x1E,
 the last 4 rows 0x1D) that takes the water sprite's colour under columns whose edge cell has water on its ground
 level; the view's bottom for the limits ends at the bottom bar, so the last rows are never behind the centred bar.
+**[new 2026-12-07, #217]** The same earth slab continues along the left and right edge (12 pixels, 6 at half size, the
+outermost 4 / 2 in 0x1D, water colour where the edge cell of that row has water) and everything outside the slab is
+filled with the neutral dark grey 0x20 (a dark entry of the daylight palettes) instead of black, so the finished
+edge stays visible when the view is larger than the world (half size, tall canvases, the dual view).
 Classic: unchanged (its 640 × 480 view never reaches past that part).
 
 Movement: one step moves the top-left cell by (±s, 0) columns or (0, ±2s) rows, the diagonals by (±s, ±2s), where

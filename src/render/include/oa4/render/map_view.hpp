@@ -63,9 +63,10 @@ struct MapViewport {
     // (0 <= x < 32, 0 <= y < 8). (0, 0) = the original's view.
     Point scroll{};
     // Remake extra (Modern, issue #132): draw only the part of the map the original's camera limits can ever show
-    // (kWorldPixels, maps.md "Camera limits") and an earth band below its front edge (water colour under water cells).
-    // A view larger than that part (widescreen, half size) then shows a clean edge on the cleared background instead
-    // of the never-shown border cells. false = the original's picture.
+    // (kWorldPixels, maps.md "Camera limits") and an earth slab edge below its front and beside its left/right edge
+    // (water colour under water cells) on a neutral background. A view larger than that part (widescreen, half size)
+    // then shows a clean edge on the cleared background instead of the never-shown border cells. false = the original's
+    // picture.
     bool world_edge = false;
     // Remake extra (Modern, owner decision on issue #133): every map-edge portal (track piece 0x08, the shipped maps'
     // and the player's) is drawn as the game's tunnel mouth of its line (portal_tunnel), and the cells from it to the
@@ -108,6 +109,7 @@ struct PortalTunnel {
 // end of column 124 (x 32 .. 3999: camera x 1 .. 125 - w / 32 plus the view width), y from the top of row 0 to the
 // middle of row 114 (0 .. 911: camera y 0 .. 115 - h / 8). Map pixel (X, Y) = (cell x * 32 + stagger, row * 8).
 inline constexpr Rect kWorldPixels{32, 0, 3968, 912};
+inline constexpr std::int32_t kWorldEdgeSide = 12;  // width of the earth sides left and right of the world (full size)
 inline constexpr std::int32_t kWorldEdgeBand = 24;  // depth of the earth band below the front edge (full size)
 // kWorldPixels on the screen of `view` (camera, origin, zoom and pixel scroll applied).
 [[nodiscard]] Rect world_screen_rect(const MapViewport& view) noexcept;

@@ -377,6 +377,9 @@ public:
     bool load_slot(unsigned slot);
     bool save_slot(unsigned slot);
     void set_speed(int speed);
+    // Screenshots (--view): "x,y[,zoom[,level[,dual]]]" puts the camera, zoom (half, full, 2x, 3x), deepest level
+    // of window 0 and the dual view (the word dual); a bad text is logged and ignored.
+    void shot_view(std::string_view text);
     // Rule options (System menu > Patches / Gameplay tweaks) for the next new game; all off after a fresh install.
     // Not saved with the settings: a running game keeps the options it started with (sidecar), a loaded game uses its
     // own.

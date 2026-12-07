@@ -53,6 +53,7 @@ constexpr std::uint8_t kSoilColour = 0x67;
 constexpr std::uint8_t kEarth = 0x1E;
 constexpr std::uint8_t kEarthDeep = 0x1D;
 constexpr int kEarthDeepRows = 4;
+constexpr std::uint8_t kVoid = 0x20;  // dark neutral grey of the daylight palettes, behind the world's edge
 
 int floor_div(int a, int b) noexcept {
     const int q = a / b;
@@ -474,67 +475,117 @@ public:
         }
     }
 
-    // Remake extra (MapViewport::world_edge): the band of kWorldEdgeBand rows (half at half size) below the front
-    // edge of `world`, clipped to `outer` (the caller's redraw rectangle): the water colour under columns whose edge
-    // cell has water on its ground level, earth (darker in its last rows) elsewhere. Drawn after the cells; HD gets
-    // the same pixels as blocks.
-    void front_band(Rect outer, Rect world, std::uint8_t water) {
+    // Remake extra (MapViewport::world_edge): the finished edge of `world`, clipped to `outer` (the caller's redraw
+    // rectangle), drawn after the cells: the earth slab (kWorldEdgeBand rows below the front edge, kWorldEdgeSide
+    // columns beside the left and right edge, half of both at half size; the water colour where the edge cell has
+    // water on its ground level, the outermost rows/columns darker) and the neutral void colour on everything else.
+    // HD gets the same pixels as blocks.
+    void edge_frame(Rect outer, Rect world, std::uint8_t water) {
         const int z = half_ ? 2 : 1;
         const Rect screen{0, 0, fb_.width(), fb_.height()};
-        const Rect full{world.x, world.y + world.h, world.w, kWorldEdgeBand / z};
-        const Rect band = intersect(intersect(full, outer), screen);
+        const Rect clip = intersect(outer, screen);
         if (rec_ != nullptr) {
-            rec_->clip = intersect(outer, screen);  // the draw covered all of `outer`
+            rec_->clip = clip;  // the draw covers all of `outer`
         }
-        if (band.empty()) {
+        if (clip.empty()) {
             return;
         }
-        const int deep_y = full.y + full.h - kEarthDeepRows / z;
+        const int band = kWorldEdgeBand / z;
+        const int side = kWorldEdgeSide / z;
+        const Rect slab{world.x - side, world.y, world.w + 2 * side, world.h + band};
+        const int deep_y = slab.y + slab.h - kEarthDeepRows / z;
         constexpr int kEdgeRow = (kWorldPixels.y + kWorldPixels.h) / 8;  // 114: its middle is the front edge
-        const int stagger = (kEdgeRow & 1) * 16;
-        const auto wet_at = [&](int x) {
-            const int map_x = (x - view_.origin.x) * z + view_.cell_x * 32 + view_.scroll.x;
-            const int cx = floor_div(map_x + 16 - stagger, 32);
-            if (cx < 0 || cx >= world::kMapSize) {
+        const int deep_w = std::max(1, kEarthDeepRows / z);
+        const auto wet_cell = [&](int cx, int row) {
+            if (cx < 0 || cx >= world::kMapSize || row < 0 || row >= world::kMapSize) {
                 return false;
             }
-            type_ = type_at(cx, kEdgeRow);
+            type_ = type_at(cx, row);
             const int rows = static_cast<int>(files_.db.size() / world::kDbLevels);
             return type_ < rows && (db(kGroundLevel) == kWater || db(kGroundLevel) == kWaterB);
         };
         const auto fill = [&](Rect r, std::uint8_t c) {
-            r = intersect(r, band);
-            if (r.empty()) {
-                return;
-            }
-            fb_.fill_rect(r, c);
-            if (hd_ != nullptr) {
-                hd_->fill(r, c);
-            }
-            if (rec_ != nullptr) {
-                rec_->ops.push_back({.kind = HdMapOp::Kind::terrain,
-                                     .wall = r.h,
-                                     .wall_index = c,
-                                     .columns = static_cast<std::uint16_t>((1U << static_cast<unsigned>(r.w)) - 1U),
-                                     .at = {r.x, r.y},
-                                     .box = r});
+            r = intersect(r, clip);
+            // A recorded terrain op covers at most 16 columns (its column mask): wider areas go in pieces.
+            for (int x = r.x; x < r.x + r.w; x += 16) {
+                const Rect piece{x, r.y, std::min(16, r.x + r.w - x), r.h};
+                if (piece.empty()) {
+                    continue;
+                }
+                fb_.fill_rect(piece, c);
+                if (hd_ != nullptr) {
+                    hd_->fill(piece, c);
+                }
+                if (rec_ != nullptr) {
+                    rec_->ops.push_back(
+                        {.kind = HdMapOp::Kind::terrain,
+                         .wall = piece.h,
+                         .wall_index = c,
+                         .columns = static_cast<std::uint16_t>((1U << static_cast<unsigned>(piece.w)) - 1U),
+                         .at = {piece.x, piece.y},
+                         .box = piece});
+                }
             }
         };
-        int x = band.x;
-        while (x < band.x + band.w) {
-            // A run of one kind, at most 16 pixels (the column mask of an HD terrain op).
-            const bool wet = wet_at(x);
+        // Neutral background around the slab.
+        fill({clip.x, clip.y, clip.w, slab.y - clip.y}, kVoid);
+        fill({clip.x, slab.y + slab.h, clip.w, clip.y + clip.h - slab.y - slab.h}, kVoid);
+        fill({clip.x, slab.y, slab.x - clip.x, slab.h}, kVoid);
+        fill({slab.x + slab.w, slab.y, clip.x + clip.w - slab.x - slab.w, slab.h}, kVoid);
+        const Rect rows = intersect(slab, clip);
+        if (rows.empty()) {
+            return;
+        }
+        // Front band: a run of one kind per at most 16 columns.
+        const int front_stagger = (kEdgeRow & 1) * 16;
+        const auto wet_front = [&](int x) {
+            const int map_x = (std::clamp(x, world.x, world.x + world.w - 1) - view_.origin.x) * z + view_.cell_x * 32 +
+                              view_.scroll.x;
+            return wet_cell(floor_div(map_x + 16 - front_stagger, 32), kEdgeRow);
+        };
+        const Rect front{slab.x, world.y + world.h, slab.w, band};
+        const Rect fr = intersect(front, clip);
+        for (int x = fr.x; x < fr.x + fr.w;) {
+            const bool wet = wet_front(x);
             int end = x + 1;
-            while (end < band.x + band.w && end - x < 16 && wet_at(end) == wet) {
+            while (end < fr.x + fr.w && end - x < 16 && wet_front(end) == wet) {
                 ++end;
             }
             if (wet) {
-                fill({x, full.y, end - x, full.h}, water);
+                fill({x, front.y, end - x, front.h}, water);
             } else {
-                fill({x, full.y, end - x, deep_y - full.y}, kEarth);
-                fill({x, deep_y, end - x, full.y + full.h - deep_y}, kEarthDeep);
+                fill({x, front.y, end - x, deep_y - front.y}, kEarth);
+                fill({x, deep_y, end - x, front.y + front.h - deep_y}, kEarthDeep);
             }
             x = end;
+        }
+        // Side bands: runs of rows, the cell of the world's first or last column in that row.
+        const auto wet_side = [&](int y, bool right) {
+            const int map_y = (y - view_.origin.y) * z + view_.cell_y * 8 + view_.scroll.y;
+            const int row = floor_div(map_y, 8);
+            const int stagger = (row & 1) * 16;
+            const int map_x = right ? kWorldPixels.x + kWorldPixels.w - 1 : kWorldPixels.x;
+            return wet_cell(floor_div(map_x + 16 - stagger, 32), row);
+        };
+        const int y0 = std::max(world.y, clip.y);
+        const int y1 = std::min(world.y + world.h, clip.y + clip.h);
+        for (const bool right : {false, true}) {
+            const int x = right ? world.x + world.w : world.x - side;
+            const int deep_x = right ? x + side - deep_w : x;
+            for (int y = y0; y < y1;) {
+                const bool wet = wet_side(y, right);
+                int end = y + 1;
+                while (end < y1 && wet_side(end, right) == wet) {
+                    ++end;
+                }
+                if (wet) {
+                    fill({x, y, side, end - y}, water);
+                } else {
+                    fill({x, y, side, end - y}, kEarth);
+                    fill({deep_x, y, deep_w, end - y}, kEarthDeep);
+                }
+                y = end;
+            }
         }
     }
 
@@ -1356,7 +1407,7 @@ void MapRenderer::draw(Framebuffer8& fb, const world::MapData& map, const MapVie
     if (water_colour_ == 0) {
         water_colour_ = dominant_colour(graphics_.sprites, kWater);
     }
-    painter.front_band(view.redraw, world, water_colour_ != 0 ? water_colour_ : kEarth);
+    painter.edge_frame(view.redraw, world, water_colour_ != 0 ? water_colour_ : kEarth);
 }
 
 void MapRenderer::replay_hd(HdCanvas& canvas, const HdSpriteSet* sprites, const HdMapRecording& rec,

@@ -3,6 +3,7 @@
 // (ANZEIGE, 180 degrees, EBENE, CODES), the dual view and SCHNELLGANG. Written from the spec (clean room, ADR 0009).
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -10,6 +11,7 @@
 #include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/windows/bmp_export.hpp"
@@ -627,6 +629,46 @@ void GameApp::set_view_settings(int window, const WindowContext::MapViewSettings
     }
     sync_view_level();
     redraw_map_view();  // the window's code redraws at once (the window above is drawn again by its owner)
+}
+
+void GameApp::shot_view(std::string_view text) {
+    std::vector<std::string> parts;
+    for (std::size_t at = 0; at <= text.size();) {
+        const std::size_t end = std::min(text.find(',', at), text.size());
+        parts.emplace_back(text.substr(at, end - at));
+        at = end + 1;
+    }
+    const auto number = [](const std::string& s, int& out) {
+        const auto r = std::from_chars(s.data(), s.data() + s.size(), out);
+        return r.ec == std::errc{} && r.ptr == s.data() + s.size();
+    };
+    int x = 0;
+    int y = 0;
+    if (parts.size() < 2 || !number(parts[0], x) || !number(parts[1], y)) {
+        OA4_LOG_ERROR("app", "--view expects x,y[,zoom[,level]], got '{}'", text);
+        return;
+    }
+    ui::MapZoom zoom = zoom_level_;
+    if (parts.size() > 2 && !parts[2].empty()) {
+        zoom = parts[2] == "half" ? ui::MapZoom{.zoom = 2, .magnify = 1}
+               : parts[2] == "2x" ? ui::MapZoom{.zoom = 1, .magnify = 2}
+               : parts[2] == "3x" ? ui::MapZoom{.zoom = 1, .magnify = 3}
+                                  : ui::MapZoom{.zoom = 1, .magnify = 1};
+    }
+    int level = views_[0].level;
+    if (parts.size() > 3 && !number(parts[3], level)) {
+        OA4_LOG_ERROR("app", "--view: bad level '{}'", parts[3]);
+        return;
+    }
+    set_zoom_level(zoom, {0, 0});
+    set_view_settings(0, {.zoom = zoom.zoom, .rotated = views_[0].rotated, .level = level});
+    if (parts.size() > 4 && parts[4] == "dual") {
+        set_dual(true);
+        views_[1].camera = render::clamp_camera({.cell_x = x, .cell_y = y}, window_bounds(1));
+    }
+    camera_ = render::clamp_camera({.cell_x = x, .cell_y = y}, bounds());
+    map_dirty_ = true;
+    full_redraw_ = true;
 }
 
 void GameApp::set_dual(bool on) {

@@ -744,8 +744,8 @@ TEST_CASE("map view, world edge (Modern #132): only what the original can show, 
     CHECK(r.fb.at({100, 147}) == 0x1E);
     CHECK(r.fb.at({100, 148}) == 0x1D);
     CHECK(r.fb.at({100, 151}) == 0x1D);
-    CHECK(r.fb.at({100, 152}) == kOldPixel);  // below it the caller's background (no stray cells)
-    CHECK(r.fb.at({100, 300}) == kOldPixel);
+    CHECK(r.fb.at({100, 152}) == 0x20);  // below it the neutral void colour (no stray cells)
+    CHECK(r.fb.at({100, 300}) == 0x20);
     // Edge cell (105, 114) holds water: map x 3344..3375 = screen x 176..207 get the water sprite's colour.
     CHECK(r.fb.at({176, 140}) == 0x34 + 20);
     CHECK(r.fb.at({207, 140}) == 0x34 + 20);
@@ -757,9 +757,40 @@ TEST_CASE("map view, world edge (Modern #132): only what the original can show, 
     // Right edge: camera x 120 puts map x 4000 at screen x 32 + 4000 - 3840 = 192; half size halves the distances.
     const Result right = draw_view(f, {.cell_x = 120, .cell_y = 0, .world_edge = true});
     CHECK(right.fb.at({191, 105}) == 0x21 + 20);
-    CHECK(right.fb.at({192, 105}) == kOldPixel);
+    CHECK(right.fb.at({192, 105}) == 0x1E);  // the earth side: 12 pixels, the outer 4 darker
+    CHECK(right.fb.at({199, 105}) == 0x1E);
+    CHECK(right.fb.at({200, 105}) == 0x1D);
+    CHECK(right.fb.at({203, 105}) == 0x1D);
+    CHECK(right.fb.at({204, 105}) == 0x20);  // beyond it the void
+    CHECK(right.fb.at({300, 105}) == 0x20);
     CHECK(render::world_screen_rect({.cell_x = 40, .cell_y = 80, .zoom = 2, .world_edge = true}) ==
           render::Rect{32 + (32 - 1280) / 2, 16 - 320, 1984, 456});
+}
+
+TEST_CASE("map view, world edge at half size and in the corners (Modern #217): slab sides, void colour around",
+          "[render][mapview][edge]") {
+    world::MapFiles f = make_files();
+    for (std::size_t i = 0; i < 16; ++i) {
+        f.db[1 * 16 + i] = 0x21;
+    }
+    // Half size, camera (120, 0): the right edge is at screen x 32 + (4000 - 3840) / 2 = 112; the side is 6 pixels
+    // wide (the outer 2 darker), the rows below the world's front edge hold the band and then the void.
+    const Result r = draw_view(f, {.cell_x = 120, .cell_y = 0, .zoom = 2, .world_edge = true});
+    CHECK(r.fb.at({112, 100}) == 0x1E);
+    CHECK(r.fb.at({115, 100}) == 0x1E);
+    CHECK(r.fb.at({116, 100}) == 0x1D);
+    CHECK(r.fb.at({117, 100}) == 0x1D);
+    CHECK(r.fb.at({118, 100}) == 0x20);
+    CHECK(r.fb.at({400, 100}) == 0x20);
+    // The world's top-left corner (camera 1, 0): the picture starts at the view's corner, nothing outside to fill.
+    const Result tl = draw_view(f, {.cell_x = 1, .cell_y = 0, .world_edge = true});
+    CHECK(tl.fb.at({32, 16}) != 0x20);
+    // The bottom-right corner joins band and side: no void pixel inside the slab.
+    const Result br = draw_view(f, {.cell_x = 120, .cell_y = 115, .world_edge = true});
+    const render::Rect w = render::world_screen_rect({.cell_x = 120, .cell_y = 115, .world_edge = true});
+    CHECK(br.fb.at({w.x + w.w + 11, w.y + w.h + 10}) == 0x1E);  // beside the front band: still the slab
+    CHECK(br.fb.at({w.x + w.w + 12, w.y + w.h + 10}) == 0x20);
+    CHECK(br.fb.at({w.x + w.w + 5, w.y + w.h + 24}) == 0x20);  // below the band
 }
 
 TEST_CASE("map view, portals (Modern #133): drawn as the tunnel mouth of their line, Classic keeps the portal piece",

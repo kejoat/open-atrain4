@@ -206,6 +206,7 @@ struct Options {
     fs::path shot;
     fs::path window_shot;
     std::vector<std::uint16_t> press;  // one name may stand for several clicks (triple)
+    std::string shot_view;             // --view
     std::string press_window;          // --press with a window registry name (windows/registry.hpp)
     std::uint64_t frames = 0;
     std::uint64_t bench_frames = 0;
@@ -369,6 +370,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             } else if (it != kNames.end()) {
                 o.press = {it->second};
             }
+        } else if (take_option("--view", args, i, v, error)) {
+            o.shot_view = v;
         } else if (take_option("--frames", args, i, v, error)) {
             if (error.empty() && !parse_number(v, o.frames)) {
                 error = "--frames needs a non-negative number, got '" + v + "'";
@@ -775,6 +778,9 @@ public:
                 for (const std::uint16_t code : opts_.press) {
                     app_.press(code);
                 }
+            }
+            if (!opts_.shot_view.empty() && opts_.frames >= 3 && frame + 3 == opts_.frames) {
+                app_.shot_view(opts_.shot_view);
             }
             if (!opts_.press_window.empty() && opts_.frames >= 2 && frame + 2 == opts_.frames) {
                 app_.open_game_window(opts_.press_window);
