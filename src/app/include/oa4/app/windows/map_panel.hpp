@@ -201,4 +201,11 @@ inline constexpr std::uint32_t kDosBoxDriveSerial = 0x00001234;
 [[nodiscard]] std::int32_t end_code(unsigned scenario_word, bool lost, unsigned year, unsigned majorities,
                                     std::uint32_t profit) noexcept;
 
+// Vehicle follow (1177:2f66, maps.md "Vehicle follow"): the top-left cell, before the camera clamp, that brings the
+// head car at (x, y, level) into the middle of map window `view` (l = view.x, r - l = view.w) at zoom z. The row term
+// uses `rows_h` = b - t of the shared view top and bottom (5c31:1B18 / 6a1a:4B24, window 0's even for window 1). C
+// division. Verified in DOSBox (#225): zoom 1 and 2, window 0 alone and in the dual view.
+[[nodiscard]] render::Point follow_cell(render::Rect view, std::int32_t rows_h, int zoom, int x, int y,
+                                        int level) noexcept;
+
 }  // namespace oa4::app

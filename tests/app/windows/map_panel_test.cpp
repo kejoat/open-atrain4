@@ -250,3 +250,17 @@ TEST_CASE("map panel: CODES I.D. and end code (4c42:051e, 4c42:000c)", "[app][ma
     CHECK((lost - 30'000'003) % 7 == 0);
     CHECK(app::end_code(0, false, 25, 9, 0) == 7 * 1'502'031 + 30'000'003);
 }
+
+TEST_CASE("map panel: vehicle follow cell (1177:2f66) against the original in DOSBox (#225)", "[app][map-panel]") {
+    // Berlin, tick gate stopped, a number of the vehicle grid clicked; the camera before its clamp (y bit 0 cleared,
+    // limits) equals these values (local/tmp/i225, 2026-12-08).
+    const render::Rect main{32, 16, 448, 432};    // window 0 alone, satellite stage 3
+    const render::Rect dual0{352, 16, 128, 432};  // dual view: window 0 right of the split at 352
+    CHECK(app::follow_cell(main, 432, 1, 109, 92, 1) == render::Point{101, 63});  // camera (101, 60) after the clamp
+    CHECK(app::follow_cell(main, 432, 2, 92, 34, 1) == render::Point{77, -22});   // zoom 2: camera (77, 0)
+    CHECK(app::follow_cell(main, 432, 2, 21, 57, 1) == render::Point{6, 1});      // camera (6, 0): bit 0 cleared
+    CHECK(app::follow_cell(dual0, 432, 1, 21, 57, 1) == render::Point{8, 28});    // camera (8, 28)
+    CHECK(app::follow_cell(dual0, 432, 2, 106, 87, 1) == render::Point{81, 31});  // camera (81, 6)
+    // Window 1 left of the split (32..304) uses its own l..r but window 0's t..b; level bits above 15 are ignored.
+    CHECK(app::follow_cell({32, 16, 272, 432}, 432, 1, 50, 60, 0x12) == render::Point{45, 29});
+}

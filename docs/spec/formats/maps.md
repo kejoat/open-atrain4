@@ -349,10 +349,15 @@ s = the window's movement index `DS:0x1F0C + 2w` (1..99); details of the input i
 On screen a column step is 32 pixels (16 at half size) and a row-pair step 16 pixels (8), so a diagonal step moves
 along the slope of the isometric grid.
 
-Vehicle follow (`1177:2f66`, a number in the right panel's grid) *(code)*: if vehicle record n (`5c31:8A18 + 64n`)
-is active, `vx = ((32 − l)/32) × z + x_v − (((r − l)/32) × z)/2 − 1` and
+Vehicle follow (`1177:2f66`, a number in the right panel's grid) **(verified: DOSBox, #225)**: if vehicle record n
+(`5c31:8A18 + 64n`, n = the grid number − 1) is active, `vx = ((32 − l)/32) × z + x_v − (((r − l)/32) × z)/2 − 1` and
 `vy = y_v − 2 × (level_v & 15) − (((b − t)/8) × z)/2` with x_v, y_v, level_v = record bytes 2, 3, 4 (the first
-car); if that differs from the camera, the window is clamped and redrawn as for code 0x35 and the marker moves.
+car), with l, r and z of window w but t = `5c31:1B18` and b = `6a1a:4B24` shared (window 0's); if that differs from
+the camera, the window is clamped and redrawn as for code 0x35 and the marker moves. Checked with the tick gate on
+Berlin: zoom 1 (vehicle (109, 92) → (101, 63), camera 101, 60 after the clamp), zoom 2 ((92, 34) → (77, −22),
+camera 77, 0; (21, 57) → (6, 1), camera 6, 0 with bit 0 cleared) and window 0 in the dual view (l 352: (21, 57) →
+camera 8, 28 at zoom 1; (106, 87) → (81, 31), camera 81, 6 at zoom 2). Window 1's own grid needs its panel at stage
+2 or 3 and was not clicked; it differs only in l, r and z.
 
 **Overlay rectangle** *(code)*: `3df6:1ef0` also sets `DS:0xDE68`, `0xDDBA` (x 32..128) and `0xDE66`, `0xDDB8`
 (top and bottom) to the area covered by an open 128-pixel left sub-menu (`MENUC1B` and/or `MENUC3B`/`MENUC4B`;

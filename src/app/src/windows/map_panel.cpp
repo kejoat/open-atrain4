@@ -263,6 +263,12 @@ std::int32_t online_id(std::uint32_t drive_serial) noexcept {
     return static_cast<std::int32_t>(diff % 99999U);
 }
 
+render::Point follow_cell(render::Rect view, std::int32_t rows_h, int zoom, int x, int y, int level) noexcept {
+    const std::int32_t cols = (view.w / 32) * zoom;
+    const std::int32_t rows = (rows_h / 8) * zoom;
+    return {((32 - view.x) / 32) * zoom + x - (cols / 2) - 1, y - (2 * (level & 15)) - (rows / 2)};
+}
+
 std::int32_t end_code(unsigned scenario_word, bool lost, unsigned year, unsigned majorities,
                       std::uint32_t profit) noexcept {
     const unsigned d = (scenario_word & 0xFFU) % 10U;

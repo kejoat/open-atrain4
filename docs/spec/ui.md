@@ -1165,11 +1165,11 @@ Still open (2026-12-07 cleanup, #229): the message-box click and voice question,
 - Keyboard: Space returns 0x20 (no click), Shift + letter ignored, only right Shift scrolls, the x bug of the right
   arrow step; **[new 2026-12-05]** the digit keys 1–9 scroll window 0 like the pad, and the satellite marker is not
   moved by Right-Shift scrolling (both read from the code).
-- **[new 2026-12-05]** Right panel: the follow-vehicle centring (`1177:2f66`) is only read, not checked.
   **[changed 2026-12-06]** 0x99 (CODES), the split events and the windows 20, 21, 22, 27 are in 4.4.1 / 4.4.2.
   **[changed 2026-12-06]** The bar's thumb hover, the dual view's map clicks and tools, window 1's vehicle grid and
-  the Umsatz bar on dual on / off are in 4.4, 4.4.2 and 11. Still open: the end-code meaning of `DS:0x0FA6`, the
-  follow centring at zoom 2 and in the dual view (`1177:2f66` implemented from the code, not checked).
+  the Umsatz bar on dual on / off are in 4.4, 4.4.2 and 11. Closed 2026-12-08 (#225): `DS:0x0FA6` is a per-map
+  constant (economy.md 15); the follow centring at zoom 1 / 2 and window 0 in the dual view matches the original
+  (maps.md *Vehicle follow*, DOSBox with the tick gate).
 - Windows 30–54 map redraw on close (the `I`/`J` pictures and `P` widgets are in 2.9, 2.10).
 - **[new 2026-12-05]** Game windows, panels, tools, sound: the open points are listed in sections 8–18; the window
   captures of the original (taken locally, one per window and state) are the reference for each of them.
@@ -1420,7 +1420,8 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
   vehicle on the map (bit 0 of the record's byte 0); the head car's (x, y, level = byte 4 & 15) becomes view
   column x − (view columns · zoom) / 2 − 1 + ((32 − view x) / 32) · zoom (`DS:0x4B26 / 0x1B1C / 0x0ECA`) and row
   y − 2 · level − (view rows · zoom) / 2 (`DS:0x4B24 / 0x1B18`, window 0's even for window 1), i.e. one column left of
-  the ZU STANDORT centring (13). The map is redrawn only when the view changed. Remake: `WindowContext::follow_vehicle`.
+  the ZU STANDORT centring (13). The map is redrawn only when the view changed **(verified: DOSBox, #225)**. Remake:
+  `WindowContext::follow_vehicle`, `app::follow_cell`.
   A train **waiting outside the map** (flag bit 3, transport.md 4.5) keeps bit 0, so the original jumps to its portal
   cell at the map edge *(verified: headless DOSBox 2026-12-07, COMO, train 1 behind the east portal: view (90, 56) →
   (111, 18), info ST: IN BEWG)*. **Modern (#192)** leaves the view where it is for such a vehicle (the number is

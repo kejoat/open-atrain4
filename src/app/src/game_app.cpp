@@ -442,15 +442,15 @@ public:
         if (app_.screen_ != Screen::map || window < 0 || window >= app_.map_views()) {
             return;
         }
-        // 1177:2f66 (maps.md "Vehicle follow"): column = ((32 - l) / 32) z + x - (((r - l) / 32) z) / 2 - 1, row =
-        // y - 2 level - (((b - t) / 8) z) / 2 with the window's rectangle l..r, t..b and zoom z (C division); the
-        // map is redrawn and the marker moved only when the view moved.
+        // 1177:2f66 (follow_cell): the window's l..r and zoom, the shared t..b (window 0's); the map is redrawn
+        // and the marker moved only when the view moved.
         const render::Rect view = app_.window_rect(window);
         const int z = app_.views_[GameApp::view_slot(window)].zoom == 2 ? 2 : 1;
         render::Camera& now = app_.window_camera(window);
         render::Camera cam = now;
-        cam.cell_x = ((32 - view.x) / 32) * z + x - ((view.w / 32) * z) / 2 - 1;
-        cam.cell_y = y - 2 * (level & 15) - ((view.h / 8) * z) / 2;
+        const render::Point cell = follow_cell(view, app_.window_rect(0).h, z, x, y, level);
+        cam.cell_x = cell.x;
+        cam.cell_y = cell.y;
         cam.offset = {};
         cam = render::clamp_camera(cam, window == 0 ? app_.bounds() : app_.window_bounds(window));
         if (cam == now) {
