@@ -19,8 +19,8 @@ param(
     [Parameter(ParameterSetName = 'Uninstall')][switch]$Uninstall,
     [string]$Root = 'C:\opena4-ci',
     # Parallel runner instances (each: own user, tasks, job folder, vcpkg cache; sizing in README.md). Instances above
-    # this number that an earlier run created are removed.
-    [ValidateRange(1, 16)][int]$Instances = 2,
+    # this number that an earlier run created are removed. 3 = all Windows jobs of one CI run at the same time.
+    [ValidateRange(1, 16)][int]$Instances = 3,
     # Firewall: the VM may reach these LAN addresses (router, DNS servers), nothing else in private address ranges
     [string]$Gateway = '10.0.0.1',
     [string[]]$DnsServers = @('10.0.0.53', '10.0.0.54', '10.0.0.1'),
@@ -264,7 +264,7 @@ Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongP
 # ---- 2. folders, user, permissions -------------------------------------------------------------------------------------
 # Instances above -Instances from an earlier run: stop their tasks and remove their users (folders are cleaned below)
 foreach ($t in @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match '^OpenA4 Runner (Loop|Job) (\d+)$' })) {
-    if ([int]($t.TaskName -replace '^\D+', '') -gt $Instances) {
+    if ([int]($t.TaskName -replace '^.*\D', '') -gt $Instances) {   # the trailing number ("OpenA4" has a digit too)
         Stop-ScheduledTask -TaskName $t.TaskName -ErrorAction SilentlyContinue
         Unregister-ScheduledTask -TaskName $t.TaskName -Confirm:$false
         Write-Host "removed task $($t.TaskName) (more than -Instances $Instances)"

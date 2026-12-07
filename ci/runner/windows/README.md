@@ -5,8 +5,8 @@ overview and the safety notes in [`../README.md`](../README.md) first; this file
 
 Windows has no cheap throw-away containers, so the design differs from Linux:
 
-- The VM runs **N runner instances in parallel** (default 2, `.\setup.ps1 -Instances N`), so the Windows jobs of one CI
-  run (`windows-debug`, `windows-asan`, the installer job) run side by side. Everything below exists once per
+- The VM runs **N runner instances in parallel** (default 3, `.\setup.ps1 -Instances N`), so all three Windows jobs of one
+  CI run (`windows-debug`, `windows-asan`, the installer job) run side by side. Everything below exists once per
   instance, instance 1 keeps the plain names: user `opena4ci` / `opena4ci2` / ..., tasks *OpenA4 Runner Loop* /
   *OpenA4 Runner Loop 2* and *OpenA4 Runner Job* / *OpenA4 Runner Job 2*, job folder `C:\opena4-ci\jobs\<N>`, logs
   `runner-loop<N>.log` and `cache\logs\runner-job<N>.log`, runner names `opena4win-<N>-<time>`.
@@ -103,7 +103,7 @@ TrueNAS → **Datasets** → pool **`storage`** → **Add Zvol**: Name `opena4wi
    long paths and Microsoft Defender exclusions for the job folder and the caches.
    At the end it prints which addresses the firewall blocks and allows, and whether a restart is needed. If your
    router or DNS addresses ever change: `.\setup.ps1 -Gateway 10.0.0.1 -DnsServers 10.0.0.53,10.0.0.54,10.0.0.1`.
-   `-Instances 2` (default) sets the number of parallel runners. Other options: `-AdminNetwork 10.0.0.0/24` (SSH/RDP allowed from), `-UpdateTime 05:30`, `-NoTuning`.
+   `-Instances 3` (default) sets the number of parallel runners. Other options: `-AdminNetwork 10.0.0.0/24` (SSH/RDP allowed from), `-UpdateTime 05:30`, `-NoTuning`.
 
 ### 6. The GitHub token
 
@@ -136,13 +136,15 @@ Name **`USE_SELF_HOSTED_WINDOWS`**, Value `true`. Then **Actions** → **CI** �
 `windows (...)` jobs run on `opena4win-…`. The first run fills the caches; later runs are faster.
 
 The Windows jobs of a run (`windows-debug`, `windows-asan`, and on manual runs `package-windows`) are spread over the
-instances: with the default 2 two of them run at the same time. The setup starts every loop whose task is not running
+instances: with the default 3 all of them run at the same time. The setup starts every loop whose task is not running
 yet (a new instance); loops that were already running keep their old script until the restart.
 
-**Sizing**: measured on the 12 vCPU / 24 GiB VM, one job needs a few GiB of RAM and uses the CPU in bursts (compile
-phases fill all 12 vCPUs). Two instances fit; keep at least about 12 GiB of RAM and 6 vCPUs per running job, and raise the
-VM in TrueNAS (*Virtual Machines* → *opena4win* → *Edit*, CPU and Memory) before adding a third instance. Disk: each
-instance adds about 1 GiB of vcpkg cache plus its build tree during a job.
+**Sizing** (measured 2026-12-07 on the 12 vCPU / 24 GiB VM with two jobs running): at most about 10 GiB of RAM in use
+(16.5 GiB or more free), the CPU at 100 % (compile and test phases fill all 12 vCPUs), a job folder of about 4 GiB, the
+caches about 7 GiB (sccache 4, vcpkg 1–2 per instance), 150 GiB of the 200 GiB disk free. Three instances therefore fit
+in RAM and disk; they share the CPU, so each job takes longer but none waits in the queue. Rule of thumb per instance:
+2 vCPUs and 4–6 GiB of RAM at least, 30–40 GiB of disk. For more speed raise the vCPUs in TrueNAS (*Virtual Machines* →
+*opena4win* → *Edit*, CPU and Memory; only while the VM is off, so only when no Windows runner is busy).
 
 ## Daily updates and restart
 
@@ -207,7 +209,7 @@ Desktop, the OpenSSH server, Windows Update and Microsoft Defender.
   the kit again and run `.\setup.ps1`.
 - **Caches**: to clear them, stop all *OpenA4 Runner Loop [N]* tasks, delete the contents of
   `C:\opena4-ci\cache\sccache` and `C:\opena4-ci\cache\local*`, restart the VM.
-- **More or fewer instances**: `.\setup.ps1 -Instances 3` (or 1). Instances above the number are removed with their
+- **More or fewer instances**: `.\setup.ps1 -Instances 4` (or 1, 2). Instances above the number are removed with their
   tasks, user and job folder; a stopped drain or a running job of such an instance is cut off, so run it while idle.
 
 ## Updating the kit
@@ -215,6 +217,14 @@ Desktop, the OpenSSH server, Windows Update and Microsoft Defender.
 Download the ZIP again (step 5), then in an administrator PowerShell in the new `ci\runner\windows` folder run
 `.\setup.ps1` and restart the VM. Your token and the caches stay. The GitHub runner itself updates by itself
 (checked once a day).
+
+**Over SSH** (how the kit is maintained; instances 2 and 3 were added this way): log in as `Administrator` with the
+key from step 4.5 (`ssh Administrator@<address of the VM>`; that session is elevated), copy the folder with
+`scp -r ci/runner/windows Administrator@<address>:C:/Users/Administrator/kit` and run
+`powershell -ExecutionPolicy Bypass -File C:\Users\Administrator\kit\setup.ps1 -NoTuning` (`-NoTuning` when only the
+runner part changes). A running job is not cut off: the setup replaces the task definitions (a running task goes on)
+and starts only loops that are not running yet. To be safe, run it while `gh api repos/kejoat/open-atrain4/actions/runners`
+shows no `opena4win-…` runner as busy.
 
 ## Switching off and removing
 
