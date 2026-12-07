@@ -108,6 +108,26 @@ jobs:
           done
           echo "skip_dup=$skip"
           echo "skip_dup=$skip" >> "$GITHUB_OUTPUT"
+      # #157: a push to main compares against the last commit on main whose full run passed (a green windows-asan job),
+      # not just the parent, so a chain of docs/website-only pushes never starts the full tier. Fail safe: if the
+      # lookup fails or finds nothing usable, last_green stays empty and the full tier runs.
+      - id: green
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          last=""
+          ids="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=30" --jq ".workflow_runs[] | select(.id != $RUN_ID) | (.id|tostring) + \" \" + .head_sha" || true)"
+          while read -r id sha; do
+            [ -n "$id" ] || continue
+            git cat-file -e "$sha^{commit}" 2>/dev/null || continue
+            git merge-base --is-ancestor "$sha" HEAD || continue
+            n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "windows (windows-asan)" and .conclusion == "success")] | length' || echo 0)"
+            if [ "$n" -gt 0 ]; then last="$sha"; break; fi
+          done <<< "$ids"
+          echo "last green full run on main: ${last:-none}"
+          echo "last_green=$last" >> "$GITHUB_OUTPUT"
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
@@ -115,17 +135,19 @@ jobs:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           BASE_INPUT: ${{ github.event.inputs.base }}
           SKIP_DUP: ${{ steps.dup.outputs.skip_dup }}
+          LAST_GREEN: ${{ steps.green.outputs.last_green }}
         run: |
           if [ "$SKIP_DUP" = true ]; then
             echo "same SHA already green in the full tier: build, test and package jobs are skipped (#75)"
             echo "code=false" >> "$GITHUB_OUTPUT"; echo "website=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; } || [ "$EVENT" = schedule ]; then
-            echo "main (push or nightly): everything runs"
+          if [ "$EVENT" = schedule ] || { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && [ -z "$LAST_GREEN" ]; }; then
+            echo "main (nightly, or no known green full run): everything runs"
             echo "code=true" >> "$GITHUB_OUTPUT"; echo "website=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           if [ -n "$PR_BASE" ]; then base="$PR_BASE"
           elif [ -n "$BASE_INPUT" ]; then base="$(git merge-base "$BASE_INPUT" HEAD)"
+          elif [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; then base="$LAST_GREEN"
           else base="$(git merge-base origin/main HEAD)"; fi
           git diff --name-only "$base" HEAD > changed.txt
           echo "base $base, $(wc -l < changed.txt) changed files"; cat changed.txt
