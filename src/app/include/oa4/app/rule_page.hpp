@@ -2,8 +2,8 @@
 // The two rule pages of the Extras menu (roadmap M8.2, design docs/design/mod-api.md section 7, decision D2): the model
 // behind the windows, without drawing. "Bug fixes" lists every `fix.*` option, grouped by area, each with its own
 // switch plus "Fix all" / "None"; "Gameplay tweaks" lists the `tweak.*` options with their number fields. Mods get
-// their own entry later (M8.11). At a new game a page edits a RuleOptions; in a running game it only shows the game's
-// options (read-only).
+// their own entry later (M8.11). At a new game a page edits a RuleOptions; in a running game it edits the game's
+// options too, but only those that may change mid-game (sim::option_mid_game, issue #148); the others are locked.
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -40,7 +40,7 @@ enum class RuleMode : std::uint8_t { fixes, tweaks };
 enum class RowKind : std::uint8_t { option, number, heading };
 
 // The rule-changing remake extras on the tweaks page (#101): switches of Settings::extras, not rule options. Like the
-// other remake settings they act at once, also in a running game (the rule options there are read-only), and a game
+// other remake settings they act at once, also in a running game (never locked there), and a game
 // that used one is marked remake-only ("remake_extras").
 inline constexpr std::string_view kExtraAutoConnect = "extra.auto_connect";
 inline constexpr std::string_view kExtraProjectMap = "extra.project_map";
@@ -53,7 +53,9 @@ struct RuleRow {
     std::string value;      // "ON", "OFF", "50.000.000 DM", "100 %" or the digits being typed
     int indent = 0;         // 0..2
     bool editable = false;  // the value can be changed (not read-only, a value row)
-    std::string_view id;    // option or extra id (labels, info texts); empty for a heading
+    // A running game's rule that changes only for a new game (#148, sim::option_mid_game): drawn dimmed, no clicks.
+    bool locked = false;
+    std::string_view id;  // option or extra id (labels, info texts); empty for a heading
     const sim::OptionInfo* info = nullptr;
     bool* extra = nullptr;  // a remake extra's switch (then info is null)
 };
@@ -70,14 +72,18 @@ public:
     }
 
     [[nodiscard]] RuleMode mode() const noexcept { return mode_; }
+    // The page of a running game (`read_only` of the constructor): no ALLES EIN / AUS, the locked rules take no
+    // clicks; the others change the game at once (#148).
     [[nodiscard]] bool read_only() const noexcept { return read_only_; }
+    // True when `info`'s value cannot change on this page (a running game and not allowed mid-game).
+    [[nodiscard]] bool locked(const sim::OptionInfo& info) const noexcept;
     [[nodiscard]] Language language() const noexcept { return language_; }
     // Every row of the page, in order: a heading per group, then its options (fixes by area; tweaks by topic, the
     // remake extras in the construction group); a number row follows its switch while that is on.
     [[nodiscard]] std::vector<RuleRow> rows() const;
 
     // Value click: a switch toggles, a number field starts being typed (a field being typed is committed first). No
-    // effect when read-only, except on a remake extra.
+    // effect on a locked rule (a running game's, #148); the remake extras always switch.
     void activate(const RuleRow& row);
     // Digits and backspace go to the number field being typed (the value changes on commit); true when the key was
     // used.

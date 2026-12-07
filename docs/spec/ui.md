@@ -2396,8 +2396,8 @@ The two rule pages of the System menu (and of Spielinfo's PATCHES / SPIELREGELN)
 the `tweak.*` options under the headings WIRTSCHAFT, BÖRSE, BAU, SPIELABLAUF (ECONOMY, STOCK MARKET, CONSTRUCTION,
 GAME), a number field below its switch while that is on. The BAU group also holds the four **rule-changing remake
 extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF
-KARTE. They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game,
-whose rule options the pages only show; a Classic run lists none.
+KARTE. They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
+(never dimmed there, #148); a Classic run lists none.
 
 **Look** *(issue #103, owner decisions 2026-12-07: variant B, badge in the heading bar; code
 `app/rule_window.hpp`)*: the window has the look of Optionen (section 17): the frame of an `A4.FMT` window, 428 wide,
@@ -2421,11 +2421,15 @@ value field: `RuleWindow::legend_capacity()`, a test hovers every rule of both p
 no cut line): the description of the rule under the mouse (its name,
 then the ORIGINAL / FIX or TWEAK paragraphs of `rule_page.cpp`); a click on a rule's heading **pins** it (the legend
 keeps it when the mouse leaves; a second click releases it), as does `I` for the rule chosen with `N` / `B`. With
-nothing under the mouse or pinned it shows the page hint (GILT FÜR DAS NÄCHSTE NEUE SPIEL / NUR ANZEIGE: BEI
-SPIELBEGINN GEWÄHLT), the fixes profile (Patches), how the legend works, what the badge means and the keys. The heading
+nothing under the mouse or pinned it shows the page hint (GILT FÜR DAS NÄCHSTE NEUE SPIEL / LAUFENDES SPIEL:
+GRAUE REGELN NUR FÜR EIN NEUES SPIEL), the fixes profile (Patches), how the legend works, what the badge means and the keys. The heading
 bars and buttons light up yellow under the mouse like `B` boxes (hover style 2). **Buttons**: ALLES AUS, ALLES EIN
 (Patches: every fix, the profile `all`; Spielregeln: every tweak switch and the remake extras), OK; a running game's
-read-only page has OK only (the buttons show the game's rules and take no clicks, the extras still do). Ids: rule row
+page has OK only and **changes the running game's options at once** *(issue #148)*, except the rules that change only
+for a new game (`sim::option_mid_game`, list in [`../modding/rules.md`](../modding/rules.md)): these are **dimmed**
+(every other pixel of the heading bar and the buttons in the interior colour 0x0F, the chosen button still green
+between), their buttons have no hit boxes, and the legend says why right below the rule's name (IM LAUFENDEN SPIEL
+GESPERRT, NUR FÜR EIN NEUES SPIEL ÄNDERBAR: and the reason); the remake extras always switch. Ids: rule row
 r 2000 + 3 r (heading), + 1 (EIN or the value field), + 2 (AUS); 1032 ALLES AUS, 1034 ALLES EIN, 1033 OK. The old
 info box per row is gone (its texts are the legend's). **Value fields** (issue #104): a click starts typing digits
 (Backspace deletes); **Enter** or a click elsewhere keeps the value, clamped to the option's range with a note at the

@@ -2119,12 +2119,14 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
     fixes.clear_all();
     CHECK(opts.tweak.no_tax);
 
-    // Read-only: nothing changes.
+    // A running game's page (#148): no Fix all, a locked rule stays, a free one toggles.
     sim::RuleOptions fixed;
     app::RulePage ro(fixed, app::Language::de, true, app::RuleMode::fixes);
     ro.fix_all();
-    ro.activate(*find_row(ro.rows(), "fix.economy.saturating_cash"));
+    ro.activate(*find_row(ro.rows(), "fix.market.stock_base_prices"));
     CHECK(fixed.vanilla());
+    ro.activate(*find_row(ro.rows(), "fix.economy.saturating_cash"));
+    CHECK(fixed.fix.saturating_cash);
 }
 
 TEST_CASE("fixes profile: round trip, new fixes follow all, migration of an old Fix all", "[app][rules][settings]") {
@@ -2371,16 +2373,91 @@ TEST_CASE("rule pages: the look of Optionen, EIN / AUS, ALLES EIN / AUS, new gam
     CHECK(json.find("\"fix.transport.no_self_block\": true") != std::string::npos);
     CHECK(json.find("\"vanilla\": false") != std::string::npos);
 
-    // Running game: the pages are read-only: the buttons show the game's rules but take no clicks, only OK.
+    // Running game: the pages have OK only, and a rule that may change mid-game changes the running game at once
+    // (#148).
     alt_key(a, 's');
     click(a, menu_item(4));  // Patches
     a.frame(0);
     REQUIRE(a.window_name() == "rules");
     CHECK(a.rule_window()->button_box(app::RuleWindow::kAllOn).w == 0);
+    const std::string hash = a.session()->rules_hash();
     click(a, rule_at(a, "fix.economy.saturating_cash", 2));
-    CHECK(a.session()->rules().fix.saturating_cash);  // unchanged
+    CHECK_FALSE(a.session()->rules().fix.saturating_cash);  // AUS: the running game follows
+    CHECK(a.session()->rules_hash() != hash);
+    CHECK(a.settings().rules.fix.saturating_cash);  // the next new game's choice stays
+    click(a, rule_at(a, "fix.economy.saturating_cash", 1));
+    CHECK(a.session()->rules().fix.saturating_cash);
+    CHECK(a.session()->rules_hash() == hash);
     click(a, rule_button(a, app::RuleWindow::kOk));
     CHECK_FALSE(a.window_open());
+}
+
+TEST_CASE("rule pages in a running game: locked rules are dimmed, take no clicks and say why (#148)",
+          "[app][rules][ui]") {
+    // Every option has a decision; a number follows its switch; exactly these change only for a new game.
+    const std::array<std::string_view, 5> locked{"tweak.start_capital", "tweak.real_time_rng",
+                                                 "tweak.unlimited_catalogue", "fix.construction.super_project_cost",
+                                                 "fix.market.stock_base_prices"};
+    for (const sim::OptionInfo& o : sim::option_catalogue()) {
+        CAPTURE(o.id);
+        const std::string_view sw = o.is_switch() ? o.id : o.parent;
+        const bool expect = std::ranges::find(locked, sw) != locked.end();
+        CHECK((sim::option_mid_game(o.id) != sim::MidGame::allowed) == expect);
+        CHECK(sim::mid_game_note(sim::option_mid_game(o.id)).starts_with(expect ? "no: " : "yes"));
+    }
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.press(ui::system_menu::gameplay_tweaks);
+    REQUIRE(a.window_name() == "rules");
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    const render::Rect win = a.window_rect();
+    const render::Framebuffer8& fb = a.framebuffer();
+    const app::RuleWindow& w = *a.rule_window();
+    REQUIRE(w.rows()[rule_row(a, "tweak.start_capital")].locked);
+    REQUIRE_FALSE(w.rows()[rule_row(a, "tweak.no_tax")].locked);
+    REQUIRE_FALSE(w.rows()[rule_row(a, app::kExtraBuildOver)].locked);
+    // Dimmed: every other pixel of the locked rule's bar and buttons in the window's interior colour, the chosen AUS
+    // still green in between; the free rule's bar plain white.
+    const app::RuleWindow::RowBoxes start = w.row_boxes(rule_row(a, "tweak.start_capital"));
+    const app::RuleWindow::RowBoxes tax = w.row_boxes(rule_row(a, "tweak.no_tax"));
+    const auto px = [&](render::Rect r, std::int32_t dx, std::int32_t dy) {
+        return fb.at({win.x + r.x + dx, win.y + r.y + dy});
+    };
+    const std::array<std::uint8_t, 2> bar{px(start.heading, 20, 1), px(start.heading, 21, 1)};
+    CHECK(std::ranges::count(bar, ui::colour::light_grey) == 1);
+    CHECK(std::ranges::count(bar, ui::colour::white) == 1);
+    const std::array<std::uint8_t, 2> chosen{px(start.right, 4, 3), px(start.right, 5, 3)};
+    CHECK(std::ranges::count(chosen, std::uint8_t{0xCB}) == 1);
+    CHECK(std::ranges::count(chosen, ui::colour::light_grey) == 1);
+    CHECK(px(tax.heading, 20, 1) == ui::colour::white);
+    CHECK(px(tax.heading, 21, 1) == ui::colour::white);
+    // No clicks: EIN of the locked rule leaves it off; the free one switches the running game.
+    click(a, rule_at(a, "tweak.start_capital", 1));
+    CHECK_FALSE(a.session()->rules().tweak.start_capital);
+    click(a, rule_at(a, "tweak.no_tax", 1));
+    CHECK(a.session()->rules().tweak.no_tax);
+    CHECK_FALSE(a.new_game_rules().tweak.no_tax);  // the next new game's choice is not touched
+    // The legend says why, right below the rule's name.
+    a.input().mouse_move(rule_at(a, "tweak.start_capital", 0));
+    a.frame(0);
+    const std::vector<std::string> legend = a.rule_window()->legend();
+    REQUIRE(legend.size() > 2);
+    CHECK(legend[1].starts_with(app::to_small_text(app::text(app::Text::rule_locked, a.language())).substr(0, 20)));
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
+    CHECK_FALSE(a.window_open());
+    // For a new game (the title, the new-game setup) the same rule is editable.
+    sim::RuleOptions opts;
+    app::RulePage page(opts, app::Language::de, false, app::RuleMode::tweaks);
+    const std::vector<app::RuleRow> rows = page.rows();
+    const auto it = std::ranges::find(rows, std::string_view{"tweak.start_capital"}, &app::RuleRow::id);
+    REQUIRE(it != rows.end());
+    CHECK_FALSE(it->locked);
+    page.activate(*it);
+    CHECK(opts.tweak.start_capital);
 }
 
 TEST_CASE("rule pages: Enter commits a value field and leaves it, Esc restores it (#104)", "[app][rules][ui]") {
@@ -2574,8 +2651,11 @@ TEST_CASE("rule pages: the rule-changing extras are on the tweaks page, also in 
     CHECK(build_over->label == "hBERBAUEN (SHIFT)");
     running.activate(*build_over);
     CHECK(extras.build_over);
-    running.activate(*row_of(running_rows, "tweak.no_tax"));  // the game's rules stay read-only
+    running.activate(*row_of(running_rows, "tweak.unlimited_catalogue"));  // locked in a running game (#148)
     CHECK(opts.vanilla());
+    running.activate(*row_of(running_rows, "tweak.no_tax"));  // may change mid-game
+    CHECK(opts.tweak.no_tax);
+    sim::set_option(opts, "tweak.no_tax", false);
     app::RulePage page(opts, app::Language::en, false, app::RuleMode::tweaks, nullptr, &extras);
     page.activate(*row_of(page.rows(), app::kExtraAutoConnect));
     CHECK(extras.auto_connect);

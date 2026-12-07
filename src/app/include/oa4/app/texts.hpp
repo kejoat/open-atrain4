@@ -132,6 +132,12 @@ enum class Text : std::uint8_t {
     rule_new_game_only,  // rule pages (#103): the badge of a rule that acts only when a new game starts
     rules_legend_usage,  // rule pages (#103): how the legend works
     rules_badge_note,    // rule pages (#103): what the badge means
+    rule_locked,         // rule pages (#148): a running game's rule that changes only for a new game, then the reason:
+    rule_lock_new_game,  //   sim::MidGame::new_game_only
+    rule_lock_random,    //   random_source
+    rule_lock_saved,     //   saved_data
+    rule_lock_project,   //   planned_project
+    rule_lock_prices,    //   price_base
     count_,
 };
 

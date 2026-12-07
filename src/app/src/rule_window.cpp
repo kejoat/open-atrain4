@@ -45,7 +45,8 @@ constexpr std::size_t kLegendColumns = 64;
 // The badge of a rule that acts only at a new game: dark box at the bar's right end, white text after a drawn arrow.
 constexpr std::uint8_t kBadgeFill = ui::colour::black;
 constexpr std::uint8_t kBadgeInk = ui::colour::white;
-constexpr std::int32_t kBadgeIcon = 9;  // columns of the circular arrow plus its gap
+constexpr std::int32_t kBadgeIcon = 9;                    // columns of the circular arrow plus its gap
+constexpr std::uint8_t kDimInk = ui::colour::light_grey;  // the checkerboard over a locked rule (#148)
 
 // Same as Optionen (windows/options.cpp): the advance of ASC08L, space 4.
 std::int32_t caption_width(std::string_view s) {
@@ -65,15 +66,45 @@ std::int32_t small_width(std::string_view s) {
     return w;
 }
 
-// The description lines of option `id` (title `label`, game encoding): its name (with the new-game note), then the
-// ORIGINAL / FIX or TWEAK paragraphs wrapped to the legend's width, without blank lines.
-std::vector<std::string> describe_option(std::string_view id, std::string_view label, Language lang) {
+// Why a running game's rule is locked (#148), wrapped to the legend's width; empty for a rule that may change.
+std::vector<std::string> lock_lines(std::string_view id, Language lang) {
+    Text reason = Text::rule_lock_new_game;
+    switch (sim::option_mid_game(id)) {
+        case sim::MidGame::allowed:
+            return {};
+        case sim::MidGame::new_game_only:
+            break;
+        case sim::MidGame::random_source:
+            reason = Text::rule_lock_random;
+            break;
+        case sim::MidGame::saved_data:
+            reason = Text::rule_lock_saved;
+            break;
+        case sim::MidGame::planned_project:
+            reason = Text::rule_lock_project;
+            break;
+        case sim::MidGame::price_base:
+            reason = Text::rule_lock_prices;
+            break;
+    }
+    return wrap_text(to_small_text(text(Text::rule_locked, lang) + " " + text(reason, lang)), kLegendColumns);
+}
+
+// The description lines of option `id` (title `label`, game encoding): its name (with the new-game note), why it is
+// locked when `locked` (#148), then the ORIGINAL / FIX or TWEAK paragraphs wrapped to the legend's width, without blank
+// lines.
+std::vector<std::string> describe_option(std::string_view id, std::string_view label, Language lang, bool locked) {
     std::vector<std::string> out;
     std::string title = to_small_text(label);
     if (rule_acts_at_new_game_only(id)) {
         title += " - " + to_small_text(text(Text::rule_new_game_only, lang));
     }
     out.push_back(std::move(title));
+    if (locked) {
+        for (std::string& line : lock_lines(id, lang)) {
+            out.push_back(std::move(line));
+        }
+    }
     for (std::string& line : wrap_text(to_small_text(rule_option_detail(id, lang)), kLegendColumns)) {
         if (!line.empty()) {
             out.push_back(std::move(line));
@@ -138,7 +169,7 @@ bool is_rule(const RuleRow& r) noexcept {
 bool rule_acts_at_new_game_only(std::string_view id) noexcept {
     // economy::start_new_game is the only reader of tweak.start_capital (issue #137); every other option is read
     // while the game runs (daily, hourly, on commands, at a load) and the remake extras at once.
-    return id == "tweak.start_capital" || id == "tweak.start_capital.amount";
+    return sim::option_mid_game(id) == sim::MidGame::new_game_only;
 }
 
 RuleHeading rule_heading(std::string_view caption, std::string_view badge) {
@@ -156,13 +187,15 @@ std::size_t RuleWindow::legend_capacity() {
         std::size_t most = 0;
         for (const Language lang : {Language::de, Language::en}) {
             for (const sim::OptionInfo& info : sim::option_catalogue()) {
-                // A value field's description can follow the note that a typed value was clamped.
+                // A value field's description can follow the note that a typed value was clamped; a running game's
+                // locked rule says why (#148).
                 const std::size_t note = info.is_switch() ? 0 : 1;
-                most = std::max(most, describe_option(info.id, rule_option_label(info.id, lang), lang).size() + note);
+                most = std::max(most,
+                                describe_option(info.id, rule_option_label(info.id, lang), lang, true).size() + note);
             }
             for (const std::string_view id :
                  {kExtraAutoConnect, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
-                most = std::max(most, describe_option(id, rule_option_label(id, lang), lang).size());
+                most = std::max(most, describe_option(id, rule_option_label(id, lang), lang, false).size());
             }
             // Nothing under the mouse: page hint, fixes profile, usage, badge note, keys.
             const std::size_t usage =
@@ -355,7 +388,7 @@ void RuleWindow::pin(int row) {
 
 std::vector<std::string> RuleWindow::describe(int row) const {
     const RuleRow& r = rows_[static_cast<std::size_t>(row)];
-    return describe_option(r.id, r.label, page_->language());
+    return describe_option(r.id, r.label, page_->language(), r.locked);
 }
 
 std::vector<std::string> RuleWindow::legend() const {
@@ -471,6 +504,21 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
             off.box(x, it.y + 1, right - 2, it.y + kBarH - 2, kBadgeFill);
             draw_cycle(off, x + 3, it.y + 3, kBadgeInk);
             ui::draw_text8(off, *fonts.asc08s, badge, x + 3 + kBadgeIcon, it.y + 3, kBadgeInk);
+        }
+    }
+    // A running game's locked rule (#148): dimmed like a disabled control, every other pixel of its bar and buttons in
+    // the window's interior colour, so the chosen button stays recognisably green.
+    for (std::size_t i = 0; i < rows_.size(); ++i) {
+        const Item& it = items_[i];
+        if (!rows_[i].locked || it.heading) {
+            continue;
+        }
+        for (std::int32_t y = it.y; y < it.y + kBarH + 2 + kButtonH; ++y) {
+            for (std::int32_t x = it.x; x < it.x + it.w; ++x) {
+                if ((x + y) % 2 == 0) {
+                    off.pixel(x, y, kDimInk);
+                }
+            }
         }
     }
 }

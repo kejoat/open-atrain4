@@ -605,7 +605,8 @@ std::vector<RuleRow> RulePage::rows() const {
         r.label = label_of(info);
         r.value = text(sim::option_flag(*options_, info) ? Text::on : Text::off, language_);
         r.indent = indent;
-        r.editable = !read_only_;
+        r.locked = locked(info);
+        r.editable = !r.locked;
         r.id = info.id;
         r.info = &info;
         return r;
@@ -640,7 +641,8 @@ std::vector<RuleRow> RulePage::rows() const {
             r.kind = RowKind::number;
             r.label = label_of(p);
             r.indent = 2;
-            r.editable = !read_only_;
+            r.locked = locked(p);
+            r.editable = !r.locked;
             r.id = p.id;
             r.info = &p;
             r.value = edit_ == &p ? typed_ + "_" : number_text(p);
@@ -691,8 +693,8 @@ void RulePage::activate(const RuleRow& row) {
         }
         return;
     }
-    if (read_only_ || row.info == nullptr) {
-        return;
+    if (row.info == nullptr || locked(*row.info)) {
+        return;  // a locked rule of a running game (#148)
     }
     switch (row.kind) {
         case RowKind::option:
@@ -711,8 +713,12 @@ void RulePage::activate(const RuleRow& row) {
     }
 }
 
+bool RulePage::locked(const sim::OptionInfo& info) const noexcept {
+    return read_only_ && sim::option_mid_game(info.id) != sim::MidGame::allowed;
+}
+
 bool RulePage::key(char c) {
-    if (edit_ == nullptr || read_only_) {
+    if (edit_ == nullptr || locked(*edit_)) {
         return false;
     }
     if (c == 8) {  // backspace
@@ -730,7 +736,7 @@ bool RulePage::key(char c) {
 void RulePage::finish_edit() {
     const sim::OptionInfo* info = std::exchange(edit_, nullptr);
     const std::string typed = std::exchange(typed_, {});
-    if (info == nullptr || typed.empty() || read_only_) {
+    if (info == nullptr || typed.empty() || locked(*info)) {
         return;  // nothing typed: the value stays
     }
     std::int64_t v = 0;

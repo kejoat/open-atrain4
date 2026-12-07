@@ -122,6 +122,9 @@ public:
     [[nodiscard]] sim::GameState& state() noexcept { return sim_->state(); }
     [[nodiscard]] sim::Simulation& simulation() noexcept { return *sim_; }
     [[nodiscard]] const sim::RuleOptions& rules() const noexcept { return sim_->rules(); }
+    // The Patches / Spielregeln pages changed options of this running game (issue #148; only those that may change
+    // mid-game, sim::option_mid_game): the simulation takes the switches and numbers, the rules hash follows.
+    void set_rule_options(const sim::RuleOptions& rules);
     // Effective rules hash of this game (sim/rule_set.hpp): the EXE's vanilla values and the rule options.
     [[nodiscard]] const std::string& rules_hash() const noexcept { return rules_hash_; }
     // Unique per session object for the whole process (an address can be reused after a session is destroyed).

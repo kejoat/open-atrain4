@@ -741,6 +741,16 @@ sim::Outcome GameSession::tick() {
     return sim_->tick();
 }
 
+void GameSession::set_rule_options(const sim::RuleOptions& rules) {
+    sim_->set_options(rules.fix, rules.tweak);
+    if (rule_set_) {
+        rules_hash_ = rule_set_->hash(sim_->rules());
+    }
+    const std::vector<std::string> active = sim::active_options(sim_->rules());
+    OA4_LOG_INFO("app", "rule options of the running game changed: {} active, rules hash {}", active.size(),
+                 rules_hash_);
+}
+
 sim::Events GameSession::take_events() {
     // The windows show the results of the commands they issue directly (execute_now); the rest is only logged.
     (void)sim_->take_results();

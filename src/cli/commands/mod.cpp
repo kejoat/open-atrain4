@@ -168,13 +168,14 @@ std::string catalogue_text(bool markdown) {
 std::string options_text(bool markdown) {
     std::string text;
     if (markdown) {
-        text += "| Option | Kind | Spec | When on |\n|---|---|---|---|\n";
+        text += "| Option | Kind | Spec | When on | In a running game |\n|---|---|---|---|---|\n";
     }
     for (const oa4::sim::OptionInfo& o : oa4::sim::option_catalogue()) {
         const std::string kind = o.is_switch() ? (o.kind == oa4::sim::OptionKind::fix ? "fix" : "tweak")
                                                : std::format("number {}..{} (with `{}`)", o.min, o.max, o.parent);
         if (markdown) {
-            text += std::format("| `{}` | {} | {} | {} |\n", o.id, kind, o.spec, o.summary);
+            text += std::format("| `{}` | {} | {} | {} | {} |\n", o.id, kind, o.spec, o.summary,
+                                oa4::sim::mid_game_note(oa4::sim::option_mid_game(o.id)));
         } else {
             text += std::format("{:<42} {:<6} {:<34} {}\n", o.id, o.is_switch() ? kind : "number", o.spec, o.summary);
         }

@@ -199,6 +199,47 @@ const OptionInfo* find_option(std::string_view id) noexcept {
     return it == kCatalogue.end() ? nullptr : &*it;
 }
 
+MidGame option_mid_game(std::string_view id) noexcept {
+    if (const OptionInfo* info = find_option(id); info != nullptr && !info->is_switch()) {
+        id = info->parent;  // a number follows its switch
+    }
+    // Decided from the code (issue #148): every other option is read each time it acts and leaves no state behind.
+    if (id == "tweak.start_capital") {
+        return MidGame::new_game_only;  // read only by economy::start_new_game
+    }
+    if (id == "tweak.real_time_rng") {
+        return MidGame::random_source;  // Simulation's constructor picks the random source once
+    }
+    if (id == "tweak.unlimited_catalogue") {
+        return MidGame::saved_data;  // the map layers are read with it and a save is written in its format
+    }
+    if (id == "fix.construction.super_project_cost") {
+        return MidGame::planned_project;  // project_pick stores cost lines in its width, ACCEPT charges in it
+    }
+    if (id == "fix.market.stock_base_prices") {
+        return MidGame::price_base;  // the daily prices move around the base it picks: a switch makes them jump
+    }
+    return MidGame::allowed;
+}
+
+std::string_view mid_game_note(MidGame m) noexcept {
+    switch (m) {
+        case MidGame::allowed:
+            return "yes";
+        case MidGame::new_game_only:
+            return "no: acts only when a new game starts";
+        case MidGame::random_source:
+            return "no: the random source is chosen when the game is set up";
+        case MidGame::saved_data:
+            return "no: the map's catalogue and the save format depend on it";
+        case MidGame::planned_project:
+            return "no: a planned Super Project keeps cost lines computed with it";
+        case MidGame::price_base:
+            return "no: the share prices would jump to the other base prices";
+    }
+    return "no";
+}
+
 bool option_flag(const RuleOptions& options, const OptionInfo& info) {
     // The accessors take a mutable reference; nothing is written through it here.
     return info.flag != nullptr && info.flag(const_cast<RuleOptions&>(options));  // NOLINT(*-const-cast)

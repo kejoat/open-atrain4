@@ -5,6 +5,7 @@
 #include <chrono>
 #include <exception>
 #include <format>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -2649,7 +2650,7 @@ void GameApp::open_rules(RuleMode mode) {
                                              running ? nullptr : &new_fixes_profile_, extras);
     rules_window_ = std::make_unique<RuleWindow>(*rules_page_);
     OA4_LOG_INFO("app", "{} page, {}", mode == RuleMode::fixes ? "bug fixes" : "gameplay tweaks",
-                 running ? "read-only" : "editable");
+                 running ? "running game (locked rules dimmed)" : "new game");
     open_window(rules_window());
 }
 
@@ -2705,6 +2706,12 @@ ModalWindow GameApp::rules_window() {
 // The choice becomes the default of the next run (openA4.json), not part of any save.
 void GameApp::rules_remember() {
     if (rules_page_->read_only()) {
+        // A running game (#148): the rules that may change mid-game act at once; the page cannot touch the others.
+        const sim::RuleOptions& now = session_ ? session_->rules() : rules_view_;
+        if (session_ && (rules_view_.fix != now.fix || rules_view_.tweak != now.tweak)) {
+            session_->set_rule_options(rules_view_);
+            saved_ticks_ = std::numeric_limits<std::uint64_t>::max();  // the game changed since its last save
+        }
         return;
     }
     settings_.rules = new_rules_;

@@ -41,6 +41,10 @@ public:
     [[nodiscard]] const GameState& state() const noexcept { return state_; }
     [[nodiscard]] Rng& rng() noexcept { return rng_; }
     [[nodiscard]] const RuleOptions& rules() const noexcept { return rules_; }
+    // Changes the switches and numbers of a running game (issue #148; the caller allows only options whose
+    // option_mid_game() is `allowed`). The parameters (RuleSet) and the hooks stay; the attached network gets the same.
+    // Not journaled: a replay runs with the rules it starts with.
+    void set_options(const FixOptions& fix, const TweakOptions& tweak);
     // The mods' hooks (not owned; nullptr = none). Also reaches the attached transport and city models.
     void set_hooks(ModHooks* hooks) noexcept;
     // RuleOptions::modern_construction of this run (the game's Modern / Classic choice), also on the attached network.

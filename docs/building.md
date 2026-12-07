@@ -204,7 +204,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   field. The
   choice applies to the next new game; it is remembered between runs in `openA4.json` (`"rules"`, by id), not per
   save (saves record what their game used). On a fresh install everything is off (= the original's rules).
-  A running game shows its options read-only (System menu or Spielinfo) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
+  In a running game the pages change the game's own options at once, except five that change only for a new game (dimmed there; issue #148, `docs/modding/rules.md`) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
   ([`modding/rules.md`](modding/rules.md)). *Gameplay tweaks* groups its rows under headings (Economy, Stock market,
   Construction, Game); the Construction group also holds the **rule-changing remake extras** (issue #101; until then
   in Optionen). They are settings of the program, not of a game: they act at once, also in a running game (where the

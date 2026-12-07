@@ -147,6 +147,20 @@ struct OptionInfo {
 [[nodiscard]] std::span<const OptionInfo> option_catalogue() noexcept;
 [[nodiscard]] const OptionInfo* find_option(std::string_view id) noexcept;
 
+// Whether an option may change while a game runs (issue #148, decided from the code; docs/modding/rules.md "Changing
+// rules in a running game"). A number follows its switch. Everything not `allowed` is changed only for a new game.
+enum class MidGame : std::uint8_t {
+    allowed,          // read each time it acts, nothing derived from it is kept
+    new_game_only,    // acts only when a new game starts (tweak.start_capital)
+    random_source,    // the random source is chosen when the simulation is set up (tweak.real_time_rng)
+    saved_data,       // the map's catalogue and the save format depend on it (tweak.unlimited_catalogue)
+    planned_project,  // a planned Super Project keeps cost lines computed with it (fix.construction.super_project_cost)
+    price_base,       // the share prices move around the base prices it picks (fix.market.stock_base_prices)
+};
+[[nodiscard]] MidGame option_mid_game(std::string_view id) noexcept;
+// One line for the generated catalogue: "yes" or "no: <reason>".
+[[nodiscard]] std::string_view mid_game_note(MidGame m) noexcept;
+
 [[nodiscard]] bool option_flag(const RuleOptions& options, const OptionInfo& info);
 [[nodiscard]] std::int32_t option_number(const RuleOptions& options, const OptionInfo& info);
 // Sets option `id`; false (and `error` filled) for an unknown id, a wrong kind of value or a number out of range.

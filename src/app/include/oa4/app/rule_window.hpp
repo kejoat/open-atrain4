@@ -3,7 +3,8 @@
 // (window 93, ui.md 17): the rules in two columns (issue #147), per rule a white heading bar with its name (the large
 // label font, or the small one when the name does not fit), below it EIN / AUS splitting the column (the chosen one
 // green, white text) or the white value field of a number, which stands in the cell right of its switch. Rules that
-// act only while a new game is set up carry a "NEUES SPIEL" badge inside their heading bar. The rows scroll with one
+// act only while a new game is set up carry a "NEUES SPIEL" badge inside their heading bar. In a running game the rules
+// that change only for a new game (#148) are dimmed and take no clicks; the legend says why. The rows scroll with one
 // scroll column; below them, outside the scroll area, a legend in the small font, as tall as the longest description
 // needs, shows the description of the rule under the mouse (or of the pinned one: a click on its heading pins it, a
 // second click releases it), then ALLES AUS / ALLES EIN / OK. The model is a RulePage; this class only lays out, draws

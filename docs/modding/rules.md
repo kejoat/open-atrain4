@@ -24,8 +24,9 @@ ADR 0008 (options off by default) and 0009 (clean room).
 `transport.md` 8, `city-and-market.md` 1.11, 2, 4, 6, `super-projects.md` 8). `tweak.*` options are comfort changes. All are **off** after a
 fresh install and in every game unless chosen at a new game; off is the original's behaviour bit for bit. The System
 menu pages *Patches* (every `fix.*` option on its own switch, with *ALLES EIN* / *ALLES AUS*) and *Gameplay tweaks* (the
-`tweak.*` options; M8.2, [`../building.md`](../building.md) "Playing the game") choose them at a new game and show
-them read-only in a running game (owner decision D2). The legend below each page shows a longer explanation of the rule under the mouse, in German or English: what the original does and what the option changes (texts in `src/app/src/rule_page.cpp`; a test requires one per option and language); a click on a rule's heading pins it there (keyboard: "N" / "B" pick the rule, "I" pins it). A rule that acts only when a new game is set up (`tweak.start_capital`) carries a *NEUES SPIEL / NEW GAME* badge. The *Gameplay tweaks* page groups the tweaks by topic and also lists the four rule-changing remake extras (auto-connect ramps, build over, project builds over, project on map; issue #101): they are program settings (`"rule_extras"` in `openA4.json`), not rule options, so they are not stored with a save (a save records only that one was used, `"remake_extras"`) and stay switchable in a running game. Mods get a separate entry later. The choice is remembered in the settings file `openA4.json` (`"rules"`, by id) as the default of the next new game, together with `"fixes_profile"` (`all` / `none` / `custom`): with `all`, every fix is on at load, also one a later version adds.
+`tweak.*` options; M8.2, [`../building.md`](../building.md) "Playing the game") choose them at a new game; in a running game they
+change the game's own options at once, except the few that must not change mid-game (dimmed there, see *Changing
+rules in a running game* below; issue #148, replacing owner decision D2's read-only pages). The legend below each page shows a longer explanation of the rule under the mouse, in German or English: what the original does and what the option changes (texts in `src/app/src/rule_page.cpp`; a test requires one per option and language); a click on a rule's heading pins it there (keyboard: "N" / "B" pick the rule, "I" pins it). A rule that acts only when a new game is set up (`tweak.start_capital`) carries a *NEUES SPIEL / NEW GAME* badge. The *Gameplay tweaks* page groups the tweaks by topic and also lists the four rule-changing remake extras (auto-connect ramps, build over, project builds over, project on map; issue #101): they are program settings (`"rule_extras"` in `openA4.json`), not rule options, so they are not stored with a save (a save records only that one was used, `"remake_extras"`) and stay switchable in a running game. Mods get a separate entry later. The choice is remembered in the settings file `openA4.json` (`"rules"`, by id) as the default of the next new game, together with `"fixes_profile"` (`all` / `none` / `custom`): with `all`, every fix is on at load, also one a later version adds.
 
 - **Saves:** `OPENA4.JSON` stores the options by id under `"options"`: every switch that is on as `"<id>": true`, the
   number of a tweak that is on as `"<id>": <number>` (e.g. `"tweak.start_capital.amount": 12500000`). `"vanilla"` is
@@ -36,6 +37,30 @@ them read-only in a running game (owner decision D2). The legend below each page
   (`"rules_hash"` in `OPENA4.JSON`). With no options and no mods it equals the vanilla hash of your EXE; a load with
   other rules logs a warning.
 - **Command line:** `openA4-cli sim run ... --option <id>[=value]` (repeatable).
+
+### Changing rules in a running game
+
+Decided per option from the code (issue #148; `sim::option_mid_game()`, column *In a running game* of the catalogue
+below). An option may change while a game runs when the code reads it each time it acts and keeps nothing derived from
+it: the bookings, upkeep, valuations, movement, growth, market and news rules read the switch at the moment they act,
+so a change applies from the next booking, step or week on. Five options change only for a new game; in a running game
+the Patches / Spielregeln pages draw them dimmed (every other pixel in the window's colour, the chosen button still
+green), take no clicks on them and say why in the legend:
+
+| Option | Why not in a running game |
+|---|---|
+| `tweak.start_capital` (and its amount) | read only by the new-game set-up (`economy::start_new_game`); a running game has started already |
+| `tweak.real_time_rng` | the random source is chosen once when the simulation is set up (`Simulation`'s constructor) |
+| `tweak.unlimited_catalogue` | the map layers are read with it and a save is written in its format; switching it off with more than 511 stacks would break the save |
+| `fix.construction.super_project_cost` | a picked Super Project stores its cost lines in the width of the moment (`project_pick`), ACCEPT charges in the width of its own moment: a switch in between mixes both |
+| `fix.market.stock_base_prices` | the daily prices move around the base prices it selects; a switch makes every price jump |
+
+A change in a running game goes to the simulation and the transport / city rules at once
+(`GameSession::set_rule_options`), the effective rules hash follows and the game counts as changed since its last save;
+the save then stores the new options. The next new game's choice (`"rules"` in `openA4.json`) is not touched. Such a
+change is not recorded in the replay journal: a replay runs with the options it starts with. The rule-changing remake
+extras are app settings and switch in a running game as before. No option of the general Optionen window changes the
+simulation (they are display, sound and input settings), so none of them has this problem.
 
 Quirks that are not options, and why:
 
@@ -158,61 +183,61 @@ rule catalogue version 2, 1482 keys
 | `news.pool.<k>.group` | k = 0..61 | bits | 0..3 | DS:0x5422 + 3k, bits 0xc0 | city-and-market.md 6.5 | group of random-news record k (0 = never picked) |
 | `news.random.cooldown.<g>` | g = 1..3 | u8 | 0..63 | spec constant | city-and-market.md 6.5 | weeks a fired record of group g waits (6-bit field) |
 
-| Option | Kind | Spec | When on |
-|---|---|---|---|
-| `fix.economy.saturating_cash` | fix | economy.md 2, 14.1 | deposit interest, dividends, the June tax and loan repayments use the clamped cash add of the bookings |
-| `fix.economy.stop_upkeep_size` | fix | economy.md 4, 14.3 | bus-stop upkeep uses the size class of the stop itself, not of the station with the same index |
-| `fix.economy.dividend_signed_change` | fix | economy.md 9.6, 14.5 | a share price below last Saturday's lowers the dividend rate (signed difference, rate 8..28) |
-| `fix.economy.leap_day_loans` | fix | economy.md 9.4, 14.6 | a loan due on 29 February of a year without that day is reminded and repaid as due on 28 February |
-| `fix.economy.keep_tax_on_load` | fix | economy.md 8, 14.7 | loading a game clears the tax due only outside April..June and pays it when the load lands on 1 June 9:00, so a save from 1 June before 9:00 still pays |
-| `fix.economy.no_milestone_marker` | fix | economy.md 8, 11, 14.9 | unpaid tax or loan repayments leave the cash milestone level alone (no 0x10 / 0x11 marker) |
-| `fix.economy.vehicle_value_sell_mode` | fix | economy.md 6; transport.md 8.8 | the monthly vehicle valuation ignores the train dialog's sell mode (no x 6/10) |
-| `fix.economy.report_after_load` | fix | economy.md 7, 12 | a game loaded before the first new game of the program run still gets its 1 April annual report |
-| `fix.land.valuation_xy` | fix | city-and-market.md 2; economy.md 6 | the land valuation prices a counted cell from the cell itself, not from (row, column) swapped |
-| `fix.land.last_row` | fix | city-and-market.md 2; economy.md 6 | the land valuation covers map row 127 too |
-| `fix.transport.station_track_field` | fix | transport.md 4.6, 8.1 | the station stop test reads the 2-bit track field of each cell (shift 2 x (j mod 4), masked) |
-| `fix.transport.schedule_12_13` | fix | transport.md 4.6, 8.2 | schedule nibbles 12 and 13 stop one hour like the default 14 |
-| `fix.transport.station_revenue_stat` | fix | transport.md 4.6, 8.4 | train stations add the booked income (R / 4) to their revenue statistic, not R |
-| `fix.transport.boarding_cost_category` | fix | transport.md 4.6, 8.5 | buses book their boarding cost as bus expense (category 1) |
-| `fix.transport.freight_income` | fix | transport.md 4.6, 8.5 | freight income fare x delta x f / 150 / 4 without the two 16-bit products |
-| `fix.transport.no_self_block` | fix | transport.md 4.3, 8.7 | a moving vehicle is not blocked by its own cars |
-| `fix.transport.bus_sale` | fix | transport.md 6.1, 8.8 | selling a bus needs no cash |
-| `fix.transport.removal_fee` | fix | transport.md 6.2, 8.10 | removing a vehicle costs the placement fee of the removed vehicle (not the selected one's, not doubled) |
-| `fix.transport.bus_on_monorail` | fix | transport.md 6.2, 8.11 | buses can be placed on road pieces only, not on monorail track |
-| `fix.transport.reversal_sprites` | fix | transport.md 4.4, 8.15 | a reversal computes the car sprite codes like a move (masked level, slope fix-up) |
-| `fix.transport.station_stat_cap` | fix | transport.md 4.6, 8.16 | station statistics stop at 30,000 (no escape past 32,767, no creep) |
-| `fix.transport.signed_demand` | fix | transport.md 4.5, 4.6, 8.18 | a negative demand boards nobody: arithmetic halving for buses, signed portal caps |
-| `fix.construction.drag_price_overflow` | fix | transport.md 3.8.2, 8.13 | the track drag price multiplies the steps in 32 bits (no 16-bit wrap on very long drags) |
-| `fix.construction.slope_price` | fix | transport.md 3.8.3, 8.12 | the slope tool tests the full price for affordability, not a quarter of it |
-| `fix.construction.station_price` | fix | transport.md 3.8.4b, 8.23 | the station / bus-stop tool tests the full price and refunds it when the record cannot be created |
-| `fix.construction.super_project_cost` | fix | super-projects.md 4.4, 8.2 | the Super Project cost lines and their sum are not cut to 16 bits: ACCEPT charges the real (positive) price instead of crediting a wrapped negative total |
-| `fix.city.growth_period` | fix | city-and-market.md 1.2, 1.11.1 | the growth site index runs 0..99 without the idle slot 100 |
-| `fix.city.jitter_range_check` | fix | city-and-market.md 1.3, 1.11.2 | a growth candidate pushed off the map by the jitter is rejected |
-| `fix.city.all_building_types` | fix | city-and-market.md 1.3, 1.4, 1.11.4 | growth can draw type entry 7, the 0xF8 business buildings and the +2 variants |
-| `fix.city.material_check` | fix | city-and-market.md 1.5, 1.11.5 | the growth material test asks for the full cost, not for 1 unit |
-| `fix.city.growth_view_independent` | fix | city-and-market.md 1.11.6 | town growth's clearance test ignores the view mode of the map window |
-| `fix.city.stats_start_at_zero` | fix | city-and-market.md 1.9, 1.11.7 | the hourly city size and population sums start at 0 like the load-time ones |
-| `fix.market.stock_base_prices` | fix | city-and-market.md 4.2 | stock base prices come from BASE.DAT, not from the pointer and palette words |
-| `fix.market.percent_overflow` | fix | city-and-market.md 4.3 | daily stock price percentages use a 32-bit product (capped at 65,535); the weekly volumes stay as in the original (see tweak.full_share_volume) |
-| `fix.market.takeover_check` | fix | city-and-market.md 4.5 | the weekly takeover check runs also when the A-IV volume is 0 |
-| `fix.market.takeover_warning` | fix | city-and-market.md 4.5 | the takeover warning threshold (half - 2,405) does not wrap when fewer than 4,810 shares exist |
-| `fix.market.sell_fee` | fix | city-and-market.md 4.6 | a share sale books the 1 % fee it charges as expense, not 35 % |
-| `fix.news.price_op_overflow` | fix | city-and-market.md 6.2 | the A-IV price changes of news events use a 32-bit product (capped at 65,535) |
-| `fix.news.keep_scenario` | fix | city-and-market.md 6.3 | news 0x40 raises the 81 building prices only, not the scenario number after them |
-| `fix.news.group_counter_floor` | fix | city-and-market.md 6.4, 6.5 | a random-news group counter does not drop below 0 (group 1 is not blocked until the next reset) |
-| `fix.news.summer_mask` | fix | city-and-market.md 6.5 (a) | the season mask is compared without sign extension, so summer news can fire |
-| `fix.news.pick_any_candidate` | fix | city-and-market.md 6.5 (b) | the random news pick covers every candidate and never fires pool record 0 instead |
-| `fix.news.cooldown_replace` | fix | city-and-market.md 6.5 (d) | a fired pool record's cooldown is set, not ORed into a running one |
-| `fix.ui.boerse_refresh` | fix | ui.md 15.1 | after a buy the stock exchange window redraws the offered quantity, value and fee at once, not only after another share was chosen |
-| `tweak.bank_always_open` | tweak | economy.md 9.1, 13.3 | bank and stock exchange are open every day at every hour (a news closure still applies) |
-| `tweak.no_tax` | tweak | economy.md 8, 13.3 | the 1 June tax payment is skipped |
-| `tweak.monthly_payment` | tweak | economy.md 13.3 | a fixed amount is added to cash on day 1 of every month at 0:00 (no income booking, not taxed) |
-| `tweak.monthly_payment.amount` | number 1..100000000 (with `tweak.monthly_payment`) | economy.md 13.3 | amount in units of 10 DM |
-| `tweak.start_capital` | tweak | economy.md 12, 13.3 | a new game starts with this cash instead of the original's start cash (applied once at the start, never during play) |
-| `tweak.start_capital.amount` | number 1..1000000000 (with `tweak.start_capital`) | economy.md 12, 13.3 | start cash in units of 10 DM |
-| `tweak.higher_loan_limit` | tweak | economy.md 9.2, 13.3 | the loan limit is AKTIVA x percent / 100 - loans instead of x 7 / 10 |
-| `tweak.higher_loan_limit.percent` | number 1..1000 (with `tweak.higher_loan_limit`) | economy.md 9.2 | percent of AKTIVA |
-| `tweak.real_time_rng` | tweak | rng.md; ADR 0014 | random numbers use the original's real-time term (BIOS clock) instead of the nominal clock: runs are not reproducible |
-| `tweak.full_share_volume` | tweak | city-and-market.md 4.5 | weekly share volumes are 4-9 % of the shares (32-bit product); in a slump the outside investor then buys about three times as many A-IV shares: buy A-IV shares regularly, otherwise a hostile takeover threatens |
-| `tweak.unlimited_catalogue` | tweak | saves.md 8, 13; map-editor.md E7 | the cell catalogue grows beyond 511 stacks and its counts are recounted; a map or save that uses more is written in the remake-only extension, which the original lists as an empty slot |
+| Option | Kind | Spec | When on | In a running game |
+|---|---|---|---|---|
+| `fix.economy.saturating_cash` | fix | economy.md 2, 14.1 | deposit interest, dividends, the June tax and loan repayments use the clamped cash add of the bookings | yes |
+| `fix.economy.stop_upkeep_size` | fix | economy.md 4, 14.3 | bus-stop upkeep uses the size class of the stop itself, not of the station with the same index | yes |
+| `fix.economy.dividend_signed_change` | fix | economy.md 9.6, 14.5 | a share price below last Saturday's lowers the dividend rate (signed difference, rate 8..28) | yes |
+| `fix.economy.leap_day_loans` | fix | economy.md 9.4, 14.6 | a loan due on 29 February of a year without that day is reminded and repaid as due on 28 February | yes |
+| `fix.economy.keep_tax_on_load` | fix | economy.md 8, 14.7 | loading a game clears the tax due only outside April..June and pays it when the load lands on 1 June 9:00, so a save from 1 June before 9:00 still pays | yes |
+| `fix.economy.no_milestone_marker` | fix | economy.md 8, 11, 14.9 | unpaid tax or loan repayments leave the cash milestone level alone (no 0x10 / 0x11 marker) | yes |
+| `fix.economy.vehicle_value_sell_mode` | fix | economy.md 6; transport.md 8.8 | the monthly vehicle valuation ignores the train dialog's sell mode (no x 6/10) | yes |
+| `fix.economy.report_after_load` | fix | economy.md 7, 12 | a game loaded before the first new game of the program run still gets its 1 April annual report | yes |
+| `fix.land.valuation_xy` | fix | city-and-market.md 2; economy.md 6 | the land valuation prices a counted cell from the cell itself, not from (row, column) swapped | yes |
+| `fix.land.last_row` | fix | city-and-market.md 2; economy.md 6 | the land valuation covers map row 127 too | yes |
+| `fix.transport.station_track_field` | fix | transport.md 4.6, 8.1 | the station stop test reads the 2-bit track field of each cell (shift 2 x (j mod 4), masked) | yes |
+| `fix.transport.schedule_12_13` | fix | transport.md 4.6, 8.2 | schedule nibbles 12 and 13 stop one hour like the default 14 | yes |
+| `fix.transport.station_revenue_stat` | fix | transport.md 4.6, 8.4 | train stations add the booked income (R / 4) to their revenue statistic, not R | yes |
+| `fix.transport.boarding_cost_category` | fix | transport.md 4.6, 8.5 | buses book their boarding cost as bus expense (category 1) | yes |
+| `fix.transport.freight_income` | fix | transport.md 4.6, 8.5 | freight income fare x delta x f / 150 / 4 without the two 16-bit products | yes |
+| `fix.transport.no_self_block` | fix | transport.md 4.3, 8.7 | a moving vehicle is not blocked by its own cars | yes |
+| `fix.transport.bus_sale` | fix | transport.md 6.1, 8.8 | selling a bus needs no cash | yes |
+| `fix.transport.removal_fee` | fix | transport.md 6.2, 8.10 | removing a vehicle costs the placement fee of the removed vehicle (not the selected one's, not doubled) | yes |
+| `fix.transport.bus_on_monorail` | fix | transport.md 6.2, 8.11 | buses can be placed on road pieces only, not on monorail track | yes |
+| `fix.transport.reversal_sprites` | fix | transport.md 4.4, 8.15 | a reversal computes the car sprite codes like a move (masked level, slope fix-up) | yes |
+| `fix.transport.station_stat_cap` | fix | transport.md 4.6, 8.16 | station statistics stop at 30,000 (no escape past 32,767, no creep) | yes |
+| `fix.transport.signed_demand` | fix | transport.md 4.5, 4.6, 8.18 | a negative demand boards nobody: arithmetic halving for buses, signed portal caps | yes |
+| `fix.construction.drag_price_overflow` | fix | transport.md 3.8.2, 8.13 | the track drag price multiplies the steps in 32 bits (no 16-bit wrap on very long drags) | yes |
+| `fix.construction.slope_price` | fix | transport.md 3.8.3, 8.12 | the slope tool tests the full price for affordability, not a quarter of it | yes |
+| `fix.construction.station_price` | fix | transport.md 3.8.4b, 8.23 | the station / bus-stop tool tests the full price and refunds it when the record cannot be created | yes |
+| `fix.construction.super_project_cost` | fix | super-projects.md 4.4, 8.2 | the Super Project cost lines and their sum are not cut to 16 bits: ACCEPT charges the real (positive) price instead of crediting a wrapped negative total | no: a planned Super Project keeps cost lines computed with it |
+| `fix.city.growth_period` | fix | city-and-market.md 1.2, 1.11.1 | the growth site index runs 0..99 without the idle slot 100 | yes |
+| `fix.city.jitter_range_check` | fix | city-and-market.md 1.3, 1.11.2 | a growth candidate pushed off the map by the jitter is rejected | yes |
+| `fix.city.all_building_types` | fix | city-and-market.md 1.3, 1.4, 1.11.4 | growth can draw type entry 7, the 0xF8 business buildings and the +2 variants | yes |
+| `fix.city.material_check` | fix | city-and-market.md 1.5, 1.11.5 | the growth material test asks for the full cost, not for 1 unit | yes |
+| `fix.city.growth_view_independent` | fix | city-and-market.md 1.11.6 | town growth's clearance test ignores the view mode of the map window | yes |
+| `fix.city.stats_start_at_zero` | fix | city-and-market.md 1.9, 1.11.7 | the hourly city size and population sums start at 0 like the load-time ones | yes |
+| `fix.market.stock_base_prices` | fix | city-and-market.md 4.2 | stock base prices come from BASE.DAT, not from the pointer and palette words | no: the share prices would jump to the other base prices |
+| `fix.market.percent_overflow` | fix | city-and-market.md 4.3 | daily stock price percentages use a 32-bit product (capped at 65,535); the weekly volumes stay as in the original (see tweak.full_share_volume) | yes |
+| `fix.market.takeover_check` | fix | city-and-market.md 4.5 | the weekly takeover check runs also when the A-IV volume is 0 | yes |
+| `fix.market.takeover_warning` | fix | city-and-market.md 4.5 | the takeover warning threshold (half - 2,405) does not wrap when fewer than 4,810 shares exist | yes |
+| `fix.market.sell_fee` | fix | city-and-market.md 4.6 | a share sale books the 1 % fee it charges as expense, not 35 % | yes |
+| `fix.news.price_op_overflow` | fix | city-and-market.md 6.2 | the A-IV price changes of news events use a 32-bit product (capped at 65,535) | yes |
+| `fix.news.keep_scenario` | fix | city-and-market.md 6.3 | news 0x40 raises the 81 building prices only, not the scenario number after them | yes |
+| `fix.news.group_counter_floor` | fix | city-and-market.md 6.4, 6.5 | a random-news group counter does not drop below 0 (group 1 is not blocked until the next reset) | yes |
+| `fix.news.summer_mask` | fix | city-and-market.md 6.5 (a) | the season mask is compared without sign extension, so summer news can fire | yes |
+| `fix.news.pick_any_candidate` | fix | city-and-market.md 6.5 (b) | the random news pick covers every candidate and never fires pool record 0 instead | yes |
+| `fix.news.cooldown_replace` | fix | city-and-market.md 6.5 (d) | a fired pool record's cooldown is set, not ORed into a running one | yes |
+| `fix.ui.boerse_refresh` | fix | ui.md 15.1 | after a buy the stock exchange window redraws the offered quantity, value and fee at once, not only after another share was chosen | yes |
+| `tweak.bank_always_open` | tweak | economy.md 9.1, 13.3 | bank and stock exchange are open every day at every hour (a news closure still applies) | yes |
+| `tweak.no_tax` | tweak | economy.md 8, 13.3 | the 1 June tax payment is skipped | yes |
+| `tweak.monthly_payment` | tweak | economy.md 13.3 | a fixed amount is added to cash on day 1 of every month at 0:00 (no income booking, not taxed) | yes |
+| `tweak.monthly_payment.amount` | number 1..100000000 (with `tweak.monthly_payment`) | economy.md 13.3 | amount in units of 10 DM | yes |
+| `tweak.start_capital` | tweak | economy.md 12, 13.3 | a new game starts with this cash instead of the original's start cash (applied once at the start, never during play) | no: acts only when a new game starts |
+| `tweak.start_capital.amount` | number 1..1000000000 (with `tweak.start_capital`) | economy.md 12, 13.3 | start cash in units of 10 DM | no: acts only when a new game starts |
+| `tweak.higher_loan_limit` | tweak | economy.md 9.2, 13.3 | the loan limit is AKTIVA x percent / 100 - loans instead of x 7 / 10 | yes |
+| `tweak.higher_loan_limit.percent` | number 1..1000 (with `tweak.higher_loan_limit`) | economy.md 9.2 | percent of AKTIVA | yes |
+| `tweak.real_time_rng` | tweak | rng.md; ADR 0014 | random numbers use the original's real-time term (BIOS clock) instead of the nominal clock: runs are not reproducible | no: the random source is chosen when the game is set up |
+| `tweak.full_share_volume` | tweak | city-and-market.md 4.5 | weekly share volumes are 4-9 % of the shares (32-bit product); in a slump the outside investor then buys about three times as many A-IV shares: buy A-IV shares regularly, otherwise a hostile takeover threatens | yes |
+| `tweak.unlimited_catalogue` | tweak | saves.md 8, 13; map-editor.md E7 | the cell catalogue grows beyond 511 stacks and its counts are recounted; a map or save that uses more is written in the remake-only extension, which the original lists as an empty slot | no: the map's catalogue and the save format depend on it |
 <!-- end of generated part -->
