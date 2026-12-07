@@ -60,6 +60,8 @@ public:
     virtual void cover_system_menu() = 0;
     // Beenden confirmed.
     virtual void request_quit() = 0;
+    // Optionen > TASTENBELEGUNG (#212): opens the keybindings window over everything. Default: nothing.
+    virtual void open_keybindings() {}
     // Remake extra of the Beenden window: end the running game and show the title screen. Default: no game to end.
     virtual void return_to_main_menu() {}
     // The running game changed since it was started, loaded or saved (the main menu button asks before dropping it).

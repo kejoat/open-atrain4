@@ -7,15 +7,22 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cctype>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "../test_tmp.hpp"
 #include "oa4/app/help_window.hpp"
+#include "oa4/app/keybind_window.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/rule_window.hpp"
 #include "oa4/app/texts.hpp"
+#include "oa4/app/user_data.hpp"
 #include "oa4/sim/rules.hpp"
 #include "oa4/ui/input.hpp"
 
@@ -251,4 +258,210 @@ TEST_CASE("key table: the rule pages handle exactly the table's keys", "[app][ke
         }
     }
     CHECK(handled == table_chars(KeyContext::rule_pages, 0));
+}
+
+namespace {
+
+// The key table is process-wide: every test of the overrides starts and ends with the defaults.
+struct DefaultKeys {
+    DefaultKeys() { app::set_key_overrides({}); }
+    ~DefaultKeys() { app::set_key_overrides({}); }
+    DefaultKeys(const DefaultKeys&) = delete;
+    DefaultKeys& operator=(const DefaultKeys&) = delete;
+};
+
+ui::KeyInput ch(char c, std::uint8_t mods = 0) {
+    return {.key = ui::Key::character,
+            .ch = c,
+            .shift_left = (mods & cm::shift) != 0,
+            .ctrl = (mods & cm::ctrl) != 0,
+            .alt = (mods & cm::alt) != 0};
+}
+ui::KeyInput fn(int n) {
+    return {.key = ui::Key::function, .ch = static_cast<char>(n)};
+}
+
+}  // namespace
+
+TEST_CASE("key overrides (#212): a rebound key is the table's key for the handlers and the help",
+          "[app][keys][keybindings]") {
+    const DefaultKeys defaults;
+    app::KeyOverrideMap map;
+    // The tools' variant key: the handlers ask key_char and the router matches the Shift variant too.
+    CHECK(app::key_char(KeyAction::tool_variant) == 'r');
+    REQUIRE(app::rebind_key(map, KeyAction::tool_variant, ch('x')).result == app::RebindResult::ok);
+    CHECK(app::key_char(KeyAction::tool_variant) == 'x');
+    CHECK(app::key_matches(KeyAction::tool_variant, ch('x')));
+    CHECK(app::key_matches(KeyAction::tool_variant, ch('x', cm::shift)));
+    CHECK_FALSE(app::key_matches(KeyAction::tool_variant, ch('r')));
+    CHECK(app::key_overridden(KeyAction::tool_variant));
+    CHECK(app::key_label(KeyAction::tool_variant, app::Language::de) == "X");
+    CHECK(map == app::KeyOverrideMap{{"tool_variant", "x"}});
+
+    // The help: F2 instead of F1 and H; the help window shows the new key and the hint names it.
+    REQUIRE(app::rebind_key(map, KeyAction::help, fn(2)).result == app::RebindResult::ok);
+    CHECK(app::key_matches(KeyAction::help, fn(2)));
+    CHECK_FALSE(app::key_matches(KeyAction::help, {.key = ui::Key::f1}));
+    CHECK_FALSE(app::key_matches(KeyAction::help, ch('h')));
+    CHECK(app::key_label(KeyAction::help, app::Language::en) == "F2");
+    const std::vector<app::HelpLine> lines = app::help_lines(app::Language::en);
+    CHECK(std::ranges::find(lines, std::string{"F2"}, &app::HelpLine::keys) != lines.end());
+    CHECK(app::help_hint(app::Language::en).back().find("F2") != std::string::npos);
+    CHECK(map.size() == 2);
+
+    // Unknown ids, other actions and bad texts in the file are ignored, the rest applies.
+    app::set_key_overrides({{"nonsense", "a"}, {"satellite", "x"}, {"help", "??"}, {"fullscreen", "ctrl+f5"}});
+    CHECK(app::key_matches(KeyAction::help, {.key = ui::Key::f1}));  // the bad text left the default
+    CHECK_FALSE(app::key_overridden(KeyAction::satellite));
+    CHECK(app::key_matches(KeyAction::fullscreen, {.key = ui::Key::function, .ch = 5, .ctrl = true}));
+    CHECK_FALSE(app::key_matches(KeyAction::fullscreen, {.key = ui::Key::f11}));
+    // A character action takes plain letters and digits only.
+    app::set_key_overrides({{"tool_variant", "ctrl+x"}, {"super_project_turn", "f5"}});
+    CHECK(app::key_char(KeyAction::tool_variant) == 'r');
+    CHECK(app::key_char(KeyAction::super_project_turn) == 'r');
+}
+
+TEST_CASE("key overrides (#212): refused when another action of the context has the key", "[app][keys][keybindings]") {
+    const DefaultKeys defaults;
+    app::KeyOverrideMap map;
+    // Q / E step the level in the tools: the variant key may not take them; help (everywhere) may not either.
+    for (const char c : {'e', 'q'}) {
+        const app::RebindOutcome r = app::rebind_key(map, KeyAction::tool_variant, ch(c));
+        CHECK(r.result == app::RebindResult::conflict);
+        CHECK(r.other == KeyAction::level_keys);
+    }
+    const app::RebindOutcome r = app::rebind_key(map, KeyAction::help, ch('e'));
+    CHECK(r.result == app::RebindResult::conflict);
+    CHECK(r.other == KeyAction::level_keys);
+    // Typing a name takes the letters, so the help (valid everywhere) may not use one.
+    CHECK(app::rebind_key(map, KeyAction::help, ch('a')).result == app::RebindResult::conflict);
+    // F1 with Ctrl is the diagnostics' key.
+    CHECK(app::rebind_key(map, KeyAction::fullscreen, {.key = ui::Key::f1, .ctrl = true}).other ==
+          KeyAction::diagnostics);
+    // The same letter in another context is fine (E steps the level in the tools, not in the super project).
+    CHECK(app::rebind_key(map, KeyAction::super_project_turn, ch('e')).result == app::RebindResult::ok);
+    // Not a key, Esc (cancels), not rebindable.
+    CHECK(app::rebind_key(map, KeyAction::help, {.key = ui::Key::other}).result == app::RebindResult::bad_key);
+    CHECK(app::rebind_key(map, KeyAction::help, {.key = ui::Key::escape}).result == app::RebindResult::bad_key);
+    CHECK(app::rebind_key(map, KeyAction::tool_variant, ch('x', cm::ctrl)).result == app::RebindResult::bad_key);
+    CHECK(app::rebind_key(map, KeyAction::satellite, ch('x')).result == app::RebindResult::not_rebindable);
+    // Nothing changed but the one accepted rebind; the defaults still hold.
+    CHECK(map == app::KeyOverrideMap{{"super_project_turn", "e"}});
+    CHECK(app::key_matches(KeyAction::help, {.key = ui::Key::f1}));
+    CHECK(app::key_char(KeyAction::tool_variant) == 'r');
+}
+
+TEST_CASE("key overrides (#212): reset one key, reset all, the table's own key drops the entry",
+          "[app][keys][keybindings]") {
+    const DefaultKeys defaults;
+    app::KeyOverrideMap map;
+    REQUIRE(app::rebind_key(map, KeyAction::help, fn(3)).result == app::RebindResult::ok);
+    REQUIRE(app::rebind_key(map, KeyAction::fullscreen, fn(4)).result == app::RebindResult::ok);
+    REQUIRE(app::rebind_key(map, KeyAction::tool_variant, ch('x')).result == app::RebindResult::ok);
+    CHECK(map.size() == 3);
+    app::reset_key(map, KeyAction::help);
+    CHECK(map.size() == 2);
+    CHECK(app::key_matches(KeyAction::help, {.key = ui::Key::f1}));
+    CHECK(app::key_matches(KeyAction::help, ch('h')));  // the table's two keys are back
+    CHECK(app::key_matches(KeyAction::fullscreen, fn(4)));
+    // Picking the table's key again leaves no override.
+    REQUIRE(app::rebind_key(map, KeyAction::tool_variant, ch('r')).result == app::RebindResult::ok);
+    CHECK_FALSE(map.contains("tool_variant"));
+    app::reset_all_keys(map);
+    CHECK(map.empty());
+    CHECK(app::key_matches(KeyAction::fullscreen, {.key = ui::Key::f11}));
+    CHECK_FALSE(app::key_overridden(KeyAction::fullscreen));
+}
+
+TEST_CASE("key overrides (#212): chord texts round-trip and the overrides persist in openA4.json",
+          "[app][keys][keybindings][settings]") {
+    const DefaultKeys defaults;
+    for (const char* text : {"x", "7", "f1", "f2", "f11", "f12", "ctrl+f5", "alt+shift+x", "enter", "delete", "pageup",
+                             "pagedown", "home", "end", "up", "space", "ctrl+alt+shift+left"}) {
+        const std::optional<KeyChord> c = app::chord_from_text(text);
+        REQUIRE(c);
+        CHECK(app::chord_to_text(*c) == text);
+    }
+    for (const char* bad : {"", "F1", "ctrl+", "f13", "f0", "xx", "meta+x", "ctrl+ctrl"}) {
+        CHECK_FALSE(app::chord_from_text(bad));
+    }
+    app::KeyOverrideMap map;
+    REQUIRE(app::rebind_key(map, KeyAction::help, fn(2)).result == app::RebindResult::ok);
+    REQUIRE(app::rebind_key(map, KeyAction::tool_variant, ch('x')).result == app::RebindResult::ok);
+    const std::filesystem::path file = test::unique_root("oa4-keys-test") / "openA4.json";
+    app::Settings s;
+    s.key_overrides = map;
+    REQUIRE(app::save_settings(file, s, nullptr));
+    bool found = false;
+    const app::Settings loaded = app::load_settings(file, found);
+    CHECK(found);
+    CHECK(loaded.key_overrides == map);
+    CHECK(loaded == s);
+    // Only overrides are stored: with none the file has no "keys" at all.
+    s.key_overrides.clear();
+    REQUIRE(app::save_settings(file, s, nullptr));
+    std::ifstream in(file);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(text.find("keys") == std::string::npos);
+    // A fresh start applies the stored overrides to the table.
+    app::set_key_overrides(loaded.key_overrides);
+    CHECK(app::key_matches(KeyAction::help, fn(2)));
+}
+
+TEST_CASE("reset settings (#212): --reset-settings backs the old file up next to it, the next load gives the defaults",
+          "[app][settings][keybindings]") {
+    const DefaultKeys defaults;
+    const std::filesystem::path dir = test::unique_root("oa4-reset-settings-test");
+    const std::filesystem::path file = dir / "openA4.json";
+    CHECK(app::backup_and_reset_settings(file, "20261207-120000").empty());  // no file: nothing to do
+    app::Settings s;
+    s.speed = 77;
+    s.key_overrides = {{"help", "f2"}};
+    REQUIRE(app::save_settings(file, s, nullptr));
+    const std::filesystem::path backup = app::backup_and_reset_settings(file, "20261207-120000");
+    CHECK(backup == dir / "openA4.json.bak-20261207-120000");
+    CHECK(std::filesystem::exists(backup));
+    CHECK_FALSE(std::filesystem::exists(file));
+    bool found = true;
+    CHECK(app::load_settings(file, found) == app::Settings{});
+    CHECK_FALSE(found);
+    bool backup_found = false;
+    CHECK(app::load_settings(backup, backup_found) == s);  // the backup is the old file
+    // A second reset in the same second keeps both backups.
+    REQUIRE(app::save_settings(file, s, nullptr));
+    CHECK(app::backup_and_reset_settings(file, "20261207-120000") == dir / "openA4.json.bak-20261207-120000-2");
+    // Without a given time stamp the name has the current local time.
+    REQUIRE(app::save_settings(file, s, nullptr));
+    const std::filesystem::path now = app::backup_and_reset_settings(file);
+    CHECK(now.filename().string().starts_with("openA4.json.bak-"));
+    CHECK(now.filename().string().size() == std::string{"openA4.json.bak-20261207-120000"}.size());
+}
+
+TEST_CASE("keybindings window: every binding is listed, every context has a title, the hint fits",
+          "[app][keys][keybindings]") {
+    const DefaultKeys defaults;
+    for (const app::Language lang : kLanguages) {
+        const std::vector<app::KeybindLine> lines = app::keybind_lines(lang);
+        std::set<std::size_t> rows;
+        std::size_t run = 0;  // lines of the current row
+        for (const app::KeybindLine& l : lines) {
+            CHECK(l.text.size() <= app::kKeybindTextColumns);
+            run = l.kind == app::KeybindLine::Kind::binding ? 1 : l.kind == app::KeybindLine::Kind::more ? run + 1 : 0;
+            CHECK(run <= app::kKeybindTextLines);
+            if (l.kind == app::KeybindLine::Kind::binding) {
+                rows.insert(l.row);
+            }
+        }
+        CHECK(rows.size() == app::key_bindings().size());
+        for (const std::string& h : app::keybind_hint(lang)) {
+            CHECK(app::small_text_width(h) <= app::kKeybindHintWidth);
+        }
+        for (std::size_t c = 0; c <= static_cast<std::size_t>(KeyContext::help); ++c) {
+            CHECK_FALSE(app::key_context_title(static_cast<KeyContext>(c), lang).empty());
+        }
+    }
+    // Rows whose handlers do not ask the table are listed but cannot be rebound.
+    CHECK_FALSE(app::key_rebindable(KeyAction::satellite));
+    CHECK_FALSE(app::key_rebindable(KeyAction::wheel_map));
+    CHECK(app::key_rebindable(KeyAction::help));
 }

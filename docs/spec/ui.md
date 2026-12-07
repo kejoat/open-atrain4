@@ -2528,7 +2528,7 @@ released on focus loss, while a native dialog is open and while Ctrl+Alt is held
 fullscreen needs none; logic in `app/mouse_confine.hpp`, logged at DEBUG), then the **graphics rows** *(issue #180; decided by Claude: in Optionen rather than a sub-window, because they are two drop-downs
 and one pair that fit the rows of two, all settings stay on one page and the scroll rule already covers the height;
 last, because they are set once and not used during play)*: GRAFIK / GRAPHICS (VOLLBILD | FENSTER, FULLSCREEN |
-WINDOW; the stored `fullscreen`, ids 1047 / 1048) in a row of its own, and below them FORMAT / ASPECT RATIO (id 1049)
+WINDOW; the stored `fullscreen`, ids 1047 / 1048) with TASTEN / TASTENBELEGUNG (17.7, id 1051) right of it, and below them FORMAT / ASPECT RATIO (id 1049)
 and AUFLÖSUNG / RESOLUTION (id 1050), each one grey button as wide as its column showing the value (AUTO, 4:3, ...;
 AUTO or `1920 X 1080`) and a small down arrow (7, 5, 3, 1 black pixels in rows 7..10, 8 columns from its right edge).
 A click opens the **drop-down list**, a window in the look of the list windows (5.4): 194 wide over the button's
@@ -2549,7 +2549,7 @@ are always on in Modern. The content is 408 x 589 rows (515 before #180; the las
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
 scrolling, build preview, one-click messages, right click, videos, news animations, better menus, mouse in window, pictures (the ids do not follow the place; the
 pictures row has four buttons, ids + 2 k + mode, so it must stay the last section), then the graphics rows 1047..1050
-(`kOptionsFullscreen` .. `kOptionsResolution`).
+(`kOptionsFullscreen` .. `kOptionsResolution`) and TASTENBELEGUNG 1051 (`kOptionsKeys`, #212).
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in
@@ -2811,6 +2811,45 @@ the input router's Alt / Ctrl / Shift keys, the cursor keys and the rule pages' 
 two bindings share a key where both act (H was free: no key of the original or the remake used it), and that every
 text fits the help's columns in both languages. Bindings of branches not merged yet are in the table with a
 `Pending:` comment.
+
+### 17.7 Remake: the keybindings window and `--reset-settings` (issue #212, Modern only) *(remake; owner request 2026-12-07)*
+
+Optionen gets a cell right of GRAFIK in the graphics rows (#180; bar TASTEN / KEYS, one button TASTENBELEGUNG /
+KEYBINDINGS a column wide, hit id the last of the page: `kOptionsKeys` = 1051) that opens the keybindings window over
+everything, like the help (background id 2212, game stands still, `app/keybind_window.hpp`). The cell was free, so the
+Modern content keeps its 589 rows; the page scrolls as before when the canvas has less room (#158). The window is 624 wide (it must fit the 640-pixel title screen), frame and
+title bar TASTENBELEGUNG / KEYBINDINGS, one section per **context** of the key table (ÜBERALL, KARTENBILD, WERKZEUGE,
+GROSSPROJEKT, MENÜS UND FENSTER, LISTEN, REGELSEITEN, MODS, OPTIONEN, FRAGEN, NAMENSEINGABE, SCHNELLGANG, SPIELTAKT-ZEILE,
+SPIELTAKT-FENSTER, VIDEOS, ANMELDEFORMULAR, HILFE; only those with a row), each binding as keys (20 columns) and what it
+does (40 columns, up to three lines). It scrolls like the help (wheel, arrows, Page Up / Down, Home / End, scroll
+column). Under the list: two hint lines (ASC08S; the first shows the message of the last action), ALLE ZURÜCK / RESET ALL
+and OK.
+
+- **Rebind:** a click on a row of a rebindable action turns it yellow, its keys read TASTE DRÜCKEN / PRESS A KEY, and the
+  next key press is the new key (a key with Ctrl / Alt / Shift counts with them). **Esc** or a right click cancels the
+  waiting. A key that another action has **in the same context** (the context ÜBERALL, valid everywhere, shares every
+  context; a binding's other chords count, "any key" and the mouse do not) is **refused**: the hint reads BELEGT /
+  TAKEN with the other action's description, the row keeps waiting. Not accepted either: Esc, a key without a chord,
+  and for the two character actions (tool variant R, super-project turn R) anything but a plain letter or digit.
+  Choosing the table's own key again drops the override.
+- **Reset:** a changed row shows a ZURÜCK / RESET button at its right edge (one action back to the table's keys);
+  ALLE ZURÜCK / RESET ALL clears every override.
+- **Which rows can be rebound:** those whose handler asks the table (`key_rebindable`): the help (F1 / H becomes the one
+  chosen key), full screen (F11), the diagnostics overlay (Ctrl+F1), the tools' variant key and the super project's turn
+  key. Every other row (the original's keys, which the input router reads itself, and mouse actions) is listed for
+  information; a click on it says FEST / FIXED. F2..F10 and F12 reach the table as `ui::Key::function` (number in `ch`).
+- **Stored** in `openA4.json` as `"keys": {"<action id>": "<chord>"}` (e.g. `"help": "f2"`, `"fullscreen": "ctrl+f11"`),
+  only what differs from the table. Unknown ids, non-rebindable actions and malformed chords are ignored with a warning.
+  `key_matches`, `key_char` and the help (keys column and the hint's closing keys) read the effective bindings. While the
+  window waits for a key the executable's own F11 / Ctrl+F1 are not acted on (`GameApp::key_capture_active`).
+- **Classic** keeps the original's keys: the app never activates the overrides in a Classic run (they stay in the file),
+  and the window is not offered (`open_keybindings` is false). `--press keys` opens it for screenshots.
+
+**`--reset-settings`** (command line, every start mode): before anything reads the file, `openA4.json` is copied to
+`openA4.json.bak-<yyyymmdd-hhmmss>` next to it (local time; `-2`, `-3` ... when that name exists), then removed, so the run
+and the next ones start with the default options and key bindings (the first save writes a new file). The backup's path
+is logged at INFO and printed on stderr; without a settings file nothing is copied. A restart into Classic (KLASSISCH)
+does not repeat it.
 
 ## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
 

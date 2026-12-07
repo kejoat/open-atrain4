@@ -1,6 +1,8 @@
 #include "oa4/app/keymap.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <format>
 
 #include "oa4/core/log.hpp"
 
@@ -578,7 +580,7 @@ bool chord_matches(const KeyChord& chord, const ui::KeyInput& input) noexcept {
     }
     switch (chord.kind) {
         case ChordKind::key:
-            return input.key == chord.key;
+            return input.key == chord.key && (chord.key != ui::Key::function || input.ch == chord.ch);
         case ChordKind::characters: {
             if (input.key != ui::Key::character) {
                 return false;
@@ -594,17 +596,411 @@ bool chord_matches(const KeyChord& chord, const ui::KeyInput& input) noexcept {
 }
 
 bool key_matches(KeyAction action, const ui::KeyInput& input) noexcept {
-    return std::ranges::any_of(key_binding(action).chords,
-                               [&input](const KeyChord& c) { return chord_matches(c, input); });
+    const std::array<KeyChord, 4> chords = effective_chords(action);
+    return std::ranges::any_of(chords, [&input](const KeyChord& c) { return chord_matches(c, input); });
 }
 
 char key_char(KeyAction action) noexcept {
-    for (const KeyChord& c : key_binding(action).chords) {
+    for (const KeyChord& c : effective_chords(action)) {
         if (c.kind == ChordKind::characters) {
             return c.ch;
         }
     }
     return 0;
+}
+
+namespace {
+
+constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_keys",
+                                                                   "map_scroll_digits",
+                                                                   "satellite",
+                                                                   "wheel_map",
+                                                                   "wheel_sideways",
+                                                                   "drag_map",
+                                                                   "edge_scroll",
+                                                                   "split_drag",
+                                                                   "level_wheel",
+                                                                   "tool_drag",
+                                                                   "tool_end",
+                                                                   "tool_variant",
+                                                                   "super_project_turn",
+                                                                   "remove_held",
+                                                                   "remove_click",
+                                                                   "build_over",
+                                                                   "level_keys",
+                                                                   "menu_left",
+                                                                   "menu_bottom",
+                                                                   "menu_system",
+                                                                   "cancel",
+                                                                   "left_click_key",
+                                                                   "right_click_key",
+                                                                   "pointer_keys",
+                                                                   "message_close",
+                                                                   "text_type",
+                                                                   "question_answer",
+                                                                   "entry_step",
+                                                                   "rule_pin",
+                                                                   "page_scroll",
+                                                                   "volume_effects",
+                                                                   "mod_toggle",
+                                                                   "mod_move",
+                                                                   "mod_buttons",
+                                                                   "mod_back",
+                                                                   "video_skip",
+                                                                   "fast_forward",
+                                                                   "turbo",
+                                                                   "fast_forward_end",
+                                                                   "speed_wheel_menu",
+                                                                   "speed_wheel_window",
+                                                                   "help",
+                                                                   "help_scroll",
+                                                                   "fullscreen",
+                                                                   "diagnostics",
+                                                                   "free_mouse",
+                                                                   "list_wheel",
+                                                                   "form_skip"};
+
+// The active overrides (the app sets them from the settings; empty = the table). One per action.
+std::array<std::optional<KeyChord>, kKeyActionCount> g_override{};
+
+struct KeyName {
+    ui::Key key;
+    std::string_view text;
+    std::string_view de;
+    std::string_view en;
+};
+constexpr std::array kKeyNames{KeyName{ui::Key::enter, "enter", "EINGABE", "ENTER"},
+                               KeyName{ui::Key::escape, "escape", "ESC", "ESC"},
+                               KeyName{ui::Key::backspace, "backspace", "RÜCK", "BACKSPACE"},
+                               KeyName{ui::Key::insert, "insert", "EINFG", "INSERT"},
+                               KeyName{ui::Key::del, "delete", "ENTF", "DELETE"},
+                               KeyName{ui::Key::up, "up", "PFEIL HOCH", "UP"},
+                               KeyName{ui::Key::down, "down", "PFEIL RUNTER", "DOWN"},
+                               KeyName{ui::Key::left, "left", "PFEIL LINKS", "LEFT"},
+                               KeyName{ui::Key::right, "right", "PFEIL RECHTS", "RIGHT"},
+                               KeyName{ui::Key::home, "home", "POS1", "HOME"},
+                               KeyName{ui::Key::end, "end", "ENDE", "END"},
+                               KeyName{ui::Key::page_up, "pageup", "BILD AUF", "PAGE UP"},
+                               KeyName{ui::Key::page_down, "pagedown", "BILD AB", "PAGE DOWN"}};
+
+const KeyName* key_name_of(ui::Key key) noexcept {
+    const auto it = std::ranges::find(kKeyNames, key, &KeyName::key);
+    return it == kKeyNames.end() ? nullptr : &*it;
+}
+
+// Right Shift counts as Shift when keys are compared with each other.
+std::uint8_t plain_mods(std::uint8_t mods) noexcept {
+    if ((mods & m::right_shift) != 0) {
+        mods = static_cast<std::uint8_t>((mods | m::shift) & ~m::right_shift);
+    }
+    return mods;
+}
+
+bool same_chord(const KeyChord& a, const KeyChord& b) noexcept {
+    return a.kind == b.kind && a.key == b.key && a.ch == b.ch && a.ch_last == b.ch_last && a.mods == b.mods &&
+           a.pointer == b.pointer;
+}
+
+bool is_key_chord(const KeyChord& c) noexcept {
+    return c.kind == ChordKind::key || c.kind == ChordKind::characters || c.kind == ChordKind::arrows;
+}
+
+// True when one key press can match both chords.
+bool chords_collide(const KeyChord& a, const KeyChord& b) noexcept {
+    if (!is_key_chord(a) || !is_key_chord(b) || plain_mods(a.mods) != plain_mods(b.mods)) {
+        return false;
+    }
+    if (a.kind == ChordKind::arrows || b.kind == ChordKind::arrows) {
+        const KeyChord& other = a.kind == ChordKind::arrows ? b : a;
+        return other.kind == ChordKind::arrows || (other.kind == ChordKind::key && is_arrow(other.key));
+    }
+    if (a.kind != b.kind) {
+        return false;
+    }
+    if (a.kind == ChordKind::key) {
+        return a.key == b.key && (a.key != ui::Key::function || a.ch == b.ch);
+    }
+    const char a_last = a.ch_last != 0 ? a.ch_last : a.ch;
+    const char b_last = b.ch_last != 0 ? b.ch_last : b.ch;
+    return a.ch <= b_last && b.ch <= a_last;
+}
+
+}  // namespace
+
+std::string_view key_action_id(KeyAction action) noexcept {
+    return kActionIds.at(static_cast<std::size_t>(action));
+}
+
+std::optional<KeyAction> key_action_from_id(std::string_view id) noexcept {
+    const auto it = std::ranges::find(kActionIds, id);
+    if (it == kActionIds.end()) {
+        return std::nullopt;
+    }
+    return static_cast<KeyAction>(it - kActionIds.begin());
+}
+
+bool key_rebindable(KeyAction action) noexcept {
+    switch (action) {
+        case KeyAction::help:
+        case KeyAction::fullscreen:
+        case KeyAction::diagnostics:
+        case KeyAction::tool_variant:
+        case KeyAction::super_project_turn:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool key_char_only(KeyAction action) noexcept {
+    return action == KeyAction::tool_variant || action == KeyAction::super_project_turn;
+}
+
+std::string chord_to_text(const KeyChord& chord) {
+    std::string out;
+    if ((chord.mods & m::ctrl) != 0) {
+        out += "ctrl+";
+    }
+    if ((chord.mods & m::alt) != 0) {
+        out += "alt+";
+    }
+    if ((chord.mods & (m::shift | m::right_shift)) != 0) {
+        out += "shift+";
+    }
+    switch (chord.kind) {
+        case ChordKind::characters:
+            out += chord.ch == ' ' ? std::string{"space"} : std::string(1, chord.ch);
+            break;
+        case ChordKind::key:
+            if (chord.key == ui::Key::f1 || chord.key == ui::Key::f11) {
+                out += chord.key == ui::Key::f1 ? "f1" : "f11";
+            } else if (chord.key == ui::Key::function) {
+                out += std::format("f{}", static_cast<int>(chord.ch));
+            } else if (const KeyName* n = key_name_of(chord.key)) {
+                out += n->text;
+            }
+            break;
+        default:
+            break;
+    }
+    return out;
+}
+
+std::optional<KeyChord> chord_from_text(std::string_view text) {
+    KeyChord c;
+    while (true) {
+        const auto plus = text.find('+');
+        if (plus == std::string_view::npos || plus == 0 || plus + 1 >= text.size()) {
+            break;  // a lone '+' is the key itself
+        }
+        const std::string_view mod = text.substr(0, plus);
+        if (mod == "ctrl") {
+            c.mods |= m::ctrl;
+        } else if (mod == "alt") {
+            c.mods |= m::alt;
+        } else if (mod == "shift") {
+            c.mods |= m::shift;
+        } else {
+            return std::nullopt;
+        }
+        text.remove_prefix(plus + 1);
+    }
+    if (text.empty()) {
+        return std::nullopt;
+    }
+    if (text == "space") {
+        c.kind = ChordKind::characters;
+        c.ch = ' ';
+        return c;
+    }
+    if (text.size() == 1) {
+        const auto ch = static_cast<unsigned char>(text[0]);
+        if (ch <= 0x20 || ch >= 0x7F || std::isupper(ch) != 0) {
+            return std::nullopt;
+        }
+        c.kind = ChordKind::characters;
+        c.ch = text[0];
+        return c;
+    }
+    if (const auto it = std::ranges::find(kKeyNames, text, &KeyName::text); it != kKeyNames.end()) {
+        c.kind = ChordKind::key;
+        c.key = it->key;
+        return c;
+    }
+    if (text[0] == 'f' && text.size() <= 3 && std::isdigit(static_cast<unsigned char>(text[1])) != 0) {
+        int n = 0;
+        for (const char d : text.substr(1)) {
+            if (std::isdigit(static_cast<unsigned char>(d)) == 0) {
+                return std::nullopt;
+            }
+            n = n * 10 + (d - '0');
+        }
+        if (n < 1 || n > 12) {
+            return std::nullopt;
+        }
+        c.kind = ChordKind::key;
+        c.key = n == 1 ? ui::Key::f1 : n == 11 ? ui::Key::f11 : ui::Key::function;
+        c.ch = c.key == ui::Key::function ? static_cast<char>(n) : '\0';
+        return c;
+    }
+    return std::nullopt;
+}
+
+std::optional<KeyChord> chord_from_input(const ui::KeyInput& input) noexcept {
+    KeyChord c;
+    c.mods = static_cast<std::uint8_t>(mods_of(input) & ~m::right_shift);
+    if (input.key == ui::Key::character) {
+        const auto ch = static_cast<unsigned char>(input.ch);
+        if (ch < 0x20 || ch >= 0x7F) {
+            return std::nullopt;
+        }
+        c.kind = ChordKind::characters;
+        c.ch = input.ch;
+        return c;
+    }
+    if (input.key == ui::Key::other) {
+        return std::nullopt;
+    }
+    c.kind = ChordKind::key;
+    c.key = input.key;
+    c.ch = input.key == ui::Key::function ? input.ch : '\0';
+    return c;
+}
+
+std::string chord_label(const KeyChord& chord, Language language) {
+    const bool de = language == Language::de;
+    std::string out;
+    const auto add = [&out](std::string_view part) {
+        out += part;
+        out += " + ";
+    };
+    if ((chord.mods & m::ctrl) != 0) {
+        add(de ? "STRG" : "CTRL");
+    }
+    if ((chord.mods & m::alt) != 0) {
+        add("ALT");
+    }
+    if ((chord.mods & (m::shift | m::right_shift)) != 0) {
+        add(de ? "UMSCHALT" : "SHIFT");
+    }
+    if (chord.kind == ChordKind::characters) {
+        if (chord.ch == ' ') {
+            out += de ? "LEERTASTE" : "SPACE";
+        } else {
+            out += static_cast<char>(std::toupper(static_cast<unsigned char>(chord.ch)));
+        }
+    } else if (chord.key == ui::Key::f1) {
+        out += "F1";
+    } else if (chord.key == ui::Key::f11) {
+        out += "F11";
+    } else if (chord.key == ui::Key::function) {
+        out += std::format("F{}", static_cast<int>(chord.ch));
+    } else if (const KeyName* n = key_name_of(chord.key)) {
+        out += de ? n->de : n->en;
+    }
+    return out;
+}
+
+void set_key_overrides(const KeyOverrideMap& overrides) {
+    g_override.fill(std::nullopt);
+    for (const auto& [id, text] : overrides) {
+        const std::optional<KeyAction> action = key_action_from_id(id);
+        if (!action || !key_rebindable(*action)) {
+            OA4_LOG_WARN("app", "key binding '{}' ignored: not a rebindable action", id);
+            continue;
+        }
+        const std::optional<KeyChord> chord = chord_from_text(text);
+        if (!chord || (key_char_only(*action) && (chord->kind != ChordKind::characters || chord->mods != 0))) {
+            OA4_LOG_WARN("app", "key binding '{}' = '{}' ignored: not a key this action can take", id, text);
+            continue;
+        }
+        g_override.at(static_cast<std::size_t>(*action)) = *chord;
+    }
+}
+
+std::array<KeyChord, 4> effective_chords(KeyAction action) noexcept {
+    const std::optional<KeyChord>& o = g_override.at(static_cast<std::size_t>(action));
+    if (!o) {
+        return key_binding(action).chords;
+    }
+    std::array<KeyChord, 4> out{};
+    out[0] = *o;
+    if (key_char_only(action)) {
+        out[1] = *o;  // the handlers of the character actions also take the Shift variant (the other direction)
+        out[1].mods = m::shift;
+    }
+    return out;
+}
+
+bool key_overridden(KeyAction action) noexcept {
+    return g_override.at(static_cast<std::size_t>(action)).has_value();
+}
+
+std::string key_label(KeyAction action, Language language) {
+    const std::optional<KeyChord>& o = g_override.at(static_cast<std::size_t>(action));
+    if (o) {
+        return chord_label(*o, language);
+    }
+    const KeyBinding& b = key_binding(action);
+    return std::string{language == Language::de ? b.keys_de : b.keys_en};
+}
+
+std::optional<KeyAction> key_conflict(KeyAction action, const KeyChord& chord) noexcept {
+    const KeyContext mine = key_binding(action).context;
+    for (const KeyBinding& b : kBindings) {
+        if (b.action == action) {
+            continue;
+        }
+        if (b.context != mine && b.context != KeyContext::anywhere && mine != KeyContext::anywhere) {
+            continue;
+        }
+        const std::array<KeyChord, 4> theirs = effective_chords(b.action);
+        if (std::ranges::any_of(theirs, [&chord](const KeyChord& c) { return chords_collide(chord, c); })) {
+            return b.action;
+        }
+    }
+    return std::nullopt;
+}
+
+RebindOutcome rebind_key(KeyOverrideMap& overrides, KeyAction action, const ui::KeyInput& input) {
+    if (!key_rebindable(action)) {
+        return {RebindResult::not_rebindable};
+    }
+    std::optional<KeyChord> chord = chord_from_input(input);
+    // Esc cancels the capture; the character actions take a plain letter or digit only.
+    const bool plain_char = chord && chord->kind == ChordKind::characters && chord->mods == 0 &&
+                            std::isalnum(static_cast<unsigned char>(chord->ch)) != 0;
+    if (!chord || (chord->kind == ChordKind::key && chord->key == ui::Key::escape) ||
+        (key_char_only(action) && !plain_char)) {
+        return {RebindResult::bad_key};
+    }
+    if (const std::optional<KeyAction> other = key_conflict(action, *chord)) {
+        OA4_LOG_INFO("app", "key {} refused for {}: taken by {}", chord_to_text(*chord), key_action_id(action),
+                     key_action_id(*other));
+        return {RebindResult::conflict, *other};
+    }
+    const KeyBinding& table = key_binding(action);
+    const auto count = std::ranges::count_if(table.chords, [](const KeyChord& c) { return c.kind != ChordKind::none; });
+    const bool is_default =
+        key_char_only(action) ? same_chord(*chord, table.chords[0]) : count == 1 && same_chord(*chord, table.chords[0]);
+    if (is_default) {
+        overrides.erase(std::string{key_action_id(action)});
+    } else {
+        overrides[std::string{key_action_id(action)}] = chord_to_text(*chord);
+    }
+    set_key_overrides(overrides);
+    OA4_LOG_INFO("app", "key of {} is now {}", key_action_id(action), chord_to_text(*chord));
+    return {RebindResult::ok};
+}
+
+void reset_key(KeyOverrideMap& overrides, KeyAction action) {
+    overrides.erase(std::string{key_action_id(action)});
+    set_key_overrides(overrides);
+}
+
+void reset_all_keys(KeyOverrideMap& overrides) {
+    overrides.clear();
+    set_key_overrides(overrides);
 }
 
 }  // namespace oa4::app

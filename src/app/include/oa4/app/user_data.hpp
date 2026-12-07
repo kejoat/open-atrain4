@@ -161,7 +161,10 @@ struct Settings {
     bool editor_expert = false;           // map editor expert mode (#71); off = the simple mode for players
     int zoom = 0;  // whole-number zoom of the map screen canvas; 0 = automatic (render::auto_zoom)
     Extras extras{};
-    ModChoices mods{};         // System > Mods
+    ModChoices mods{};  // System > Mods
+    // The player's own keys (#212, openA4.json "keys": action id -> chord text, only what differs from the table in
+    // keymap.hpp). Not used in a Classic run.
+    std::map<std::string, std::string> key_overrides{};
     sim::RuleOptions rules{};  // bug fixes and tweaks chosen for the next new game (all off = original rules)
     FixesProfile fixes_profile = FixesProfile::custom;  // the Patches page choice behind rules' fix switches
     // Sound (package G12, ui.md 18), remake section of the Optionen window: 0..100, 0 = off (effects 0 is the
@@ -212,5 +215,11 @@ void keep_stored_classic_choice(Settings& to_store, const Settings& stored);
 // Reads openA4.json; a missing file gives the defaults (found = false), a malformed one the defaults with a warning.
 [[nodiscard]] Settings load_settings(const std::filesystem::path& file, bool& found);
 bool save_settings(const std::filesystem::path& file, const Settings& settings, std::string* error);
+// --reset-settings: copies `file` to "<file name>.bak-<local time yyyymmdd-hhmmss>" next to it ("-2", "-3" ... when
+// that name exists) and removes it, so the next load gives the default settings and bindings. Returns the backup's path
+// (empty and logged when there is no file or it cannot be copied; then the file is left as it is). `stamp` replaces the
+// time (tests; empty = now).
+[[nodiscard]] std::filesystem::path backup_and_reset_settings(const std::filesystem::path& file,
+                                                              std::string_view stamp = {});
 
 }  // namespace oa4::app

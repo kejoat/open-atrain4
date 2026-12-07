@@ -7797,3 +7797,166 @@ TEST_CASE("land tool: two clicks on a free and on an owned lot keep the Umsatz b
         CHECK_FALSE(a.modal_open());
         CHECK_FALSE(a.open_help());
     }
+    namespace {
+
+    // Optionen > TASTENBELEGUNG (#212): the id of the button (the last one of the Modern layout).
+    constexpr std::uint16_t kOptKeybindings = app::kOptionsKeys;
+
+    // Opens Optionen and the keybindings window from the title menu (640 x 480).
+    void open_keybindings_from_options(app::GameApp& a) {
+        a.set_canvas({640, 480});
+        click(a, menu_item(2));
+        REQUIRE(a.window_name() == "options");
+        const render::Point o = opt_origin({640, 480});
+        a.wheel(0, -10, false, {o.x + 300, o.y + 40});  // to the end: the button is the last row
+        click(a, opt_at(o, kOptKeybindings, opt_end({640, 480})));
+        REQUIRE(a.keybindings().is_open());
+    }
+
+    // Scrolls the keybindings window until the row of `action` is in sight; its centre on the canvas.
+    render::Point keybind_row(app::GameApp& a, app::KeyAction action) {
+        for (int i = 0; i < 60 && a.keybindings().row_box(action).w == 0; ++i) {
+            press_key(a, {.key = ui::Key::page_down});
+        }
+        const render::Rect b = a.keybindings().row_box(action);
+        REQUIRE(b.w > 0);
+        return {a.keybindings().rect().x + b.x + 40, a.keybindings().rect().y + b.y + 8};
+    }
+
+    // The row's RESET button.
+    render::Point keybind_reset(app::GameApp& a, app::KeyAction action) {
+        const render::Point row = keybind_row(a, action);
+        return {a.keybindings().rect().x + 550, row.y};
+    }
+
+    }  // namespace
+
+    TEST_CASE("keybindings (#212): Optionen opens the window, a row is rebound by its next key, help follows",
+              "[app][keys][keybindings][options]") {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        open_keybindings_from_options(a);
+        CHECK(a.modal_open());
+        CHECK(a.keybindings().rect().h <= 480 - 32);
+        CHECK(a.keybindings().scrolls());
+        CHECK(a.keybindings().status() == app::KeybindStatus::none);
+
+        // Wheel and arrows scroll like the help.
+        a.wheel(0, -1, false, {320, 240});
+        CHECK(a.keybindings().top() == 1);
+        press_key(a, {.key = ui::Key::end});
+        CHECK(a.keybindings().top() == a.keybindings().line_count() - a.keybindings().visible());
+        press_key(a, {.key = ui::Key::home});
+        CHECK(a.keybindings().top() == 0);
+
+        // A row of the help: click, the window waits, F2 is taken (the help's second key H goes with it).
+        click(a, keybind_row(a, app::KeyAction::help));
+        CHECK(a.keybindings().capturing());
+        CHECK(a.key_capture_active());
+        press_key(a, {.key = ui::Key::function, .ch = 2});
+        CHECK_FALSE(a.keybindings().capturing());
+        CHECK(a.keybindings().status() == app::KeybindStatus::saved);
+        CHECK(a.settings().key_overrides == app::KeyOverrideMap{{"help", "f2"}});
+        CHECK(a.keybindings().is_open());
+        press_key(a, {.key = ui::Key::escape});  // closes the window, Optionen stays
+        CHECK_FALSE(a.keybindings().is_open());
+        CHECK(a.window_name() == "options");
+
+        // The router uses it: F2 opens the help, F1 and H do not.
+        press_key(a, {.key = ui::Key::f1});
+        CHECK_FALSE(a.help().is_open());
+        press_key(a, {.key = ui::Key::character, .ch = 'h'});
+        CHECK_FALSE(a.help().is_open());
+        press_key(a, {.key = ui::Key::function, .ch = 2});
+        REQUIRE(a.help().is_open());
+        // The help shows the current key (its list) and names it in the hint.
+        const std::vector<app::HelpLine> lines = app::help_lines(a.language());
+        CHECK(std::ranges::find(lines, std::string{"F2"}, &app::HelpLine::keys) != lines.end());
+        press_key(a, {.key = ui::Key::function, .ch = 2});
+        CHECK_FALSE(a.help().is_open());
+    }
+
+    TEST_CASE("keybindings (#212): a taken key is refused and named, Esc cancels, fixed rows say so",
+              "[app][keys][keybindings][options]") {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        open_keybindings_from_options(a);
+        click(a, keybind_row(a, app::KeyAction::help));
+        REQUIRE(a.keybindings().capturing());
+        press_key(a, {.key = ui::Key::character, .ch = 'e'});  // E steps the level in the tools
+        CHECK(a.keybindings().status() == app::KeybindStatus::conflict);
+        CHECK(a.keybindings().capturing());  // still waiting for another key
+        CHECK(a.settings().key_overrides.empty());
+        press_key(a, {.key = ui::Key::escape});  // cancels the waiting, not the window
+        CHECK_FALSE(a.keybindings().capturing());
+        CHECK(a.keybindings().is_open());
+        CHECK(a.settings().key_overrides.empty());
+        // F11 and Ctrl+F1 are keys here, not the window's and diagnostics' (the executable checks key_capture_active).
+        click(a, keybind_row(a, app::KeyAction::fullscreen));
+        CHECK(a.key_capture_active());
+        press_key(a, {.key = ui::Key::f11});
+        CHECK(a.settings().key_overrides.empty());  // F11 is its own key: no change
+        CHECK_FALSE(a.key_capture_active());
+        // A row of the original's keys (the satellite, Ctrl+S) cannot be rebound.
+        click(a, keybind_row(a, app::KeyAction::satellite));
+        CHECK(a.keybindings().status() == app::KeybindStatus::fixed_row);
+        CHECK_FALSE(a.keybindings().capturing());
+        // A right click closes the window.
+        click(a, {a.keybindings().rect().x + 300, a.keybindings().rect().y + 100}, ui::Button::right);
+        CHECK_FALSE(a.keybindings().is_open());
+    }
+
+    TEST_CASE("keybindings (#212): RESET puts one key back, ALLE ZURUECK all of them",
+              "[app][keys][keybindings][options]") {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        open_keybindings_from_options(a);
+        for (const auto& [action, key] :
+             {std::pair{app::KeyAction::help, ui::KeyInput{.key = ui::Key::function, .ch = 2}},
+              std::pair{app::KeyAction::fullscreen, ui::KeyInput{.key = ui::Key::function, .ch = 5}}}) {
+            click(a, keybind_row(a, action));
+            press_key(a, key);
+        }
+        CHECK(a.settings().key_overrides.size() == 2);
+        click(a, keybind_reset(a, app::KeyAction::help));  // the row's own button
+        CHECK(a.settings().key_overrides == app::KeyOverrideMap{{"fullscreen", "f5"}});
+        CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));
+        // RESET ALL: left of OK in the footer.
+        const render::Rect r = a.keybindings().rect();
+        const std::int32_t foot = 30 + static_cast<std::int32_t>(a.keybindings().visible()) * 16 + 3;
+        click(a, {r.x + r.w - 16 - 64 - 8 - 64, r.y + foot + 9 + 11});
+        CHECK(a.settings().key_overrides.empty());
+        CHECK(app::key_matches(app::KeyAction::fullscreen, {.key = ui::Key::f11}));
+        CHECK(a.keybindings().status() == app::KeybindStatus::saved);
+        click(a, {r.x + r.w - 16 - 32, r.y + foot + 9 + 11});  // OK
+        CHECK_FALSE(a.keybindings().is_open());
+    }
+
+    TEST_CASE(
+        "keybindings (#212): stored overrides apply at start, Classic keeps the original keys and offers no window",
+        "[app][keys][keybindings][classic]") {
+        Fixture fx;
+        app::Settings modern;
+        modern.key_overrides = {{"help", "f2"}};
+        {
+            app::GameApp a(fx.resources(), fx.config(), modern);
+            a.set_canvas({640, 480});
+            press_key(a, {.key = ui::Key::f1});
+            CHECK_FALSE(a.help().is_open());
+            press_key(a, {.key = ui::Key::function, .ch = 2});
+            CHECK(a.help().is_open());
+            CHECK(a.open_keybindings());
+            CHECK(a.keybindings().is_open());
+        }
+        CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));  // the app leaves no override behind
+        app::Settings classic = modern;
+        classic.extras.classic_canvas = true;
+        app::GameApp c(fx.resources(), fx.config(), classic);
+        c.set_canvas({640, 480});
+        CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));
+        CHECK_FALSE(app::key_matches(app::KeyAction::help, {.key = ui::Key::function, .ch = 2}));
+        CHECK_FALSE(app::key_overridden(app::KeyAction::help));
+        CHECK_FALSE(c.open_keybindings());
+        CHECK_FALSE(c.keybindings().is_open());
+        CHECK(c.settings().key_overrides == modern.key_overrides);  // not lost: the next Modern run has them
+    }

@@ -113,7 +113,10 @@ ui::KeyInput translate_key(const platform::KeyEvent& k, bool shift_left, bool sh
             out.key = Key::up;
             break;
         default:
-            if (k.keycode >= 0x20 && k.keycode < 0x7F) {
+            if (k.keycode >= platform::keys::f_first && k.keycode <= platform::keys::f_last) {
+                out.key = Key::function;  // F1 and F11 are matched above
+                out.ch = static_cast<char>(k.keycode - platform::keys::f_first + 1);
+            } else if (k.keycode >= 0x20 && k.keycode < 0x7F) {
                 out.key = Key::character;
                 out.ch = static_cast<char>(std::tolower(static_cast<int>(k.keycode)));
             }

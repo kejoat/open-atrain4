@@ -149,7 +149,7 @@ void print_usage(std::FILE* stream) {
         "                      options, bugfixes, tweaks, mods, info, speed, pause, new_game, load, save (the\n"
         "                      System menu's list windows, on the title or in a game), dual (split view on),\n"
         "                      triple (Modern: three map views where they fit, #187), help (the key help of\n"
-        "                      Modern), or a window of the window registry by name\n"
+        "                      Modern), keys (its keybindings window), or a window of the window registry by name\n"
         "                      (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
         "  --frames <n>        exit after n frames\n"
         "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
@@ -163,6 +163,8 @@ void print_usage(std::FILE* stream) {
         "                      KLASSISCH / CLASSIC starts the game again this way)\n"
         "  --no-intro          do not play the intro videos (this run)\n"
         "  --skip-registration skip the registration form (ACCRED) after the first intro video list, also in Classic\n"
+        "  --reset-settings    start with the default settings and key bindings: the current openA4.json is first\n"
+        "                      copied to openA4.json.bak-<yyyymmdd-hhmmss> next to it (path in the log), then removed\n"
         "  --no-videos         do not play the CD's videos (intro, win/lose); Esc skips a list, Space a video\n"
         "  --no-news-anims     news show only the newspaper, no RE_*.FLC animation (the original's /NV, this run)\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
@@ -186,6 +188,7 @@ struct Options {
     bool no_audio = false;
     bool no_videos = false;          // --no-videos: neither the intro nor the win/lose videos
     bool skip_registration = false;  // --skip-registration
+    bool reset_settings = false;     // --reset-settings: back up openA4.json, start with the defaults (#212)
     bool no_intro = false;  // --no-intro, or back on the title from the map editor: the intro has played already
     bool editor = false;
     fs::path editor_folder;
@@ -268,6 +271,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.skip_registration = true;
         } else if (arg == "--no-intro") {
             o.no_intro = true;
+        } else if (arg == "--reset-settings") {
+            o.reset_settings = true;
         } else if (arg == "--no-news-anims") {
             o.no_news_anims = true;
         } else if (arg == "--fullscreen") {
@@ -323,7 +328,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
-            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 23> kNames{
+            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 24> kNames{
                 {{"system", c::system},
                  {"sales", c::sales},
                  {"report", c::report},
@@ -346,7 +351,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"load", sm::load_game},
                  {"save", sm::save_game},
                  {"dual", oa4::app::panel::dual_on},
-                 {"help", c::help}}};
+                 {"help", c::help},
+                 {"keys", c::keybindings}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
             if (v == "triple") {
@@ -1111,11 +1117,12 @@ private:
             return;
         }
         // The executable's own keys come from the key table too (keymap.hpp); F1 and H go on to the app (the help).
-        if (oa4::app::key_matches(oa4::app::KeyAction::fullscreen, input)) {
+        const bool capturing = app_.key_capture_active();  // the keybindings window takes F11 and Ctrl+F1 as a key
+        if (!capturing && oa4::app::key_matches(oa4::app::KeyAction::fullscreen, input)) {
             app_.toggle_fullscreen();  // stored; sync_display switches the window in the next frame
             return;
         }
-        if (oa4::app::key_matches(oa4::app::KeyAction::diagnostics, input)) {
+        if (!capturing && oa4::app::key_matches(oa4::app::KeyAction::diagnostics, input)) {
             overlay_ = !overlay_;
             return;
         }
@@ -1559,6 +1566,12 @@ int run(std::span<const std::string_view> args, std::span<const std::string> own
                              }
                              return info;
                          }});
+    if (o.reset_settings && use_user_dir) {
+        const fs::path backup = oa4::app::backup_and_reset_settings(dirs.config_file());
+        if (!backup.empty()) {
+            print(stderr, "openA4: settings backed up to " + backup.string() + "\n");
+        }
+    }
     int result = kExitError;
     AfterGame after;
     try {

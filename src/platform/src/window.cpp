@@ -21,6 +21,7 @@ static_assert(keys::enter == SDLK_RETURN);
 static_assert(keys::space == SDLK_SPACE);
 static_assert(keys::f1 == SDLK_F1);
 static_assert(keys::f11 == SDLK_F11);
+static_assert(keys::f_first == SDLK_F1 && keys::f_last == SDLK_F12);
 static_assert(keys::ascii('t') == SDLK_T);
 static_assert(keys::ascii('0') == SDLK_0);
 

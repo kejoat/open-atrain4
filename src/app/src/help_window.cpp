@@ -61,7 +61,7 @@ std::vector<HelpLine> help_lines(Language language) {
         const std::vector<std::string> text = help_text_lines(to_game_text(de ? b.text_de : b.text_en));
         for (std::size_t i = 0; i < text.size(); ++i) {
             out.push_back({.kind = i == 0 ? HelpLine::Kind::binding : HelpLine::Kind::more,
-                           .keys = i == 0 ? to_game_text(de ? b.keys_de : b.keys_en) : std::string{},
+                           .keys = i == 0 ? to_game_text(key_label(b.action, language)) : std::string{},
                            .text = text[i]});
         }
     }
@@ -80,6 +80,12 @@ std::vector<std::string> help_hint(Language language) {
     std::vector<std::string> out;
     for (const Tr& t : lines) {
         out.push_back(to_small_text(to_game_text(tr(language, t))));
+    }
+    if (key_overridden(KeyAction::help)) {  // the player's own key (#212) instead of "F1, H"
+        const bool de = language == Language::de;
+        const std::string close = std::string{de ? "SCHLIESSEN: ESC, RECHTSKLICK, " : "CLOSE: ESC, RIGHT CLICK, "} +
+                                  key_label(KeyAction::help, language) + (de ? " ODER OK" : " OR OK");
+        out.back() = to_small_text(to_game_text(close));
     }
     return out;
 }

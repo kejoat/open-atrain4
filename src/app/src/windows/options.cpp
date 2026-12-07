@@ -152,9 +152,9 @@ Place rest_cell(int cell) {
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
 
-// GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180).
+// GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK.
 Place graphics_place(int i) {
-    const int slot = i == 0 ? 2 * kGraphicsRow : 2 * (kGraphicsRow + 1) + i - 1;
+    const int slot = i == 0 ? 2 * kGraphicsRow : i == 3 ? 2 * kGraphicsRow + 1 : 2 * (kGraphicsRow + 1) + i - 1;
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
 
@@ -345,6 +345,14 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
         records.push_back(rec('6', {p.x + std::max(4, (p.w - caption_width(caption)) / 2), p.y + 3}, caption));
         records.push_back(rec('B', {p.x, p.y + p.buttons, p.w, kButtonH}, drops[i].second));
     }
+    // TASTENBELEGUNG (#212): the right cell of the GRAFIK row, after the graphics ids (kOptionsKeys).
+    const Place keys = graphics_place(3);
+    const std::string keys_caption = to_small_text(to_game_text(lang == Language::de ? "TASTEN" : "KEYS"));
+    records.push_back(rec('D', {keys.x, keys.y, keys.w, kBarH}));
+    records.push_back(
+        rec('6', {keys.x + std::max(4, (keys.w - caption_width(keys_caption)) / 2), keys.y + 3}, keys_caption));
+    records.push_back(rec('B', {keys.x, keys.y + keys.buttons, keys.w, kButtonH},
+                          to_game_text(lang == Language::de ? "TASTENBELEGUNG" : "KEYBINDINGS")));
     return records;
 }
 
@@ -511,6 +519,10 @@ public:
             case kScrollUp:
             case kScrollDown:
                 scroll(ctx, code == kScrollUp ? -1 : 1);
+                return Step::keep;
+            case kOptionsKeys:
+                OA4_LOG_INFO("app", "option TASTENBELEGUNG pressed");
+                sys_->open_keybindings();
                 return Step::keep;
             default:
                 if (code >= kMusicFirst && code <= kMusicLast) {

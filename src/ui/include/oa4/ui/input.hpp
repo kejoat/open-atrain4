@@ -46,14 +46,16 @@ enum class Key : std::uint8_t {
     end,
     page_up,
     page_down,
-    f1,     // remake keys (the in-game help, the diagnostics overlay; app/keymap.hpp): no effect in the poll
-    f11,    // full screen (handled by the executable)
-    other,  // other function keys etc.: no effect
+    f1,        // remake keys (the in-game help, the diagnostics overlay; app/keymap.hpp): no effect in the poll
+    f11,       // full screen (handled by the executable)
+    function,  // F2..F10 and F12: `ch` holds the number (remake keys, rebindable; no effect in the poll)
+    other,     // other keys: no effect
 };
 
 struct KeyInput {
     Key key = Key::other;
-    char ch = 0;  // Key::character: the base character (letters in lower case, as the key is labelled)
+    char ch =
+        0;  // Key::character: the base character (letters in lower case, as the key is labelled); Key::function: n
     bool shift_left = false;
     bool shift_right = false;
     bool ctrl = false;

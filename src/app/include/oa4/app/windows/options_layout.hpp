@@ -44,6 +44,8 @@ inline constexpr std::uint16_t kOptionsFullscreen = 1047;
 inline constexpr std::uint16_t kOptionsWindowed = 1048;
 inline constexpr std::uint16_t kOptionsFormat = 1049;
 inline constexpr std::uint16_t kOptionsResolution = 1050;
+// TASTENBELEGUNG / KEYBINDINGS (#212): the right cell of the GRAFIK row, the last button of the page.
+inline constexpr std::uint16_t kOptionsKeys = 1051;
 
 // Window 93 of the German CD's A4.FMT (ui.md 17), the copy used when the player's file has none.
 [[nodiscard]] std::vector<formats::FmtRecord> options_builtin_records();

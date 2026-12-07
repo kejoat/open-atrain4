@@ -98,7 +98,7 @@ silently. `--headless` needs no display at all.
 
 ```text
 openA4 [--data <folder>] [--user-dir <dir>] [--new-game <map> | --load <slot>] [--speed 0..80] [--fullscreen] [--classic]
-       [--no-intro] [--skip-registration] [--no-videos] [--no-news-anims]
+       [--no-intro] [--skip-registration] [--no-videos] [--no-news-anims] [--reset-settings]
 openA4 --import <image|drive|folder> [--import ...] [--no-audio]
 openA4 --version
 ```
@@ -282,7 +282,10 @@ used). Missing files are named in an error window and in the log; nothing is eve
   keeps its fixed 640x480 canvas (the format is ignored). `--window` and headless runs keep their window size until the
   player picks a resolution.
 - Keys and mouse as in the original: right click = Esc, Alt-1..9 / Alt-S shortcuts, Right Shift + arrows scroll,
-  arrows move the cursor; F1 or H the key help (Modern), Ctrl+F1 diagnostics overlay, F11 fullscreen. The mouse wheel zooms the map (remake extra, not
+  arrows move the cursor; F1 or H the key help (Modern), Ctrl+F1 diagnostics overlay, F11 fullscreen. The key help's neighbour is Optionen > TASTENBELEGUNG / KEYBINDINGS (Modern, #212): rebind F1/H, F11, Ctrl+F1 and the tools' variant key (stored in `openA4.json` under `keys`, only the changes), reset one or all; Classic keeps the original's keys.
+  **`--reset-settings`** starts with the default options and key bindings: the current `openA4.json` is first copied to
+  `openA4.json.bak-<yyyymmdd-hhmmss>` next to it (path in the log at INFO and on stderr), then removed. Use it when a setting or
+  binding makes the game unusable. The mouse wheel zooms the map (remake extra, not
   in the Classic canvas): half size, full size, then 2x and 3x magnification (`openA4.json` `extras.magnify` = the
   highest level, 1..3).
 - **Player data** (ADR 0012): `%APPDATA%\OpenA4` (Linux `~/.local/share/OpenA4`) with `saves/SAV01..SAV10`

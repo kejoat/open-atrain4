@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <ctime>
 #include <format>
 #include <fstream>
 #include <iterator>
@@ -389,6 +390,16 @@ Settings load_settings(const fs::path& file, bool& found) {
         if (const save::Json* m = j.find("mods"); m != nullptr && m->is_object()) {
             s.mods = read_mod_choices(*m);
         }
+        if (const save::Json* k = j.find("keys"); k != nullptr && k->is_object()) {
+            for (std::size_t i = 0; i < k->keys().size(); ++i) {
+                const save::Json& v = k->items()[i];
+                if (v.kind() == save::Json::Kind::string) {
+                    s.key_overrides[k->keys()[i]] = v.as_string();  // checked when the table takes them (keymap.cpp)
+                } else {
+                    OA4_LOG_WARN("app", "settings: keys.{} ignored (not a text)", k->keys()[i]);
+                }
+            }
+        }
         OA4_LOG_INFO("app", "settings read from {}", file.string());
     } catch (const std::exception& e) {
         OA4_LOG_WARN("app", "settings file {} is malformed ({}); using defaults", file.string(), e.what());
@@ -571,6 +582,13 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("rules", std::move(r));
     j.set("fixes_profile", save::Json::string(std::string{fixes_profile_name(s.fixes_profile)}));
     j.set("mods", write_mod_choices(s.mods));
+    if (!s.key_overrides.empty()) {
+        save::Json keys = save::Json::object();
+        for (const auto& [id, chord] : s.key_overrides) {
+            keys.set(id, save::Json::string(chord));
+        }
+        j.set("keys", std::move(keys));
+    }
     std::error_code ec;
     if (file.has_parent_path()) {
         fs::create_directories(file.parent_path(), ec);
@@ -587,6 +605,45 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     }
     OA4_LOG_INFO("app", "settings written to {}", file.string());
     return true;
+}
+
+fs::path backup_and_reset_settings(const fs::path& file, std::string_view stamp) {
+    std::error_code ec;
+    if (!fs::is_regular_file(file, ec)) {
+        OA4_LOG_INFO("app", "--reset-settings: no settings file at {}, the defaults are used", file.string());
+        return {};
+    }
+    std::string when{stamp};
+    if (when.empty()) {
+        const std::time_t now = std::time(nullptr);
+        std::tm local{};
+#ifdef _WIN32
+        localtime_s(&local, &now);
+#else
+        localtime_r(&now, &local);
+#endif
+        std::array<char, 32> buf{};
+        std::strftime(buf.data(), buf.size(), "%Y%m%d-%H%M%S", &local);
+        when = buf.data();
+    }
+    fs::path backup = file;
+    backup += ".bak-" + when;
+    for (int n = 2; fs::exists(backup, ec); ++n) {  // two resets in one second keep both
+        backup = file;
+        backup += std::format(".bak-{}-{}", when, n);
+    }
+    fs::copy_file(file, backup, fs::copy_options::none, ec);
+    if (ec) {
+        OA4_LOG_ERROR("app", "--reset-settings: cannot back up {} to {}: {}; the settings are left as they are",
+                      file.string(), backup.string(), ec.message());
+        return {};
+    }
+    fs::remove(file, ec);
+    if (ec) {
+        OA4_LOG_ERROR("app", "--reset-settings: cannot remove {}: {}", file.string(), ec.message());
+    }
+    OA4_LOG_INFO("app", "--reset-settings: old settings saved to {}, starting with the defaults", backup.string());
+    return backup;
 }
 
 }  // namespace oa4::app

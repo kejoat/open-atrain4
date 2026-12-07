@@ -6,7 +6,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
+#include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 #include "oa4/app/texts.hpp"
@@ -125,6 +128,7 @@ enum class KeyAction : std::uint8_t {
     list_wheel,
     form_skip,
 };
+inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::form_skip) + 1;
 
 struct KeyBinding {
     KeyAction action = KeyAction::help;
@@ -145,6 +149,58 @@ struct KeyBinding {
 [[nodiscard]] const KeyBinding& key_binding(KeyAction action) noexcept;
 // The help's heading of `group` (UTF-8).
 [[nodiscard]] std::string_view key_group_title(KeyGroup group, Language language) noexcept;
+
+// ---- Own bindings (issue #212, Modern only) ----------------------------------------------------------------------
+// The player may give some actions another key (the keybindings window under Optionen). Only the overrides are stored
+// (openA4.json "keys": action id -> chord text, e.g. "help": "f2", "fullscreen": "ctrl+f11"); the table above stays the
+// default. key_matches, key_char and the help read the effective chords, so a handler that asks the table follows the
+// player's choice. The Classic run never has overrides (the app clears them), it keeps the original's keys.
+using KeyOverrideMap = std::map<std::string, std::string>;
+
+// The stable text id of an action ("help", "tool_variant", ...), as stored in the settings; and back.
+[[nodiscard]] std::string_view key_action_id(KeyAction action) noexcept;
+[[nodiscard]] std::optional<KeyAction> key_action_from_id(std::string_view id) noexcept;
+// True when `action` can be rebound: its handler asks the table (the others read the original's keys or the mouse and
+// are only listed).
+[[nodiscard]] bool key_rebindable(KeyAction action) noexcept;
+// A rebindable action that handles a character only (the poll's character codes): a plain letter or digit.
+[[nodiscard]] bool key_char_only(KeyAction action) noexcept;
+
+// A chord as text ("ctrl+shift+f5", "r", "pageup"), and back (nullopt = not a chord text).
+[[nodiscard]] std::string chord_to_text(const KeyChord& chord);
+[[nodiscard]] std::optional<KeyChord> chord_from_text(std::string_view text);
+// The chord of a key press; nullopt for a key with no chord (Key::other).
+[[nodiscard]] std::optional<KeyChord> chord_from_input(const ui::KeyInput& input) noexcept;
+// As the help shows a key: UTF-8, upper case ("STRG + F5" / "CTRL + F5").
+[[nodiscard]] std::string chord_label(const KeyChord& chord, Language language);
+
+// Makes `overrides` the active set (the previous one is dropped); unknown, non-rebindable or malformed entries are
+// ignored with a warning. An empty map = the table's defaults.
+void set_key_overrides(const KeyOverrideMap& overrides);
+// The chords `action` reacts to now: its override, else the table's.
+[[nodiscard]] std::array<KeyChord, 4> effective_chords(KeyAction action) noexcept;
+[[nodiscard]] bool key_overridden(KeyAction action) noexcept;
+// The keys of `action` as the help shows them: the override's label, else the table's text.
+[[nodiscard]] std::string key_label(KeyAction action, Language language);
+
+enum class RebindResult : std::uint8_t {
+    ok,
+    not_rebindable,  // the action reads the original's keys or the mouse
+    bad_key,         // no chord, Esc (cancels), or a key this action cannot take (character-only actions)
+    conflict,        // another action of the same context has the key (`other`)
+};
+struct RebindOutcome {
+    RebindResult result = RebindResult::ok;
+    KeyAction other = KeyAction::help;  // conflict: the action that has the key
+};
+// The action of another binding that has `chord` in a context `action` shares (the "anywhere" context shares all).
+[[nodiscard]] std::optional<KeyAction> key_conflict(KeyAction action, const KeyChord& chord) noexcept;
+// Gives `action` the key pressed in `input`: checks, then stores it in `overrides` (dropping the entry when it is the
+// table's own key again) and makes `overrides` the active set. Nothing changes on a refusal.
+RebindOutcome rebind_key(KeyOverrideMap& overrides, KeyAction action, const ui::KeyInput& input);
+// Back to the table's key for one action / for all (active set updated).
+void reset_key(KeyOverrideMap& overrides, KeyAction action);
+void reset_all_keys(KeyOverrideMap& overrides);
 
 // True when `input` is the key of `chord` with exactly its modifiers (key, characters, arrows; a held or pointer
 // chord never matches a key).

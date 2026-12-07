@@ -81,6 +81,7 @@ public:
     Settings& settings() override { return app_.settings_; }
     void settings_changed() override { app_.settings_changed(); }
     void set_speed(int speed) override { app_.set_speed(speed); }
+    void open_keybindings() override { static_cast<void>(app_.open_keybindings()); }
     SystemUiState& ui_state() override { return app_.system_state_; }
     [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const override {
         namespace sm = ui::system_menu;
@@ -467,6 +468,7 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
       new_fixes_profile_(settings.fixes_profile) {
     audio_->set_mod_sounds(res_.mod_sounds);
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
+    apply_key_overrides();
     announced_language_ = language();
     sync_texts();
     reset_flow();
@@ -474,6 +476,7 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
 }
 
 GameApp::~GameApp() {
+    set_key_overrides({});           // the key table is process-wide: the next app starts from its own settings
     ui::set_compact_money(nullptr);  // the process-wide printer choice ends with the app (frame_inner sets it)
 }
 
@@ -636,8 +639,8 @@ ui::InputRouter& GameApp::input() {
 }
 
 bool GameApp::modal_open() const noexcept {
-    return help_.is_open() || flow_.active() || windows_.is_open() || game_windows_.modal_open() || !notices_.empty() ||
-           picture_show_.is_open() || !mod_dialogs_.empty();
+    return help_.is_open() || keybind_.is_open() || flow_.active() || windows_.is_open() ||
+           game_windows_.modal_open() || !notices_.empty() || picture_show_.is_open() || !mod_dialogs_.empty();
 }
 
 std::size_t GameApp::pending_messages() const noexcept {
@@ -703,6 +706,7 @@ void GameApp::rebuild_desktop() {
     }
     windows_ = WindowHost{};
     help_.drop();
+    keybind_.drop();
     game_windows_.drop();
     view_cut_ = 0;
     reset_flow();
@@ -766,6 +770,7 @@ void GameApp::enter_title_screen() {
     }
     windows_ = WindowHost{};
     help_.drop();
+    keybind_.drop();
     game_windows_.drop();
     view_cut_ = 0;
     mod_dialogs_.clear();  // the ui scripts belong to the game that ended
@@ -1044,6 +1049,8 @@ void GameApp::press(std::uint16_t event_code) {
     }
     if (event_code == code::help) {
         static_cast<void>(open_help());
+    } else if (event_code == code::keybindings) {
+        static_cast<void>(open_keybindings());
     } else if (event_code == code::rule_info) {
         // Screenshots: the Patches page with its first fix pinned in the legend.
         open_rules(RuleMode::fixes);
@@ -1072,8 +1079,8 @@ void GameApp::press(std::uint16_t event_code) {
 void GameApp::key(const ui::KeyInput& key) {
     // H types a letter into a name, so there only F1 opens the help (the mods' number fields take digits only).
     const bool typing = game_windows_.top_name() == "text_input";
-    if (!help_.is_open() && !settings_.extras.classic_canvas && key_matches(KeyAction::help, key) &&
-        (key.key == ui::Key::f1 || !typing) && open_help()) {
+    if (!help_.is_open() && !keybind_.is_open() && !settings_.extras.classic_canvas &&
+        key_matches(KeyAction::help, key) && (key.key != ui::Key::character || !typing) && open_help()) {
         return;
     }
     input().key(key);
@@ -1094,6 +1101,29 @@ bool GameApp::open_help() {
     }
     armed_tool_ = 0;
     return help_.open(*desk_, language());
+}
+
+bool GameApp::open_keybindings() {
+    if (!desk_ || settings_.extras.classic_canvas || video_ || form_ || picture_show_.is_open()) {
+        OA4_LOG_DEBUG("app", "keybindings not opened (classic {}, video {}, picture show {})",
+                      settings_.extras.classic_canvas, video_ != nullptr || form_ != nullptr, picture_show_.is_open());
+        return false;
+    }
+    if (keybind_.is_open()) {
+        return true;
+    }
+    if (help_.is_open()) {
+        help_.close(*desk_);
+    }
+    if (screen_ == Screen::map && full_redraw_) {
+        draw_full_map_screen();
+    }
+    armed_tool_ = 0;
+    return keybind_.open(*desk_, language(), settings_, [this] { settings_changed(); });
+}
+
+void GameApp::apply_key_overrides() const {
+    set_key_overrides(settings_.extras.classic_canvas ? KeyOverrideMap{} : settings_.key_overrides);
 }
 
 void GameApp::set_speed(int speed) {
@@ -1544,6 +1574,10 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     update_screen_area();
     if (video_ || form_) {
         update_video(elapsed_us);
+        return;
+    }
+    if (keybind_.is_open()) {
+        keybind_.update(*desk_);  // like the help: it takes every input; nothing else runs meanwhile
         return;
     }
     if (help_.is_open()) {
@@ -2539,7 +2573,7 @@ void GameApp::apply_scroll_options() {
 }
 
 void GameApp::scroll_key_held(render::ScrollDir dir, bool held) {
-    if (held && help_.is_open()) {
+    if (held && (help_.is_open() || keybind_.is_open())) {
         return;  // the arrows scroll the help; a release still reaches the scroller
     }
     scroller_.set_key_held(dir, held);
@@ -2553,9 +2587,10 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
     if (!desk_) {
         return;
     }
-    if (help_.is_open()) {
+    if (help_.is_open() || keybind_.is_open()) {
         if (const int notches = ui::take_wheel_notches(modal_rest_, dy); notches != 0) {
             help_.wheel(*desk_, notches);
+            keybind_.wheel(*desk_, notches);
         }
         return;
     }
@@ -3496,6 +3531,7 @@ void GameApp::apply_quick_menu() {
 }
 
 void GameApp::settings_changed() {
+    apply_key_overrides();
     if (session_) {
         session_->set_day_night(settings_.day_night);
     }

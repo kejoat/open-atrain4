@@ -15,7 +15,8 @@ std::vector<std::string> classic_restart_arguments(std::span<const std::string> 
     out.reserve(args.size() + kAdded.size());
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string_view a = args[i];
-        if (std::ranges::find(kAdded, a) != kAdded.end()) {
+        if (std::ranges::find(kAdded, a) != kAdded.end() ||
+            a == "--reset-settings") {  // the restart keeps the new settings
             continue;
         }
         if (std::ranges::find(kOneShot, a) != kOneShot.end()) {

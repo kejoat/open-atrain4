@@ -351,6 +351,10 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     // The ids after the four BILDER buttons are GRAFIK's VOLLBILD and FENSTER (#180), in a row of their own.
     CHECK(picture_button(3) + 1 == app::kOptionsFullscreen);
     CHECK(opt_box(app::kOptionsFullscreen).y > opt_box(picture_button(0)).y);
+    // TASTENBELEGUNG (#212): the right cell of the GRAFIK row, a column wide, the last id.
+    CHECK(opt_box(app::kOptionsKeys).y == opt_box(app::kOptionsFullscreen).y);
+    CHECK(opt_box(app::kOptionsKeys).x > opt_box(app::kOptionsWindowed).x);
+    CHECK(opt_box(app::kOptionsKeys).w == 194);
     CHECK(s.extras.picture_format == content::ImageFormat::bmp);
     CHECK_FALSE(s.extras.better_pictures);
     const std::array<content::ImageFormat, 4> formats{content::ImageFormat::bmp, content::ImageFormat::bmp,

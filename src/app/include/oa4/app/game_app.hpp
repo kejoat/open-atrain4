@@ -29,6 +29,7 @@
 #include "oa4/app/game_mods.hpp"
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/help_window.hpp"
+#include "oa4/app/keybind_window.hpp"
 #include "oa4/app/mod_dialog.hpp"
 #include "oa4/app/mods_page.hpp"
 #include "oa4/app/original_texts.hpp"
@@ -156,10 +157,11 @@ inline constexpr std::uint16_t stocks = 0x8D;
 inline constexpr std::uint16_t bank = 0x8E;
 inline constexpr std::uint16_t satellite = 0x94;  // Ctrl-S
 inline constexpr std::uint16_t map_view = 0xA0;
-inline constexpr std::uint16_t tool_first = 0x100;  // + k: tool k of the left sub-menus (ui.md 9, 16)
-inline constexpr std::uint16_t tool_last = 0x11B;   // tool 27, the remake's demolish tool (#81, Modern only)
-inline constexpr std::uint16_t rule_info = 0x1F2;   // the Patches page with an info box open (--press)
-inline constexpr std::uint16_t help = 0x1F3;        // the in-game help (--press, Modern only)
+inline constexpr std::uint16_t tool_first = 0x100;   // + k: tool k of the left sub-menus (ui.md 9, 16)
+inline constexpr std::uint16_t tool_last = 0x11B;    // tool 27, the remake's demolish tool (#81, Modern only)
+inline constexpr std::uint16_t rule_info = 0x1F2;    // the Patches page with an info box open (--press)
+inline constexpr std::uint16_t help = 0x1F3;         // the in-game help (--press, Modern only)
+inline constexpr std::uint16_t keybindings = 0x1F4;  // the keybindings window (--press, Modern only)
 }  // namespace code
 
 class AppWindowContext;
@@ -207,6 +209,12 @@ public:
     // the identification form or a picture show is up, or when it could not open.
     bool open_help();
     [[nodiscard]] const HelpWindow& help() const noexcept { return help_; }
+    // Optionen > TASTENBELEGUNG (#212, Modern only): the window to give the rebindable actions another key. False in
+    // Classic, while a video, the form or a picture show is up, or when it could not open.
+    bool open_keybindings();
+    [[nodiscard]] const KeybindWindow& keybindings() const noexcept { return keybind_; }
+    // The keybindings window waits for a key: the executable's own keys (F11, Ctrl+F1) must reach it, not act.
+    [[nodiscard]] bool key_capture_active() const noexcept { return keybind_.capturing(); }
 
     // Remake scroll extras (all off by default): forwarded to the map scroller.
     void scroll_key_held(render::ScrollDir dir, bool held);
@@ -662,6 +670,8 @@ private:
     static constexpr int kAdvisor = 0x21;  // speaker of loan reminders and annual reports (economy.md 7, 9.4)
     static constexpr int kBanker = 0x1C;   // banker portrait (economy.md 9.1, 9.3)
     void settings_changed();
+    // Makes the player's key overrides the active set (none in a Classic run).
+    void apply_key_overrides() const;
     // #169: the original texts the windows use now (null: the data's) and switching to them.
     [[nodiscard]] const OriginalTexts* wanted_texts() const noexcept;
     void sync_texts();
@@ -716,7 +726,8 @@ private:
     ui::TitleFlow flow_;
     std::unique_ptr<ModsPage> mods_page_;
     WindowHost windows_;
-    HelpWindow help_;  // the in-game help over everything (#211)
+    HelpWindow help_;        // the in-game help over everything (#211)
+    KeybindWindow keybind_;  // Optionen > TASTENBELEGUNG, over everything (#212)
     WindowManager game_windows_;
     SystemUiState system_state_;  // options of the System-menu windows without a remake feature yet, the pause program
     std::unique_ptr<AppWindowContext> window_ctx_;
