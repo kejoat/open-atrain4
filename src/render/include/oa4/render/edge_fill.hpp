@@ -35,12 +35,23 @@ struct EdgeBand {
 [[nodiscard]] std::vector<std::int32_t> edge_fill_axis(std::int32_t output, std::int32_t source, std::int32_t start,
                                                        std::int32_t scale, std::int32_t band);
 
+// A scale that is not a whole number: num / den window pixels per source pixel (both > 0).
+struct ScaleRatio {
+    std::int32_t num = 1;
+    std::int32_t den = 1;
+};
+// The same for a picture stretched to `source` * num / den window pixels (the focus view's full window height): the
+// formula above with scale = num / den, still exact integer arithmetic.
+[[nodiscard]] std::vector<std::int32_t> edge_fill_axis(std::int32_t output, std::int32_t source, std::int32_t start,
+                                                       ScaleRatio scale, std::int32_t band);
+
 // The window rectangles outside `dest` (top and bottom full width, left and right between them), empty ones left out.
 [[nodiscard]] std::vector<Rect> bar_rects(Size output, Rect dest);
 
 // Draws the fill of `picture` through `palette` into the bars of `out` (resized to `output`; pixels under the canvas
-// are left as they are). Returns false and draws nothing when the fill does not apply: no bars, a scale that is not a
-// whole number (where.scale < 1 or smooth), a picture of another size than where.logical or broken, an empty band.
+// are left as they are). A whole-number presentation scales by where.scale, a stretched one (smooth or scale < 1, the
+// focus view) by where.dest / picture size per axis. Returns false and draws nothing when the fill does not apply: no
+// bars, a picture of another size than where.logical or broken, an empty dest or band.
 bool draw_edge_fill(const formats::IndexedImage& picture, const formats::Palette& palette, Size output,
                     const Presentation& where, EdgeBand band, Rgba32Image& out);
 

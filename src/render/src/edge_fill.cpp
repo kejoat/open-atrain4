@@ -11,14 +11,15 @@
 namespace oa4::render {
 namespace {
 
-// t of the header's formula for one bar, in doubled units (d2 = 2 d, big2 = 2 D, both odd) so it stays integral.
-std::int32_t band_offset(std::int64_t d2, std::int64_t big2, std::int64_t scale, std::int64_t band) {
+// t of the header's formula for one bar at scale num / den, in doubled units (d2 = 2 d, big2 = 2 D, both odd) so it
+// stays integral: d / s = d2 den / (2 num).
+std::int32_t band_offset(std::int64_t d2, std::int64_t big2, std::int64_t num, std::int64_t den, std::int64_t band) {
     std::int64_t t = 0;
-    if (big2 <= 2 * band * scale) {
-        t = d2 / (2 * scale);  // plain mirror at the canvas's pixel size
+    if (big2 * den <= 2 * band * num) {
+        t = d2 * den / (2 * num);  // plain mirror at the canvas's pixel size
     } else {
         const std::int64_t bb = big2 * big2;
-        t = (d2 * bb + (2 * band * scale - big2) * d2 * d2) / (2 * scale * bb);
+        t = (d2 * den * bb + (2 * band * num - big2 * den) * d2 * d2) / (2 * num * bb);
     }
     return static_cast<std::int32_t>(std::min(t, band - 1));
 }
@@ -29,24 +30,31 @@ using Rgba = std::array<std::uint8_t, 4>;
 
 std::vector<std::int32_t> edge_fill_axis(std::int32_t output, std::int32_t source, std::int32_t start,
                                          std::int32_t scale, std::int32_t band) {
+    return edge_fill_axis(output, source, start, ScaleRatio{.num = scale, .den = 1}, band);
+}
+
+std::vector<std::int32_t> edge_fill_axis(std::int32_t output, std::int32_t source, std::int32_t start, ScaleRatio scale,
+                                         std::int32_t band) {
     std::vector<std::int32_t> out(static_cast<std::size_t>(std::max(output, 0)));
-    if (output <= 0 || source <= 0 || scale <= 0) {
+    if (output <= 0 || source <= 0 || scale.num <= 0 || scale.den <= 0) {
         return out;
     }
     band = std::clamp(band, 1, source);
-    const std::int64_t end = std::int64_t{start} + std::int64_t{source} * scale;
+    const std::int64_t num = scale.num;
+    const std::int64_t den = scale.den;
+    const std::int64_t end = std::int64_t{start} + std::int64_t{source} * num / den;
     const std::int64_t big_before = 2 * std::int64_t{start} - 1;
     const std::int64_t big_after = 2 * (std::int64_t{output} - 1 - end) + 1;
     for (std::int32_t pos = 0; pos < output; ++pos) {
-        std::int32_t src = 0;
+        std::int64_t src = 0;
         if (pos < start) {
-            src = band_offset(2 * (std::int64_t{start} - 1 - pos) + 1, big_before, scale, band);
+            src = band_offset(2 * (std::int64_t{start} - 1 - pos) + 1, big_before, num, den, band);
         } else if (pos >= end) {
-            src = source - 1 - band_offset(2 * (pos - end) + 1, big_after, scale, band);
+            src = source - 1 - band_offset(2 * (pos - end) + 1, big_after, num, den, band);
         } else {
-            src = (pos - start) / scale;
+            src = std::min<std::int64_t>((pos - start) * den / num, source - 1);
         }
-        out[static_cast<std::size_t>(pos)] = src;
+        out[static_cast<std::size_t>(pos)] = static_cast<std::int32_t>(src);
     }
     return out;
 }
@@ -73,7 +81,7 @@ bool draw_edge_fill(const formats::IndexedImage& picture, const formats::Palette
                     const Presentation& where, EdgeBand band, Rgba32Image& out) {
     const auto pw = static_cast<std::int32_t>(picture.width);
     const auto ph = static_cast<std::int32_t>(picture.height);
-    if (where.smooth || where.scale < 1 || pw <= 0 || ph <= 0 || where.logical != Size{pw, ph} ||
+    if (pw <= 0 || ph <= 0 || where.logical != Size{pw, ph} || where.dest.w <= 0 || where.dest.h <= 0 ||
         picture.pixels.size() != static_cast<std::size_t>(pw) * static_cast<std::size_t>(ph) || band.x < 1 ||
         band.y < 1 || output.w <= 0 || output.h <= 0 || output.w > kMaxFramebufferSide ||
         output.h > kMaxFramebufferSide) {
@@ -83,8 +91,12 @@ bool draw_edge_fill(const formats::IndexedImage& picture, const formats::Palette
     if (bars.empty()) {
         return false;
     }
-    const std::vector<std::int32_t> u = edge_fill_axis(output.w, pw, where.dest.x, where.scale, band.x);
-    const std::vector<std::int32_t> v = edge_fill_axis(output.h, ph, where.dest.y, where.scale, band.y);
+    // A whole-number presentation scales by where.scale; a stretched one (the focus view) by dest / picture per axis.
+    const bool whole = !where.smooth && where.scale >= 1;
+    const ScaleRatio sx = whole ? ScaleRatio{.num = where.scale, .den = 1} : ScaleRatio{.num = where.dest.w, .den = pw};
+    const ScaleRatio sy = whole ? ScaleRatio{.num = where.scale, .den = 1} : ScaleRatio{.num = where.dest.h, .den = ph};
+    const std::vector<std::int32_t> u = edge_fill_axis(output.w, pw, where.dest.x, sx, band.x);
+    const std::vector<std::int32_t> v = edge_fill_axis(output.h, ph, where.dest.y, sy, band.y);
     std::array<Rgba, formats::Palette::kColors> lut{};
     for (std::size_t i = 0; i < lut.size(); ++i) {
         lut[i] = {palette.colors[i].r, palette.colors[i].g, palette.colors[i].b, 0xFF};

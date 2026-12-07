@@ -1737,6 +1737,64 @@ TEST_CASE("news picture on a widescreen canvas: true black outside, whatever the
     CHECK(rgb({160, 30}) != std::array<int, 3>{0, 0, 0});
 }
 
+// Issue #110: in Modern the intro, news pictures and news clips are shown alone at the full window height (the focus
+// view, like the Börse of #131); the greeting opens over the picture where the original puts it, the title edge fill
+// goes into the window's bars. Classic is unchanged.
+TEST_CASE("full-screen pictures in Modern: shown alone at the window height, greeting inside; not in Classic",
+          "[app][news][focus]") {
+    for (const bool classic : {false, true}) {
+        CAPTURE(classic);
+        Fixture fx;
+        secretary_texts(fx);
+        fx.pics.add("NEWS0009.256", 640, 480, 77);
+        world::GameTables tables = market_tables();
+        add_text(tables, 0x52D3, "HABEN SIE DIE ZEITUNG GELESEN ?");
+        app::AppResources res = fx.resources();
+        res.tables = &tables;
+        app::Settings settings;
+        settings.messages = true;
+        settings.extras.classic_canvas = classic;
+        app::GameApp a(res, fx.config(), settings);
+        a.set_canvas(classic ? render::Size{640, 480} : render::Size{960, 540});
+        REQUIRE(a.new_game(0));
+        a.frame(0);
+        REQUIRE(a.picture_open());
+        REQUIRE(a.message_open());
+        const render::Rect area{160, 30, 640, 480};
+        if (classic) {
+            CHECK_FALSE(a.focus_view().has_value());
+            CHECK(a.edge_fill_picture() == nullptr);
+        } else {
+            REQUIRE(a.focus_view().has_value());
+            CHECK(a.focus_view()->area == area);
+            CHECK(a.desktop()->screen_area() == area);
+            REQUIRE(a.edge_fill_picture() != nullptr);  // OVER05 fills the bars (TITELRAND FUELLEN, default on)
+            CHECK(a.edge_fill_picture()->pixels.front() == 20);
+            // The greeting at the original's (224, 336) of the picture.
+            const auto l = a.palette_layers();
+            CHECK(l.window_areas.back().x == area.x + 640 - ui::MessageBox::kWidthOffset);
+            CHECK(l.window_areas.back().y == area.y + ui::MessageBox::kY);
+        }
+        for (int i = 0; i < 20 && a.modal_open(); ++i) {
+            click(a, {area.x + 100, area.y + 100});
+        }
+        REQUIRE_FALSE(a.modal_open());
+        CHECK_FALSE(a.focus_view().has_value());
+        CHECK(a.edge_fill_picture() == nullptr);
+        // A news picture: alone while it is up; its message afterwards opens over the map screen at the usual place.
+        a.handle_events({{sim::EventKind::news, 9, 0}});
+        a.frame(0);
+        REQUIRE(a.picture_open());
+        CHECK(a.focus_view().has_value() == !classic);
+        CHECK(a.edge_fill_picture() == nullptr);  // news pictures: black bars
+        click(a, {area.x + 100, area.y + 100});
+        a.frame(0);
+        REQUIRE(a.message_open());
+        CHECK_FALSE(a.focus_view().has_value());
+        CHECK(a.desktop()->screen_area() == render::Rect{0, 0, a.framebuffer().width(), a.framebuffer().height()});
+    }
+}
+
 TEST_CASE("takeover warning: the EXE's own text from the secretary", "[app][news]") {
     Fixture fx;
     secretary_texts(fx);

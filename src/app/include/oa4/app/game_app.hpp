@@ -162,9 +162,11 @@ public:
     // The title screen is always the Classic 640x480 canvas; the map screen too with the Classic extra.
     [[nodiscard]] bool wants_classic_canvas() const noexcept;
     // The picture whose edges fill the bars around the canvas (Optionen > TITELRAND FUELLEN, render/edge_fill.hpp,
-    // band kTitleEdgeBand, converted through palette_layers().screen): OVER05 while the title screen shows it, the
-    // System menu, its windows and messages included. Null (black bars) with the extra off, on the map screen, while
-    // a video plays, during a picture show or a window with its own palette, and when the picture is not 640x480.
+    // band kTitleEdgeBand, converted through palette_layers().window, else .screen): OVER05 while the title screen
+    // shows it, the System menu, its windows and messages included, and while the first game's intro shows it alone
+    // on the map screen (focus_view()). Null (black bars) with the extra off, on the map screen otherwise, while a
+    // video plays, during a picture show or a window with its own palette on the title, and when the picture is not
+    // 640x480.
     [[nodiscard]] const formats::IndexedImage* edge_fill_picture();
     [[nodiscard]] bool on_title_screen() const noexcept { return screen_ == Screen::title; }
     // Sets the canvas size (at least 640x480). The first call shows the title screen; a change rebuilds the screen
@@ -595,6 +597,7 @@ private:
     bool intro_outside_ = false;
     // The cover is the title edge fill (the picture's palette); else it is shown true black (#135).
     bool outside_edge_fill_ = false;
+    const formats::IndexedImage* outside_picture_ = nullptr;  // the picture of that edge fill
     // The canvas (and HD layer tags) as it was before that cover, put back outside the picture's area when the show
     // closes (#121): the map screen, open windows and tool marks return exactly as they were.
     render::Framebuffer8 outside_saved_;

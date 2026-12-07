@@ -521,8 +521,16 @@ bool GameApp::wants_classic_canvas() const noexcept {
 }
 
 const formats::IndexedImage* GameApp::edge_fill_picture() {
-    if (!settings_.extras.title_edge_fill || screen_ != Screen::title || !desk_ || video_ || picture_show_.is_open() ||
-        palette_override_) {
+    if (!settings_.extras.title_edge_fill || !desk_ || video_) {
+        return nullptr;
+    }
+    if (screen_ == Screen::map) {
+        // The intro picture shown alone at the window height (focus view, #110): its fill in the window's bars, as
+        // the canvas around it has (cover_outside).
+        return picture_show_.is_open() && intro_outside_ && outside_edge_fill_ && focus_view() ? outside_picture_
+                                                                                               : nullptr;
+    }
+    if (screen_ != Screen::title || picture_show_.is_open() || palette_override_) {
         return nullptr;
     }
     ui::PictureSource* pictures = desk_->resources().pictures;
@@ -1961,6 +1969,7 @@ void GameApp::show_next_message() {
     if (screen_ == Screen::map) {
         cover_outside(*image, n.palette, picture_under_message_);
     }
+    update_screen_area();  // the intro's greeting opens over the picture, inside its area
     if (picture_under_message_ && picture_message_) {
         flow_.show_message(*desk_, *picture_message_);  // the intro's greeting over the still picture
         picture_message_.reset();
@@ -1994,6 +2003,7 @@ void GameApp::cover_outside(const formats::IndexedImage& image, const PaletteCho
     }
     intro_outside_ = render::fill_canvas_outside(fill, canvas, area, kTitleEdgeBand, black);
     outside_edge_fill_ = intro_outside_ && fill != nullptr;
+    outside_picture_ = outside_edge_fill_ ? fill : nullptr;
     if (!intro_outside_) {
         outside_saved_ = {};
         outside_saved_tags_ = {};
@@ -2077,6 +2087,7 @@ void GameApp::close_picture_show() {
     palette_override_ = picture_saved_override_;
     picture_saved_override_.reset();
     picture_under_message_ = false;
+    update_screen_area();  // news step 5's message opens over the map screen again
     if (picture_music_) {
         audio_->restore_music();  // 2767:0bb9
         picture_music_ = false;
@@ -2286,9 +2297,10 @@ std::optional<render::FocusView> GameApp::focus_view() const {
         canvas_.size() == render::Size{area.w, area.h}) {
         return std::nullopt;
     }
-    // Of the bottom bar's screens only the Börse is full screen in the original (STOCK.256 over the whole 640x480
-    // screen, ui.md 15.1); Umsatz, Bericht, Filialen, Wachstum and Bank are windows over the map screen.
-    if (game_windows_.contains("stock_market")) {
+    // News pictures and clips and the intro picture fill the original's whole screen (ui.md 3.1, 3.2; #110). Of the
+    // bottom bar's screens only the Börse does (STOCK.256 over the whole 640x480 screen, ui.md 15.1; #131); Umsatz,
+    // Bericht, Filialen, Wachstum and Bank are windows over the map screen.
+    if (picture_show_.is_open() || game_windows_.contains("stock_market")) {
         return render::FocusView{.area = area, .display = {area.w, area.h}};
     }
     return std::nullopt;

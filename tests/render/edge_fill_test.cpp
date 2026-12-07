@@ -191,18 +191,59 @@ TEST_CASE("edge fill matches the A2 reference at 16:9, 21:9, taller than 4:3 and
     CHECK(wrong == 0);
 }
 
-TEST_CASE("edge fill: does not apply without bars, at fractional scales or to another picture size",
+// The focus view (#110) stretches the 640x480 picture to the window height (1080 / 480 = 2.25): the fill follows the
+// same formula with that scale. Against the mockup reference in double precision with s = 2.25 (an exact binary
+// fraction, so the floating-point reference is exact too), and the axis whole-number overload unchanged.
+TEST_CASE("edge fill: a picture stretched to the window height (fit, focus view) gets its fill too",
           "[render][edge_fill]") {
+    const IndexedImage pic = test_picture();
+    const Palette pal = test_palette();
+    oa4::render::ScalingSettings fit;
+    fit.mode = oa4::render::AspectMode::fit;
+    const Presentation where = oa4::render::compute_presentation({1920, 1080}, fit);
+    REQUIRE(where.dest == oa4::render::Rect{240, 0, 1440, 1080});
+    REQUIRE(where.smooth);
+    Rgba32Image fill;
+    REQUIRE(oa4::render::draw_edge_fill(pic, pal, {1920, 1080}, where, kBand, fill));
+    const auto u =
+        oa4::render::edge_fill_axis(1920, 640, 240, oa4::render::ScaleRatio{.num = 1440, .den = 640}, kBand.x);
+    // The reference with a fractional scale: inside floor((pos - start) / s), the bars by the header's formula.
+    const double s = 2.25;
+    const int end = 240 + 1440;
+    const double big = 240 - 0.5;
+    std::size_t wrong = 0;
+    for (int pos = 0; pos < 1920; ++pos) {
+        int want = 0;
+        if (pos < 240 || pos >= end) {
+            const double dist = pos < 240 ? 240 - pos - 0.5 : pos - end + 0.5;
+            const double t = big / s <= kBand.x ? dist / s : dist / s + (kBand.x - big / s) * dist * dist / (big * big);
+            const int ti = std::min(static_cast<int>(std::floor(t)), kBand.x - 1);
+            want = pos < 240 ? ti : 639 - ti;
+        } else {
+            want = static_cast<int>(std::floor((pos - 240) / s));
+        }
+        wrong += u[static_cast<std::size_t>(pos)] == want ? 0U : 1U;
+    }
+    CHECK(wrong == 0);
+    // The seam: the window pixel left of the picture shows its column 0, the one right of it column 639.
+    CHECK(u[239] == 0);
+    CHECK(u[1680] == 639);
+    // The fill's left bar pixel at mid height is that column of the picture row the presentation shows there.
+    const auto v = oa4::render::edge_fill_axis(1080, 480, 0, oa4::render::ScaleRatio{.num = 1080, .den = 480}, kBand.y);
+    const auto& c = pal.colors[pic.pixels[static_cast<std::size_t>(v[540]) * 640 + static_cast<std::size_t>(u[100])]];
+    CHECK(fill.bytes[offset(100, 540, 1920)] == c.r);
+    CHECK(fill.bytes[offset(100, 540, 1920) + 1] == c.g);
+    // The whole-number overload is the ratio n / 1.
+    CHECK(oa4::render::edge_fill_axis(1920, 640, 320, 2, 179) ==
+          oa4::render::edge_fill_axis(1920, 640, 320, oa4::render::ScaleRatio{.num = 2, .den = 1}, 179));
+}
+
+TEST_CASE("edge fill: does not apply without bars or to another picture size", "[render][edge_fill]") {
     const IndexedImage pic = test_picture();
     const Palette pal = test_palette();
     Rgba32Image fill;
     // 640x480 window: the canvas covers it.
     CHECK_FALSE(oa4::render::draw_edge_fill(pic, pal, {640, 480}, title_presentation({640, 480}, 0), kBand, fill));
-    // Fit mode (smooth, scale 0).
-    oa4::render::ScalingSettings fit;
-    fit.mode = oa4::render::AspectMode::fit;
-    CHECK_FALSE(oa4::render::draw_edge_fill(pic, pal, {1000, 600}, oa4::render::compute_presentation({1000, 600}, fit),
-                                            kBand, fill));
     // A canvas of another size (the map screen).
     const Presentation map = oa4::render::compute_presentation({1920, 1080}, {});
     CHECK_FALSE(oa4::render::draw_edge_fill(pic, pal, {1920, 1080}, map, kBand, fill));

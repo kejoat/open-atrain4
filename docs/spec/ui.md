@@ -461,7 +461,11 @@ picture's palette (issue #135: the animated airport news showed it bright green)
 it is covered and put back (pixels and HD layer tags) when the picture closes, before the secretary's message box of
 step 5 opens, so the map screen, open windows (a tool window and its marks on the map) and the box come back exactly as
 they were (issue #121: a deferred redraw painted over the box, which showed black and left a black bar when closed;
-pixel test against a run that shows the message without a picture, closed by a left and a right click). Classic
+pixel test against a run that shows the message without a picture, closed by a left and a right click). **Modern**
+shows the picture's 640 × 480 area (news pictures, the animated news with their clip, the intro picture) **alone at
+the full window height** (issue #110; the focus view of 15.1: whole-number enlargement, the rest linear, black bars),
+the intro's greeting over it at the original's (224, 336) of the picture, and with *Titelrand füllen* the title edge
+fill in the window's bars around the intro picture (the fill's formula with the stretched scale, `ScaleRatio`). Classic
 (canvas = 640 × 480) is unchanged.
 
 ### 3.2 Animated news (`2767:08ae` video path, `2767:03b6`) **[new 2026-12-06]** *(code; verified in DOSBox: order, two waits, Esc, timing at four cycle settings, pixel-exact last frames of `RE_006`, `RE_013` (FLI, sound off) and `RE_132` (270 × 200))*
@@ -940,8 +944,8 @@ mapping and the menu hit areas are the same; the bars are not clickable. The fil
 canvas), so the System menu, windows and the cursor are never mirrored into it, and it goes through the canvas's
 screen palette every frame, so a palette change or fade changes both alike. It is shown on the title screen with the
 System menu, its windows and message boxes over it; not while an intro / game-end video plays, not during a picture
-show or a window with its own palette, and never on the map screen (in widescreen its canvas fills the window; news
-pictures sit inside the canvas over the dimmed map, so they have no bars of their own) or in the Classic reference.
+show or a window with its own palette, and on the map screen only around the first game's intro picture, which Modern
+shows alone at the window height (3.1, #110; the fill then uses that stretched scale); never in the Classic reference.
 `openA4 --window-shot <png>` writes the composed window (canvas scaled plus bars) for checks.
 
 ## 6. Code addresses (proposed names)

@@ -846,9 +846,11 @@ private:
     void update_edge_fill(oa4::platform::Window& window) {
         edge_fill_shown_ = nullptr;
         if (const oa4::formats::IndexedImage* picture = app_.edge_fill_picture()) {
-            if (const oa4::formats::Palette* palette = find_palette(app_.palette_layers().screen)) {
-                edge_fill_shown_ =
-                    edge_fill_.update(*picture, *palette, window.pixel_size(), where_, oa4::app::kTitleEdgeBand);
+            // The picture's palette: the screen's on the title, its own (a window palette) on the map screen.
+            const oa4::app::GameApp::PaletteLayers layers = app_.palette_layers();
+            if (const oa4::formats::Palette* palette = find_palette(layers.window.value_or(layers.screen))) {
+                edge_fill_shown_ = edge_fill_.update(*picture, *palette, window.pixel_size(),
+                                                     focus_view_ ? focus_.mouse : where_, oa4::app::kTitleEdgeBand);
             }
         } else {
             edge_fill_.clear();
