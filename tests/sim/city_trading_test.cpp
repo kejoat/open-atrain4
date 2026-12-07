@@ -3,9 +3,11 @@
 // DS:0x3E02): the same inputs on the synthetic fixture must give the same bookings, refusals and table changes.
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <string>
 
 #include "city_test_util.hpp"
 #include "oa4/sim/city/market.hpp"
+#include "oa4/sim/city/subsidiaries.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/commands/execute.hpp"
 
@@ -212,4 +214,58 @@ TEST_CASE("market list: every listed offer is stored", "[sim][city][subsidiary]"
         CHECK(f.c.state.offers.count[c] <= kMarketOffers);
     }
     CHECK(stored == n);
+}
+
+// Issue #160: the own message text buffer 6a1a:5D5A holds 60 bytes; the tool area word 6a1a:5D96 and the subsidiary x
+// table 6a1a:5D98 follow. The Moskau case: the German start greeting (76 bytes, ending in "PRESSE GELESEN ?") moves
+// the two factories from x 86 / 118 to 69 / 83 ('E', 'S'), in memory and so in the next save.
+TEST_CASE("message buffer: a long text overwrites the tool area and the subsidiary x (issue 160)",
+          "[sim][city][subsidiary][quirk]") {
+    const std::string greeting = std::string(60, 'X') + "PRESSE GELESEN ?";
+    REQUIRE(greeting.size() == 76);
+    const auto factories = [](CityFixture& f) {
+        REQUIRE(f.c.state.subs.alloc(0, 86, 103) == 0);
+        REQUIRE(f.c.state.subs.alloc(0, 118, 48) == 1);
+        f.c.state.subs.x[15] = 77;  // an unused entry past the closing zero
+    };
+
+    SECTION("vanilla: the original's bytes") {
+        CityFixture f;
+        factories(f);
+        CHECK(write_message_buffer(f.c, greeting, RuleOptions{}) == 17);  // 16 bytes + the zero
+        CHECK(f.c.state.tool_area_h == static_cast<std::int16_t>('P' | ('R' << 8)));
+        CHECK(f.c.state.subs.x[0] == 69);
+        CHECK(f.c.state.subs.x[1] == 83);
+        CHECK(f.c.state.subs.x[2] == 'S');
+        CHECK(f.c.state.subs.x[13] == '?');
+        CHECK(f.c.state.subs.x[14] == 0);
+        CHECK(f.c.state.subs.x[15] == 77);
+        CHECK(f.c.state.subs.y[0] == 103);  // the y table lies elsewhere
+        CHECK(f.c.state.subs.y[1] == 48);
+    }
+    SECTION("fix.ui.message_overflow keeps the table") {
+        CityFixture f;
+        factories(f);
+        RuleOptions rules;
+        rules.fix.message_overflow = true;
+        CHECK(write_message_buffer(f.c, greeting, rules) == 0);
+        CHECK(f.c.state.tool_area_h == 1);
+        CHECK(f.c.state.subs.x[0] == 86);
+        CHECK(f.c.state.subs.x[1] == 118);
+    }
+    SECTION("short texts stay in the buffer; 60 and 61 bytes reach only the tool area") {
+        CityFixture f;
+        factories(f);
+        f.c.state.tool_area_h = 0x0302;
+        CHECK(write_message_buffer(f.c, std::string(59, 'A'), RuleOptions{}) == 0);
+        CHECK(f.c.state.tool_area_h == 0x0302);
+        CHECK(write_message_buffer(f.c, std::string(60, 'A'), RuleOptions{}) == 1);  // the zero: low byte only
+        CHECK(f.c.state.tool_area_h == 0x0300);
+        CHECK(write_message_buffer(f.c, std::string(61, 'A'), RuleOptions{}) == 2);
+        CHECK(f.c.state.tool_area_h == 0x0041);
+        CHECK(f.c.state.subs.x[0] == 86);
+        CHECK(write_message_buffer(f.c, std::string(62, 'A'), RuleOptions{}) == 3);  // the zero lands in x[0]
+        CHECK(f.c.state.subs.x[0] == 0);
+        CHECK(f.c.state.subs.x[1] == 118);
+    }
 }

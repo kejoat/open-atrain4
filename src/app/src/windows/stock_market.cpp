@@ -18,6 +18,7 @@
 
 #include "factories.hpp"
 #include "month_chart.hpp"
+#include "oa4/app/news_notices.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/city/state.hpp"
@@ -328,6 +329,8 @@ private:
             const unsigned half = city->tables.outstanding(i) / 2U;
             const unsigned held = s.shares_held.at(i);
             if (volume != 0 && held < half + 1 && half < ((volume + held) & 0xFFFFU)) {
+                // 69 bytes + the name: always past the buffer (#160).
+                ctx.message_buffer(kStockOfferText, names_.at(i));
                 ctx.own_message(offer_text(ctx.language(), names_.at(i)));
             }
         }
@@ -568,6 +571,7 @@ private:
                 if ((shown & 0xFFFF) == 0) {
                     ctx.message(kBroker, kTextVolumeZero);
                 } else {
+                    ctx.message_buffer(kStockVolumeText, std::to_string(shown));
                     ctx.own_message(volume_text(ctx.language(), shown));
                     OA4_LOG_DEBUG("app", "broker message {:#x} as an own text", kBrokerVoice);
                 }

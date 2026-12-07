@@ -3,7 +3,9 @@
 // news flags, value, the monthly result (economy.md 4) and the monthly asset value (economy.md 6). Trading
 // subsidiaries (the 5388 windows) is not specified yet and not modelled.
 
+#include <cstddef>
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 #include "oa4/sim/city/state.hpp"
@@ -34,5 +36,14 @@ void month_results(City& city, const GameState& state, std::vector<SubsidiaryMon
 [[nodiscard]] std::int32_t value_total(const City& city, const GameState& state);
 // 1 April: last year's counters = this year's, then cleared (economy.md 7).
 void fiscal_year_close(City& city);
+
+// The own message text buffer 6a1a:5D5A (ui.md 3.3) holds 60 bytes; the tool area word 6a1a:5D96 (transport.md 3.8.5)
+// and the subsidiary x table 6a1a:5D98 follow it. The original fills it with strcpy / sprintf and no length check, so
+// a text of n >= 60 bytes writes its bytes 60..n-1 and the closing zero over that word and over x of entries 0, 1, ...
+// (quirk, issue #160). Only these bytes are modelled; call it wherever the original writes the buffer, also when
+// messages are switched off. With fix.ui.message_overflow nothing is written. Returns the bytes written past the
+// buffer.
+inline constexpr std::size_t kMessageBufferBytes = 60;
+std::size_t write_message_buffer(City& city, std::string_view text, const RuleOptions& rules);
 
 }  // namespace oa4::sim::city

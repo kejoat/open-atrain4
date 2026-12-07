@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 
+#include "oa4/app/news_notices.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/core/log.hpp"
@@ -73,6 +74,19 @@ const sim::GameState* WindowContext::game_state() {
 const VehicleTexts& WindowContext::vehicle_texts() const {
     static const VehicleTexts none;
     return none;
+}
+
+void WindowContext::message_buffer(std::uint32_t ds, std::string_view arg) {
+    GameSession* s = session();
+    if (s == nullptr) {
+        return;
+    }
+    const std::string format = exe_text(ds);
+    if (format.empty()) {
+        OA4_LOG_DEBUG("app", "no EXE text at DS:{:#06x}: the message buffer is not written", ds);
+        return;
+    }
+    s->message_text(fill_exe_format(format, arg));
 }
 
 void GameWindow::on_poll(WindowContext& /*ctx*/) {}

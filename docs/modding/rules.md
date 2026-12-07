@@ -240,6 +240,7 @@ rule catalogue version 2, 1482 keys
 | `fix.news.pick_any_candidate` | fix | city-and-market.md 6.5 (b) | the random news pick covers every candidate and never fires pool record 0 instead | yes |
 | `fix.news.cooldown_replace` | fix | city-and-market.md 6.5 (d) | a fired pool record's cooldown is set, not ORed into a running one | yes |
 | `fix.ui.boerse_refresh` | fix | ui.md 15.1 | after a buy the stock exchange window redraws the offered quantity, value and fee at once, not only after another share was chosen | yes |
+| `fix.ui.message_overflow` | fix | ui.md 3 | an own message text of 60 characters or more no longer overwrites the building tool's area and the map position (x) of the first subsidiaries | yes |
 | `tweak.bank_always_open` | tweak | economy.md 9.1, 13.3 | bank and stock exchange are open every day at every hour (a news closure still applies) | yes |
 | `tweak.no_tax` | tweak | economy.md 8, 13.3 | the 1 June tax payment is skipped | yes |
 | `tweak.monthly_payment` | tweak | economy.md 13.3 | a fixed amount is added to cash on day 1 of every month at 0:00 (no income booking, not taxed) | yes |

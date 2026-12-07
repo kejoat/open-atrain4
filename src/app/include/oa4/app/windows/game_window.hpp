@@ -93,6 +93,12 @@ public:
     virtual void message(int speaker, int dialog) = 0;
     // Queues a message box with an own text (game encoding), always shown.
     virtual void own_message(const std::string& text) = 0;
+    // The NUL-terminated EXE text at DGROUP offset `ds` (world::dgroup_text); empty without the executable's tables
+    // (test fakes).
+    [[nodiscard]] virtual std::string exe_text(std::uint32_t /*ds*/) const { return {}; }
+    // The original copies an own text into its message buffer 6a1a:5D5A before showing it: the EXE text at `ds` with
+    // its `%s` / `%ld` filled with `arg` goes there, whatever the menu language (GameSession::message_text, #160).
+    void message_buffer(std::uint32_t ds, std::string_view arg = {});
     // Opens a registered window on top of the current one (e.g. the text input from a name button). False when no
     // window has that name or it closed at once.
     virtual bool open_window(std::string_view name) = 0;

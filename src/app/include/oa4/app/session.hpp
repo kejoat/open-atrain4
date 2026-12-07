@@ -114,6 +114,11 @@ public:
     // from (city-and-market.md 4.2). No effect without the city model.
     void set_day_night(bool on) noexcept;
 
+    // The original copied own message text `text` (game encoding) into its buffer 6a1a:5D5A: a text of 60 bytes or more
+    // runs into the tool area and the subsidiary x table (sim::city::write_message_buffer, issue #160). Call it
+    // wherever the original writes the buffer, whether messages are on or not. No effect without the city model.
+    void message_text(std::string_view text);
+
     sim::Outcome tick();
     // Events of the simulation and of the transport model since the last call (new game: those of the start).
     [[nodiscard]] sim::Events take_events();

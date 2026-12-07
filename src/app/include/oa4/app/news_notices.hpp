@@ -4,6 +4,7 @@
 // a DIAL record per event). The texts and pictures are the player's own files; only record numbers live here.
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 namespace oa4::app {
 
@@ -44,5 +45,17 @@ inline constexpr int kMilestoneDialog = 1;
 inline constexpr std::uint32_t kTakeoverWarningText = 0x5884;
 inline constexpr int kTakeoverSpeaker = 1000 + kSecretary;
 inline constexpr int kTakeoverDialog = 4 + 10;
+
+// The other own texts the original copies into its message buffer 6a1a:5D5A (ui.md 3, issue #160): the broker's
+// takeover offer of the Börse (518d:01c0, %s = company name), the volume refusal of a buy (518d:0f24, %ld = volume x
+// 10), the bank closed by a news event (58ff:0002) and the sixth loan (58ff:0788).
+inline constexpr std::uint32_t kStockOfferText = 0x58BB;
+inline constexpr std::uint32_t kStockVolumeText = 0x5922;
+inline constexpr std::uint32_t kBankClosedText = 0x5C26;
+inline constexpr std::uint32_t kLoanSlotsText = 0x5C69;
+
+// An EXE format with its first `%s` or `%ld` replaced by `arg` (the original's sprintf with one argument); a format
+// without one comes back unchanged.
+[[nodiscard]] std::string fill_exe_format(std::string_view format, std::string_view arg);
 
 }  // namespace oa4::app

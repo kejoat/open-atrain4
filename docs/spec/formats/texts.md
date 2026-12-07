@@ -160,7 +160,7 @@ everything with numbers and many labels live in the EXE.
   0x1C00 weekday and month abbreviations, 0x24xx..0x28xx file names (`base.dat`, `brand.dat`, `NAME.DAT`, `END.DAT`,
   `*.X32`, `PLT*.COL`), 0x3000..0x4000 image/sound names (`*.256`, `*.VOC`, `A4.FMT`, `DIP.DAT`), 0x4ABA `PNAME.TXT`,
   0x4AC4 `DIALH.TXT`, 0x4ACE `DIALF.TXT`, 0x4C00.. C-runtime messages, 0x5000 save paths (`!:SAV00\MB.DAT` ...),
-  0x5808..0x5C70 stock-market, loan and bank messages *(data)*.
+  0x5808..0x5C98 stock-market, loan and bank messages *(data)*.
 - Strings are referenced as plain 16-bit DS offsets (`PUSH 0x....`); there is no string table or text-ID system *(code)*.
 
 ## Placeholders and format codes *(data)*

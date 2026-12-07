@@ -493,7 +493,9 @@ every fiscal column and the retained profit. Without the option they never leave
    the A-IV price stays 500 for a map; the replay shows the AV value.)
 2. `5051:000c` (super-project reset). Then, **only in the first new game after the program start** (`DS:0x255A` is 1
    in the EXE's initial data and is cleared at the end of every new game, step 9): the plain title picture `OVER05.256`
-   (fade), the secretary's greeting (own text `DS:0x52D3`, `403b:04d6(0x87, 1, …)`) and **news 0x38**, whose effect
+   (fade), the secretary's greeting (own text `DS:0x52D3`, `403b:04d6(0x87, 1, …)`; its 76 bytes run past the message
+   buffer into the tool area word and x of subsidiaries 0…14 before the market list of step 4, *quirk*,
+   [`ui.md`](ui.md) 3) and **news 0x38**, whose effect
    sets the A-IV price to 2000 and the economy phase to 1 before the first prices of step 6 *(verified in DOSBox
    2026-12-05: first new game CJ[0x38] = 0x80 and the newspaper shown, second new game of the run CJ[0x38] = 0; the
    oracle snapshots and the lock-step of city-and-market.md 11 start with the flag already 0)*. The same flag keeps the

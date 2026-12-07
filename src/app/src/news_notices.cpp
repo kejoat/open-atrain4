@@ -1,5 +1,6 @@
 #include "oa4/app/news_notices.hpp"
 
+#include <algorithm>
 #include <array>
 #include <format>
 
@@ -46,6 +47,17 @@ std::string news_animation_picture(unsigned n) {
 
 std::string news_animation(unsigned n) {
     return std::format("RE_{:03}.FLC", n);
+}
+
+std::string fill_exe_format(std::string_view format, std::string_view arg) {
+    const std::size_t s = format.find("%s");
+    const std::size_t ld = format.find("%ld");
+    const std::size_t at = std::min(s, ld);
+    if (at == std::string_view::npos) {
+        return std::string{format};
+    }
+    const std::size_t len = at == ld ? 3 : 2;
+    return std::string{format.substr(0, at)} + std::string{arg} + std::string{format.substr(at + len)};
 }
 
 }  // namespace oa4::app

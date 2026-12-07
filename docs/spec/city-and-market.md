@@ -458,6 +458,12 @@ whole table, the unused tail too) and the count grows; the caller writes the new
 shrinks **(verified: oracle, transport.md 3.8.5)**.
 Berlin starts with no subsidiaries *(snapshot)*.
 
+**Quirk (issue #160):** the x table follows the 60-byte message buffer `6a1a:5D5A` and the tool area word
+`6a1a:5D96`; an own message text of 62 bytes or more overwrites x of the first entries ([`ui.md`](ui.md) 3,
+*message buffer overflow*). The first new game of a run does this with the secretary's greeting before the market
+list is built (Moskau's two factories move from x 86 / 118 to 69 / 83, also in the save); every opening of the Börse
+with a takeover offer does it again. Remake fix `fix.ui.message_overflow`.
+
 ### 3.2 Building → category (turnover `1bba:0a3a`) **(verified with 3.3)**
 
 The sprite at max(L0, 3) of the subsidiary cell gives category c and a size factor f (%):

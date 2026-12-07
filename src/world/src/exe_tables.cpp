@@ -229,7 +229,7 @@ constexpr std::array<WindowRange, 2> kPictureWindows{{
 // Message texts the code hands to show_message (texts.md "Strings inside _.EXE").
 constexpr std::array<WindowRange, 2> kTextWindows{{
     {0x52C8, 0x5330},  // intro picture name and the secretary's greeting after the first new game
-    {0x5808, 0x5C70},  // stock-market, loan and bank messages
+    {0x5808, 0x5C98},  // stock-market, loan and bank messages (the last one, DS:0x5C69, ends at 0x5C96)
 }};
 
 std::vector<DgroupWindow> read_windows(std::span<const std::uint8_t> exe, std::span<const WindowRange> ranges) {

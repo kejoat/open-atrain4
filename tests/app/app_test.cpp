@@ -2056,7 +2056,7 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
         }
     }
     CHECK(fix_rows == fix_option_count());
-    CHECK(fix_rows == 44);
+    CHECK(fix_rows == 45);
     CHECK(headings == app::rule_groups().size());
 
     fixes.fix_all();

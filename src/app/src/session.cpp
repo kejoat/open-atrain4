@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "oa4/app/news_notices.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/save/catalogue_ext.hpp"
@@ -21,6 +22,7 @@
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/city/state.hpp"
+#include "oa4/sim/city/subsidiaries.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -390,10 +392,19 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
         // DS:0x255A = 1 (the first new game after the program start): news 0x38 after the map is read and the city
         // rebuilt, before the start values and the first prices (economy.md 12 step 2; verified in DOSBox). Its
         // effect sets the A-IV price to 2000 and the economy phase to 1.
+        // Before the news: the secretary's greeting, copied into the message buffer by 403b:04d6 whether messages are
+        // on or not; its 76 bytes on the German CD run into the tool area and the first subsidiaries' x (issue #160),
+        // before the market list of step 4 compares the owned cells.
         sim::city::City* city = s->city_.get();
-        hooks.after_load = [after = hooks.after_load, city](sim::GameState& state) {
+        std::string greeting = world::dgroup_text(tables->text_windows, kIntroText).value_or(std::string{});
+        hooks.after_load = [after = hooks.after_load, city, rules, greeting](sim::GameState& state) {
             if (after) {
                 after(state);
+            }
+            if (greeting.empty()) {
+                OA4_LOG_DEBUG("app", "no greeting text DS:{:#06x} in the executable tables", kIntroText);
+            } else {
+                (void)sim::city::write_message_buffer(*city, greeting, rules);
             }
             const unsigned fired = sim::city::news_event(*city, state, 0x38);
             OA4_LOG_INFO("app", "first new game after the start: news 0x38 {}", fired != 0 ? "fired" : "cancelled");
@@ -742,6 +753,12 @@ save::IoReport GameSession::save(const fs::path& folder) {
 sim::Outcome GameSession::tick() {
     ++ticks_;
     return sim_->tick();
+}
+
+void GameSession::message_text(std::string_view text) {
+    if (city_) {
+        (void)sim::city::write_message_buffer(*city_, text, sim_->rules());
+    }
 }
 
 sim::cmd::Result GameSession::change_rule(const sim::OptionInfo& info, std::int32_t value) {

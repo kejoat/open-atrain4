@@ -156,6 +156,7 @@ public:
         return result;
     }
     void message(int speaker, int dialog) override { app_.queue_message(speaker, dialog); }
+    [[nodiscard]] std::string exe_text(std::uint32_t ds) const override { return app_.exe_text(ds); }
     void own_message(const std::string& text) override {
         app_.queue_message(1000 + GameApp::kAdvisor, 0, text, true);
         if (app_.desk_ && app_.screen_ == Screen::title && !app_.notices_.empty() && app_.notices_.back().message) {
@@ -1674,6 +1675,7 @@ void GameApp::handle_events(const sim::Events& events) {
             case sim::EventKind::takeover_warning:
                 // 4.5: 403b:04d6(0x23, 4, text DS:0x5884), an own text of the EXE.
                 if (const std::string text = exe_text(kTakeoverWarningText); !text.empty()) {
+                    session_->message_text(text);
                     queue_message(kTakeoverSpeaker, kTakeoverDialog, text);
                 }
                 break;
@@ -1691,9 +1693,10 @@ void GameApp::handle_events(const sim::Events& events) {
                                 : e.b;
                 }
                 const std::string format = exe_text(cash ? kMilestoneCashText : kMilestoneTrackText);
-                if (const auto at = format.find("%ld"); at != std::string::npos) {
-                    queue_message(kMilestoneSpeaker, kMilestoneDialog,
-                                  format.substr(0, at) + std::to_string(value) + format.substr(at + 3));
+                if (format.find("%ld") != std::string::npos) {
+                    const std::string text = fill_exe_format(format, std::to_string(value));
+                    session_->message_text(text);  // 58e8:0008 prints into the message buffer
+                    queue_message(kMilestoneSpeaker, kMilestoneDialog, text);
                 } else if (!format.empty()) {
                     OA4_LOG_WARN("app", "milestone text without %ld; not shown");
                 }

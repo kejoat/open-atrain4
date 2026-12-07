@@ -11,6 +11,7 @@
 #include <string>
 
 #include "factories.hpp"
+#include "oa4/app/news_notices.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/ui/number_print.hpp"
@@ -81,7 +82,9 @@ public:
             OA4_LOG_INFO("app", "bank refused: {} message ({:#x}, {:#x})", sim::cmd::reason_name(opening.reason),
                          opening.message_a, opening.message_b);
             if (opening.message_a == 0) {
-                // Bank closed by a news event: the original's message 0x404 is not in the spec yet.
+                // Bank closed by a news event: the original's message 0x404 is not in the spec yet; its text goes
+                // through the message buffer (58ff:004a, #160).
+                ctx.message_buffer(kBankClosedText);
                 ctx.own_message(text(Text::bank_closed, ctx.language()));
             } else {
                 ctx.message(opening.message_a, opening.message_b);
@@ -176,6 +179,7 @@ private:
                 }
                 break;
             case sim::cmd::Reason::no_loan_slot:
+                ctx.message_buffer(kLoanSlotsText);                         // 58ff:0850 (#160)
                 ctx.own_message(text(Text::no_loan_slot, ctx.language()));  // original message 0x404, not in the spec
                 break;
             default:

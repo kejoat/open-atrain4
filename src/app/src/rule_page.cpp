@@ -75,6 +75,7 @@ constexpr std::array kLabels{
     Label{"fix.news.pick_any_candidate", "Nachrichten-Auswahl", "News pick"},
     Label{"fix.news.cooldown_replace", "Nachrichten-Pause", "News cooldown"},
     Label{"fix.ui.boerse_refresh", "Börse aktualisieren", "Refresh exchange"},
+    Label{"fix.ui.message_overflow", "Nachrichtenüberlauf", "Message overflow"},
     Label{"tweak.bank_always_open", "Bank immer geöffnet", "Bank always open"},
     Label{"tweak.no_tax", "Keine Steuer", "No tax"},
     Label{"tweak.monthly_payment", "Monatliche Zahlung", "Monthly payment"},
@@ -417,6 +418,13 @@ constexpr std::array kDetails{
            "ORIGINAL: After a buy the exchange keeps showing the old quantity, value and fee until another share is "
            "chosen.\n"
            "FIX: The fields are redrawn at once. Only the display changes."},
+    Detail{"fix.ui.message_overflow",
+           "ORIGINAL: Ein langer Nachrichtentext läuft über seinen Speicher hinaus und verschiebt die ersten Filialen "
+           "(z. B. die Fabriken nach der Begrüßung am Spielstart).\n"
+           "BEHEBUNG: Die Filialen behalten ihren Standort.",
+           "ORIGINAL: A long message text runs past its memory and moves the first subsidiaries (e.g. the factories "
+           "after the greeting at the start).\n"
+           "FIX: The subsidiaries keep their site."},
     Detail{"tweak.bank_always_open",
            "ORIGINAL: Bank und Börse sind nur zu bestimmten Stunden und Tagen geöffnet.\n"
            "ÄNDERUNG: Sie sind jeden Tag zu jeder Stunde offen. Eine Nachricht kann sie weiterhin schließen.",

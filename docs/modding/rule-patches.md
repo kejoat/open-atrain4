@@ -99,6 +99,11 @@ Rule keys that are **not wired yet** and have no effect: `economy.low_cash_warni
 `construction.building_price.<k>` instead). They are accepted and recorded in the rules hash so a mod can already set
 them.
 
+**Bugs of the original are not rule keys.** A patch changes numbers only; the original's bugs are switched off by the
+`fix.*` rule options of the Patches page ([`rules.md`](rules.md)), each off in Classic. Example:
+`fix.ui.message_overflow` stops a message text of 60 characters or more from running past its buffer, which in the
+original moves the first subsidiaries (the start greeting turns Moskau's two factories into city blocks, issue #160).
+
 ## The rules hash
 
 All rule values, the active rule options and the catalogue version are hashed (SHA-256) into the **effective rules

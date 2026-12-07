@@ -433,6 +433,33 @@ and then news event 0x38 (`4d31:0852`), which runs the picture show with `NEWS00
 new games of the same run show neither (`DS:0x255A`, [`economy.md`](economy.md) 12 step 2; *verified in DOSBox*).
 News events put the cursor at (320,200) before the picture.
 
+**Message buffer overflow (*quirk*, issue #160)** *(code; verified in DOSBox 2026-12-07: memory and the saved AV.DAT
+after the first new game on Moskau)*. The own-text buffer `6a1a:5D5A` holds **60 bytes**; the tool area word
+`6a1a:5D96` ([`transport.md`](transport.md) 3.8.5) and the subsidiary x table `6a1a:5D98`
+([`city-and-market.md`](city-and-market.md) 3.1) follow it. Every writer copies without a length check (`strcpy`
+`59aa:1a24` or `sprintf` `59aa:1d06`), and it copies **also when messages are switched off** (the copy comes before
+`show_message`'s step 1). A text of n ≥ 60 bytes writes bytes 60, 61 into the tool area word (low byte first) and
+bytes 62…n − 1 plus the closing zero into x of subsidiary entries 0, 1, … The game then uses the changed x everywhere
+(market list of the next opening, site preview, monthly result, sale) and the next save stores it (AV `0x0994`). The
+writers (German CD; lengths with the text as printed):
+
+| Code | Text | Length | Effect |
+|---|---|---|---|
+| `403b:04d6` from `4917:026a` | greeting after the first new game `DS:0x52D3` | 76 | tool area = "PR", x[0…13] = "ESSE GELESEN ?", x[14] = 0 (Moskau: factories x 86 / 118 → 69 / 83) |
+| `518d:01c0` (Börse opened) | takeover offer `DS:0x58BB`, `%s` = company name | 69 + name | always past the buffer |
+| `518d:0f24` (buy over the volume) | `DS:0x5922`, `%ld` | ≤ 53 | none |
+| `58e8:0008` (milestones) | `DS:0x5B86` / `DS:0x5BBC`, `%ld` | ≤ 53 | none |
+| `403b:04d6` from `518d:0059` | takeover warning `DS:0x5884` | 54 | none |
+| `403b:04d6` from `1177:19e9` / `1177:1abd` | Christmas / New Year greeting `DS:0x3222` / `DS:0x3259` | 54 / 38 | none |
+| `58ff:004a` / `58ff:0850` (bank) | bank closed `DS:0x5C26` / sixth loan `DS:0x5C69` | 53 / 45 | none (US C.E.O. EXE: the bank text has 81 bytes, *hypothesis*: overflows) |
+
+Window 88's content hook (`1822:0f3a`) only reads the buffer. **Remake:** `sim::city::write_message_buffer` models the
+bytes past the buffer, called through `GameSession::message_text` / `WindowContext::message_buffer` at each of these
+points with the EXE's text (whatever the menu language; the greeting inside the new-game set-up, before the market
+list of [`economy.md`](economy.md) 12 step 4, which compares the owned cells). The Christmas and New Year greetings
+are not shown by the remake yet. **Remake fix** `fix.ui.message_overflow` (Patches page, on with *ALLES EIN*, off in
+Classic) keeps the tool area and the table untouched.
+
 ### 3.1 Picture show (`2767:08ae`) *(code; first-game newspaper verified in DOSBox)*
 
 The news picture show of [`city-and-market.md`](city-and-market.md) 6.8: cursor off, a fade to `PLTJ.COL` bank 3,
@@ -1470,7 +1497,10 @@ Event loop (press mode):
   is not reset: quirk). Como: 2171 / 6086 / 7423 / 704 (capture = remake).
 - Window 78 (`5388:04ec`, `06ca`): white boxes (48, 91)–(176, 106) "EIGENE       :" / "AUF DEM MARKT:" and
   (192, 91)–(289, 106) the category name; seven rows at y 151 + 18k, columns GESAMT (last cell 136, 11 cells),
-  JAHRES GEWINN (216, 9, signed), WECHSEL (three digit cells ending at 243 and a '%' cell at 251, or "---%" from 227),
+  JAHRES GEWINN (216, 9, signed), WECHSEL (three digit cells ending at 243 and a per-cent cell at 251, or "---%"
+  from 227; the figure is printed by `28ad:066e` with the suffix `'%'`, which that printer maps to cell code 0x45, the
+  ASC16L glyph `e`: the **small** per-cent sign of the bank (15.2); the "---%" text keeps the full-height `%`;
+  *verified: play-test capture, issue #161*),
   GESCHÄTZ. WERT (352, 12, signed), MAKLER (438, 10) — figures of `5388:13d2` (city-and-market.md 3.5); rows beyond
   the list and the turnover columns of categories 16 / 17 show "-" in the last cell and "---%". The chosen row
   (`09fe`) and category (`0aa2`) swap 0x0B ↔ 0xCB and 0x90 ↔ 0xBF in (56, 149 + 18 s)–(447, 165 + 18 s) and

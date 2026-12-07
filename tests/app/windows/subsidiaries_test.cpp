@@ -1,13 +1,20 @@
 // G6 Filialen (docs/spec/ui.md 13): windows 79 (categories) and 78 (list, site) at Classic 640x480 on synthetic A4.FMT
 // windows of the original size and records, a synthetic font (digits and letters solid) and a game on a zeroed map
 // with zero-filled transport tables, so the session has the city model the window reads.
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "../../test_tmp.hpp"
 #include "../../ui/ui_test_support.hpp"
+#include "oa4/app/news_notices.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/save/av_codec.hpp"
@@ -365,4 +372,139 @@ TEST_CASE("Filialen: PUNKT, scrolling and ZU STANDORT", "[app][ui][g6]") {
     auto again = make_window();
     REQUIRE(again->open(ctx) == app::Step::keep);
     CHECK(session->state().subsidiary_view == 0);
+}
+
+namespace {
+
+// Zeroed transport and city tables plus the greeting window of the EXE texts (DS:0x52C8..0x5330) holding a synthetic
+// 76-byte greeting at DS:0x52D3 that ends like the German one ("... PRESSE GELESEN ?", issue #160).
+world::GameTables greeting_tables() {
+    world::GameTables t = zero_tables();
+    for (const auto& r : sim::city::kCityDsRanges) {
+        t.city_windows.push_back(
+            {.ds = static_cast<std::uint16_t>(r.begin), .bytes = std::vector<std::uint8_t>(r.end - r.begin, 0)});
+    }
+    world::DgroupWindow text{.ds = 0x52C8, .bytes = std::vector<std::uint8_t>(0x5330 - 0x52C8, 0)};
+    const std::string greeting = std::string(60, 'X') + "PRESSE GELESEN ?";
+    std::ranges::copy(greeting, text.bytes.begin() + static_cast<std::ptrdiff_t>(app::kIntroText - 0x52C8));
+    t.text_windows.push_back(std::move(text));
+    return t;
+}
+
+// A zeroed map AV.DAT on 1 April of year 1 (economy index 131).
+save::AvImage blank_av() {
+    save::AvImage av = save::decode_av(std::vector<std::uint8_t>(save::kAvSize, 0));
+    av.state.year = 1;
+    av.state.month = 4;
+    av.state.day = 1;
+    av.state.weekday = 1;
+    av.state.economy_index = 131;
+    return av;
+}
+
+std::unique_ptr<app::GameSession> start(const save::AvImage& av, const world::GameTables& tables,
+                                        const sim::RuleOptions& rules, bool first_of_run) {
+    save::SaveSet files(save::SetKind::map);
+    files.set_av(av, save::AvWriteMode::preserve);
+    return app::GameSession::new_game(std::move(files), "subsidiaries test", 6, &tables, rules, {}, nullptr, nullptr,
+                                      first_of_run);
+}
+
+// Moskau's start: its two factories (category 0) at (86, 103) and (118, 48).
+save::AvImage moskau_av() {
+    save::AvImage av = blank_av();
+    av.raw[0x0994] = 103;  // y, x of entry 0
+    av.raw[0x0995] = 86;
+    av.raw[0x0996] = 48;
+    av.raw[0x0997] = 118;
+    av.set_word(0x0E14, 2);
+    return av;
+}
+
+std::vector<std::uint8_t> saved_av(app::GameSession& s, const std::string& name) {
+    const std::filesystem::path folder = oa4::test::unique_root("oa4-subsidiaries-test") / name / "SAV01";
+    REQUIRE(s.save(folder).ok());
+    std::ifstream in(folder / "AV.DAT", std::ios::binary);
+    std::vector<std::uint8_t> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE(raw.size() == save::kAvSize);
+    return raw;
+}
+
+}  // namespace
+
+TEST_CASE("Filialen: the start greeting moves the first factories in Classic, not with the fix (issue 160)",
+          "[app][ui][g6][quirk]") {
+    const world::GameTables tables = greeting_tables();
+    SECTION("Classic (vanilla rules): x 86 / 118 become 69 / 83, also in the save") {
+        auto s = start(moskau_av(), tables, {}, true);
+        REQUIRE(s->city() != nullptr);
+        const sim::city::Subsidiaries& subs = s->city()->state.subs;
+        CHECK(subs.count[0] == 2);
+        CHECK(subs.x[0] == 69);
+        CHECK(subs.x[1] == 83);
+        CHECK(subs.y[0] == 103);
+        CHECK(subs.y[1] == 48);
+        CHECK(s->city()->state.tool_area_h == static_cast<std::int16_t>('P' | ('R' << 8)));
+        const std::vector<std::uint8_t> av = saved_av(*s, "classic");
+        CHECK(av[0x0995] == 69);
+        CHECK(av[0x0997] == 83);
+        CHECK(av[0x0994] == 103);
+    }
+    SECTION("Modern (fix.ui.message_overflow): the factories stay") {
+        sim::RuleOptions rules;
+        rules.fix.message_overflow = true;
+        auto s = start(moskau_av(), tables, rules, true);
+        REQUIRE(s->city() != nullptr);
+        CHECK(s->city()->state.subs.x[0] == 86);
+        CHECK(s->city()->state.subs.x[1] == 118);
+        const std::vector<std::uint8_t> av = saved_av(*s, "modern");
+        CHECK(av[0x0995] == 86);
+        CHECK(av[0x0997] == 118);
+    }
+    SECTION("a later new game of the run has no greeting and keeps the table") {
+        auto s = start(moskau_av(), tables, {}, false);
+        REQUIRE(s->city() != nullptr);
+        CHECK(s->city()->state.subs.x[0] == 86);
+        CHECK(s->city()->state.subs.x[1] == 118);
+    }
+}
+
+TEST_CASE("Filialen: a growth figure ends in the small per-cent glyph, '---%' in the full one (issue 161)",
+          "[app][ui][g6]") {
+    const world::GameTables tables = zero_tables();
+    // Hotels: row 0 without last year's counter (growth 999: "---%"), row 1 with growth 100 (100 x 100 / 100).
+    save::AvImage av = blank_av();
+    av.state.subsidiary_category = 4;
+    av.set_word(0x0194, 120);
+    av.set_word(0x0196, 100);
+    av.set_word(0x0596, 100);
+    for (std::size_t i = 0; i < 2; ++i) {
+        av.raw[0x0994 + 2 * i] = 60;
+        av.raw[0x0995 + 2 * i] = static_cast<std::uint8_t>(60 + i);
+    }
+    av.set_word(0x0E14 + 2 * 4, 2);
+    auto session = start(av, tables, {}, false);
+    Context ctx(session.get());
+    // The reference glyphs: '%' full height; 'e', the font's small per-cent sign, only on rows 6..12 (ui.md 15.2).
+    std::vector<std::uint8_t> rows(128 * 16, 0);
+    for (const char c : std::string_view{"0123456789,-%"}) {
+        std::fill_n(rows.begin() + (c - 0x20) * 16, 16, std::uint8_t{0xFF});
+    }
+    std::fill_n(rows.begin() + ('e' - 0x20) * 16 + 6, 7, std::uint8_t{0xFF});
+    ctx.font = formats::BitmapFont("TEST", formats::FontVariant::large, 16, std::move(rows));
+    auto w = make_window();
+    REQUIRE(w->open(ctx) == app::Step::keep);
+
+    constexpr std::int32_t kPercentX = 251;
+    // Row 1 (not chosen): the per-cent cell is the 'e' glyph pixel for pixel.
+    for (std::int32_t dy = 0; dy < 14; ++dy) {
+        for (std::int32_t dx = 0; dx < 8; ++dx) {
+            INFO("pixel (" << dx << ", " << dy << ")");
+            CHECK(ctx.at(kPercentX + dx, 169 + dy) == (dy >= 6 && dy <= 12 ? kInk : kCell));
+        }
+    }
+    CHECK(ctx.at(kPercentX - 8 + 3, 169 + 2) == kInk);  // the last digit of "100"
+    // Row 0 (chosen, white ink): "---%" keeps the full-height sign.
+    CHECK(ctx.at(kPercentX + 3, 151 + 1) == kWhite);
+    CHECK(ctx.at(kPercentX + 3, 151 + 13) == kWhite);
 }

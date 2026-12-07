@@ -862,6 +862,8 @@ in direction 3; the pieces are read in this order. Ids below 0xA8 (the ski slope
 (`6a1a:4B3C`, `6a1a:5D96`) is (r, c) for classes 0, 3, 7, (1, 1) for classes 1, 2 and (2, 2), (4, 4), (3, 3) for
 classes 4, 5, 6. It is set only once the build-mode level test passed (L ≥ 0) and, in remove mode, only by classes
 4…6: the remove click of the other classes uses the area left by the last build-mode validation (state, not saved).
+`6a1a:5D96` lies right after the 60-byte message buffer: an own message text of 60 bytes or more overwrites it
+(*quirk*, [`ui.md`](ui.md) 3; after the first new game's greeting h = 0x5250, "PR").
 
 **3.8.5b Validation.** Cursor screen cell (x, ys), view level as in 3.8.2. The cursor cell is the mouse cell snapped
 to the tool's size (ui.md 16.3, `1e54:0818`): the class-0 buildings move in steps of their footprint, so their anchor

@@ -139,6 +139,10 @@ const std::array kCatalogue{
     OA4_FIX(boerse_refresh, "fix.ui.boerse_refresh", "ui.md 15.1",
             "after a buy the stock exchange window redraws the offered quantity, value and fee at once, not only "
             "after another share was chosen"),
+    // ui.md 3 (changes the game: the bytes a long message text writes past its buffer)
+    OA4_FIX(message_overflow, "fix.ui.message_overflow", "ui.md 3",
+            "an own message text of 60 characters or more no longer overwrites the building tool's area and the map "
+            "position (x) of the first subsidiaries"),
     // tweaks (plan.md section 4, economy.md 13.3)
     OA4_TWEAK(bank_always_open, "tweak.bank_always_open", "economy.md 9.1, 13.3",
               "bank and stock exchange are open every day at every hour (a news closure still applies)"),

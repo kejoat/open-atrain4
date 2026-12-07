@@ -65,7 +65,8 @@ struct Column {
 };
 constexpr Column kTurnover{136, 11};
 constexpr Column kProfit{216, 9};
-constexpr Column kGrowth{243, 3};  // then the '%' cell at 251
+constexpr Column kGrowth{243, 3};    // then the per-cent cell at 251
+constexpr char kSmallPercent = 'e';  // ASC16L glyph of the small per-cent sign (glyph rows 6..12)
 constexpr Column kValue{352, 12};
 constexpr Column kCommission{438, 10};
 
@@ -431,8 +432,10 @@ private:
                 if (f.growth > 998) {
                     cells(c, font, "---%", growth_x, y, 4);
                 } else {
+                    // number_print with the suffix '%' (28ad:066e) draws cell code 0x45, the ASC16L glyph 'e': the
+                    // small per-cent sign of the bank (ui.md 15.2). The "---%" text rows keep the full-height '%'.
                     const ui::NumberFormat plain{.units_cell = false, .separators = false};
-                    cells(c, font, ui::number_cells(f.growth, kGrowth.width, plain) + "%", growth_x, y, 4);
+                    cells(c, font, ui::number_cells(f.growth, kGrowth.width, plain) + kSmallPercent, growth_x, y, 4);
                 }
             }
             money(c, font, f.value * 100, value, y, true);

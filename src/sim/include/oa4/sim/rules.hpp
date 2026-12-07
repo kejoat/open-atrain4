@@ -76,6 +76,9 @@ struct FixOptions {
     bool cooldown_replace = false;     // a new cooldown replaces the running one instead of an OR (6.5 d)
     // --- user interface (ui.md) ---
     bool boerse_refresh = false;  // the stock exchange redraws its buy fields right after a buy (15.1, #49, #100)
+    // An own message text of 60 bytes or more no longer runs from its buffer 6a1a:5D5A into the tool area word and the
+    // subsidiary x table (3, #160).
+    bool message_overflow = false;
 
     bool operator==(const FixOptions&) const = default;
 };

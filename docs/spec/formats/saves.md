@@ -201,7 +201,7 @@ found, meaning not yet.
 |---|---|---|---|
 | `0x0194`–`0x0593` | w[512] | `6a1a:9364` | subsidiary i: counter of the running year (0 = free slot) |
 | `0x0594`–`0x0993` | w[512] | `6a1a:9764` | subsidiary i: last year's counter |
-| `0x0994`–`0x0D93` | 512 × (lo, hi) | `6a1a:5F9C` (lo), `6a1a:5D98` (hi) | subsidiary i: cell **y** (lo byte), cell **x** (hi byte) |
+| `0x0994`–`0x0D93` | 512 × (lo, hi) | `6a1a:5F9C` (lo), `6a1a:5D98` (hi) | subsidiary i: cell **y** (lo byte), cell **x** (hi byte); x of the first entries can hold message text bytes (ui.md 3, issue #160) |
 | `0x0D94`–`0x0E13` | 64 × (lo, hi) | `6a1a:7AD6` (lo), `6a1a:7B16` (hi) | open (64 entries of two bytes) |
 
 #### Statistics, stock market, bank

@@ -43,6 +43,8 @@ address,name,comment
 4e91:03c8,hourly_daily_and_graph_refresh,image 0x3ECD8; calls sim_daily then refreshes graph windows
 518d:00f6,stock_weekly_volume,image 0x419C6; weekly; tradable volume 4..10 percent per company
 59aa:0016,entry,MS C startup (image 0x49AB6)
+59aa:1a24,crt_strcpy,far strcpy (copies the closing zero)
+59aa:1d06,crt_sprintf,far sprintf
 59aa:1f3e,crt_srand,image 0x4B9DE; never called
 59aa:1f50,crt_rand,image 0x4B9F0; MS C LCG 214013/2531011; state DS:0x60B8
 59aa:206c,crt_long_div,image 0x4BB0C; runtime helper: signed 32-bit divide (truncates)
@@ -271,7 +273,8 @@ address,name,comment
 7448:a57c,hit_table_ptr,DS:0xA5BC hit table pointer
 6a1a:63f4,winbg_slot_ids,far segment; background slot ids
 6a1a:74dc,text_buffer,far segment; UI text buffer (formatted window text)
-6a1a:5d5a,message_text,far segment; prepared message text
+6a1a:5d5a,message_text,"far segment; own message text, 60 bytes; longer texts overwrite 6a1a:5D96 and the subsidiary x table 5D98 (issue 160)"
+6a1a:5d96,tool_area_h,"far segment; building tool area cells per row (transport.md 3.8.5); byte 60/61 of a long message text"
 4390:1630,vehicle_follow_track,image 0x34F30; path follower: next cell/level/direction; 0 ok; -1 dead end; -2 portal; -3/-4 blocked; -5 crossing ahead (look-ahead)
 4390:000c,station_stat_add,image 0x3390C; adds to a big-endian u16 station statistic (AS/SB offsets 4/6/8/10; saturates at 30000); growth budget at field 4 capped 30000 (spec city-and-market 1.1)
 4390:13b4,cell_visible_in_view,image 0x34CB4; tests whether a cell is visible in the map view (UI only)

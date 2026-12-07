@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
+#include <string>
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
@@ -341,6 +343,44 @@ void fiscal_year_close(City& city) {
     Subsidiaries& subs = city.state.subs;
     subs.last = subs.counter;
     subs.counter.fill(0);
+}
+
+std::size_t write_message_buffer(City& city, std::string_view text, const RuleOptions& rules) {
+    if (text.size() < kMessageBufferBytes) {
+        return 0;
+    }
+    if (rules.fix.message_overflow) {
+        OA4_LOG_DEBUG("city", "fix.ui.message_overflow: message text of {} bytes kept inside its buffer", text.size());
+        return 0;
+    }
+    CityState& cs = city.state;
+    std::string tail{text.substr(kMessageBufferBytes)};
+    tail.push_back('\0');  // strcpy copies the closing zero too
+    auto area = static_cast<std::uint16_t>(cs.tool_area_h);
+    const std::int16_t area_before = cs.tool_area_h;
+    std::string changes;
+    std::size_t written = 0;
+    for (; written < tail.size(); ++written) {
+        const auto b = static_cast<std::uint8_t>(tail[written]);
+        if (written < 2) {  // 6a1a:5D96, low byte first
+            const unsigned shift = 8U * static_cast<unsigned>(written);
+            area = static_cast<std::uint16_t>((area & ~(0xFFU << shift)) | (static_cast<unsigned>(b) << shift));
+            continue;
+        }
+        const std::size_t k = written - 2;
+        if (k >= kSubsidiaries) {
+            OA4_LOG_WARN("city",
+                         "message text of {} bytes reaches past the subsidiary x table; the rest is not modelled",
+                         text.size());
+            break;
+        }
+        changes += std::format(" x[{}] {}->{}", k, cs.subs.x[k], b);
+        cs.subs.x[k] = b;
+    }
+    cs.tool_area_h = static_cast<std::int16_t>(area);
+    OA4_LOG_INFO("city", "message text of {} bytes overran 6a1a:5D5A by {} byte(s): tool area h {}->{}{}", text.size(),
+                 written, area_before, cs.tool_area_h, changes);
+    return written;
 }
 
 }  // namespace oa4::sim::city
