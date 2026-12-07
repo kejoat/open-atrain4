@@ -141,6 +141,8 @@ void EditorShell::replace_document(std::unique_ptr<editor::Document> doc, fs::pa
     selection_.reset();
     markers_.clear();
     blocking_.clear();
+    findings_.clear();
+    findings_hash_.clear();
     marker_cells_.clear();
 }
 
@@ -1654,33 +1656,64 @@ void EditorShell::ui_catalogue() {
     ImGui::End();
 }
 
+const std::vector<editor::Finding>& EditorShell::findings() {
+    if (!doc_) {
+        findings_.clear();
+        findings_hash_.clear();
+        return findings_;
+    }
+    if (findings_hash_ != doc_->state_hash()) {
+        findings_ = editor::validate(*doc_);  // the same options as the exports
+        findings_hash_ = doc_->state_hash();
+        OA4_LOG_DEBUG("editor.validate", "live check: {} finding(s)", findings_.size());
+    }
+    return findings_;
+}
+
 void EditorShell::ui_validation() {
     if (ImGui::Begin(title(t(Str::panel_validation), kValidationId).c_str())) {
         if (!blocking_.empty()) {
             ImGui::TextColored(ImVec4(1.0F, 0.35F, 0.3F, 1.0F), "%s %zu", t(Str::validation_blocking),
                                blocking_.size());
-            for (std::size_t i = 0; i < blocking_.size(); ++i) {
-                const editor::Finding& f = blocking_[i];
-                const std::string where = f.has_cell() ? std::format("({}, {})  ", f.x, f.y) : std::string{};
-                const std::string row = std::format("{}[{}] {}##b{}", where, f.rule, f.message, i);
-                if (ImGui::Selectable(row.c_str()) && f.has_cell()) {
-                    selection_ = render::Point{f.x, f.y};
-                    view_.centre_on(*selection_);
+        }
+        const std::vector<editor::Finding>& list = findings();
+        const auto n = [&](editor::Severity s) { return editor::count_severity(list, s); };
+        ImGui::Text("%s %u   %s %u   %s %u", t(Str::validation_error), n(editor::Severity::error),
+                    t(Str::validation_warning), n(editor::Severity::warning), t(Str::validation_info),
+                    n(editor::Severity::info));
+        if (list.empty()) {
+            ImGui::TextDisabled("%s", t(Str::validation_none));
+        } else {
+            ImGui::TextDisabled("%s", t(Str::validation_pending));
+        }
+        ImGui::BeginChild("##findings", ImVec2(0, 0));
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            const editor::Finding& f = list[i];
+            const ImVec4 colour = f.severity == editor::Severity::error     ? ImVec4(1.0F, 0.35F, 0.3F, 1.0F)
+                                  : f.severity == editor::Severity::warning ? ImVec4(1.0F, 0.8F, 0.3F, 1.0F)
+                                                                            : ImVec4(0.6F, 0.75F, 1.0F, 1.0F);
+            const std::string where = f.has_cell() ? std::format("({}, {})  ", f.x, f.y) : std::string{};
+            const std::string row = std::format("{}[{}] {}##f{}", where, f.rule, f.message, i);
+            ImGui::PushStyleColor(ImGuiCol_Text, colour);
+            const bool clicked = ImGui::Selectable(row.c_str(), selection_ && f.has_cell() &&
+                                                                    *selection_ == render::Point{f.x, f.y});
+            ImGui::PopStyleColor();
+            if (clicked && f.has_cell()) {
+                selection_ = render::Point{f.x, f.y};
+                view_.centre_on(*selection_);
+            }
+        }
+        if (blocking_.empty()) {  // search hits; a refused export's markers repeat the findings above
+            for (std::size_t i = 0; i < markers_.size(); ++i) {
+                const Marker& m = markers_[i];
+                const std::string row = std::format("({}, {})  {}##m{}", m.cell.x, m.cell.y, m.text, i);
+                if (ImGui::Selectable(row.c_str(), selection_ == m.cell)) {
+                    selection_ = m.cell;
+                    view_.centre_on(m.cell);
                 }
             }
-            ImGui::Separator();
-        } else if (markers_.empty()) {
-            ImGui::TextDisabled("%s", t(Str::validation_pending));
-            ImGui::TextDisabled("%s", t(Str::validation_none));
         }
-        for (std::size_t i = 0; i < markers_.size(); ++i) {
-            const Marker& m = markers_[i];
-            const std::string row = std::format("({}, {})  {}##m{}", m.cell.x, m.cell.y, m.text, i);
-            if (ImGui::Selectable(row.c_str(), selection_ == m.cell)) {
-                selection_ = m.cell;
-                view_.centre_on(m.cell);
-            }
-        }
+        ImGui::EndChild();
     }
     ImGui::End();
 }

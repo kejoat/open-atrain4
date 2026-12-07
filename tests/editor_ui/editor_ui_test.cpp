@@ -11,6 +11,7 @@
 
 #include "../test_tmp.hpp"
 #include "oa4/editor/autosave.hpp"
+#include "oa4/editor/validator.hpp"
 #include "oa4/editor_ui/preview.hpp"
 #include "oa4/editor_ui/shell.hpp"
 #include "oa4/editor_ui/texts.hpp"
@@ -352,4 +353,24 @@ TEST_CASE("leaving the editor asks to save, then offers Hauptmenue or Beenden (#
         CHECK_FALSE(alone.to_title());
     }
     fs::remove_all(dir);
+}
+
+TEST_CASE("the Validation panel's live findings follow the document (#237)", "[editor_ui]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    CHECK(shell.findings().empty());  // no document
+    shell.new_blank(2);
+    const std::size_t expected = editor::validate(*shell.document()).size();
+    CHECK(shell.findings().size() == expected);
+    // An edit that changes the map state is re-checked: same result as a direct validator run.
+    shell.stroke_height({10, 46}, 4);
+    CHECK(shell.findings().size() == editor::validate(*shell.document()).size());
+    for (const auto& f : shell.findings()) {
+        CHECK_FALSE(f.message.empty());
+    }
+    // The placeholder of the first build is gone, in both languages.
+    for (const auto lang : {editor_ui::Lang::de, editor_ui::Lang::en}) {
+        CHECK(std::string{editor_ui::tr(editor_ui::Str::validation_pending, lang)}.find("M9.10") == std::string::npos);
+        CHECK(std::string{editor_ui::tr(editor_ui::Str::validation_none, lang)}.find("M9.10") == std::string::npos);
+    }
 }

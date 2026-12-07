@@ -126,6 +126,10 @@ public:
     // Findings of the last refused export (empty after a successful one).
     [[nodiscard]] const std::vector<editor::Finding>& blocking() const noexcept { return blocking_; }
 
+    // Live findings of the validator for the current document (errors, warnings, info), recomputed when the map state
+    // changed since the last call (#237).
+    [[nodiscard]] const std::vector<editor::Finding>& findings();
+
     // --- edits (the tools and tests use these) ---
     // Raises (delta > 0) or lowers the corner point of every cell of the brush around `cell` by `delta` quarter
     // levels inside the current stroke (or as one step when no stroke is open). Read-only documents allow edits too;
@@ -356,6 +360,7 @@ private:
     std::uint32_t dock_id_ = 0;
     bool layout_built_ = false;
     bool reset_layout_ = false;
+    int layout_scale_ = 0;           // panel scale the dock layout was built for
     std::optional<Action> pending_;  // waits for "discard changes?"
     bool open_dialog_ = false;
     bool save_dialog_ = false;
@@ -373,6 +378,8 @@ private:
     bool export_zip_ = false;
     bool export_overwrite_ = false;
     std::vector<editor::Finding> blocking_{};
+    std::vector<editor::Finding> findings_{};  // live validator results, valid for findings_hash_
+    std::string findings_hash_{};
     std::unique_ptr<mods::OriginalFiles> originals_;  // the original-file guard (built-in edition database)
     std::string status_{};
     bool quit_ = false;
