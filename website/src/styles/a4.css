@@ -348,6 +348,11 @@ site-search dialog {
 	color: #d9534f;
 }
 
+/* phones: the tab row is hidden, so Support is a heart button in the tool row */
+.b3-support-m {
+	display: none;
+}
+
 /* narrow desktop: no room beside the centred tabs, the Support link joins the row */
 @media (max-width: 75rem) {
 	.b3-sections {
@@ -359,6 +364,14 @@ site-search dialog {
 }
 
 @media (max-width: 49.99rem) {
+	.b3-support-m {
+		display: grid;
+		place-items: center;
+		width: 1.75rem;
+		height: 2rem;
+		color: #d9534f;
+		text-decoration: none;
+	}
 	.b3-mast {
 		grid-template-rows: 1fr;
 	}

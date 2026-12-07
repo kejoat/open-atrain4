@@ -38,6 +38,7 @@ const isHome = !sections.some((s) => s.current) && Astro.url.pathname === home;
 			<small>{de ? 'Das Wiki für Spieler' : "The player's wiki"}</small>
 		</a>
 		<div class="b3-tools">
+			<a href={support} class="b3-support-m" aria-label={de ? 'Unterstützen' : 'Support'}>&#9829;</a>
 			<Search />
 			<LanguageSelect />
 			<ThemeSelect />
