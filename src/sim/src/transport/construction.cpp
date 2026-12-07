@@ -195,8 +195,19 @@ std::int32_t station_build_price(std::int32_t tool_price, std::int32_t land, boo
     return price + land / 4;
 }
 
+bool country_station_rule(const Network& net, std::size_t st) noexcept {
+    return net.rules.tweak.larger_country_station && st < net.stations.count() && net.stations.active(st) &&
+           net.stations.size_class(st) < 4;
+}
+
 std::int32_t station_expand_price(const Network& net, std::size_t st, std::int32_t land) {
     if ((net.stations.byte(st, kStationTrack + 1) & 0x30U) != 0) {
+        return 0;
+    }
+    // #220: a small station expands once, from stage 1; the price is the original's own for its size class (3.8.4e).
+    const unsigned word = net.stations.byte(st, kStationTrack) | (net.stations.byte(st, kStationTrack + 1) << 8U);
+    if ((country_station_rule(net, st) && word != 0x0001U) ||
+        (word == kCountryExpanded && net.stations.size_class(st) < 4)) {
         return 0;
     }
     const std::int32_t base = net.stations.size_class(st) < 4 ? 400'000 : 800'000;

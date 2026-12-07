@@ -936,6 +936,48 @@ build mode (bus stops and removal never; 0 = the original's click). With it:
 click, so saves stay valid for DOSBox (tests: `construction_build_test.cpp` "station rails", the station tool and
 ghost tests in `tests/app/tools`).
 
+#### 3.8.4e Remake rule larger country station (issue #220) *(remake; owner request 2026-12-07, design decided by Claude)*
+
+**The original** *(code; verified: oracle for the stage code)*: the size class T of a station (AS `+3` >> 4) decides
+the window only: window 85 (T < 4, the small "country" station of the manual, manual-rules.md 4.2) has no VERKL / VERGR,
+window 86 (T ≥ 4) has both (ui.md 16.6). The stage code itself (3.8.4a) and the price hook `3c1f:0e26` do not look at
+T: a small station built by other means would expand to the large station's stage 3 (rows 2…4: track, platform, track)
+and stage 4, at the base price 400,000 units of its size class instead of 800,000. All station pieces are shared by
+the eight types: the building row is the type's own template (`DS:0x47EE + 5·T`, small building sprite 0xC8…0xCB in
+the middle), the platform row template 8 / 9 (0xD2 / 0xD3 ×5) and the track row template 10 / 11 (0x80 / 0x82 ×5) are
+the same for small and large stations; the entrance adjustment (s − 2 → 0xD0 / 0xD1 on the platform rows, 0x81 / 0x83
+on the track rows) runs for rows 0…3 as soon as the platform word has row 3.
+
+**The rule.** Switch `tweak.larger_country_station` (off by default; SPIELREGELN / Gameplay tweaks, group SPIELABLAUF /
+GAME, because the construction group is full; Classic plays with vanilla rules, so never there). With it on:
+
+- the station window opens window 86 for a small station too (so it also gets the name button of window 86);
+- EXPAND of a small station whose platform word is **0x0001** (stage 1) sets it to **0x0035** = fields 1, 1, 3 for
+  rows 1…3: rows 0…3 of the original's stage 3 (building, track 1, track 2, platform), **without its outer track row
+  4**. The rebuild tests only the new rows 2 and 3 (the original's stage 3 also tests row 4) – and in a Modern run the
+  water / map-edge refusal of 3.8.4a looks at rows 2 and 3 only. The map rebuild, the entrance cells, supports and
+  shafts are the original's (`stamp_row` with the platform word 0x0035): the result is exactly the first expansion of
+  a station of that type minus row 4, drawn with pieces every station already uses.
+- Price: the original's own EXPAND price of a small station, `400,000 + land_price(anchor, w, h)` (the land area with
+  the `5c31:DE6A` quirk), a quarter booked (1,000,000 DM plus the land part); the large station pays 800,000 for its
+  three rows, so the small one keeps the original's 1 : 2 ratio of the tool prices (480 / 960). REDUCE (the original's
+  stage 6, rows 2 and 3 removed with their own templates, the track rows back to plain rail 0x41 / 0x43) costs 80,000.
+- **No third track, no second expansion:** EXPAND of a small station from any other platform word is refused with −23
+  (the window shows price 0); a small station with the word 0x0035 is refused even with the switch off (the
+  original's stage 4 would stamp row 4 without testing it). REDUCE brings it back to stage 1, from where it can be
+  expanded again.
+- Large stations (T ≥ 4) are unchanged; with the switch off a small station keeps the original's behaviour.
+
+**What the original makes of 0x0035** *(code)*: every reader handles the word, so saves stay readable by DOSBox and are
+**not remake-only**: the stop test (4.6) counts the centres of rows 1 and 2 (both tracks; the timetable's platform mask
+offers tracks 0 and 1), the removal (stage 2) removes rows 0…3 with the right templates, the upkeep adds 3 units for
+bits 4–5 of `+0x3A` (6 units = 60 DM a day, economy.md 4), the book value stays 120,000 units (bit 6 is the outer
+track's, economy.md 6), and window 85 offers no stage button. Two of the original's quirks reach the empty row 4: the
+stop test's shift quirk (8.1) reads its field as a track, so a train whose middle car halts on a rail the player laid
+through the centre of row 4 also stops at this station, and the platform lookup `1f6e:1a4e` (5 rows when `+0x3A &
+0x30`) counts row 4 cells as the station's (a click there opens its window). `fix.transport.station_track_field`
+removes the first. Tests: `tests/sim/country_station_test.cpp`, `tests/app/tools/station_tools_test.cpp`.
+
 #### 3.8.5 Building tools (`2282:000a`; tools 10…18, 22, 23) and the land tool (tool 19) *(code; verified: oracle)*
 
 Not transport, kept here because the old text mixed them up. One handler serves all of them; it runs for every event

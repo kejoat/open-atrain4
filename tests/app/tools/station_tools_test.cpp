@@ -585,6 +585,42 @@ TEST_CASE("station window: window 85 for a small station, window 87 for a bus st
     CHECK(ctx.manager.empty());
 }
 
+TEST_CASE("station window: with the larger country station a small station opens window 86 and expands once (#220)",
+          "[app][windows][g2b][country]") {
+    StationContext ctx;
+    ctx.world.net.rules.tweak.larger_country_station = true;
+    lay_station_track(ctx.world, kSite);
+    REQUIRE(cmd::apply(cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38, .view_level = 15},
+                       ctx.target())
+                .ok());
+    const render::Point p = cell_point(kSite);
+    const std::int32_t y0 = p.y < 198 ? 198 : 16;
+    REQUIRE(ctx.map_click(p));
+    // VERGR shows its price (window 86) and runs the one expansion: rows 0..3, platform word 0x0035.
+    CHECK(ctx.at(128 + 0xEC - 8 * 5, y0 + 0x84 + 2) == kInk);
+    ctx.click({128 + 160 + 40, y0 + 104 + 10});
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::get<cmd::StationStage>(ctx.issued.back()).expand == 1);
+    CHECK(ctx.world.net.stations.byte(0, tr::kStationTrack) == tr::kCountryExpanded);
+    CHECK(ctx.manager.empty());
+    // Opened again: VERGR has nothing to do (price 0, refused), VERKL takes the expansion back.
+    REQUIRE(ctx.map_click(p));
+    CHECK(ctx.at(128 + 0xEC - 8 * 5, y0 + 0x84 + 2) == kWhite);
+    const auto before = ctx.world.snapshot();
+    ctx.click({128 + 160 + 40, y0 + 104 + 10});
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(ctx.world.snapshot() == before);
+    CHECK(!ctx.manager.empty());
+    ctx.click({128 + 72 + 40, y0 + 104 + 10});
+    REQUIRE(ctx.issued.size() == 3);
+    CHECK(ctx.world.net.stations.byte(0, tr::kStationTrack) == 0x01);
+    // The switch off: window 85 again, no buttons.
+    ctx.world.net.rules.tweak.larger_country_station = false;
+    REQUIRE(ctx.map_click(p));
+    ctx.click({128 + 160 + 40, y0 + 104 + 10});
+    CHECK(ctx.issued.size() == 3);
+}
+
 TEST_CASE("station tool: on a map magnified 2x a click hits the cell under the mouse", "[app][tools][g2b][magnify]") {
     StationContext ctx;
     ctx.magnify = 2;

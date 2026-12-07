@@ -227,6 +227,10 @@ const std::array kCatalogue{
               "there (default both = the original's automatic rule; load-only tops up a partial load); a delivery is "
               "paid by the distance from the stop where the material was picked up, not from the last stop. The "
               "settings are kept in the save's OPENA4.JSON and ignored while the switch is off"),
+    OA4_TWEAK(larger_country_station, "tweak.larger_country_station", "transport.md 3.8.4e",
+              "a small station (type 0..3) can be expanded once: a second track and a second platform (the rows 0..3 "
+              "of the original's first expansion, without its outer track); price, upkeep and pieces as the "
+              "original's; no third track, no second expansion"),
 };
 // clang-format on
 

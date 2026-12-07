@@ -144,6 +144,10 @@ struct TweakOptions {
     // or unload material there (transport::FreightStops, command freight_stop); a delivery is paid by the distance
     // from the pick-up place instead of the last stop. Off: the original's automatic rule, the settings are ignored.
     bool freight_stop_control = false;
+    // #220 (transport.md 3.8.4e): a small station (type 0..3, the country station) can be expanded once, to a second
+    // track and a second platform (platform word 0x0035: rows 0..3 of the original's first expansion, without its
+    // outer track row 4); the station window offers EXPAND / REDUCE for it. A second expansion is refused.
+    bool larger_country_station = false;
 
     bool operator==(const TweakOptions&) const = default;
 };

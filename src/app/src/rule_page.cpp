@@ -110,6 +110,7 @@ constexpr std::array kLabels{
     Label{"tweak.flexible_tunnels", "Einfachere Tunnel", "Easier tunnels"},
     Label{"tweak.free_building_placement", "Gebäude frei setzen", "Place buildings freely"},
     Label{"tweak.freight_stop_control", "Fracht je Halt", "Freight per stop"},
+    Label{"tweak.larger_country_station", "Größerer Landbahnhof", "Larger rural station"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
@@ -128,8 +129,8 @@ constexpr std::array kTweakGroups{
     // The construction tweaks in two groups of at most seven (owner decision 2026-12-07): lines and buildings.
     TweakGroup{"Strecken",
                "Routes",
-               {kExtraAutoConnect, kExtraStationRails, "tweak.player_portals", "tweak.flexible_tunnels",
-                "tweak.monorail_any_platform"}},
+               {kExtraAutoConnect, kExtraStationRails, "tweak.larger_country_station", "tweak.player_portals",
+                "tweak.flexible_tunnels", "tweak.monorail_any_platform"}},
     TweakGroup{"Gebäude",
                "Buildings",
                {"tweak.demolish_town", kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
@@ -705,6 +706,15 @@ constexpr std::array kDetails{
         "TWEAK (Modern only): You can also start in front of the hill and drag through it; the tunnel begins where "
         "the line meets the hill. No length limit. In the normal view the tunnel lies at the ground height of the "
         "start cell. Price and tunnel pieces stay as in the original."},
+    Detail{"tweak.larger_country_station",
+           "ORIGINAL: Ein kleiner Bahnhof (Landbahnhof) behält seine Größe: ein Gleis, kein VERGRÖSSERN.\n"
+           "ÄNDERUNG: Er lässt sich einmal vergrößern, um ein zweites Gleis und einen zweiten Bahnsteig, mit den "
+           "Teilen des großen Bahnhofs. Preis wie im Original für kleine Bahnhöfe: 1 Mio. DM plus Land. "
+           "VERKLEINERN nimmt es zurück. Ein drittes Gleis gibt es nicht.",
+           "ORIGINAL: A small station (country station) keeps its size: one track, no EXPAND.\n"
+           "TWEAK: It can be expanded once, by a second track and a second platform, built from the large "
+           "station's pieces. The original's price for a small station: 1 million DM plus land. REDUCE takes it "
+           "back. There is no third track."},
 };
 
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {

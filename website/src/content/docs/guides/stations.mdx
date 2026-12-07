@@ -60,6 +60,15 @@ the station; platform rows must be free of track. <Status kind="code" />
 **Expanding.** Click a station on the map. Only **large** stations show the EXPAND and REDUCE buttons
 buttons; each expansion adds two tracks and a platform, at most twice. <Status kind="code" />
 
+**A bigger country station (remake, Modern).** The *Gameplay tweaks* page has **Larger rural station**
+(`tweak.larger_country_station`, group *Game*, off by default, not in Classic). With it on, a small station's window
+also shows EXPAND and REDUCE. EXPAND works **once**: it adds a second track and a second platform behind it, the same
+pieces a large station gets in its first expansion, just without the large station's third track. It costs
+1,000,000 DM plus a little land (the original's own price for a small station, half of the large one's), REDUCE takes
+it back for 200,000 DM. Upkeep rises from 30 to 60 DM a day; the book value stays 1,200,000 DM. Trains stop on both
+tracks, and the timetable offers track 1 and 2. A third track or a second expansion is not possible. Such a save still
+loads in the original game. <Status kind="code" />
+
 **When a train stops.** A train stops when all its cars stand straight along the station and its middle car is on one
 of the station's tracks. A bus stops when its front reaches the stop block. Whether it then waits is up to the
 [schedule](/open-atrain4/guides/schedules/). <Status kind="code" />
@@ -118,7 +127,10 @@ figures sum up the buildings in and slightly around it. <Status kind="code" />
 ## Quirks
 
 - **Small stations cannot be expanded,** although the manual says a city station can grow; only large stations get
-  the buttons. <Status kind="code" />
+  the buttons (the remake's *Larger rural station* allows one expansion). <Status kind="code" />
+- **Do not lay a rail right behind the new platform of an expanded country station:** a train halting on it also
+  counts as stopping at the station (an old quirk of the stop test; the bug fix *Stopping at stations* ends it).
+  <Status kind="code" />
 - **Every bus stop is worth 25,750 DM** on the balance sheet, also the small one that cost 5,000 DM. <Status kind="code" />
 - A bus stop's upkeep (10 or 20 DM) depends on the size of the *train station* with the same list number. <Status kind="code" />
 - The land part of the expansion price is measured with the shape of the construction tool you opened last. <Status kind="code" />

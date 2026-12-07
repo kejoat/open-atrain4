@@ -6,10 +6,11 @@
 // rows hold the map cell (platform lookup 1f6e:1a4e) or the bus stop with that x, y (a shaft sprite 0x1E / 0x1F looks
 // for the stop sprite further down). The window stands at (128, 198) when the mouse is above y 198, else at
 // (128, 16): window 85 for a station of type nibble < 4 (no buttons), 86 for the large kinds (VERKL 0x3E9, VERGR
-// 0x3EA with their prices), 87 for a bus stop. Contents (hook 3c1f:0bf6): the name in a grey box, passengers per
-// month (stat +6 x 10), freight (+0xA x 2, stations only) and the revenue rank, as counts in the grey number form.
-// EXPAND / REDUCE issue station_stage; the original closes the window when the stage check passed and then applies
-// it, so a successful command closes the window here too, a refused one keeps it open.
+// 0x3EA with their prices), 87 for a bus stop; with the rule switch tweak.larger_country_station (#220, transport.md
+// 3.8.4e) a small station opens window 86 too, for its one expansion. Contents (hook 3c1f:0bf6): the name in a grey
+// box, passengers per month (stat +6 x 10), freight (+0xA x 2, stations only) and the revenue rank, as counts in the
+// grey number form. EXPAND / REDUCE issue station_stage; the original closes the window when the stage check passed and
+// then applies it, so a successful command closes the window here too, a refused one keeps it open.
 //
 // Remake extra P2 (docs/design/ghost-preview.md): while the mouse rests on VERGR / VERKL the map shows the platforms
 // the stage would add (semi-transparent, red with the reason when refused) or take away (highlighted), outside the
@@ -180,7 +181,8 @@ public:
         if (target_.bus) {
             window_ = kBusStop;
         } else {
-            window_ = net->stations.size_class(target_.index) < 4 ? kSmallStation : kLargeStation;
+            const bool small = net->stations.size_class(target_.index) < 4;
+            window_ = small && !tr::country_station_rule(*net, target_.index) ? kSmallStation : kLargeStation;
         }
         origin_ = {kWindowX, mouse.y < kSplitY ? kSplitY : kTopY};
         OA4_LOG_SCOPE("StationWindow::open", "bus={} record={} window={} at=({}, {})", target_.bus, target_.index,

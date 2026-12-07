@@ -2309,7 +2309,9 @@ Remake (G2b, `src/app/src/windows/station_window.cpp`, `src/app/src/tools/statio
 button opens the text input and issues `station_rename` (17 bytes into record 0x10, and 0x21 = 0, transport.md
 4.10), and the tool's type buttons do not write `5c31:DE6A` until a station is
 built (the sim sets `tool_variant` only when `station_tool` runs), so EXPAND's land area can differ from the
-original after picking a type without building.
+original after picking a type without building. With the rule switch `tweak.larger_country_station` (#220,
+transport.md 3.8.4e) a small station opens window 86 too: VERGR runs its one expansion (price 0 once it is expanded),
+VERKL takes it back, and the name button renames it.
 
 ### 16.7 Remake tool 27: ABREISSEN / DEMOLISH (issue #81, Modern only) *(remake; decided by Claude for the owner's request 2026-12-06)*
 

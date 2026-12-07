@@ -98,15 +98,17 @@ int field(std::uint16_t p, int r) {
 }
 
 // Remake rule of the Modern run (#141; RuleOptions::modern_construction): a stage that adds rows (3: rows 2..4, 4: rows
-// 5..7) is refused when one of their cells lies off the map or over water (the sprite on level 3 is water, or the
-// terrain class of the cell's ground is water, super-projects.md 4.3). The original tests neither: it builds the rows
-// over the sea on no supports and writes off-map cells into the aliased layers (verified: oracle, 2026-12-07).
-bool new_rows_unsuitable(const Network& net, const Geometry& g, int stage) {
+// 5..7; the country station's expansion of #220: rows 2..3) is refused when one of their cells lies off the map or
+// over water (the sprite on level 3 is water, or the terrain class of the cell's ground is water, super-projects.md
+// 4.3). The original tests neither: it builds the rows over the sea on no supports and writes off-map cells into the
+// aliased layers (verified: oracle, 2026-12-07).
+bool new_rows_unsuitable(const Network& net, const Geometry& g, int stage, bool country) {
     if (stage != 3 && stage != 4) {
         return false;
     }
     const int first = stage == 3 ? 2 : 5;
-    for (int r = first; r <= first + 2; ++r) {
+    const int last = country ? 3 : first + 2;
+    for (int r = first; r <= last; ++r) {
         for (int j = 0; j < 5; ++j) {
             const Cell c = row_cell(net, g, r, j);
             if (!MapLayers::inside(c.x, c.y)) {
@@ -248,8 +250,9 @@ void stamp_row(Network& net, const Geometry& g, int r, int tpl, bool remove, std
     }
 }
 
-// Map rebuild 3c1f:15ae with apply: 0 done, -1 rows not free, -2 level.
-int rebuild(Network& net, std::size_t st, unsigned mask, int view_level) {
+// Map rebuild 3c1f:15ae with apply: 0 done, -1 rows not free, -2 level. `country` (#220, 3.8.4e): the new rows of a
+// small station's one expansion are rows 2..3 only (the original's stage 3 also tests its outer track row 4).
+int rebuild(Network& net, std::size_t st, unsigned mask, int view_level, bool country = false) {
     const Geometry g = station_geometry(net, st);
     const std::uint16_t p = platform_word(net, st);
     const bool long_rows = g.o == 0 || g.o == 3;
@@ -267,7 +270,7 @@ int rebuild(Network& net, std::size_t st, unsigned mask, int view_level) {
             last = 7;
         } else if ((p & 0x30U) != 0) {
             first = 2;
-            last = 4;
+            last = country ? 3 : 4;
         }
         for (int r = first; r <= last; ++r) {
             const Cell start = row_cell(net, g, r, 0);
@@ -480,12 +483,21 @@ int station_stage(Network& net, std::size_t st, int code, int view_level) {
             stage = (pb & 0x0CU) != 0 ? 5 : ((pa & 0x30U) != 0 ? 6 : -24);
             break;
     }
+    // #220 (3.8.4e): with the switch a small station expands once, from stage 1 to kCountryExpanded; any other word
+    // is full. Such a station never expands further, also with the switch off: the original's stage 4 would stamp its
+    // row 4 without testing it.
+    const bool country = code == 2 && country_station_rule(net, st);
+    const std::uint16_t word = platform_word(net, st);
+    if (code == 2 && ((country && word != 0x0001U) || (word == kCountryExpanded && net.stations.size_class(st) < 4))) {
+        stage = -23;
+    }
     if (stage < 0) {
         OA4_LOG_DEBUG("transport", "station {} stage code {} refused: {} (platform word {:#06x})", st, code, stage,
                       platform_word(net, st));
         return stage;
     }
-    if (net.rules.modern_construction && code == 2 && new_rows_unsuitable(net, station_geometry(net, st), stage)) {
+    if (net.rules.modern_construction && code == 2 &&
+        new_rows_unsuitable(net, station_geometry(net, st), stage, country)) {
         return -21;  // as if the rows were not free (Modern only)
     }
     const std::uint16_t old = platform_word(net, st);
@@ -496,10 +508,12 @@ int station_stage(Network& net, std::size_t st, int code, int view_level) {
         }
     }
     const unsigned mask = net.tables.u8(kRemoveMask + static_cast<std::uint32_t>(stage)) & exists;
-    const auto p = static_cast<std::uint16_t>(net.tables.u8(kStageA + 2U * static_cast<std::uint32_t>(stage)) |
-                                              (net.tables.u8(kStageB + 2U * static_cast<std::uint32_t>(stage)) << 8U));
+    const auto p =
+        country ? kCountryExpanded
+                : static_cast<std::uint16_t>(net.tables.u8(kStageA + 2U * static_cast<std::uint32_t>(stage)) |
+                                             (net.tables.u8(kStageB + 2U * static_cast<std::uint32_t>(stage)) << 8U));
     set_platform_word(net, st, p);
-    const int r = rebuild(net, st, mask, view_level);
+    const int r = rebuild(net, st, mask, view_level, country);
     if (r < 0) {
         set_platform_word(net, st, old);
         OA4_LOG_DEBUG("transport", "station {} stage {}: map rebuild refused ({})", st, stage, r);

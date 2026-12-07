@@ -68,9 +68,15 @@ void book_drag(GameState& state, TrackTool tool, std::int32_t shown, int built, 
 // Station build price shown by 3c1f:0ab8: tool price x 1000 / 4 (/5 removing) + land / 4 when building.
 [[nodiscard]] std::int32_t station_build_price(std::int32_t tool_price, std::int32_t land, bool remove,
                                                const RuleParams& params = {}) noexcept;
-// EXPAND / REDUCE prices of station `st` (3c1f:0e26); 0 = button not available.
+// EXPAND / REDUCE prices of station `st` (3c1f:0e26); 0 = button not available. With tweak.larger_country_station a
+// small station that is already expanded (platform word not 0x0001) has no EXPAND price (3.8.4e).
 [[nodiscard]] std::int32_t station_expand_price(const Network& net, std::size_t st, std::int32_t land);
 [[nodiscard]] std::int32_t station_reduce_price(const Network& net, std::size_t st);
+// Remake rule #220 (transport.md 3.8.4e): the platform word of a small station after its one expansion (rows 0..3:
+// building, track, track, platform), and whether station `st` is a small one that tweak.larger_country_station lets
+// the station window expand or reduce.
+inline constexpr std::uint16_t kCountryExpanded = 0x0035;
+[[nodiscard]] bool country_station_rule(const Network& net, std::size_t st) noexcept;
 // Land part of the EXPAND price: land_price(anchor, w, h) with (w, h) = (5, 1) when ((tool_variant mod 4) + 1) & 2 = 0,
 // else (1, 5); tool_variant is the variant of the construction tool opened last (5c31:DE6A, quirk), not the station's.
 [[nodiscard]] std::int32_t station_land(const Network& net, std::size_t st);
@@ -249,7 +255,8 @@ struct StationResult {
 StationResult station_tool(Network& net, GameState& state, const StationRequest& req, bool free, bool apply);
 // Stage apply 3c1f:1a36 with apply: code 0 new (stage 1), 1 remove (2), 2 expand (3 / 4, -23 full), 3 reduce (5 / 6,
 // -24); the map rebuild failing gives -21 (rows not free) or -22 (level) with the platform word restored. Returns the
-// stage applied (1..6) or the negative result.
+// stage applied (1..6) or the negative result. With tweak.larger_country_station an expand of a small station goes
+// from 0x0001 to kCountryExpanded (returns 3) and is refused with -23 from any other platform word (3.8.4e).
 int station_stage(Network& net, std::size_t st, int code, int view_level);
 
 // Super Project cost lines (super-projects.md 4.4): right of way, R&D, foundations, infrastructure, miscellaneous

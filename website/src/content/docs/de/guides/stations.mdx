@@ -63,6 +63,16 @@ parallel zum Bahnhof enthalten; Bahnsteigreihen müssen gleisfrei sein. <Status 
 (erweitern) und *VERKL* (verkleinern); jede Erweiterung bringt zwei Gleise und einen Bahnsteig, höchstens zweimal.
 <Status kind="code" />
 
+**Ein größerer Landbahnhof (Remake, Modern).** Auf der Seite *Spielregeln* gibt es **Größerer Landbahnhof**
+(`tweak.larger_country_station`, Gruppe *Spielablauf*, anfangs aus, nicht in Classic). Ist es an, zeigt auch das
+Fenster eines kleinen Bahnhofs *VERGR* und *VERKL*. *VERGR* geht **einmal**: Es kommen ein zweites Gleis und dahinter
+ein zweiter Bahnsteig dazu, mit denselben Teilen wie bei der ersten Erweiterung eines großen Bahnhofs, nur ohne dessen
+drittes Gleis. Das kostet 1.000.000 DM plus etwas Land (der eigene Preis des Originals für kleine Bahnhöfe, halb so
+viel wie beim großen), *VERKL* nimmt es für 200.000 DM zurück. Der Unterhalt steigt von 30 auf 60 DM am Tag, der
+Buchwert bleibt bei 1.200.000 DM. Züge halten an beiden Gleisen, der Fahrplan bietet Gleis 1 und 2 an. Ein drittes
+Gleis oder eine zweite Erweiterung gibt es nicht. Der Spielstand lässt sich weiter im Original laden.
+<Status kind="code" />
+
 **Wann ein Zug hält.** Ein Zug hält, wenn alle Wagen gerade im Bahnhof stehen und der mittlere Wagen auf einem der
 Bahnhofsgleise steht. Ein Bus hält, wenn seine Front den Haltestellenblock erreicht. Ob er dann wartet, entscheidet der
 [Fahrplan](/open-atrain4/de/guides/schedules/). <Status kind="code" />
@@ -122,7 +132,10 @@ seine Werte fassen die Bebauung in und knapp um diesen Block zusammen. <Status k
 ## Eigenheiten
 
 - **Kleine Bahnhöfe lassen sich nicht erweitern,** obwohl das Handbuch sagt, ein Stadtbahnhof könne wachsen; nur große
-  Bahnhöfe haben die Schaltflächen. <Status kind="code" />
+  Bahnhöfe haben die Schaltflächen (der *Größere Landbahnhof* des Remakes erlaubt eine Erweiterung). <Status kind="code" />
+- **Leg kein Gleis direkt hinter den neuen Bahnsteig eines erweiterten Landbahnhofs:** Ein Zug, der darauf hält,
+  zählt auch als Halt am Bahnhof (eine alte Eigenheit der Halteprüfung; die Fehlerkorrektur *Halt am Bahnhof*
+  beendet sie). <Status kind="code" />
 - **Jede Haltestelle steht mit 25.750 DM in der Bilanz,** auch die kleine für 5.000 DM. <Status kind="code" />
 - Der Unterhalt einer Haltestelle (10 oder 20 DM) hängt von der Größe des *Bahnhofs* mit derselben Listennummer ab.
   <Status kind="code" />

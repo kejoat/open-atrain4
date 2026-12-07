@@ -12,6 +12,7 @@
 #include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/city/state.hpp"
+#include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/super_project.hpp"
 
@@ -61,7 +62,7 @@ constexpr std::array<RuleInfo, 45> kRules{{
      "no two AS (or SB) records with the same key (x, y, level): the record lookup finds only the first", false, false},
     {"F-STOP-STAGE", F, kErr, "map-editor.md 4.6; transport.md 3.8.4a",
      "the platform word of a station (AS +0x3A/+0x3B) is a stage value: 0x0001, 0x0075 or 0x1D75 (0 after a refused "
-     "build)",
+     "build); a small station may also hold 0x0035, its one expansion with tweak.larger_country_station",
      false, false},
     {"F-STOP-PIECE", F, kErr, "map-editor.md 4.6; transport.md 3.8.4a-b",
      "a built station has its station track piece (0x80..0x83) at anchor + c, a bus stop its stop sprite (0xD8..0xDF) "
@@ -79,7 +80,8 @@ constexpr std::array<RuleInfo, 45> kRules{{
      true, false},
     {"B-STATION-SIZE", B, kWarn, "map-editor.md 4.6; ui.md 16.6; manual-rules.md 4.2",
      "a small station (type 0..3, the country station) keeps stage 1: the game's station window offers EXPAND / "
-     "REDUCE only for large stations (type 4..7); no shipped map has an expanded small station",
+     "REDUCE only for large stations (type 4..7), the remake rule tweak.larger_country_station one expansion; no "
+     "shipped map has an expanded small station",
      false, false},
     {"B-JUNCTION-RECORD", B, kWarn, "map-editor.md 4.7; transport.md 3.8.2a",
      "every junction piece (x >= 1) has its record, as the game's tools create it (else vehicles always take the "
@@ -400,7 +402,8 @@ void check_stop_pieces(const tr::Network& net, bool bus, bool with_tables, Colle
         }
         keys.push_back(key);
         const auto platform = static_cast<std::uint16_t>(t.byte(i, 0x3A) | (t.byte(i, 0x3B) << 8U));
-        if (!bus && std::ranges::find(kPlatformWords, platform) == kPlatformWords.end()) {
+        const bool country = platform == tr::kCountryExpanded && t.size_class(i) < 4;  // #220
+        if (!bus && !country && std::ranges::find(kPlatformWords, platform) == kPlatformWords.end()) {
             c.add("F-STOP-STAGE", x, y,
                   std::format("AS record {}: platform word 0x{:04x} is no stage value", i, platform));
         }
