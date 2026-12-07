@@ -1117,6 +1117,7 @@ render::MapViewport GameApp::map_viewport() const noexcept {
             render::make_viewport(camera_, magnifier().source_rect(), views_[0].level, zoom_level_.zoom);
         vp.world_edge = !settings_.extras.classic_canvas;
         vp.portal_tunnels = !settings_.extras.classic_canvas;  // Modern: portals as tunnel mouths (#133)
+        vp.pixel_clip = !settings_.extras.classic_canvas;      // Modern: edges off the 8-pixel grid (#185)
         return vp;
     }
     return window_viewport(0);

@@ -133,6 +133,7 @@ render::MapViewport GameApp::window_viewport(int window) const noexcept {
     vp.origin = {kViewLeft, rect.y};  // both windows draw from (32, 16); the rectangle is only the clip
     vp.world_edge = !settings_.extras.classic_canvas;      // Modern: a clean map edge (#132)
     vp.portal_tunnels = !settings_.extras.classic_canvas;  // Modern: portals as tunnel mouths (#133)
+    vp.pixel_clip = !settings_.extras.classic_canvas;      // Modern: edges off the 8-pixel grid (#185)
     return vp;
 }
 
@@ -147,16 +148,19 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
     if (pictures) {  // 3df6:034e: MENUSAT<stage> and MENUSAT<A|B|C> (window 0's come with the frame)
         desk_->draw_picture("MENUSAT" + std::to_string(g.stage) + ".256", g.x_sat, 16);
         const std::string lower = std::string{"MENUSAT"} + static_cast<char>('A' + g.stage - 1) + ".256";
-        const std::int32_t extra = layout_.bottom_row.y - (ui::kLowerPanelY + ui::kPanelHeight);
+        // Modern (#126, #185): window 1's panel column runs down to the canvas bottom (its last row repeated), as the
+        // map views beside it do; the bottom bar stays on top. Classic: the original's 640x480, nothing to lengthen.
+        const std::int32_t bottom = settings_.extras.classic_canvas ? layout_.bottom_row.y : layout_.screen.h;
+        const std::int32_t extra = bottom - (ui::kLowerPanelY + ui::kPanelHeight);
         const formats::IndexedImage* image =
             desk_->resources().pictures != nullptr ? desk_->resources().pictures->picture(lower) : nullptr;
         if (window == 1 && extra > 0 && image != nullptr) {
-            // Widescreen (#126): window 1's panel reaches the bottom bar like window 0's (its last row repeated).
             ui::draw_picture_extended(desk_->canvas(), *image,
                                       {.at = {g.x_sat, ui::kLowerPanelY},
                                        .extra = {0, extra},
                                        .split = {0, ui::kPanelHeight},
                                        .source = {0, ui::kPanelHeight - 1}});
+            redraw_bar_over(window_column(1));
         } else {
             desk_->draw_picture(lower, g.x_sat, ui::kLowerPanelY);
         }
@@ -673,6 +677,27 @@ void GameApp::redraw_dual_panel() {
     draw_panel(1, true);
     redraw_map_view();
     move_marker(0);  // window 0's rectangle changed with the split (1177:0c10)
+}
+
+render::Rect GameApp::window_column(int window) const noexcept {
+    if (window != 1 || !dual_) {
+        return {};
+    }
+    const PanelGeometry g = panel_geometry(1);
+    const std::int32_t top = ui::kTopBarHeight;
+    return {g.x_sat, top, split() - g.x_sat, layout_.screen.h - top};
+}
+
+void GameApp::redraw_bar_over(render::Rect area) {
+    const render::Rect part = render::intersect(area, layout_.bottom_row);
+    if (!desk_ || part.empty()) {
+        return;
+    }
+    ui::Canvas& canvas = desk_->canvas();
+    const ui::ClipRect before = canvas.clip();
+    canvas.set_clip({part.x, part.y, part.x + part.w - 1, part.y + part.h - 1});
+    ui::draw_bottom_bar(*desk_, layout_);
+    canvas.set_clip(before);
 }
 
 bool GameApp::split_drag(std::span<const ui::HitTable* const> tables) {

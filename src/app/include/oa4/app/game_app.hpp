@@ -282,6 +282,8 @@ public:
     [[nodiscard]] bool dual_view() const noexcept { return dual_; }
     // The x where window 0 starts in the dual view (DS:0x0EA6 in Classic; Modern: from the panel position, #126).
     [[nodiscard]] std::int32_t dual_split() const noexcept { return split(); }
+    // Window 1's panel column in the dual view (tests).
+    [[nodiscard]] render::Rect dual_column() const noexcept { return window_column(1); }
     // SCHNELLGANG (event 0x9C, window 27) is running: only Esc / a right click ends it.
     [[nodiscard]] bool fast_forward() const noexcept { return fast_forward_; }
     // Modern turbo (#204): the hourglass step while fast-forward runs (0 = x1 .. kTurboMaxStep = x5); always 0 in
@@ -513,6 +515,11 @@ private:
     [[nodiscard]] render::MapViewport pick_viewport() const noexcept;
     // Window 1's panel and both views anew, window 0's panel untouched (dual on, split, window 1's stage).
     void redraw_dual_panel();
+    // Window 1's panel column from the top bar to the canvas bottom (#185; empty outside the dual view).
+    [[nodiscard]] render::Rect window_column(int window) const noexcept;
+    // The bottom bar drawn again inside `area` only (a panel column drawn down to the canvas bottom puts it back on
+    // top).
+    void redraw_bar_over(render::Rect area);
     // SCHNELLGANG: speed 80 with the action counter running until Esc (main loop image 0x18E4).
     void start_fast_forward();
     void end_fast_forward();

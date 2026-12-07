@@ -40,6 +40,7 @@
 #include "oa4/app/mouse_confine.hpp"
 #include "oa4/app/pointer_input.hpp"
 #include "oa4/app/user_data.hpp"
+#include "oa4/app/windows/map_panel.hpp"
 #include "oa4/content/edition.hpp"
 #include "oa4/content/importer.hpp"
 #include "oa4/content/vfs.hpp"
@@ -143,8 +144,9 @@ void print_usage(std::FILE* stream) {
         "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
         "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
         "                      options, bugfixes, tweaks, mods, info, speed, pause, new_game, load, save (the\n"
-        "                      System menu's list windows, on the title or in a game), or a window of the window\n"
-        "                      registry by name (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
+        "                      System menu's list windows, on the title or in a game), dual (split view on), or a\n"
+        "                      window of the window registry by name (src/app/src/windows/registry.cpp, e.g.\n"
+        "                      tool_rail)\n"
         "  --frames <n>        exit after n frames\n"
         "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
         "                      and maximum of simulation, map drawing, UI, palette conversion and present\n"
@@ -317,7 +319,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
-            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 21> kNames{
+            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 22> kNames{
                 {{"system", c::system},
                  {"sales", c::sales},
                  {"report", c::report},
@@ -338,7 +340,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"bugfixes-info", c::rule_info},
                  {"new_game", sm::new_game},
                  {"load", sm::load_game},
-                 {"save", sm::save_game}}};
+                 {"save", sm::save_game},
+                 {"dual", oa4::app::panel::dual_on}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
             if (error.empty() && it == kNames.end() && oa4::app::find_window(v) != nullptr) {

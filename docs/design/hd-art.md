@@ -179,7 +179,8 @@ per frame is).
   or were not covered by the old picture are drawn. A new art scale, view area, sprite set or art generation, the
   half-size view or the 180° view start a new picture.
 - **Partial repaints** (a window closed over the map) draw their part directly with their own clip; terrain clips in
-  8-pixel columns and may reach 7 pixels left of the part, so that strip counts as drawn too (`HdMap::drawn_directly`).
+  8-pixel columns and may reach 7 pixels left of the part, so that strip counts as drawn too (`HdMap::drawn_directly`;
+  with the Modern per-pixel clip, #185, it stays inside the part and the strip is only drawn again).
 - **Conversion:** `HdMap::changes_since(version)` gives the move and the redrawn rectangles since a version (the last
   8 versions are kept, else "everything"); the composer moves its RGBA copy (`render::shift`) and converts only those
   rectangles with `to_rgba32_part`. The palette it was converted with is remembered: a new palette converts all.

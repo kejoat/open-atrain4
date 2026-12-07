@@ -6598,6 +6598,146 @@ TEST_CASE("dual view (#127): dragging an empty part of window 1's panel column r
     }
 }
 
+namespace {
+
+// Paints the map like the renderer clips terrain (maps.md "Terrain" step 6): without the remake's per-pixel clip and
+// without pixel scroll, whole 8-pixel columns, i.e. up to 7 pixels left of a redraw rectangle whose left edge is off
+// the grid and up to 7 pixels short of its right edge. Map pixels are 100..199 (the panel pictures are 41 / 42).
+class ColumnPainter final : public app::MapPainter {
+public:
+    void draw(render::Framebuffer8& fb, const world::MapData& /*map*/, const render::MapViewport& view) override {
+        const render::Rect r = view.redraw;
+        std::int32_t x0 = r.x;
+        std::int32_t x1 = r.x + r.w;
+        if (!view.pixel_clip && view.scroll.x == 0) {
+            x0 = r.x & ~7;
+            x1 = (r.x + r.w) & ~7;
+        } else {
+            ++pixel_draws;
+        }
+        if (view.scroll.x != 0) {
+            ++scrolled_draws;
+        }
+        for (std::int32_t y = std::max(r.y, 0); y < std::min(r.y + r.h, fb.height()); ++y) {
+            for (std::int32_t x = std::max(x0, 0); x < std::min(x1, fb.width()); ++x) {
+                fb.put({x, y}, static_cast<std::uint8_t>(100 + (x + 3 * y) % 100));
+            }
+        }
+    }
+    static bool is_map(std::uint8_t v) { return v >= 100 && v < 200; }
+    int pixel_draws = 0;
+    int scrolled_draws = 0;
+};
+
+// Whether canvas pixel (x, y) of the bottom row lies under the bottom bar (picture, left gap or mirrored frame).
+bool under_bar(const ui::MapScreenLayout& l, render::Point p) {
+    const auto in = [p](const render::Rect& r) { return r.contains(p); };
+    const render::Rect bar{l.bottom_bar.at.x, l.bottom_bar.at.y, ui::kBottomBarWidth + l.bottom_bar.extra.w,
+                           ui::kBottomBarHeight};
+    return in(bar) || in(l.bottom_left_gap) || in(l.bottom_left_frame);
+}
+
+}  // namespace
+
+TEST_CASE("dual view (#185): window 1's panel column reaches the canvas bottom, under the bottom bar",
+          "[app][dual][layout]") {
+    constexpr std::array<render::Size, 6> kSizes{
+        {{640, 480}, {1000, 1400}, {1080, 1920}, {1350, 1080}, {1920, 1080}, {3840, 1080}}};
+    for (const render::Size size : kSizes) {
+        Fixture fx;
+        add_panel_pictures(fx);
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        start_wide(a, size);
+        a.press(app::panel::dual_on);
+        a.frame(0);
+        REQUIRE(a.dual_view());
+        const ui::MapScreenLayout l = ui::compute_map_screen_layout(size, a.map_window(0).stage);
+        // Several divider positions: centred, the split button's 32-pixel steps to the left, at last far left (beside
+        // the bar on wide canvases).
+        for (int step = 0; step < 6; ++step) {
+            for (int far = 0; step == 5 && far < 40; ++far) {
+                a.press(app::panel::split_left);
+                a.frame(0);
+            }
+            INFO(size.w << "x" << size.h << ", step " << step << ", split " << a.dual_split());
+            const render::Rect col = a.dual_column();
+            REQUIRE(col.w == ui::satellite_panel_width(a.map_window(1).stage));
+            CHECK(col.y + col.h == size.h);
+            int wrong = 0;
+            for (std::int32_t y = ui::kLowerPanelY + ui::kPanelHeight; y < size.h; ++y) {
+                for (std::int32_t x = col.x; x < col.x + col.w; ++x) {
+                    const std::uint8_t want = l.bottom_row.contains({x, y}) && under_bar(l, {x, y}) ? 30 : 42;
+                    wrong += a.framebuffer().at({x, y}) != want ? 1 : 0;
+                }
+            }
+            CHECK(wrong == 0);
+            if (step == 5 && size.w >= 1920) {
+                CHECK_FALSE(under_bar(l, {col.x, size.h - 1}));  // the column runs down beside the bar
+            }
+            a.press(app::panel::split_left);
+            a.frame(0);
+        }
+    }
+}
+
+TEST_CASE("dual view (#185): scrolling in small steps never draws map pixels into the panel columns",
+          "[app][dual][redraw]") {
+    for (const bool smooth : {true, false}) {
+        for (const render::Size size : {render::Size{1350, 1080}, render::Size{1001, 1400}}) {
+            INFO(size.w << "x" << size.h << ", smooth " << smooth);
+            Fixture fx;
+            add_panel_pictures(fx);
+            ColumnPainter painter;
+            app::AppResources res = fx.resources();
+            res.painter = &painter;
+            app::Settings settings;
+            settings.extras.smooth_scrolling = smooth;
+            settings.extras.drag_scrolling = true;
+            app::GameApp a(std::move(res), fx.config(), settings);
+            start_wide(a, size);
+            a.press(app::panel::dual_on);
+            a.frame(0);
+            REQUIRE(a.dual_view());
+            const ui::MapScreenLayout l = ui::compute_map_screen_layout(size, a.map_window(0).stage);
+            const render::Rect col = a.dual_column();
+            const render::Rect right{l.satellite_x, ui::kTopBarHeight, size.w - l.satellite_x, size.h};
+            const auto check = [&](int move) {
+                INFO("move " << move);
+                int in_panels = 0;
+                for (std::int32_t y = ui::kTopBarHeight; y < size.h; ++y) {
+                    for (const render::Rect& r : {col, right}) {
+                        for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                            in_panels += ColumnPainter::is_map(a.framebuffer().at({x, y})) ? 1 : 0;
+                        }
+                    }
+                }
+                CHECK(in_panels == 0);
+                // Each view is filled up to its edges: no black strip left of a panel column.
+                for (const auto [x0, x1] : {std::pair{32, col.x}, std::pair{col.x + col.w, l.satellite_x}}) {
+                    CHECK(ColumnPainter::is_map(a.framebuffer().at({x0, 56})));
+                    CHECK(ColumnPainter::is_map(a.framebuffer().at({x1 - 1, 56})));
+                }
+            };
+            check(0);
+            // Drag the map (middle button) over window 0 in 3-pixel steps right, then back.
+            render::Point p{a.dual_split() + 100, 300};
+            a.drag_begin(p);
+            for (int move = 1; move <= 40; ++move) {
+                p.x += move <= 20 ? 3 : -3;
+                p.y += move % 3 == 0 ? 1 : 0;
+                a.drag_move(p);
+                a.frame(0);
+                check(move);
+            }
+            a.drag_end();
+            if (smooth) {
+                CHECK(painter.scrolled_draws > 0);  // the pixel scroll was exercised
+            }
+            CHECK(painter.pixel_draws > 0);  // Modern asks for the per-pixel clip
+        }
+    }
+}
+
 TEST_CASE("BMP button (#124): window 29 left of the panel column, the whole screen as A4.BMP; the window stays",
           "[app][bmp]") {
     for (const bool wide : {false, true}) {

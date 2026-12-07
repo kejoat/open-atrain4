@@ -72,6 +72,11 @@ struct MapViewport {
     // 1 / 5, 0x47 with 0x46 for 3 / 7; portal_tunnel_piece), so the track visibly runs into a tunnel at the map edge.
     // false = the original's portal piece.
     bool portal_tunnels = false;
+    // Remake extra (Modern, issue #185): terrain clips per pixel at the left and right edge of `redraw` (full and half
+    // size) instead of the original's whole 8-pixel columns, so a view whose edges are off the 8-pixel grid (the
+    // widescreen right panel, the dual view's movable divider) neither draws into its neighbour nor leaves a black
+    // strip. false = the original's columns.
+    bool pixel_clip = false;
 };
 
 // The tunnel mouth (0x45 or 0x47, kind 5) a portal at physical map cell (x, y, level) is drawn as with
@@ -221,7 +226,9 @@ public:
 
     // Redraws view.redraw of `fb`. Pixels outside the clip rectangle are never touched, with one exception of the
     // original kept on purpose: at half size the terrain clip includes the row just below the view (maps.md
-    // "Half-size view" step 5, B = 448 for the main view). Those pixels are also listed in overflow().
+    // "Half-size view" step 5, B = 448 for the main view). Those pixels are also listed in overflow(). Without
+    // view.pixel_clip, terrain at a clip whose x edges are off the 8-pixel grid keeps the original's whole columns
+    // (full size: unless pixel-scrolled; half size: whole 8-pixel halves): up to 7 pixels left of the clip.
     // Throws formats::FormatError for D outside 0..15, a zoom other than 1/2 or missing half-size graphics.
     void draw(Framebuffer8& fb, const world::MapData& map, const MapViewport& view, const MapViewState& state = {});
 

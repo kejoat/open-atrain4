@@ -356,6 +356,65 @@ TEST_CASE("HD map: recorded drawing equals a full draw through changes, vehicles
     run_sequence(12, {.scale = 2, .area = {5, 3, 300, 220}});
 }
 
+TEST_CASE("map view (#185): pixel_clip keeps terrain inside a clip off the 8-pixel grid and fills it to its edges",
+          "[render][mapview][clip]") {
+    Rng rng(185);
+    render::MapGraphics graphics = random_graphics(rng);
+    graphics.wide.assign(world::kTotalSpriteIds, 0);  // the half-size view's tables
+    graphics.masks16.assign(render::kSlopeMaskCount * render::kHalfMaskBytes, 0);
+    for (std::uint8_t& m : graphics.masks16) {
+        m = static_cast<std::uint8_t>(pick(rng, 0, 2));
+    }
+    const world::GameTables tables = random_tables(rng);
+    World w(rng);
+    const world::MapData map = world::MapData::from_files(w.f, "synthetic");
+    render::MapRenderer renderer(graphics, tables);
+    constexpr std::uint8_t kUntouched = 0xFE;
+    const render::Rect clip{37, 21, 229, 170};  // both x edges off the grid (37, 266)
+    const render::Rect whole{0, 0, 400, 300};
+    std::size_t outside_without = 0;  // the original's columns reach past the clip
+    for (const int zoom : {1, 2}) {
+        for (int sx = 0; sx < 32; sx += 3) {  // small pixel-scroll steps, 0 included
+            INFO("zoom " << zoom << ", scroll " << sx);
+            render::MapViewport view{.cell_x = 8, .cell_y = 2, .origin = {32, 16}, .redraw = clip};
+            view.zoom = zoom;
+            view.scroll = {sx, sx % 8};
+            render::Framebuffer8 fb({400, 300});
+            render::Framebuffer8 full({400, 300});
+            for (const bool pixel : {false, true}) {
+                view.pixel_clip = pixel;
+                view.redraw = clip;
+                fb.fill(kUntouched);
+                renderer.draw(fb, map, view, {});
+                view.redraw = whole;
+                full.fill(kUntouched);
+                renderer.draw(full, map, view, {});
+                std::size_t outside = 0;
+                std::size_t differ = 0;
+                // Rows only (half size spills one below by design); away from the top and bottom edge, where cells are
+                // cut by rows of their own (maps.md "Terrain" step 6).
+                for (std::int32_t y = clip.y; y < clip.y + clip.h; ++y) {
+                    const bool inner_row = y >= clip.y + 40 && y < clip.y + clip.h - 40;
+                    for (std::int32_t x = 0; x < 400; ++x) {
+                        if (!clip.contains({x, y})) {
+                            outside += fb.at({x, y}) != kUntouched ? 1U : 0U;
+                        } else if (inner_row) {
+                            differ += fb.at({x, y}) != full.at({x, y}) ? 1U : 0U;
+                        }
+                    }
+                }
+                if (pixel) {
+                    CHECK(outside == 0);
+                    CHECK(differ == 0);  // the clip shows exactly what a larger view shows there
+                } else {
+                    outside_without += outside;
+                }
+            }
+        }
+    }
+    CHECK(outside_without > 0);  // without it the terrain columns stick out (what Classic keeps)
+}
+
 TEST_CASE("HD map: images and HD canvases move like their pixels", "[render][hd][hdmap]") {
     Rng rng(3);
     render::Rgba32Image img{.size = {13, 9}, .bytes = {}};

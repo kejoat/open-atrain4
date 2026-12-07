@@ -872,7 +872,9 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
   table only while the cursor is inside its panel (x `6a1a:4B28` … `DS:0x0EA6` − 1).
 - **Remake, Modern [new 2026-12-07, #126, #127]:** window 1's panel is placed by its centre as a fraction of the map
   area (`GameApp::split()`; centred by default, so both views are equally wide on every canvas), its lower picture is
-  lengthened down to the bottom bar like window 0's, both views keep at least 128 pixels; its single-view button
+  lengthened down to the canvas bottom (#185; the bottom bar is drawn again over the column where it lies, so it stays
+  on top), both views keep at least 128 pixels; the views clip their terrain per pixel at the divider (#185,
+  maps.md *Terrain* step 6), so the map never draws into the column; its single-view button
   always ends the dual view, its split button moves the panel 32 pixels left, and a left press on an empty part of
   the panel column (no button, box or grid) drags it (remembered for the session, not saved; AV 0x66 keeps the
   Classic value). Window 1 has no HD map (its pixels are untagged). Classic: exactly the original (`DS:0x0EA6`).

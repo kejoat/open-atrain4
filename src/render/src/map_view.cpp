@@ -756,7 +756,11 @@ private:
         const int right = clip_x1_ - 1;
         bool draw_left = true;
         bool draw_right = true;
-        if (hx < left) {
+        if (view_.pixel_clip) {
+            // Each half that reaches into the clip; put_half cuts its pixels at the clip's edges.
+            draw_left = hx + 7 >= left && hx <= right;
+            draw_right = hx + 15 >= left && hx + 8 <= right;
+        } else if (hx < left) {
             draw_left = false;
             draw_right = hx + 15 >= left;
         } else if (right < hx + 15) {
@@ -773,7 +777,7 @@ private:
     // Pixel column hx + col of a terrain half: the original clips whole 8-pixel columns (cell x positions are
     // multiples of 16 there); with the remake's pixel scroll the columns are no longer aligned, so it clips per pixel.
     [[nodiscard]] bool terrain_column_visible(int hx, int col) const noexcept {
-        if (view_.scroll.x != 0) {
+        if (view_.scroll.x != 0 || view_.pixel_clip) {
             const int x = hx + col;
             return x >= clip_x0_ && x < clip_x1_;
         }
@@ -877,6 +881,9 @@ private:
     // Half-size terrain pixel: rows T..B inclusive (B is the row below the view, listed in overflow()).
     void put_half(int x, int y, std::uint8_t v) {
         if (y < clip_y0_ || y > half_terrain_y1_ || x < 0 || x >= fb_.width()) {
+            return;
+        }
+        if (view_.pixel_clip && (x < clip_x0_ || x >= clip_x1_)) {
             return;
         }
         fb_.row(y)[static_cast<std::size_t>(x)] = v;
