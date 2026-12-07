@@ -334,7 +334,7 @@ segment 7444).
   palette → `sim_hourly` (1177:177e, on hour change; image 0x2C60 is in there) → graph windows → `vehicle_step`
   (4390:00e4) → four timed jobs → `town_growth_tick` (1bba:14a8, every 78 ticks) → `check_game_end` (1177:1b0e).
   `sim_daily` (408a:0120) runs at 0:00 (April tax fix, month/year rolls); the June-1 tax payment at 09:00 (408a:0084).
-- **Game speed** (*Spieltakt*, `DS:0x0FAA`, 0…80) only sets a CPU busy-wait of (80 − speed) × 1000 loops (skipped
+- **Game speed** (*Spieltakt*, `DS:0x0FAA`, 0…80, starts at 80, not reset by new game or load) only sets a CPU busy-wait of (80 − speed) × 1000 loops (skipped
   while input is pending): it does not change simulation results.
 - Modal windows (System menu, messages, Focus cover) run their own input loop inside one tick: the simulation stands
   still (matches the observation above).
@@ -618,6 +618,30 @@ limit), output to `outbox\`. Pitfalls found while building it:
 - Subsidiary cell bytes (DS:0x5D98 x / 0x5F9C y) are signed everywhere (5388:1002, 5388:167a, 1177:28da, 5388:18ce, 408a:0120); block index of 1bba:0008 uses signed division (x = -1/-2 -> column 0).
 - 5c31:D71C..D79F (MA row 128): D71C MB ptr, D720 MH ptr, D728 outside holder, D738 BIOS tick base u32, D780 DIP.DAT buffer; bit 3 at D723 set -> x=7 reads "protected". 55c5:0000 av_serialize draws rr(0,20)/rr(0,100)/rr(0,2000) into AV words 0x48/0x4A/0x50 (unused); 4178:0105 economy drift rr(1,100) > 90 signed.
 - ENTERING.MUX appears only as the last line of MUXS2H/HP/L/LP.CFG; plays after the seven SB/VB videos before the title (static check).
+
+## Findings round 6 (2026-12-07, play-test round #138; verified = headless DOSBox/oracle unless marked)
+
+**Construction and prices**
+- Track stack (#159, verified): limit 1,023 (rows 1..1023, row 0 never handed out). At the limit the original ignores the refused stack write: the cell counts as built and the full drag price is booked (518 units in the 3/2/1/0-free-rows test). Removing track charges 1/5 of the step cost plus the full land charge again (118 units on Berlin).
+- Airport price word 8,000 = 160,000,000 DM + land; seaport 16,000,000 DM + land (verified).
+- Build level (#198, verified): only the EBENE window (right panel) picks it, deepest visible level 0-15 (L-3..L12), works while a tool is open; tools build on the topmost track/ground/piece at or below it (max L08); stations always need existing track (refused on open land at L00 and L09).
+- 2x2+ buildings (#195): the click cell snaps to even u/v (6a1a:7B5A/7B58 hold the snapped cell); each cell stores only the building id and the view picks the piece by map position modulo footprint (152e:2b36), so off-grid placement would draw scrambled and earn nothing.
+- S-Bahn (#199/#203, verified): platform 5 track is not special. Start check names only platform 5, expansion accepts S-Bahn track only in that row, rebuild stamps platforms 1-4 back to rail; shrinking/removing a station turns platform-5 S-Bahn track into rail; a station on S-Bahn track is refused; only stations of orientation 0 or 3 can start an S-Bahn line.
+- Schedule window (#192): only trains whose head car is at x,y 1..124 can be picked (a train waiting outside a portal fails silently); route trace 3a59:0528 returns error 3 for a stopped train not at a station.
+
+**Simulation and economy**
+- Tax (verified): due fixed 1 April, paid 1 June 09:00; a save from 1 June 08:00 skips the tax in vanilla (remake `fix.economy.keep_tax_on_load` charges it).
+- Takeover defence at >= 9,250 A-IV shares (verified, Moskau). Takeover dates depend on first vs later new game (news 0x38 sets the A-IV price 2000 in the first game) and on game vs nominal clock (#163, `city-and-market.md` 4.5).
+- Game speed (#208, verified): `DS:0x0FAA` starts at 80 (static initial value, seen at the title menu). Only the Spieltakt dialog and fast-forward (and its restores at image 0x7728/0x90e2) write it; new game and loading a save do NOT reset it (set 20 -> new game 20; set 34 -> load 34): carry-over within a session, not saved. Remake default 40 -> 80.
+- Message buffer 6a1a:5D5A is 60 bytes (#160): bytes 60/61 hit tool_area_h 5D96, bytes 62+ the subsidiary x table 5D98.
+
+**Music (#201, verified headless; replaces the older "music" statements)**
+- `music_play` 4820:0196 does nothing for n != 0 while `DS:0x0E08` = 0 (MUSIK OHNE); no trigger turns music on again (stayed 0 over 1 Dec). MUSIK buttons 1..4 write 0x0E08 before music_play (270c:014e); 270c:0138 is the OHNE button; restores (2767:0baf, 4a2b:0308, 4c42:050c) set 0x0E08 = 1 and replay a saved number != 0. The switch is immediate (CD stopped, new track from its start).
+- The season change is 1177:1723 (sim_clock_advance, new month, after month news + palette reload) at every speed (verified at 80); 1177:15d7 is NOT the season change but the end of the holiday music at 0:00 of the next day (DS:0x2A86 != 0, speed <= 61). Order at 0:00: holiday end, season, holiday (hour-0 job), Monday weekend end, 26 Dec. A new game runs at speed 80.
+
+**Maps and editions**
+- Vancouver ships a finished high-speed Super Project line with its train (#170); the Cayman Islands map has no loan although the manual speaks of huge debts.
+- English floppy vs German CD (#169, `texts.md`): the A4.FMT windows differ in size/button records; English texts are usable for windows 5-9, 78-80, 83-84.
 
 ## Open points / ideas
 
