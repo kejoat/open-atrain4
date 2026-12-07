@@ -5,12 +5,17 @@
 // of the vehicle through the network and lists the stations it stops at, with platform, arrival hour, departure and
 // action. Every button is a sim command: schedule_stop (actions, times, LÖSCHEN, platforms, a station picked on the
 // route map, with the rows VERLÄNGERN inserted since the last redraw), schedule_months and vehicle_rename.
+//
+// Remake, Modern rule switch tweak.freight_stop_control (#200, ui.md 16.4.2, mockup variant A): a freight train's rows
+// get two toggles L / A (EN L / U) between the name, cut to 11 characters, and the platform; a click issues
+// freight_stop. Switch off or a passenger train: the original's rows, pixel for pixel.
 #include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <format>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -66,9 +71,23 @@ struct Column {
     std::int32_t w;
 };
 constexpr std::array<Column, 5> kColumns{{{0, 112}, {113, 20}, {134, 17}, {152, 63}, {216, 64}}};
+// #200: the name cell 90 wide, the toggles L (x 131) and A / U (x 142), 10 x 18, in the original name cell's space;
+// the names start at x 42 with 11 characters, the column letters (ASC08S) stand above the toggles at y 196.
+constexpr std::array<Column, 7> kFreightColumns{
+    {{0, 90}, {91, 10}, {102, 10}, {113, 20}, {134, 17}, {152, 63}, {216, 64}}};
 // The name cell shows the first 12 characters of a stop's name (36bd:12ac; the original in DOSBox, issue #165): a
 // 13th would run up to the platform cell's edge.
 constexpr std::size_t kNameChars = 12;
+constexpr std::size_t kFreightNameChars = 11;
+constexpr std::int32_t kNameX = 48;
+constexpr std::int32_t kFreightNameX = 42;
+constexpr std::int32_t kToggleW = 10;
+constexpr std::int32_t kTogglePitch = 11;
+constexpr std::int32_t kToggleLetterY = 196;
+constexpr render::Rect kToggleHead{131, 195, 21, 9};  // interior in the original (capture tools/05)
+// The toggle grid: ids 0x7F00 + 2 x row + column (0 = L, 1 = A / U).
+constexpr std::uint16_t kFirstToggle = 0x7F00;
+constexpr std::int32_t kToggleKind = kFirstToggle - 246;
 // The route map of 36bd:28de / 2e6a: 255 x 121 pixels at (0x148, 0xEB), two pixels per map column, y + 6 = map row.
 constexpr render::Rect kRouteMapRect{0x148, 0xEB, 0xFF, 0x79};
 // Name button text_input position (36bd:0911).
@@ -207,7 +226,18 @@ public:
         map.y1 = kRouteMapRect.y;
         map.x2 = kRouteMapRect.x + dx_ + kRouteMapRect.w - 1;
         map.y2 = kRouteMapRect.y + kRouteMapRect.h - 1;
-        add_hit_table({grid_.hit_entry(), rows, map, ui::HitEntry{}});
+        // #200: the toggles come before the rows (the first hit wins); only with the switch on.
+        ui::HitEntry toggles;
+        toggles.kind = freight_switch(ctx) ? kToggleKind : -kToggleKind;
+        toggles.columns = 2;
+        toggles.cell_w = kToggleW;
+        toggles.gap_x = kTogglePitch - kToggleW;
+        toggles.rows = kRows;
+        toggles.cell_h = 18;
+        toggles.gap_y = 1;
+        toggles.x0 = kRowsAt.x + kFreightColumns[1].dx + dx_;
+        toggles.y0 = kRowsAt.y;
+        add_hit_table({grid_.hit_entry(), toggles, rows, map, ui::HitEntry{}});
         refresh(ctx);
         draw_all(ctx);
         return Step::keep;
@@ -229,6 +259,13 @@ public:
             sel.extend = 0xFFFFFFFFU;
             refresh(ctx);
             draw_all(ctx);
+            return Step::keep;
+        }
+        if (code >= kFirstToggle && code < kFirstToggle + 2 * kRows) {
+            const int r = (code - kFirstToggle) / 2;
+            if (!toggle(ctx, *n, r, (code - kFirstToggle) % 2)) {
+                return on_event(ctx, static_cast<std::uint16_t>(kFirstRow + r));  // no toggle there: a row click
+            }
             return Step::keep;
         }
         if (code >= kFirstRow && code < kFirstRow + kRows) {
@@ -333,6 +370,43 @@ public:
     }
 
 private:
+    // #200: the switch of the per-stop freight toggles.
+    [[nodiscard]] static bool freight_switch(WindowContext& ctx) {
+        const net::Network* n = ctx.network();
+        return n != nullptr && net::freight_stops_on(n->rules);
+    }
+    // The toggles are shown: the switch is on and the window shows a freight train.
+    [[nodiscard]] bool freight_rows(WindowContext& ctx) const {
+        const net::Vehicle* v = bus_ ? nullptr : vehicle(ctx, slot());
+        return v != nullptr && freight_switch(ctx) && net::is_freight_model(v->model);
+    }
+
+    // A click on toggle `column` (0 L, 1 A / U) of visible row `r`: freight_stop with that permission flipped. False
+    // when the row has no toggle (switch off, passenger train, empty or DURCH row).
+    bool toggle(WindowContext& ctx, const net::Network& n, int r, int column) {
+        const int index = schedule_selection().first_row + r;
+        if (!freight_rows(ctx) || index >= static_cast<int>(net::kStopRows)) {
+            return false;
+        }
+        const net::StopRow& row = list_.rows[static_cast<std::size_t>(index)];
+        if (row.empty() || row.flags == 0 || row.station >= net::kStationCount) {
+            return false;
+        }
+        const std::uint8_t blocked = n.freight.blocked[static_cast<std::size_t>(slot())][row.station];
+        const auto flipped = static_cast<std::uint8_t>(
+            blocked ^ (column == 0 ? net::FreightStops::kNoLoad : net::FreightStops::kNoUnload));
+        const cmd::FreightStop c{.slot = slot(),
+                                 .stop = row.station,
+                                 .load = (flipped & net::FreightStops::kNoLoad) == 0 ? 1 : 0,
+                                 .unload = (flipped & net::FreightStops::kNoUnload) == 0 ? 1 : 0};
+        const cmd::Result res = ctx.issue(c);
+        OA4_LOG_INFO("app", "schedule: {} -> {}", cmd::to_string(cmd::Command{c}), cmd::reason_name(res.reason));
+        schedule_selection().row = r;
+        draw_rows(ctx);
+        draw_station(ctx);
+        return true;
+    }
+
     [[nodiscard]] int& slot() const noexcept {
         return bus_ ? schedule_selection().bus_slot : schedule_selection().slot;
     }
@@ -460,13 +534,23 @@ private:
         const formats::BitmapFont* f16 = desk.resources().fonts.asc16l;
         const net::Network* n = ctx.network();
         const ScheduleSelection& sel = schedule_selection();
+        const bool freight = freight_rows(ctx);
+        const std::span<const Column> columns =
+            freight ? std::span<const Column>(kFreightColumns) : std::span<const Column>(kColumns);
+        if (freight_switch(ctx)) {
+            draw_toggle_head(ctx, freight);
+        }
         for (int r = 0; r < kRows; ++r) {
             const std::int32_t y = kRowsAt.y + 19 * r;
             const int index = sel.first_row + r;
             const bool in_list = index < static_cast<int>(net::kStopRows);
             const bool empty = !in_list || list_.rows[static_cast<std::size_t>(index)].empty();
+            if (freight_switch(ctx)) {
+                // The cells move with the toggles: the original name cell's space starts in the window colour.
+                canvas.box(kRowsAt.x + dx_, y, kRowsAt.x + dx_ + kColumns[0].w - 1, y + 17, vcolour::interior);
+            }
             // 36bd:12ac: the five cells in 0x0B; an empty row in 0x0F with a 0x0B outline.
-            for (const Column& c : kColumns) {
+            for (const Column& c : columns) {
                 const std::int32_t x1 = kRowsAt.x + dx_ + c.dx;
                 const std::int32_t x2 = x1 + c.w - 1;
                 canvas.box(x1, y, x2, y + 17, empty ? vcolour::interior : vcolour::cell);
@@ -486,7 +570,7 @@ private:
             if (name.empty()) {
                 name = std::format("{:02}", row.station);
             }
-            name.resize(std::min<std::size_t>(name.size(), kNameChars));
+            name.resize(std::min<std::size_t>(name.size(), freight ? kFreightNameChars : kNameChars));
             // 36bd:12ac: the name (28ad:0a08 at x 48), platform (number_print, last cell x 160), times and "1ST"
             // (cells from x 200 / 264) have their glyph rows 3 below the row top; the strings of 28ad:046c ("qq qq")
             // and the glyphs of 2965:418f (action pictogram at x 174 / 182, the marks 'q' at 179, 'r' (AV) at 242,
@@ -494,7 +578,7 @@ private:
             const auto text = [&](const std::string& s, std::int32_t x, std::int32_t dy) {
                 ui::draw_text16(canvas, *f16, s, x + dx_, y + dy, ui::colour::black);
             };
-            text(name, 48, 3);
+            text(name, freight ? kFreightNameX : kNameX, 3);
             text(std::to_string(row.platform + 1), 160, 3);
             if (row.flags == 0) {  // DURCH: one pass mark instead of the action, pass marks in both time cells
                 text("q", 179, 1);
@@ -512,8 +596,51 @@ private:
             text("t", 306, 1);
         }
         mark_box(ctx, {kRowsAt.x + dx_, kRowsAt.y + 19 * sel.row, 280, 18}, true);
+        if (freight && n != nullptr && f16 != nullptr) {
+            draw_toggles(ctx, *n, *f16);  // after the mark: a toggle keeps its own colours in the selected row
+        }
         draw_scroll_bar(ctx);
         desk.hover().resume(desk.canvas(), hovered);
+    }
+
+    // #200: the column letters L and A / U above the toggles (cleared again for a passenger train).
+    void draw_toggle_head(WindowContext& ctx, bool freight) const {
+        ui::Canvas& canvas = ctx.desktop().canvas();
+        const std::int32_t x = kToggleHead.x + dx_;
+        canvas.box(x, kToggleHead.y, x + kToggleHead.w - 1, kToggleHead.y + kToggleHead.h - 1, vcolour::interior);
+        const formats::BitmapFont* f8 = ctx.desktop().resources().fonts.asc08s;
+        if (freight && f8 != nullptr) {
+            ui::draw_text8(canvas, *f8, "L", x + 2, kToggleLetterY, ui::colour::black);
+            ui::draw_text8(canvas, *f8, ui_text(ctx, "A", "U"), x + 2 + kTogglePitch, kToggleLetterY,
+                           ui::colour::black);
+        }
+    }
+
+    // #200: the toggles of the stop rows: allowed = green 0xCB with a white letter (like a marked button), not allowed
+    // = window colour with a grey letter; a DURCH row (no stop) keeps the plain cells of its row.
+    void draw_toggles(WindowContext& ctx, const net::Network& n, const formats::BitmapFont& f16) const {
+        ui::Canvas& canvas = ctx.desktop().canvas();
+        const ScheduleSelection& sel = schedule_selection();
+        const std::string letters = std::string{"L"} + ui_text(ctx, "A", "U");
+        for (int r = 0; r < kRows; ++r) {
+            const int index = sel.first_row + r;
+            if (index >= static_cast<int>(net::kStopRows)) {
+                break;
+            }
+            const net::StopRow& row = list_.rows[static_cast<std::size_t>(index)];
+            if (row.empty() || row.flags == 0 || row.station >= net::kStationCount) {
+                continue;  // a DURCH row keeps the plain cells of its row
+            }
+            const std::int32_t y = kRowsAt.y + 19 * r;
+            const std::uint8_t blocked = n.freight.blocked[static_cast<std::size_t>(slot())][row.station];
+            for (int k = 0; k < 2; ++k) {
+                const std::int32_t x = kRowsAt.x + dx_ + kFreightColumns[1].dx + kTogglePitch * k;
+                const bool on = (blocked & (k == 0 ? net::FreightStops::kNoLoad : net::FreightStops::kNoUnload)) == 0;
+                canvas.box(x, y, x + kToggleW - 1, y + 17, on ? vcolour::selected : vcolour::interior);
+                ui::draw_text16(canvas, f16, letters.substr(static_cast<std::size_t>(k), 1), x + 1, y + 3,
+                                on ? vcolour::marked_text : vcolour::cell);
+            }
+        }
     }
 
     // 337a:000e(24, 224, last index, 8, 9, scroll top) and 337a:02fa: the track of P 79 (series 9: 3 x 28 cells of 4

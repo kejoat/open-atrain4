@@ -132,6 +132,36 @@ void StopTable::add_stat(std::size_t i, std::size_t k, std::uint32_t v, bool exa
     set_byte(i, k + 1, static_cast<std::uint8_t>(s & 0xFFU));
 }
 
+bool FreightStops::empty() const noexcept {
+    return *this == FreightStops{};
+}
+
+void FreightStops::clear_slot(std::size_t slot) noexcept {
+    if (slot < blocked.size()) {
+        blocked[slot].fill(0);
+        origin[slot] = {};
+    }
+}
+
+void FreightStops::station_created(std::size_t i) noexcept {
+    if (i < kStationCount) {
+        for (auto& row : blocked) {
+            row[i] = 0;
+        }
+    }
+}
+
+void FreightStops::station_deleted(std::size_t i) noexcept {
+    if (i >= kStationCount) {
+        return;
+    }
+    for (auto& row : blocked) {
+        std::copy(row.begin() + static_cast<std::ptrdiff_t>(i) + 1, row.end(),
+                  row.begin() + static_cast<std::ptrdiff_t>(i));
+        row.back() = 0;
+    }
+}
+
 bool Network::load_records(std::span<const std::uint8_t> at, std::span<const std::uint8_t> as,
                            std::span<const std::uint8_t> sb, std::span<const std::uint8_t> ap_file,
                            std::span<const std::uint8_t> pb_file) {

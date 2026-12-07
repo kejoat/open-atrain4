@@ -141,6 +141,10 @@ struct TweakOptions {
     // instead of snapping them to the grid of their size; such a building's cells get entries in the remake-only piece
     // layer (MapLayers::pieces). Counts only together with RuleOptions::modern_construction.
     bool free_building_placement = false;
+    // Modern (#200, transport.md 4.6a): each freight train's timetable chooses per station whether it may load and /
+    // or unload material there (transport::FreightStops, command freight_stop); a delivery is paid by the distance
+    // from the pick-up place instead of the last stop. Off: the original's automatic rule, the settings are ignored.
+    bool freight_stop_control = false;
 
     bool operator==(const TweakOptions&) const = default;
 };

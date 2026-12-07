@@ -109,6 +109,7 @@ constexpr std::array kLabels{
     Label{"tweak.monorail_any_platform", "S-Bahn an jedem Gleis", "Monorail any platform"},
     Label{"tweak.flexible_tunnels", "Einfachere Tunnel", "Easier tunnels"},
     Label{"tweak.free_building_placement", "Gebäude frei setzen", "Place buildings freely"},
+    Label{"tweak.freight_stop_control", "Fracht je Halt", "Freight per stop"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
@@ -134,7 +135,7 @@ constexpr std::array kTweakGroups{
                {"tweak.demolish_town", kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
                 "tweak.unlimited_catalogue", "tweak.free_building_placement"}},
     TweakGroup{"Spielende", "Game end", {kPresetEndless, "tweak.no_win", "tweak.no_year_limit"}},
-    TweakGroup{"Spielablauf", "Game", {"tweak.real_time_rng"}},
+    TweakGroup{"Spielablauf", "Game", {"tweak.freight_stop_control", "tweak.real_time_rng"}},
     TweakGroup{"Mogeln",
                "Cheats",
                {"tweak.monthly_payment", "tweak.start_capital", "tweak.higher_loan_limit", "tweak.no_tax",
@@ -489,6 +490,20 @@ constexpr std::array kDetails{
            "Esc verwirft.",
            "Percent of the assets that count as the loan limit (1 to 1000). Type digits; Enter keeps the value, Esc "
            "drops it."},
+    Detail{"tweak.freight_stop_control",
+           "ORIGINAL: Güterzüge laden und laden ab, ohne dass Sie es steuern: leer nehmen sie Material auf, beladen "
+           "liefern sie es am nächsten Halt ab. Bezahlt wird die Strecke ab dem letzten Halt.\n"
+           "ÄNDERUNG: Im Zug-Fahrplan hat jeder Halt eines Güterzugs zwei Schalter: L (laden) und A (abladen). Beide "
+           "an = wie im Original. Nur L füllt auch einen halb vollen Zug auf, nur A liefert nur ab, beide aus = "
+           "keine Fracht. Bezahlt wird die Strecke ab dem Ladehalt.\n"
+           "HINWEIS: Ein Zug ohne A-Halt bleibt voll und verdient nichts. Aus: die Einstellungen bleiben gespeichert, "
+           "gelten aber nicht.",
+           "ORIGINAL: Freight trains load and unload on their own: empty they pick up material, loaded they deliver "
+           "it at the next stop. The distance from the last stop is paid.\n"
+           "TWEAK: In the train timetable each stop of a freight train has two toggles: L (load) and U (unload). "
+           "Both on = as in the original. Only L also tops up a half-full train, only U only delivers, both off = no "
+           "freight. The distance from the loading stop is paid.\n"
+           "NOTE: A train without a U stop stays full and earns nothing. Off: the settings are kept but not used."},
     Detail{"tweak.real_time_rng",
            "ORIGINAL: Zufallszahlen folgen einer Uhr, die mit dem Spiel läuft. Gleiche Eingaben ergeben denselben "
            "Ablauf.\n"

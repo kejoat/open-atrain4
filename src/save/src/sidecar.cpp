@@ -483,6 +483,105 @@ Json money64_to_json(const sim::GameState& s) {
     return out;
 }
 
+Json freight_stops_to_json(const sim::transport::FreightStops& f) {
+    if (f.empty()) {
+        return {};
+    }
+    Json stops = Json::array();
+    for (std::size_t slot = 0; slot < f.blocked.size(); ++slot) {
+        for (std::size_t st = 0; st < f.blocked[slot].size(); ++st) {
+            if (f.blocked[slot][st] != 0) {
+                Json e = Json::array();
+                e.push_back(Json::number(static_cast<std::int64_t>(slot)));
+                e.push_back(Json::number(static_cast<std::int64_t>(st)));
+                e.push_back(Json::number(f.blocked[slot][st]));
+                stops.push_back(std::move(e));
+            }
+        }
+    }
+    Json origins = Json::array();
+    for (std::size_t slot = 0; slot < f.origin.size(); ++slot) {
+        if (f.origin[slot].set) {
+            Json e = Json::array();
+            e.push_back(Json::number(static_cast<std::int64_t>(slot)));
+            e.push_back(Json::number(f.origin[slot].x));
+            e.push_back(Json::number(f.origin[slot].y));
+            origins.push_back(std::move(e));
+        }
+    }
+    Json out = Json::object();
+    out.set("stops", std::move(stops));
+    out.set("origins", std::move(origins));
+    return out;
+}
+
+std::size_t apply_freight_stops(const Json& json, sim::transport::FreightStops& f, std::vector<std::string>* problems) {
+    namespace tr = sim::transport;
+    const auto problem = [problems](std::string text) {
+        OA4_LOG_WARN("save", "OPENA4.JSON freight_stops: {}", text);
+        if (problems != nullptr) {
+            problems->push_back(std::move(text));
+        }
+    };
+    f = {};
+    if (!json.is_object()) {
+        if (json.kind() != Json::Kind::null) {
+            problem("not an object; ignored");
+        }
+        return 0;
+    }
+    // Three integers each in 0..hi[i]; nullopt for anything else.
+    const auto triple = [](const Json& e,
+                           std::array<std::int64_t, 3> hi) -> std::optional<std::array<std::int64_t, 3>> {
+        if (!e.is_array() || e.items().size() != 3) {
+            return std::nullopt;
+        }
+        std::array<std::int64_t, 3> v{};
+        for (std::size_t i = 0; i < 3; ++i) {
+            const Json& n = e.items()[i];
+            if (n.kind() != Json::Kind::number) {
+                return std::nullopt;
+            }
+            v[i] = n.as_int(-1);
+            if (v[i] < 0 || v[i] > hi[i]) {
+                return std::nullopt;
+            }
+        }
+        return v;
+    };
+    std::size_t taken = 0;
+    constexpr std::int64_t kLastTrain = tr::kFirstBusSlot - 1;
+    if (const Json* stops = json.find("stops"); stops != nullptr && stops->is_array()) {
+        for (const Json& e : stops->items()) {
+            const auto v =
+                triple(e, {kLastTrain, static_cast<std::int64_t>(tr::kStationCount) - 1, tr::FreightStops::kMask});
+            if (!v) {
+                problem(std::format("stop entry {} is not [train slot 0..29, station 0..59, bits 0..3]; skipped",
+                                    excerpt(e)));
+                continue;
+            }
+            f.blocked[static_cast<std::size_t>((*v)[0])][static_cast<std::size_t>((*v)[1])] =
+                static_cast<std::uint8_t>((*v)[2]);
+            ++taken;
+        }
+    }
+    if (const Json* origins = json.find("origins"); origins != nullptr && origins->is_array()) {
+        for (const Json& e : origins->items()) {
+            const auto v = triple(e, {kLastTrain, 127, 127});
+            if (!v) {
+                problem(
+                    std::format("origin entry {} is not [train slot 0..29, x 0..127, y 0..127]; skipped", excerpt(e)));
+                continue;
+            }
+            f.origin[static_cast<std::size_t>((*v)[0])] = {
+                .x = static_cast<std::uint8_t>((*v)[1]), .y = static_cast<std::uint8_t>((*v)[2]), .set = true};
+            ++taken;
+        }
+    }
+    OA4_LOG_DEBUG("save", "OPENA4.JSON freight_stops: {} entries taken", taken);
+    return taken;
+}
+
 std::size_t apply_money64(const Json& json, sim::GameState& s, std::vector<std::string>* problems) {
     Money64Reader r(problems);
     if (!json.is_object()) {

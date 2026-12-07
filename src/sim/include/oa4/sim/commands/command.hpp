@@ -565,6 +565,24 @@ struct PortalBuild {
     }
 };
 
+// Remake, Modern (#200, transport.md 4.6a; rule switch tweak.freight_stop_control): the L / A (EN L / U) toggles of a
+// freight train's timetable row. Sets whether train `slot` may load (1) and unload (1) material at AS record `stop`;
+// both 1 = the original's automatic rule. Refused while the switch is off, for an empty slot and for passenger trains.
+struct FreightStop {
+    static constexpr std::string_view kName = "freight_stop";
+    std::int32_t slot = 0;  // 0..29
+    std::int32_t stop = 0;  // AS record 0..59
+    std::int32_t load = 1;
+    std::int32_t unload = 1;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+        f("stop", s.stop);
+        f("load", s.load);
+        f("unload", s.unload);
+    }
+};
+
 // --- game controls ---
 struct SetSpeed {  // game speed 0..80 (DS:0x0FAA): pace only, never simulation results (main-loop.md "Game speed")
     static constexpr std::string_view kName = "set_speed";
@@ -614,13 +632,13 @@ struct SetRule {
 };
 [[nodiscard]] SetRule make_set_rule(std::string_view id, std::int32_t value) noexcept;
 
-using Command =
-    std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove, VehicleReverse,
-                 ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
-                 SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
-                 BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
-                 SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename,
-                 BuildingReplace, SuperProjectPick, SuperProjectOpen, BuildingDemolish, PortalBuild, SetRule>;
+using Command = std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove,
+                             VehicleReverse, ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy,
+                             LandSell, Demolish, SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward,
+                             SetViewLevel, TrackSlope, BuildingPlace, BuildingRemove, ReportOpen, SubsidiaryMarketOpen,
+                             GrowthOpen, SubsidiaryBuy, SubsidiarySell, SuperProjectStart, SetName, StockOpen,
+                             StockClose, ScheduleStop, VehicleRename, StationRename, BuildingReplace, SuperProjectPick,
+                             SuperProjectOpen, BuildingDemolish, PortalBuild, SetRule, FreightStop>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals; set_rule shows its option's id ("option=tweak.no_tax").

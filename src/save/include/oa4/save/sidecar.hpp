@@ -18,6 +18,7 @@
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 #include "oa4/sim/rules.hpp"
+#include "oa4/sim/transport/network.hpp"
 
 namespace oa4::save {
 
@@ -118,5 +119,17 @@ inline constexpr std::string_view kMoney64Key = "money64";
 // +-kCashMax64, the others to twice that), wrong kinds are skipped with a message in problems. Returns the number
 // of values taken.
 std::size_t apply_money64(const Json& json, sim::GameState& state, std::vector<std::string>* problems = nullptr);
+
+// Per-stop freight settings (tweak.freight_stop_control, issue #200, saves.md 14a): the original's files have no place
+// for them, the sidecar's top-level object "freight_stops" keeps the non-default ones: "stops" = [[train slot, AS
+// record, blocked bits (1 no load, 2 no unload)], ...] and "origins" = [[train slot, x, y], ...] (where the present
+// load was picked up). SaveSet writes and applies it with the transport records.
+inline constexpr std::string_view kFreightStopsKey = "freight_stops";
+// The "freight_stops" object, or a null Json when every train has the automatic rule and no pick-up place.
+[[nodiscard]] Json freight_stops_to_json(const sim::transport::FreightStops& freight);
+// Replaces `freight` by a "freight_stops" object. Entries out of range or of the wrong kind are skipped with a message
+// in problems. Returns the number of entries taken.
+std::size_t apply_freight_stops(const Json& json, sim::transport::FreightStops& freight,
+                                std::vector<std::string>* problems = nullptr);
 
 }  // namespace oa4::save

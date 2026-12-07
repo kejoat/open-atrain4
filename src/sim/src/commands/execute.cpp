@@ -829,6 +829,35 @@ Result run(const PortalBuild& c, const Target& t, bool free) {
     return out;
 }
 
+Result run(const FreightStop& c, const Target& t, bool /*free*/) {
+    if (!train_slot(c.slot) || c.stop < 0 || static_cast<std::size_t>(c.stop) >= tr::kStationCount || !flag(c.load) ||
+        !flag(c.unload)) {
+        return refuse(Reason::invalid_argument);
+    }
+    if (!tr::freight_stops_on(t.net->rules)) {
+        return refuse(Reason::unavailable);  // the switch is off (always in Classic)
+    }
+    const tr::Vehicle& v = t.net->vehicles[static_cast<std::size_t>(c.slot)];
+    if (v.model == 0) {
+        return refuse(Reason::slot_empty);
+    }
+    if (!tr::is_freight_model(v.model) || !t.net->stations.active(static_cast<std::size_t>(c.stop))) {
+        return refuse(Reason::invalid_argument);  // passenger trains carry no material; no station there
+    }
+    const auto blocked = static_cast<std::uint8_t>((c.load != 0 ? 0 : tr::FreightStops::kNoLoad) |
+                                                   (c.unload != 0 ? 0 : tr::FreightStops::kNoUnload));
+    std::uint8_t& cell = t.net->freight.blocked[static_cast<std::size_t>(c.slot)][static_cast<std::size_t>(c.stop)];
+    if (cell == blocked) {
+        return refuse(Reason::no_effect);
+    }
+    OA4_LOG_DEBUG("cmd", "freight_stop: train slot {} at station {}: load {} unload {} (was {})", c.slot, c.stop,
+                  c.load, c.unload, cell);
+    cell = blocked;
+    Result out;
+    out.index = c.slot;
+    return out;
+}
+
 Result run_land(bool sell, std::int32_t x0, std::int32_t ys0, std::int32_t x1, std::int32_t ys1, std::int32_t view,
                 const Target& t, bool free) {
     const auto cell = [](std::int32_t x, std::int32_t ys) { return x >= 0 && x <= 127 && ys >= -2 * 15 && ys <= 127; };
@@ -1269,7 +1298,7 @@ constexpr bool kNeedsNet =
     std::is_same_v<T, ScheduleMonths> || std::is_same_v<T, TrackDrag> || std::is_same_v<T, StationTool> ||
     std::is_same_v<T, StationStage> || std::is_same_v<T, TrackSlope> || std::is_same_v<T, ScheduleStop> ||
     std::is_same_v<T, VehicleRename> || std::is_same_v<T, StationRename> || std::is_same_v<T, SuperProjectPick> ||
-    std::is_same_v<T, PortalBuild>;
+    std::is_same_v<T, PortalBuild> || std::is_same_v<T, FreightStop>;
 template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||

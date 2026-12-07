@@ -66,6 +66,7 @@ ActionResult buy_train(Network& net, GameState& state, unsigned slot, unsigned m
         return refuse(Refusal::cannot_afford, static_cast<int>(slot));
     }
     v = Vehicle{};
+    net.freight.clear_slot(slot);  // remake per-stop freight settings (#200): a new train starts automatic
     v.flags = static_cast<std::uint8_t>((is_freight_model(model) ? kFlagFreight : 0U) |
                                         ((static_cast<unsigned>(net.tables.slot_flag(slot)) << 2U) & 0xFFU));
     v.model = static_cast<std::uint8_t>(model);
@@ -98,6 +99,7 @@ ActionResult sell_train(Network& net, GameState& state, unsigned slot) {
     }
     const std::int32_t value = train_price(net.tables, v.model, v.cars_n, true);
     v = Vehicle{};
+    net.freight.clear_slot(slot);
     economy::book_income(state, Category::trains, value);
     sync_economy(net, state);
     return {.refusal = Refusal::none, .amount = value, .slot = static_cast<int>(slot)};

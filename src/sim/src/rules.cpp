@@ -224,6 +224,11 @@ const std::array kCatalogue{
               "trade fair hall, parks) on any cell instead of every second / third / fourth one; the piece each cell "
               "shows is kept in a remake-only layer of the save. A game with such a building is marked remake-only "
               "and the switch stays on while one stands"),
+    OA4_TWEAK(freight_stop_control, "tweak.freight_stop_control", "transport.md 4.6a",
+              "the timetable of a freight train chooses per stop whether it loads (L) and / or unloads (A / U) material "
+              "there (default both = the original's automatic rule; load-only tops up a partial load); a delivery is "
+              "paid by the distance from the stop where the material was picked up, not from the last stop. The "
+              "settings are kept in the save's OPENA4.JSON and ignored while the switch is off"),
 };
 // clang-format on
 

@@ -479,6 +479,22 @@ original files, so the option alone never changes a byte:
   remake rules (#87). Loaded by the original, the clamped cash (above the win threshold) ends the game as won at its
   next check.
 
+## 14a. Remake per-stop freight settings (issue #200, `tweak.freight_stop_control`)
+
+*Remake format; layout decided by Claude 2026-12-07.* The per-stop freight settings of [`../transport.md`](../transport.md)
+4.6a have no place in AT/AS. OPENA4.JSON gets the top-level object `"freight_stops"` while any train has a setting
+or a pick-up place (removed again when none has):
+
+```json
+"freight_stops": {"stops": [[0, 3, 2], [4, 1, 3]], "origins": [[0, 51, 40]]}
+```
+
+- `stops`: `[train slot 0…29, AS record 0…59, bits]` for every non-default setting; bit 0 = no loading, bit 1 = no
+  unloading.
+- `origins`: `[train slot, x, y]` (map cell 0…127) where the train's present load was picked up.
+- Reading replaces the settings; entries out of range or of the wrong shape are skipped with a message. The object is
+  kept (and still read) while the switch is off; the switch itself is in `options`.
+
 ## 15. Remake piece layer of freely placed buildings (issue #195, `tweak.free_building_placement`)
 
 *Remake format, not the original's; layout decided by Claude 2026-12-07.* With the Modern rule option

@@ -389,6 +389,9 @@ int create_record(Network& net, bool bus, Cell anchor, int level, int type, int 
     for (std::size_t k = 0; k < nibbles; ++k) {
         t.set_byte(i, kStopNibbles + k, 0xEE);
     }
+    if (!bus) {
+        net.freight.station_created(i);  // remake per-stop freight settings (#200) start at the automatic rule
+    }
     return static_cast<int>(i);
 }
 
@@ -405,6 +408,9 @@ void delete_record(Network& net, bool bus, std::size_t i) {
               raw.begin() + static_cast<std::ptrdiff_t>((last + 1) * stride),
               raw.begin() + static_cast<std::ptrdiff_t>(i * stride));
     std::fill_n(raw.begin() + static_cast<std::ptrdiff_t>(last * stride), stride, std::uint8_t{0});
+    if (!bus) {
+        net.freight.station_deleted(i);  // the per-stop freight settings (#200) follow their records
+    }
 }
 
 int track_level(const Network& net, Cell screen, int view_level) {

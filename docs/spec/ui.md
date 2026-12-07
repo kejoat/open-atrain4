@@ -1823,7 +1823,7 @@ stop tool through its icons (forward / backward, wrapping); the green mark moves
 | 1 | 31 | INVENTAR | EINRICHTEN / ENTFERNEN; train number grid (`P` 0, 0x132…), `P` 6 / 7, fee box `E` | `vehicle_place`, `vehicle_remove`, `vehicle_reverse` |
 | 2 | 32 | ZUGAUSWAHL | KAUF / VERK; slot grid `P` 0; model grid of **three passenger columns** (x 95 / 215 / 360 at 640x480; 42 entries, the third column = catalogue models 21-30 = entries 33-42, rows y 59 + 19 n; all available from the start, no year gating *(verified: capture, game years 1, 10, 40)*); model tabs `P` 10 / 11 / 12 (0x1C8…); WAGENANZAHL 2…5; TECHNISCHE ANGABEN (KAPAZITÄT, GRUNDTARIF); OK | `vehicle_buy`, `vehicle_sell` |
 | 3 | 33 | BAHNHOF | EINRICHTEN / ENTFERNEN; 8 `I` icons = type T 0…7 (`DS:0x108A`) | `station_tool` |
-| 4 | 34 | ZUG-FAHRPLAN | train grid `P` 2, stop list, hour grid, DURCH / NACH / UMKEHR / AB, SETZEN / ALLE SET, SPEZIAL (window 28), VERLÄNGERN, LÖSCHEN, BAHNHOF statistics | `schedule_stop`, `schedule_months`, `vehicle_rename` |
+| 4 | 34 | ZUG-FAHRPLAN | train grid `P` 2, stop list, hour grid, DURCH / NACH / UMKEHR / AB, SETZEN / ALLE SET, SPEZIAL (window 28), VERLÄNGERN, LÖSCHEN, BAHNHOF statistics | `schedule_stop`, `schedule_months`, `vehicle_rename`; `freight_stop` (remake, 16.4.2) |
 | 5 | 35 | FAHRBAHN | as 0 for roads (`DS:0x107C`) | `track_drag` (tool 1), `track_slope` (road) |
 | 6 | 36 | FAHRZEUGE | as 1 for buses (`P` 1, ids 0x132…0x145) | as 1 |
 | 7 | 37 | BUSAUSWAHL | KAUF / VERK; bus grid `P` 1; models `P` 13; data | `vehicle_buy`, `vehicle_sell` |
@@ -2194,6 +2194,27 @@ to 582, vertical at x = 328 + 2 sx from y 235 to 355. An empty row only removes 
 pictures with all frames and the TCARD picture match 100 % (39,168 + 38,760 + 28,520 + 10,240 pixels); window 37:
 `SYARYO4` with its frames and TCARD 100 %; window 34 with the station CHEMICAL: network map 99.97 % (8 pixels, track
 cells that differ between the two game states), station picture 98.93 % (only a train standing elsewhere).
+
+#### 16.4.2 Remake: freight toggles in ZUG-FAHRPLAN (issue #200, Modern) *(remake; owner decision 2026-12-07: mockup variant A)*
+
+With the rule switch `tweak.freight_stop_control` ([`transport.md`](transport.md) 4.6a) and a **freight train**
+selected, every stop row of window 34 gets two toggles; otherwise (switch off, passenger train, bus window 39) the rows
+are the original's, pixel for pixel.
+
+- **Layout** (screen coordinates at the window's home position; a moved window shifts them by its dx): the name cell
+  shrinks to 40…129 (90 px) and shows the first **11** characters from x 42 (the original: 13 from x 48); x 130 and 141
+  stay in the window colour 0x0F; toggle **L** (laden / load) at 131…140, toggle **A** (abladen; EN **U**, unload) at
+  142…151, 18 px high like the row. The platform, action and time cells keep their places. Above the toggles the
+  column letters `L` and `A` / `U` in ASC08S (black 0xBB) at (133, 196) and (144, 196); the rectangle (131, 195) 21 × 9
+  is window colour in the original and is cleared again for a passenger train.
+- **Look:** allowed = fill 0xCB (the green of a marked button) with the letter in 0xBF; not allowed = fill 0x0F with the
+  letter in 0x0B. The toggles are drawn after the selected row's mark, so they keep their colours in the green row.
+  A DURCH row (the train does not stop) shows plain cells without letters; empty rows show empty cells (0x0F, outline
+  0x0B).
+- **Input:** a hit grid (ids 0x7F00 + 2 × row + column, 2 × 8 cells of 10 × 18, pitch 11 × 19) before the row grid;
+  a click flips that permission with the command `freight_stop` for the row's station and selects the row; a click on
+  a row without toggles (empty, DURCH, passenger train) is a plain row click. The window has no keys for it (the
+  original timetable has no keyboard control either).
 
 ### 16.5 Super Projects (25, 26)
 

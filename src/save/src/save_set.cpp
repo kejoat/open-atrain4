@@ -450,8 +450,18 @@ void SaveSet::write_network(const sim::GameState& state) {
 }
 
 bool SaveSet::read_network(sim::transport::Network& network) const {
-    return network.load_records(file(SaveFile::at), file(SaveFile::as), file(SaveFile::sb), file(SaveFile::ap),
-                                file(SaveFile::pb));
+    if (!network.load_records(file(SaveFile::at), file(SaveFile::as), file(SaveFile::sb), file(SaveFile::ap),
+                              file(SaveFile::pb))) {
+        return false;
+    }
+    // Per-stop freight settings (#200, saves.md 14a): only the sidecar has them.
+    network.freight = {};
+    if (sidecar_) {
+        if (const Json* freight = sidecar_->unknown.find(kFreightStopsKey)) {
+            (void)apply_freight_stops(*freight, network.freight);
+        }
+    }
+    return true;
 }
 
 void SaveSet::write_network(const sim::transport::Network& network) {
@@ -469,6 +479,12 @@ void SaveSet::write_network(const sim::transport::Network& network) {
     put(SaveFile::sb, network.bus_stops.raw());
     put(SaveFile::ap, network.ap);
     put(SaveFile::pb, network.pb);
+    Json freight = freight_stops_to_json(network.freight);
+    if (freight.is_object()) {
+        sidecar().unknown.set(std::string{kFreightStopsKey}, std::move(freight));
+    } else if (sidecar_) {
+        (void)sidecar_->unknown.erase(kFreightStopsKey);
+    }
 }
 
 void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirks, sim::World& world,

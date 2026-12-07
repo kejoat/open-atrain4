@@ -117,6 +117,26 @@ Bahnhöfe, Haltestellen, Gleise und Grundstücke brauchen kein Material. Ein Bü
 Wochen um ein Stockwerk, solange 6 weitere Einheiten im Umkreis von 32 Feldern liegen: ein mittleres Bürohaus in
 Standardhöhe braucht insgesamt 26 Einheiten und etwa 41 Spieltage.
 
+**Fracht je Halt (Remake, nur Modern).** Im Original kannst du einem Güterzug nicht sagen, wo er lädt oder ablädt:
+er wechselt einfach ab. Die Remake-Seite *Spieltweaks* hat **Fracht je Halt** (`tweak.freight_stop_control`, Gruppe
+*Spielablauf*, standardmäßig aus). Ist es an, bekommt im Zug-Fahrplan jede Haltezeile eines Güterzugs zwei kleine
+Schalter: **L** (laden) und **A** (abladen); die Bahnhofsnamen werden dafür auf 11 Buchstaben gekürzt. Grün = erlaubt.
+Ein Klick schaltet um.
+
+| L | A | An diesem Halt |
+| --- | --- | --- |
+| an | an | wie im Original: ein leerer Zug lädt, ein beladener liefert ab (Standard) |
+| an | aus | nur laden: ein leerer Zug lädt, ein halb voller wird **aufgefüllt**, abgeladen wird nichts |
+| aus | an | nur abladen: liefern, nie aufnehmen |
+| aus | aus | hier keine Fracht |
+
+Ein Zug lädt nie am selben Halt auf und ab. Mit dem Schalter wird eine Lieferung nach der Entfernung vom Bahnhof
+bezahlt, an dem das Material **aufgeladen** wurde (oder vom Kartenportal, aus dem es kam), nicht vom letzten Halt: eine
+Linie, die an einer Fabrik sammelt und erst nach ein paar Bahnhöfen abliefert, wird für die ganze Strecke bezahlt.
+Achtung: ein Zug ohne Abladehalt bleibt voll und verdient nichts, und ein Ladehalt ohne Material in der Nähe lässt ihn
+leer. Personenzüge haben keine Schalter. Die Einstellungen stehen im Spielstand; ist der Schalter aus, bleiben sie
+erhalten, gelten aber nicht, und der Fahrplan sieht genau wie im Original aus. <Status kind="code" />
+
 ## Was es beeinflusst
 
 - Ankommende Fahrgäste und Fracht füllen das **Wachstumsbudget** des Bahnhofs (siehe [Bahnhöfe](/open-atrain4/de/guides/stations/)).

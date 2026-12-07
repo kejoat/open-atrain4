@@ -149,6 +149,37 @@ struct Counters {
     std::uint64_t freight_transfers = 0;
 };
 
+// Remake, Modern rule switch tweak.freight_stop_control (#200, transport.md 4.6a): per train and station whether a
+// freight train may load or unload there, and where its present load was picked up (the revenue base). All zero = the
+// original's automatic rule. Not in the original's files: the save sidecar keeps it ("freight_stops"); it is kept but
+// ignored while the switch is off.
+struct FreightStops {
+    static constexpr std::uint8_t kNoLoad = 0x01;    // the train never picks up material at this station
+    static constexpr std::uint8_t kNoUnload = 0x02;  // the train never delivers material at this station
+    static constexpr std::uint8_t kMask = kNoLoad | kNoUnload;
+    struct Origin {
+        std::uint8_t x = 0;
+        std::uint8_t y = 0;
+        bool set = false;
+        bool operator==(const Origin&) const = default;
+    };
+    std::array<std::array<std::uint8_t, kStationCount>, kFirstBusSlot> blocked{};  // [train slot][AS record]
+    std::array<Origin, kFirstBusSlot> origin{};  // map cell of the station (or portal) the load came from
+
+    [[nodiscard]] bool empty() const noexcept;
+    // A train bought or sold: back to the automatic rule, no pick-up place.
+    void clear_slot(std::size_t slot) noexcept;
+    // AS record `i` created (no train has a setting there yet) or deleted (the later records move down by one).
+    void station_created(std::size_t i) noexcept;
+    void station_deleted(std::size_t i) noexcept;
+    bool operator==(const FreightStops&) const = default;
+};
+
+// The switch of FreightStops (tweak.freight_stop_control; Classic runs keep the original rules, so it is off there).
+[[nodiscard]] inline bool freight_stops_on(const RuleOptions& rules) noexcept {
+    return rules.tweak.freight_stop_control;
+}
+
 struct Network {
     Tables tables{};
     // Rule options of the running game (rules.hpp); Simulation::attach copies its own here, the city reads them here.
@@ -181,6 +212,8 @@ struct Network {
     // tweak.monorail_any_platform): the save lists the remake extra "monorail_station_track" and is remake-only (the
     // original's station rebuild would turn that track back). Not in the original's files.
     bool monorail_station_track_used = false;
+    // Per-stop freight settings of tweak.freight_stop_control (#200); see FreightStops.
+    FreightStops freight{};
 
     // Fills the records from the raw files AT/AS/SB/AP/PB (sizes as saves.md 1). Returns false and logs the
     // offending file if a size is wrong (nothing is changed then).

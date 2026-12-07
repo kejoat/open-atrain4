@@ -1627,6 +1627,7 @@ load = not_delivered. If load rose by Δ: `vehicle_book_expense(0, (2Δ)/4)`. If
 `stat(10) += Δ`, `stat(4) += Δ`; and on **every** freight stop `stat(8) += 0` – not a no-op once the value is
 ≥ 32,768 (see *Station statistics*) *(verified: lock-step, London)*. The stock call passes the cell next to the
 anchor and, as level, the head's level byte after the move (normally the station level) *(code: `4390:0b9b…0c01`)*.
+The player has no say in this; the remake's Modern switch `tweak.freight_stop_control` adds per-stop settings (4.6a).
 
 **Departure look-ahead** (trains/monorails only, when no TURN): from the head, step 2 cells ahead for n = 2, 1 cell
 for n = 3 or 4, none for n = 1 or 5, then `follow(…, mode 1)`; −1 → reverse at the station (terminus). The steps
@@ -1677,6 +1678,52 @@ value keeps growing until it wraps past 65,535. Day 1 at 0:00 clears offsets 6�
 | 10 | Δ material units (freight) | station window (train stations): value × 2 |
 
 The window's "this month" figures therefore count since the 1st of the month (cleared on day 1 only).
+
+### 4.6a Remake: freight per stop (issue #200, Modern) *(remake; owner decision 2026-12-07, rules decided by Claude)*
+
+Rule switch **`tweak.freight_stop_control`** (group *Spielablauf / Game*, off by default; Classic never, it keeps the
+original rules). Off, nothing of this section acts: the freight rule of 4.6 runs bit for bit, stored settings are kept
+but ignored. Code: `transport::FreightStops` (`network.hpp`), `freight_exchange` (`movement.cpp`), command
+`freight_stop`.
+
+- **Setting per train and station** (`FreightStops::blocked[slot][AS record]`, 2 bits): *load* (L) and *unload*
+  (DE A, EN U) allowed or not. Both allowed (bits 0) is the default and is exactly the original's rule. The schedule
+  window shows two toggles per stop row (ui.md 16.4.2). A station the train visits in several rows has one setting (the
+  original's schedule nibbles are per station, too). Only freight trains (models 33…42) read it; passenger trains,
+  monorails and buses ignore it, and the command refuses them.
+- **Rule at a stop** (the train stops: not a DURCH row). Never load and unload at the same stop:
+
+  | load | setting | what happens |
+  |---|---|---|
+  | 0 | L allowed | pick up n − 1 units (4.6) |
+  | 0 | L not allowed | nothing |
+  | > 0 | A / U allowed | deliver (4.6); what finds no room stays on board |
+  | > 0 | A / U not allowed, L allowed | **top up** to n − 1 units from the stock (`material_exchange` with the free room); charge `(2Δ)/4` as for a pick-up |
+  | > 0 | neither | nothing |
+
+  So with both allowed (default) an empty train loads and a loaded one delivers, as in the original: unloading has
+  precedence over the top-up, the top-up exists only at a load-only stop. Statistics (`stat(10)`, `stat(4)`, the
+  `stat(8) += 0`) are updated as in 4.6, also at a stop that does nothing.
+- **Revenue from the pick-up place.** Each train keeps the map cell where its present load was first picked up
+  (`FreightStops::origin`): the station's anchor (x, y) at the first pick-up of an empty train (a top-up keeps it), the
+  portal cell when a portal returns it loaded (4.5). A delivery computes d and f (4.6) from that cell instead of the
+  last stop; without a pick-up place (loaded while the switch was off, or from an older save) the last stop counts as
+  in the original. The place is cleared when the train is empty again, when a portal empties it, and at every freight
+  stop while the switch is off. The last stop (AT 0x1E/0x1F) is still written as in 4.6.
+- **Edge cases.** A full train whose stops may not unload runs full: no delivery, no revenue, only its running cost
+  (no message). A load stop without material in range leaves the train empty (no charge, no pick-up place). An unload
+  stop without free own land keeps the rest on board until the next allowed unload stop. Portals are not timetable
+  rows: their swap (leave loaded → come back empty, leave empty → come back with n − 1 units) is unchanged.
+- **Records.** Buying or selling a train resets its settings; a new station record starts with no settings; deleting
+  a station record moves the settings of the later records down with them (`station_build.cpp`).
+- **Command** `freight_stop {slot, stop, load, unload}` (load / unload 0 or 1): sets the two permissions of train slot
+  0…29 at AS record `stop`. Refusals: `invalid_argument` (slot not a train slot, record outside 0…59 or not active,
+  values not 0 / 1, a passenger train), `unavailable` (switch off), `slot_empty`, `no_effect` (already set). Journaled
+  and replayed like every player command; mods may issue it.
+- **Save.** The settings and pick-up places are stored in the sidecar object `"freight_stops"`
+  ([`formats/saves.md`](formats/saves.md) 14a), written with the transport records. A game that switches the rule
+  off keeps them (and the original, which never reads the sidecar, runs its automatic rule).
+- **Mid-game.** The switch may change in a running game (`set_rule`, docs/modding/rules.md): from the next stop on.
 
 ### 4.7 Blocked vehicles *(code)*
 

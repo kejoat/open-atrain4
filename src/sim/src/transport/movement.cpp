@@ -139,6 +139,14 @@ void portal_arrival(Network& net, GameState& state, unsigned slot) {
         v.load = static_cast<std::uint8_t>(p / 10);
     } else {
         v.load = static_cast<std::uint8_t>(v.load != 0 ? 0 : n - 1);
+        // tweak.freight_stop_control (#200): material bought outside the map counts from the portal.
+        if (slot < kFirstBusSlot) {
+            FreightStops::Origin& o = net.freight.origin[slot];
+            o = {};
+            if (freight_stops_on(net.rules) && v.load != 0) {
+                o = {.x = v.cars[0].x, .y = v.cars[0].y, .set = true};
+            }
+        }
     }
     v.last_x = v.cars[0].x;
     v.last_y = v.cars[0].y;
@@ -149,26 +157,62 @@ void portal_arrival(Network& net, GameState& state, unsigned slot) {
                   v.load, v.countdown);
 }
 
-// Returns the income booked (0 when loading).
+// Returns the income booked (0 when loading). The original's rule (4.6): an empty train picks up n - 1 units, a loaded
+// one delivers everything it can. tweak.freight_stop_control (#200, 4.6a) adds the train's settings for this station
+// and pays a delivery by the distance from the pick-up place instead of the last stop.
 std::int32_t freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
     Vehicle& v = net.vehicles[slot];
     const Cell c = neighbour(net.tables, net.stations.x(st), net.stations.y(st), net.stations.orientation(st));
     const int level = v.cars[0].level;  // the head's level byte after the move (4390:0b9b)
     const int n = static_cast<int>(v.n());
     const int old = v.load;
+    const bool control = freight_stops_on(net.rules) && slot < kFirstBusSlot;
+    FreightStops::Origin no_origin{};
+    FreightStops::Origin& origin = slot < kFirstBusSlot ? net.freight.origin[slot] : no_origin;
+    const std::uint8_t blocked = control && st < kStationCount ? net.freight.blocked[slot][st] : 0;
+    const bool may_load = (blocked & FreightStops::kNoLoad) == 0;
+    const bool may_unload = (blocked & FreightStops::kNoUnload) == 0;
+    if (!control) {
+        origin = {};  // switched off: no pick-up place survives to a later switch-on
+    }
+    // Never both at one stop: an empty train loads, a loaded one delivers; where it may not deliver, a load-only stop
+    // tops it up to n - 1.
     if (old == 0) {
-        const int not_taken = material_exchange(net, c.x, c.y, level, n - 1, true);
-        v.load = static_cast<std::uint8_t>((n - 1) - not_taken);
-    } else {
+        if (may_load) {
+            const int not_taken = material_exchange(net, c.x, c.y, level, n - 1, true);
+            v.load = static_cast<std::uint8_t>((n - 1) - not_taken);
+        }
+    } else if (may_unload) {
         v.load = static_cast<std::uint8_t>(material_exchange(net, c.x, c.y, level, old, false));
+    } else if (may_load && old < n - 1) {
+        const int room = (n - 1) - old;
+        const int not_taken = material_exchange(net, c.x, c.y, level, room, true);
+        v.load = static_cast<std::uint8_t>(old + (room - not_taken));
+    }
+    if (control && blocked != 0) {
+        OA4_LOG_TRACE("transport", "slot {} at station {}: freight setting {} (load {} -> {})", slot, st, blocked, old,
+                      v.load);
     }
     int delta = 0;
     std::int32_t income = 0;
     if (v.load > old) {
         delta = v.load - old;
         vehicle_book_expense(net, state, slot, Category::trains, (2 * delta) / 4);
+        if (control && !origin.set) {
+            origin = {.x = static_cast<std::uint8_t>(net.stations.x(st)),
+                      .y = static_cast<std::uint8_t>(net.stations.y(st)),
+                      .set = true};
+        }
     } else if (v.load < old) {
         delta = old - v.load;
+        if (control && origin.set) {
+            const int dist =
+                std::min(24, (std::abs(origin.x - net.stations.x(st)) + std::abs(origin.y - net.stations.y(st))) / 4);
+            const int from_last = f;
+            f = net.tables.u8(kDistanceFactor + static_cast<std::uint32_t>(dist)) / 5;
+            OA4_LOG_TRACE("transport", "slot {}: delivery paid from the pick-up ({}, {}): f {} instead of {}", slot,
+                          origin.x, origin.y, f, from_last);
+        }
         std::uint32_t b = 0;
         if (net.rules.fix.freight_income) {
             b = static_cast<std::uint32_t>(net.tables.fare(v.model)) * static_cast<unsigned>(delta) *
@@ -180,6 +224,9 @@ std::int32_t freight_exchange(Network& net, GameState& state, unsigned slot, std
         income = hooks::filter(net.rules, HookId::vehicle_revenue, static_cast<std::int32_t>((b / 150) >> 2U),
                                {slot, static_cast<std::int64_t>(st), delta}, state);
         vehicle_book_income(net, state, slot, Category::trains, income);
+        if (v.load == 0) {
+            origin = {};
+        }
     }
     if (delta != 0) {
         net.stations.add_stat(st, kStatFreight, static_cast<std::uint32_t>(delta), net.rules.fix.station_stat_cap);

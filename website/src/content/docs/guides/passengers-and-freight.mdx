@@ -111,6 +111,26 @@ without pay. <Status kind="verified" />
 Stations, bus stops, track and land need no material. An office tower then grows one storey about every two weeks
 while 6 more units lie within 32 cells: a default medium office needs 26 units in all and about 41 game days.
 
+**Freight per stop (remake, Modern only).** In the original you cannot tell a freight train where to load or unload:
+it simply alternates. The remake's *Gameplay tweaks* page has **Freight per stop** (`tweak.freight_stop_control`, group
+*Game*, off by default). With it on, every stop row of a freight train in the train timetable gets two small toggles:
+**L** (load) and **U** (unload); the station names are cut to 11 letters to make room. Green = allowed. A click
+switches one of them.
+
+| L | U | At this stop |
+| --- | --- | --- |
+| on | on | as in the original: an empty train loads, a loaded one delivers (the default) |
+| on | off | load only: an empty train loads, a half-full one is **topped up**, nothing is delivered |
+| off | on | unload only: deliver, never pick up |
+| off | off | no freight here |
+
+A train never loads and unloads at the same stop. With the switch on, a delivery is paid by the distance from the
+station where the material was **picked up** (or the map-edge portal it came from), not from the last stop, so a line
+that collects at a factory and drives through a few stations before it delivers is paid for the whole trip. Watch out:
+a train without any unload stop stays full and earns nothing, and a load stop without material nearby leaves it empty.
+Passenger trains have no toggles. The settings are stored in your save; with the switch off they are kept but not
+used, and the timetable looks exactly like the original. <Status kind="code" />
+
 ## What it affects
 
 - Arriving passengers and freight fill the station's **growth budget** (see [Stations](/open-atrain4/guides/stations/)).
