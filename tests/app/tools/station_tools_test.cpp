@@ -90,6 +90,8 @@ public:
         messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
     }
     void own_message(const std::string& text) override { messages.push_back(text); }
+    [[nodiscard]] bool modern_rules() override { return modern; }
+    bool modern = false;  // a Modern run (#141)
     bool open_window(std::string_view name) override {
         const app::WindowEntry* e = app::find_window(name);
         return e != nullptr && manager.open(*this, *e);
@@ -369,6 +371,48 @@ TEST_CASE("station window: a map click on a large station opens window 86; VERGR
     CHECK(ctx.world.net.stations.byte(0, tr::kStationTrack) == 0x75);
     CHECK(ctx.manager.empty());
     CHECK(ctx.map_redraws == 1);
+}
+
+TEST_CASE("station window: VERGR over water - silent in the original, Modern refuses with the site message (#141)",
+          "[app][windows][g2b]") {
+    for (const bool modern : {false, true}) {
+        StationContext ctx;
+        ctx.modern = modern;
+        ctx.world.net.rules.modern_construction = modern;  // the game sets both for a Modern run
+        // Rows 2..7 of the station (anchor = cursor kSite + 2 a, rows along c = 7, cells along a = 5 / 1) become water,
+        // before the station takes the free cell types of the catalogue.
+        const tr::Cell anchor = ctx.world.step(kSite, 5, 2);
+        for (int r = 2; r <= 7; ++r) {
+            const tr::Cell row = ctx.world.step(anchor, 7, r);
+            for (int j = -2; j <= 2; ++j) {
+                const tr::Cell c = j < 0 ? ctx.world.step(row, 1, -j) : ctx.world.step(row, 5, j);
+                const std::size_t i = tr::MapLayers::index(c.x, c.y);
+                ctx.world.net.map.mh[i] = 4;
+                ctx.world.net.map.mb[i] = 1;
+            }
+        }
+        ctx.world.net.map.recount();
+        lay_station_track(ctx.world, kSite);
+        REQUIRE(cmd::apply(cmd::StationTool{.bus = 0, .type = 5, .remove = 0, .x = 40, .ys = 38, .view_level = 15},
+                           ctx.target())
+                    .ok());
+        REQUIRE(ctx.world.net.stations.x(0) == anchor.x);
+        REQUIRE(ctx.world.net.stations.y(0) == anchor.y);
+        const render::Point p = cell_point(kSite);
+        REQUIRE(ctx.map_click(p));
+        const std::int32_t y0 = p.y < 198 ? 198 : 16;
+        const auto before = ctx.world.snapshot();
+        ctx.click({128 + 160 + 40, y0 + 104 + 10});  // VERGR
+        REQUIRE(ctx.issued.size() == 1);
+        if (!modern) {
+            CHECK(ctx.world.net.stations.byte(0, tr::kStationTrack) == 0x75);  // built over the water
+            CHECK(ctx.messages.empty());
+        } else {
+            CHECK(ctx.world.snapshot() == before);
+            CHECK(ctx.messages == std::vector<std::string>{"20/57"});
+            CHECK(!ctx.manager.empty());  // the window stays open, as for every refused stage
+        }
+    }
 }
 
 TEST_CASE("station window: the name button renames the station with station_rename", "[app][windows][g2b]") {

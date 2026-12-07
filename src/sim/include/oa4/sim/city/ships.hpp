@@ -4,9 +4,11 @@
 // track pieces at level 3 (DR sprites 0x12..0x1D), so it changes MR, DR and DC like a vehicle. State: GameState::ships.
 
 #include <cstdint>
+#include <vector>
 
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/game_state.hpp"
+#include "oa4/sim/transport/movement.hpp"
 
 namespace oa4::sim::city {
 
@@ -19,6 +21,17 @@ inline constexpr std::uint8_t kSeaSprite = 0x34;
 [[nodiscard]] std::uint8_t sea_sprite(const City& city, int x, int y);
 // 41ce:0342: water from (x, y) in direction d until the map is left (at most 128 steps).
 [[nodiscard]] bool open_sea(const City& city, int d, int x, int y);
+// --- Modern run (#142; RuleOptions::modern_construction): Super Project pillars give way to the ships ---
+// The cells a ship of the dock (x, y) with shore direction d uses, with Super Project pillars counted as water: the
+// lane the route tests (41ce:0254, from k cells out), the ship's own way in and out (one cell further out, from the
+// entry E = dock + (k + 1) d, 41ce:012a), and the band from the dock to E with the ship's length along its course.
+// Empty without a way out.
+[[nodiscard]] std::vector<transport::Cell> ship_lane(const transport::Network& net, int x, int y, int d);
+// The lanes of every record in use, as a mask over the map (index MapLayers::index(x, y)).
+[[nodiscard]] std::vector<bool> ship_lanes(const transport::Network& net, const Ships& ships);
+// Removes the Super Project pillars on the lane of dock (x, y) / d (transport::remove_project_pillar); returns how
+// many. The original never does: its pillars on a lane stop the ship for good (super-projects.md 13).
+int clear_ship_lane(transport::Network& net, int x, int y, int d);
 // 41ce:0054: shore direction d of a port's side s 0..3 (the original passes 2s - 1): 5, 3, 7, 1.
 [[nodiscard]] int shore_direction(int side);
 // 41ce:0254: the way out of a dock with shore direction d: n * 16 + course (n = steps beyond the dock's first

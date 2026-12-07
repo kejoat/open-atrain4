@@ -15,6 +15,7 @@
 #include "../../../src/app/src/tools/tool_session.hpp"
 #include "../../sim/build_test_util.hpp"
 #include "../../ui/ui_test_support.hpp"
+#include "oa4/app/texts.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
@@ -91,6 +92,8 @@ public:
         messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
     }
     void own_message(const std::string& text) override { messages.push_back(text); }
+    [[nodiscard]] bool modern_rules() override { return modern; }
+    bool modern = false;  // a Modern run (#134)
     bool open_window(std::string_view /*name*/) override { return false; }
     void open_legacy(app::LegacyWindow /*w*/) override {}
     void redraw_map() override { ++map_redraws; }
@@ -570,6 +573,29 @@ TEST_CASE("track tools: windows of the bridge and monorail tools and their comma
     REQUIRE(ctx.issued.size() == 2);
     CHECK(std::get<cmd::TrackDrag>(ctx.issued.back()).tool == 6);
     CHECK(std::get<cmd::TrackDrag>(ctx.issued.back()).dir == 6);  // the monorail drags diagonally too
+}
+
+TEST_CASE("track tools: a monorail start on open land - the original's message, Modern explains (#134)",
+          "[app][tools][g2a]") {
+    for (const bool modern : {false, true}) {
+        ToolContext ctx;
+        ctx.modern = modern;
+        REQUIRE(ctx.open("tool_monorail"));
+        ctx.click({16 + 6 + 50, 16 + 110 + 10});  // BAUEN
+        const auto before = ctx.world.snapshot();
+        ctx.press(cell_point({40, 40}));
+        ctx.move(cell_point(ctx.world.step({40, 40}, 5, 3)));
+        ctx.release();
+        CHECK(ctx.world.snapshot() == before);
+        if (!modern) {
+            // 454e:0006: no monorail and no station track at the start -> (0x14, 0x4F) (oracle 2026-12-07).
+            REQUIRE(ctx.issued.size() == 1);
+            CHECK(ctx.messages == std::vector<std::string>{"20/79"});
+        } else {
+            CHECK(ctx.issued.empty());
+            CHECK(ctx.messages == std::vector<std::string>{app::text(app::Text::monorail_start, app::Language::de)});
+        }
+    }
 }
 
 TEST_CASE("track tools: drag line and neighbours", "[app][tools][g2a]") {

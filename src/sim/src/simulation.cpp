@@ -31,6 +31,13 @@ void Simulation::set_hooks(ModHooks* hooks) noexcept {
     }
 }
 
+void Simulation::set_modern_construction(bool on) noexcept {
+    rules_.modern_construction = on;
+    if (net_ != nullptr) {
+        net_->rules.modern_construction = on;
+    }
+}
+
 void Simulation::attach(transport::Network* net, city::City* city) noexcept {
     net_ = net;
     city_ = city;

@@ -256,6 +256,20 @@ shifts the picture by two rows). With V = min(view level, 11) (`DS:0x0ED4 + 2·5
   the clicked cell and also used below for the level crossings of all cells (only when C = 0, i.e. the drag starts
   on the ground) *(code; verified: oracle, M9.1)*.
 
+**Where a monorail line can start** (S-BAHN, tool 24; issue #134) *(code; verified: oracle 2026-12-07, `454e:0006` on
+the Seattle snapshot)*: the start cell must already hold monorail (kind 2) or be the **fifth track** of a large station
+(type ≥ 4) expanded twice (stage 4: row 7, platform 5), and the level must be free air at L ≥ 4 (clearance) – so only an
+elevated station at level 4 or higher works. Open flat land at any cursor level gives (0x14, 0x4F) "Diese Operation
+können Sie nicht durchführen" (the cell has no monorail and no station track); another track of a station gives
+(0x17, 0x61) "Die S-Bahn ist unbedingt an Bahnsteig 5 anzuschließen"; a fifth track or monorail below level 4 or
+without free air gives the bridge text (0x14, 0x4E). Accepted (oracle: stage-4 station of type 4 at level 5, a drag
+from the middle cell of row 7 along it): the drag turns the station track it crosses into monorail 0x61 / 0x63 (3.8.2
+step 1) and goes on at that level. The line never changes level (no monorail slopes), and the price is flat (1,250,000 DM
+per drag, below). **Modern** (`app/tools/track_tools.cpp`): a refused start with (0x14, 0x4F) or (0x14, 0x4E) shows the
+remake's own text instead (Text `monorail_start`: "Die S-Bahn beginnt an Bahnsteig 5 eines zweimal erweiterten
+Hochbahnhofs oder an ihrer Strecke"); the platform text 0x61 stays; the hover ghost is red as before. Classic shows the
+original's messages.
+
 **Direction and end cell** (`454e:2120`, UI): the direction d is the screen direction from the start to the cursor
 cell (`1e54:070a`, 8 sectors; road, road bridge and tunnel allow only the four axis directions 1, 3, 5, 7); the end is
 the cell of the line start + k·d that comes closest to the cursor. Start = cursor → d = −1: in build mode nothing
@@ -674,6 +688,19 @@ else stage 6 if `+0x3A` & 0x30, else −24). With apply: the **removal mask** R 
 2: 0xFF, 5: 0xE0, 6: 0x1C, others 0) for rows that exist (row 0 always, row r ≥ 1 if its field ≠ 0) (`3c1f:1bd2`);
 P := the stage's value; then the map rebuild; if it fails, P is restored and the result is −21 (rows not free) or −22
 (level). Without apply the rebuild is called with mask 1 and only reports success (no test – see 3.8.4b).
+
+**What an EXPAND tests** (issue #141) *(code; verified: oracle 2026-12-07, `3c1f:1232` on the Seattle snapshot)*: only
+the checks of the map rebuild below – per new row `cell_free` at the station's level L (corners, buildable sprite or
+air, no track in building and platform rows, a tower's storeys), straight rail or nothing in the track rows, and for
+T < 4 the ground level of row 0. There is **no water test and no map-edge test**: an elevated station (type 4 at
+level 5 on the shore, rows 2…7 over the sea) expanded twice, every new row over water, its platform and track rows on
+level 5 with no supports (the station's pseudo tool finds the water level not pillar-free, 3.8.2b); stations whose rows
+5…7 leave the map at each of the four edges expanded too (the setters skip off-map cells, the readers see the aliased
+layers). The window shows no message for a refused stage (ui.md 16.6). **Modern** (`RuleOptions::modern_construction`,
+`station_stage`): an EXPAND whose new rows have a cell off the map or over water (sprite 0x34 / 0x35 on level 3, or
+terrain class 0 of the ground, super-projects.md 4.3) is refused like rows that are not free (−21, nothing changes),
+and the window says so with the original's message for an unsuitable site (0x14, 0x39); the VERGR ghost shows it red.
+Classic builds over the water as the original.
 
 **Map rebuild** `3c1f:15ae(x, y, L, station, mask, apply)`: rows as above from the anchor (x, y); the templates are
 5-sprite rows `DS:0x47EE + 5·i`: building row i = T (rows 0…7 of the table: 0xD2/0xD3 with 0xC8…0xCF in the middle),

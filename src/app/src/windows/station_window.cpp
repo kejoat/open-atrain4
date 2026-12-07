@@ -48,6 +48,9 @@ constexpr std::int32_t kTopY = 0x10;
 constexpr std::uint16_t kNameButton = 0x3E8;
 constexpr std::uint16_t kReduceButton = 0x3E9;
 constexpr std::uint16_t kExpandButton = 0x3EA;
+// The original's message for an unsuitable site (DIAL 0x39, speaker 0x14; the building tools' -4 / -6, 3.8.5d).
+constexpr int kSiteSpeaker = 0x14;
+constexpr int kSiteUnsuitable = 0x39;
 constexpr std::size_t kNameOffset = 0x10;
 constexpr std::size_t kNameMax = 17;  // text_input(..., 0x11)
 constexpr std::uint8_t kNameBox = 0x0B;
@@ -224,6 +227,10 @@ public:
         }
         if (r.message_a != 0 || r.message_b != 0) {
             ctx.message(r.message_a, r.message_b);
+        } else if (r.reason == sim::cmd::Reason::rebuild_failed && ctx.modern_rules()) {
+            // The original refuses a stage whose rows are not free without a word (the window stays open); Modern
+            // says why with the original's text for an unsuitable site (#141).
+            ctx.message(kSiteSpeaker, kSiteUnsuitable);
         }
         if (net != nullptr) {
             draw_content(ctx, *net);

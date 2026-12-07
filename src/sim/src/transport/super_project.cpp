@@ -6,6 +6,7 @@
 
 #include "build_detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/ships.hpp"
 
 namespace oa4::sim::transport {
 namespace {
@@ -16,6 +17,7 @@ constexpr std::array<std::int32_t, 5> kTerrainWeight{5, 1, 6, 2, 2};
 constexpr std::uint8_t kEdgePortal = 0x08;
 constexpr std::uint8_t kMarker = 0x1C;
 constexpr std::uint8_t kPillar = 0x37;
+constexpr std::uint8_t kSoilSupport = 0x0F;  // support piece on soil levels (transport.md 3.8.2b)
 
 std::int16_t w16(std::int32_t v) noexcept {
     return static_cast<std::int16_t>(static_cast<std::uint16_t>(static_cast<std::uint32_t>(v) & 0xFFFFU));
@@ -298,8 +300,9 @@ bool step_cell_free(const Network& net, int x, int y, int level) {
 }
 
 // The build step 5051:0ede; `through` (finished-line preview only) skips the test of step 3, so the step also builds
-// on and next to the cells where the game's step waits.
-int build_step(Network& net, int project, int flag, int& hx, int& hy, int level, bool through) {
+// on and next to the cells where the game's step waits. `lanes` (Modern, #142): cells that get no supports.
+int build_step(Network& net, int project, int flag, int& hx, int& hy, int level, bool through,
+               const std::vector<bool>* lanes = nullptr) {
     const int d = project_dir(flag);
     const bool d3 = d == 3;
     // 1. The cell behind H gets track (or a tunnel piece inside terrain) at L + 1, on every call.
@@ -327,7 +330,11 @@ int build_step(Network& net, int project, int flag, int& hx, int& hy, int level,
     }
     // 5. Supports under the new head on open ground, every second row.
     if (tc < 2 && n.y % 2 == 0) {
-        (void)detail::supports(net, detail::Builder::project, kPillar, n.x, n.y, level, false, 0);
+        if (lanes != nullptr && (*lanes)[MapLayers::index(n.x, n.y)]) {
+            OA4_LOG_DEBUG("sim", "super project {}: no pillar at ({}, {}), a ship lane (Modern)", project, n.x, n.y);
+        } else {
+            (void)detail::supports(net, detail::Builder::project, kPillar, n.x, n.y, level, false, 0);
+        }
     }
     OA4_LOG_TRACE("sim", "super project {} step: H ({}, {}) -> ({}, {}) L {}", project, hx, hy, n.x, n.y, level);
     hx = n.x;
@@ -339,6 +346,41 @@ int build_step(Network& net, int project, int flag, int& hx, int& hy, int level,
 
 int project_build_step(Network& net, int project, int flag, int& hx, int& hy, int level) {
     return build_step(net, project, flag, hx, hy, level, false);
+}
+
+bool project_pillar(const Network& net, int x, int y) {
+    if (!MapLayers::inside(x, y) || net.map.track_sprite(x, y, 3) != kPillar) {
+        return false;
+    }
+    for (int l = 4; l < kDrLevels; ++l) {
+        const std::uint8_t t = net.map.track_sprite(x, y, l);
+        if (t != kPillar) {
+            return t == 0x64 || t == 0x65;
+        }
+    }
+    return false;
+}
+
+bool remove_project_pillar(Network& net, int x, int y) {
+    if (!project_pillar(net, x, y)) {
+        return false;
+    }
+    int g = 4;
+    while (net.map.track_sprite(x, y, g) == kPillar) {
+        ++g;
+    }
+    // The pieces the supports wrote (5.2 step 5): 0x37 down from the guideway, 0x0F on soil levels below.
+    for (int l = g - 1; l >= 0; --l) {
+        const std::uint8_t t = net.map.track_sprite(x, y, l);
+        if (t != kPillar && t != kSoilSupport) {
+            break;
+        }
+        (void)net.map.set_track_sprite(x, y, l, kNoSprite);
+    }
+    const std::uint8_t guide = net.map.track_sprite(x, y, g);
+    (void)net.map.set_track_sprite(x, y, g, static_cast<std::uint8_t>(guide + 2));
+    OA4_LOG_DEBUG("sim", "super project pillar at ({}, {}) removed; guideway {:#04x} on level {}", x, y, guide + 2, g);
+    return true;
 }
 
 void project_complete(Network& net, int project, const SuperProject& r) {
@@ -380,7 +422,11 @@ int project_tick(Network& net, GameState& state) {
     }
     int hx = r.hx;
     int hy = r.hy;
-    const int res = project_build_step(net, p, r.flag, hx, hy, r.level);
+    std::vector<bool> lanes;
+    if (net.rules.modern_construction) {
+        lanes = city::ship_lanes(net, state.ships);
+    }
+    const int res = build_step(net, p, r.flag, hx, hy, r.level, false, lanes.empty() ? nullptr : &lanes);
     r.hx = static_cast<std::int16_t>(hx);
     r.hy = static_cast<std::int16_t>(hy);
     if (res != 1) {
@@ -415,7 +461,7 @@ ReplayResult project_replay(Network& net, SuperProject& r, int project, int cell
     return out;
 }
 
-ReplayResult project_finished_line(Network& net, int project, int flag, int px, int py, int level) {
+ReplayResult project_finished_line(Network& net, int project, int flag, int px, int py, int level, const Ships* ships) {
     const int d = project_dir(flag);
     const Cell s = start_of(px, py);
     // The cells where the game's step would wait now: their track pieces, put back after the replay.
@@ -440,12 +486,16 @@ ReplayResult project_finished_line(Network& net, int project, int flag, int px, 
     r.px = static_cast<std::int16_t>(px);
     r.py = static_cast<std::int16_t>(py);
     r.level = static_cast<std::int16_t>(level);
+    std::vector<bool> lanes;
+    if (ships != nullptr && net.rules.modern_construction) {
+        lanes = city::ship_lanes(net, *ships);
+    }
     int hx = s.x;
     int hy = s.y;
     ReplayResult out;
     out.blocked = !kept.empty();
     for (int guard = 0; guard <= 2 * kMaxWalk; ++guard) {
-        const int res = build_step(net, project, flag, hx, hy, level, true);
+        const int res = build_step(net, project, flag, hx, hy, level, true, lanes.empty() ? nullptr : &lanes);
         if (res == 1) {
             out.edge = true;
             break;

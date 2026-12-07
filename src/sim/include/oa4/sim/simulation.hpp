@@ -43,6 +43,8 @@ public:
     [[nodiscard]] const RuleOptions& rules() const noexcept { return rules_; }
     // The mods' hooks (not owned; nullptr = none). Also reaches the attached transport and city models.
     void set_hooks(ModHooks* hooks) noexcept;
+    // RuleOptions::modern_construction of this run (the game's Modern / Classic choice), also on the attached network.
+    void set_modern_construction(bool on) noexcept;
     [[nodiscard]] ModHooks* hooks() const noexcept { return rules_.hooks; }
     // Events since the last take_events(); the UI turns them into messages.
     [[nodiscard]] Events take_events();

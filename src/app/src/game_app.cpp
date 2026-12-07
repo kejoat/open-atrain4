@@ -220,6 +220,7 @@ public:
     [[nodiscard]] bool build_over_held() override { return app_.settings_.extras.build_over && app_.shift_held_; }
     [[nodiscard]] bool boerse_refresh() override { return app_.settings_.extras.boerse_refresh; }
     [[nodiscard]] bool demolish_tool() override { return !app_.settings_.extras.classic_canvas; }
+    [[nodiscard]] bool modern_rules() override { return !app_.settings_.extras.classic_canvas; }
     std::optional<render::MapViewport> map_viewport() override {
         if (app_.screen_ != Screen::map) {
             return std::nullopt;
@@ -802,6 +803,8 @@ bool GameApp::new_game(std::size_t map_index) {
         flow_.close(*desk_);
     }
     session_ = std::move(s);
+    // The Modern run's own construction rules (#141, #142); Classic plays the original's.
+    session_->simulation().set_modern_construction(!settings_.extras.classic_canvas);
     // DS:0x255A: the first new game shows the intro; every new game ends with the flag cleared.
     intro_due_ = intro_pending_;
     intro_pending_ = false;
@@ -839,6 +842,8 @@ bool GameApp::load_slot(unsigned slot) {
         flow_.close(*desk_);
     }
     session_ = std::move(s);
+    // The Modern run's own construction rules (#141, #142); Classic plays the original's.
+    session_->simulation().set_modern_construction(!settings_.extras.classic_canvas);
     // DS:0x255A is still 1 until the first new game of the program run: the 1 April annual report of a game loaded
     // before that does not come (economy.md 7, quirk).
     session_->state().new_game_setup = intro_pending_ && !session_->rules().fix.report_after_load;

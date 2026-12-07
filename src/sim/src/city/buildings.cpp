@@ -815,6 +815,11 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
             const Cell dock{.x = c.x, .y = c.y + 2};
             // 41ce:0254 only decides whether a ship comes; the ship record gets the side's direction (41ce:0054).
             const int d = shore_direction(out.side);
+            if (city.net->rules.modern_construction) {
+                // #142: a port built next to a Super Project line gets its lane; the original adds no ship when the
+                // line's pillars close every way out (super-projects.md 13).
+                (void)clear_ship_lane(*city.net, dock.x, dock.y, d);
+            }
             if (ship_route(city, dock.x, dock.y, d) >= 0) {
                 (void)ship_add(city, state, dock.x, dock.y, d);
                 out.effects.push_back({.kind = BuildingEffect::Kind::ship_add, .x = dock.x, .y = dock.y, .dir = d});

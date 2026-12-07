@@ -1973,7 +1973,8 @@ passengers, rank). Values: transport.md 3.8.4 (passengers = AS/SB `+6` × 10, fr
   without a matching SB record the original still opens it for record 40 when AS record 40 is in use (remake: nothing).
 - **Loop:** VERKL / VERGR first test `cash_check_afford(price / 4)`, then the stage check `3c1f:1232(st, k, 0)`; when
   it passes, the loop ends, the window closes and only then the stage is applied and booked. A refused check keeps the
-  window open.
+  window open. The original shows no message then; a Modern run shows (0x14, 0x39) for a stage whose rows are
+  not free, which includes its own refusal of rows over water or off the map (transport.md 3.8.4a, #141).
 - **Content** (relative to the window origin (X, Y)): name box (X + 0x5A, Y + 0x0C)…(X + 0xE5, Y + 0x1D) filled 0x0B,
   name in colour 0xBB with the number font at (X + 0x60, Y + 0x0D); passengers (+6 × 10) at (X + 0xE4, Y + 0x26),
   freight (+0xA × 2, stations) at Y + 0x39, rank at Y + 0x4C (bus stop: rank at Y + 0x39) – `number_print` mode 1

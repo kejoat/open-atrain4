@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "../windows/factories.hpp"
+#include "oa4/app/texts.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/transport/construction.hpp"
@@ -358,10 +359,29 @@ private:
             // start check of 3.8.2 shows it (the command cannot carry a level above 11).
             OA4_LOG_INFO("app", "tunnel tool: view level {} is above ground; refused", view_);
             ctx.message(0x14, 0x39);
-        } else {
+        } else if (!explain_monorail_start(ctx, cmd)) {
             build(ctx, cmd);
         }
         on_cursor(ctx, cursor_cell());
+    }
+
+    // Modern (#134): a monorail line can only start on monorail track or on the fifth track (platform 5) of a large
+    // station expanded twice, at level 4 or higher (transport.md 3.8.2). The original refuses any other start with
+    // the generic (0x14, 0x4F) "operation not possible" or the bridge text (0x14, 0x4E); Modern says what is needed
+    // instead. The station case keeps the original's own text (0x17, 0x61, platform 5). True = refused and explained.
+    bool explain_monorail_start(WindowContext& ctx, const sim::cmd::TrackDrag& cmd) {
+        if (track_tool() != tr::TrackTool::monorail || remove_mode() || !ctx.modern_rules()) {
+            return false;
+        }
+        const sim::cmd::Result r = ctx.check(cmd);
+        if (r.reason != sim::cmd::Reason::start_refused || r.message_a != 0x14 ||
+            (r.message_b != 0x4F && r.message_b != 0x4E)) {
+            return false;
+        }
+        OA4_LOG_INFO("app", "monorail tool: start ({}, {}) refused ({:#x}, {:#x}); explained", cmd.x, cmd.ys,
+                     r.message_a, r.message_b);
+        ctx.own_message(text(Text::monorail_start, ctx.language()));
+        return true;
     }
 
     void cancel(WindowContext& ctx) {

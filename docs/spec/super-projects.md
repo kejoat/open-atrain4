@@ -431,3 +431,55 @@ bookings, construction over the bought cells and a later building that waits, pr
 buildings and empty land, the cost fix option; `[sp_land]`: land cells and price, booking, own land, the cash test,
 the extra off unchanged, the player's object on the line halts the step), `tests/app/tools/ghost_preview_test.cpp` (panel, pick and ACCEPT in the dialog),
 `tests/app/app_test.cpp` (save marking), `tests/app/app_test.cpp` Optionen.
+
+## 13. Port ships and the line's pillars (issue #142)
+
+**Original** *(code; verified: oracle 2026-12-07, the original's `5051:0ede` and `41ce:0254` in Unicorn on the Seattle
+snapshot)*:
+
+- **Over water the line runs at L = 4.** The water sprite 0x34 sits on level 3, so the level rule (4.3) never gives
+  L = 3 there: guideway on level 4, track on level 5. The build step's supports (5.2 step 5) stand on every cell of an
+  even row whose terrain class is 0 (water) or 1; the project's pseudo tool passes the water level, so the pillar 0x37
+  fills levels 2 and 3 of a sea cell (oracle: a 30-cell run over the Seattle sea from S (70, 45), d = 5: 0x37 on levels
+  2–3 and guideway 0x64 on every second cell, 0x66 between them).
+- **What decides where a ship sails:** only level 3 (transport.md 4.12). A water cell with a track piece on level 3
+  reads as that piece (`41ce:0e0a`), so a pillar is land for the ship; the guideway on level 4 and the track on
+  level 5 are not seen. The route (`41ce:0254`) needs one straight lane of water from the dock's first neighbour, the
+  dock or its second neighbour to the map edge, along the shore either way; a pillar on that lane makes it take the
+  next of its six choices, and with all six closed it answers −1 (oracle: Seattle dock (89, 12), d = 5: the first
+  pillar on the lane moved the route from 0x13 to 0x03, the second closed it).
+- **Line after the harbour:** the pick and ACCEPT never look at ships or ports (4.3 tests levels L and L + 1 only), and
+  the build step puts its pillars on the lane like anywhere else. At the next trip start (14:00) the plan fails and the
+  record's ship stays away – for good, while the pillars stand. Quirk on top: the ship itself sails one cell further
+  out than the lane the route tested (entry E = dock + (k + 1) d, 41ce:012a, while the route tested the line from
+  dock + k d), so a pillar on that line, which the route never tested, meets the ship under way: it steps diagonally
+  past when the three cells there are water (cruise, 4.12), else it waits in front of the pillar for good, and as only
+  one ship sails at a time, the ships of every port stop *(code, transport.md 4.12)*.
+- **Harbour after the line:** the port tool tests only the water sprites of its 3 × 3 cells (a pillar is a track
+  piece, so even pillar cells pass) and adds a ship record only when the route answers ≥ 0 (3.8.5e). With the lanes
+  closed by pillars the port is built and booked but never gets a ship; nothing is refused and no pillar is removed.
+- **Span:** the original has no span rule. Pillars stand only under even rows of terrain class 0 / 1, and only where
+  every level below the guideway is pillar-free; elsewhere (houses, soil and slopes of class 2 / 3, track, buildings
+  below) the guideway runs on without support. Longest pillar-free runs of guideway the original's step built at
+  level 4 from every top start (oracle): **110 cells** on Berlin, 45 on Wien, 21 on Seattle.
+
+**Remake, Modern run** (`RuleOptions::modern_construction`, set by the game for every Modern run; Classic is the
+original): *pillars give way to the ships*.
+
+- The **ship lane** of a port record = the cells its ship uses, worked out with project pillars counted as water: the
+  lane the route tests (from k cells out to the edge), the ship's own way in and out (one cell further out, from E to
+  the edge, and E + course), and the band from the dock to E with the ship's three cells along its course
+  (`city::ship_lane`).
+- The build tick puts **no supports** on a lane cell of any port record in use (`city::ship_lanes`); the guideway there
+  is the one without a pillar (0x66 / 0x67), as on the original's odd rows. The dialog's finished-line ghost shows the
+  same.
+- When a ship sets out (14:00) and when a port is built, project pillars on its lane are **removed**
+  (`city::clear_ship_lane`: the support pieces 0x37 / 0x0F below the guideway go, 0x64 / 0x65 become 0x66 / 0x67). So
+  a game whose line was built before (harbour first in an older save, or the line first) gets its ships back at the
+  next trip. Road-bridge pillars (0x37 under a road piece) and everything else that blocks the water stay.
+- **Maximum span:** a line that crosses a lane loses one pillar per crossing lane (pillars stand on every second cell,
+  so the span is 4 cells instead of 2) and up to two more where it runs through a dock's approach band; a line that
+  runs along a ship's course over the same cells loses every pillar of that stretch. No limit is applied: the
+  original itself builds pillar-free runs of up to 110 cells (above), so a longer span breaks none of its rules.
+- Tests: `tests/sim/super_project_test.cpp` `[ships]` (Classic: no trip with the ways closed; Modern: harbour first,
+  line first, an older game cleared at the next trip, the ghost; road-bridge pillars stay).

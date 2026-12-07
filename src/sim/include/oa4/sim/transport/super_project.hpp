@@ -131,8 +131,15 @@ struct AcceptPlan {
 int project_build_step(Network& net, int project, int flag, int& hx, int& hy, int level);
 // Completion 5051:1250 (6): portals at S and H on L + 1 and the slot 50 / 51 train record.
 void project_complete(Network& net, int project, const SuperProject& r);
+// Modern run (#142): a Super Project pillar on level 3 of (x, y) - piece 0x37 there and up to the guideway over a
+// pillar (0x64 / 0x65); road-bridge pillars (also 0x37) end under a road piece and do not count.
+[[nodiscard]] bool project_pillar(const Network& net, int x, int y);
+// Modern run (#142): removes such a pillar (the support pieces 0x37 / 0x0F below the guideway, from the top down to
+// the first other piece) and turns the guideway into the one without a pillar (0x66 / 0x67). False without one.
+bool remove_project_pillar(Network& net, int x, int y);
 // Main-loop steps 14 / 15 (5.1): Mon-Fri, Schwebebahn at 15:00 sub-tick 21, HGV at 16:00 sub-tick 55. Returns the
-// project that finished in this tick (-1 none).
+// project that finished in this tick (-1 none). Modern run (net.rules.modern_construction, super-projects.md 13): the
+// step puts no supports on the cells of the port ships' lanes (city::ship_lanes).
 int project_tick(Network& net, GameState& state);
 
 // Editor replay (super-projects.md 9): from H = S, run the build step `cells` times (or to the edge when cells < 0);
@@ -148,7 +155,10 @@ ReplayResult project_replay(Network& net, SuperProject& r, int project, int cell
 // edge with the test of its step 3 left out, so it builds on past the cells where the game's step would wait now
 // (blocked, MA != 0, the start-cell rule), then the completion (6). Those cells keep their track pieces as they are
 // (the obstacle stays in the picture); everything else is what the build ticks write. `blocked`: such cells exist.
-ReplayResult project_finished_line(Network& net, int project, int flag, int px, int py, int level);
+// `ships`: in a Modern run (net.rules.modern_construction) the cells of their lanes get no supports, as in the build
+// tick (13).
+ReplayResult project_finished_line(Network& net, int project, int flag, int px, int py, int level,
+                                   const Ships* ships = nullptr);
 
 // Line guard 454e:175a for a rail-tool write at (x, y, level) (7): true = refused. Uses the stored L and P of both
 // projects in every state, like the original.

@@ -4,11 +4,13 @@
 #include <array>
 #include <cstddef>
 #include <utility>
+#include <vector>
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 
 namespace oa4::sim::city {
 namespace {
@@ -238,6 +240,9 @@ void start_next(City& city, Ships& s) {
     }
     s.current = static_cast<std::int16_t>(i);
     ShipRecord& r = s.records[static_cast<std::size_t>(i)];
+    if (city.net->rules.modern_construction) {
+        (void)clear_ship_lane(*city.net, r.dock.x, r.dock.y, r.dir);  // #142: pillars give way to the ship
+    }
     if (ship_plan(city, r) < 0) {
         OA4_LOG_DEBUG("city", "ship {}: no trip (dock ({}, {}), edge ({}, {}))", i, r.dock.x, r.dock.y, r.edge.x,
                       r.edge.y);
@@ -259,31 +264,84 @@ void start_next(City& city, Ships& s) {
 
 }  // namespace
 
-std::uint8_t sea_sprite(const City& city, int x, int y) {
+namespace {
+
+// The sea seen by the ship code: the network, and whether Super Project pillars count as water (Modern lanes, #142).
+struct Sea {
+    const transport::Network& net;
+    bool pillars_free = false;
+};
+
+ShipCell nb(const Sea& sea, ShipCell c, int d) {
+    return to_ship(transport::neighbour(sea.net.tables, c.x, c.y, d));
+}
+
+std::uint8_t sea_at(const Sea& sea, int x, int y) {
     if (x <= 0 || y <= 0 || x > 126 || y > 125) {
         return kSeaSprite;
     }
-    const std::uint8_t s = sprite_at(city.net->map, x, y, kShipLevel);
+    const std::uint8_t s = sprite_at(sea.net.map, x, y, kShipLevel);
     if (s == kSeaSprite) {
-        const std::uint8_t t = track_at(city.net->map, x, y, kShipLevel);
-        if (t != transport::kNoSprite) {
+        const std::uint8_t t = track_at(sea.net.map, x, y, kShipLevel);
+        if (t != transport::kNoSprite && !(sea.pillars_free && transport::project_pillar(sea.net, x, y))) {
             return t;
         }
     }
     return s;
 }
 
-bool open_sea(const City& city, int d, int x, int y) {
+bool open_at(const Sea& sea, int d, int x, int y) {
     ShipCell c{.x = static_cast<std::int16_t>(x), .y = static_cast<std::int16_t>(y)};
     for (int n = 0;; ++n) {
-        if (!water(city, c)) {
+        if (sea_at(sea, c.x, c.y) != kSeaSprite) {
             return false;
         }
-        c = nb(city, c, d);
+        c = nb(sea, c, d);
         if (c.x < 0 || c.y < 0 || c.x > 127 || c.y > 127 || n + 1 > 127) {
             return true;
         }
     }
+}
+
+int route_at(const Sea& sea, int x, int y, int d) {
+    const int u = (d + 2) & 7;
+    const int w = (u + 4) & 7;
+    const ShipCell dock{.x = static_cast<std::int16_t>(x), .y = static_cast<std::int16_t>(y)};
+    const ShipCell n1 = nb(sea, dock, d);
+    if (open_at(sea, u, n1.x, n1.y)) {
+        return w + 16;
+    }
+    if (open_at(sea, w, n1.x, n1.y)) {
+        return u + 16;
+    }
+    if (open_at(sea, u, x, y)) {
+        return w;
+    }
+    if (open_at(sea, w, x, y)) {
+        return u;
+    }
+    const ShipCell n2 = nb(sea, n1, d);
+    if (open_at(sea, u, n2.x, n2.y)) {
+        return w + 32;
+    }
+    if (open_at(sea, w, n2.x, n2.y)) {
+        return u + 32;
+    }
+    return -1;
+}
+
+bool on_map(ShipCell c) {
+    return c.x >= 0 && c.y >= 0 && c.x <= 127 && c.y <= 127;
+}
+
+}  // namespace
+
+std::uint8_t sea_sprite(const City& city, int x, int y) {
+    return sea_at({.net = *city.net}, x, y);
+}
+
+bool open_sea(const City& city, int d, int x, int y) {
+    return open_at({.net = *city.net}, d, x, y);
 }
 
 int shore_direction(int side) {
@@ -292,30 +350,74 @@ int shore_direction(int side) {
 }
 
 int ship_route(const City& city, int x, int y, int d) {
-    const int u = (d + 2) & 7;
-    const int w = (u + 4) & 7;
-    const ShipCell dock{.x = static_cast<std::int16_t>(x), .y = static_cast<std::int16_t>(y)};
-    const ShipCell n1 = nb(city, dock, d);
-    if (open_sea(city, u, n1.x, n1.y)) {
-        return w + 16;
+    return route_at({.net = *city.net}, x, y, d);
+}
+
+std::vector<transport::Cell> ship_lane(const transport::Network& net, int x, int y, int d) {
+    const Sea sea{.net = net, .pillars_free = true};
+    const int route = route_at(sea, x, y, d);
+    if (route < 0) {
+        return {};
     }
-    if (open_sea(city, w, n1.x, n1.y)) {
-        return u + 16;
+    const int course = route & 7;
+    const int out = (course + 4) & 7;
+    const int k = route >> 4;
+    std::vector<transport::Cell> cells;
+    const auto add = [&cells](ShipCell c) {
+        if (on_map(c)) {
+            cells.push_back({.x = c.x, .y = c.y});
+        }
+    };
+    const auto line = [&](ShipCell c) {  // from c in direction `out` to the map edge
+        for (int n = 0; n < 128 && on_map(c); ++n) {
+            add(c);
+            c = nb(sea, c, out);
+        }
+    };
+    ShipCell c{.x = static_cast<std::int16_t>(x), .y = static_cast<std::int16_t>(y)};
+    // The docking band: the middle cell runs from the dock to the entry E = dock + (k + 1) d (41ce:012a), the ship's
+    // three cells lie along its course; the lane the route tested starts k cells out (41ce:0254).
+    for (int n = 0; n <= k + 1; ++n) {
+        if (n == k) {
+            line(c);
+        }
+        add(nb(sea, c, course));
+        add(c);
+        add(nb(sea, c, out));
+        if (n == k + 1) {
+            line(c);  // the ship's own way in and out runs one cell further out than the tested lane
+        } else {
+            c = nb(sea, c, d);
+        }
     }
-    if (open_sea(city, u, x, y)) {
-        return w;
+    return cells;
+}
+
+std::vector<bool> ship_lanes(const transport::Network& net, const Ships& ships) {
+    std::vector<bool> mask(static_cast<std::size_t>(transport::kMapSize) * transport::kMapSize, false);
+    for (const ShipRecord& r : ships.records) {
+        if (r.active != 1) {
+            continue;
+        }
+        for (const transport::Cell c : ship_lane(net, r.dock.x, r.dock.y, r.dir)) {
+            mask[transport::MapLayers::index(c.x, c.y)] = true;
+        }
     }
-    if (open_sea(city, w, x, y)) {
-        return u;
+    return mask;
+}
+
+int clear_ship_lane(transport::Network& net, int x, int y, int d) {
+    int n = 0;
+    for (const transport::Cell c : ship_lane(net, x, y, d)) {
+        if (transport::remove_project_pillar(net, c.x, c.y)) {
+            ++n;
+        }
     }
-    const ShipCell n2 = nb(city, n1, d);
-    if (open_sea(city, u, n2.x, n2.y)) {
-        return w + 32;
+    if (n > 0) {
+        OA4_LOG_INFO("city", "port at dock ({}, {}): {} Super Project pillar(s) on the ship lane removed (Modern)", x,
+                     y, n);
     }
-    if (open_sea(city, w, n2.x, n2.y)) {
-        return u + 32;
-    }
-    return -1;
+    return n;
 }
 
 int ship_plan(const City& city, ShipRecord& r) {

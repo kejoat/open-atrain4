@@ -2,12 +2,14 @@
 // (sprite 0 on level 3), so the level rule gives L = 4 (track on level 5, guideway on level 4).
 #include "oa4/sim/transport/super_project.hpp"
 
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <limits>
 
 #include "build_test_util.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/city/ships.hpp"
 #include "oa4/sim/commands/execute.hpp"
 
 using namespace oa4::sim;
@@ -385,4 +387,175 @@ TEST_CASE("SP.4 ghost: the finished line of a pick and the preview level of a re
     CHECK(part.map.track_sprite(s.x, s.y, 5) == 0x08);
     CHECK(part.vehicles[51].model == 54);
     CHECK(w.net.map.track_sprite(after.x, after.y, 5) == kNoSprite);  // the real network is untouched
+}
+
+// --- Port ships and the line's pillars (super-projects.md 13, issue #142) ---
+
+namespace {
+
+// The synthetic world turned into open sea on level 3 (the level rule then gives L = 4 over the water) and a dock whose
+// ship lane crosses the Schwebebahn line from P (10, 0), d = 5, on a cell of an even row (one that gets a pillar).
+struct SeaWorld : BuildWorld {
+    Cell dock{};
+    int shore = 5;
+    Cell crossing{};
+    SeaWorld() {
+        net.map.db[3] = city::kSeaSprite;
+        net.map.recount();
+        const std::vector<Cell> line = project_cells(net.tables, 1, 10, 0);
+        for (const int d : {1, 3, 5, 7}) {
+            for (int y = 40; y < 100 && crossing.x == 0; ++y) {
+                for (int x = 20; x < 100 && crossing.x == 0; ++x) {
+                    ShipRecord r{.dock = {static_cast<std::int16_t>(x), static_cast<std::int16_t>(y)},
+                                 .dir = static_cast<std::int16_t>(d)};
+                    if (city::ship_plan(c, r) < 0) {
+                        continue;  // no way out, or one across the top edge (no trip, quirk)
+                    }
+                    for (const Cell lc : city::ship_lane(net, x, y, d)) {
+                        const bool on_line =
+                            std::ranges::any_of(line, [lc](Cell l) { return l.x == lc.x && l.y == lc.y; });
+                        if (on_line && lc.y % 2 == 0 && lc.y > 12) {
+                            dock = {x, y};
+                            shore = d;
+                            crossing = lc;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        REQUIRE(crossing.x != 0);
+    }
+    void add_port() { REQUIRE(city::ship_add(c, state, dock.x, dock.y, shore) == 0); }
+    // The Schwebebahn line from P (10, 0) built to the edge by its ticks.
+    void build_line() {
+        REQUIRE(pick(*this, kSchwebe, 10, 0).ok());
+        REQUIRE(state.super_projects[1].level == 4);
+        state.cash = 2'000'000'000;
+        REQUIRE(cmd::apply(cmd::SuperProjectStart{.project = 1}, target(*this)).ok());
+        state.weekday = 0;
+        state.hour = 15;
+        state.sub_tick = 21;
+        for (int day = 0; day < 400 && state.super_projects[1].state == 1; ++day) {
+            (void)project_tick(net, state);
+        }
+        REQUIRE(state.super_projects[1].state == 2);
+    }
+    // The ship machine at 14:00 (sub-tick 7): a trip starts when a record has a way out.
+    void ship_hour() {
+        state.hour = 14;
+        state.sub_tick = 7;
+        city::ships_tick(c, state);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("ships: pillars on every way out stop the ships in the original; Modern clears one lane (#142)",
+          "[transport][project][ships]") {
+    for (const bool modern : {false, true}) {
+        SeaWorld w;
+        w.add_port();  // harbour first
+        w.build_line();
+        // The original's line: a pillar on the crossing, which the ship code reads as no water.
+        CHECK(w.piece(w.crossing.x, w.crossing.y, 3) == 0x37);
+        CHECK(w.piece(w.crossing.x, w.crossing.y, 4) == 0x64);
+        CHECK(project_pillar(w.net, w.crossing.x, w.crossing.y));
+        CHECK(city::sea_sprite(w.c, w.crossing.x, w.crossing.y) == 0x37);
+        // Project pillars on the second cell of each of the six ways out the route tries (41ce:0254: from the dock's
+        // first neighbour, the dock and the second neighbour, both ways along the shore): no route, no trip.
+        const int u = (w.shore + 2) & 7;
+        const Cell n1 = w.step(w.dock, w.shore);
+        for (const Cell start : {n1, w.dock, w.step(n1, w.shore)}) {
+            for (const int d : {u, (u + 4) & 7}) {
+                const Cell p = w.step(start, d);
+                REQUIRE(w.net.map.set_track_sprite(p.x, p.y, 3, 0x37));
+                REQUIRE(w.net.map.set_track_sprite(p.x, p.y, 4, 0x64));
+            }
+        }
+        REQUIRE(city::ship_route(w.c, w.dock.x, w.dock.y, w.shore) == -1);
+        w.net.rules.modern_construction = modern;
+        w.ship_hour();
+        if (!modern) {
+            CHECK(w.state.ships.phase <= 0);  // the ship never comes, the pillars stay
+            CHECK(w.piece(w.crossing.x, w.crossing.y, 3) == 0x37);
+        } else {
+            CHECK(w.state.ships.phase == 1);  // the pillars on the first lane gave way
+            CHECK(city::ship_route(w.c, w.dock.x, w.dock.y, w.shore) >= 0);
+        }
+    }
+}
+
+TEST_CASE("ships: Modern builds no pillar on a ship lane, the trip starts (#142, harbour first)",
+          "[transport][project][ships]") {
+    SeaWorld w;
+    w.net.rules.modern_construction = true;
+    w.add_port();
+    w.build_line();
+    // The crossing cell: guideway without a pillar, nothing below it; even rows off the lane keep their pillars.
+    CHECK(w.piece(w.crossing.x, w.crossing.y, 4) == 0x66);
+    for (int l = 0; l < 4; ++l) {
+        CHECK(w.piece(w.crossing.x, w.crossing.y, l) == kNoSprite);
+    }
+    int pillars = 0;
+    for (const Cell c : project_cells(w.net.tables, 1, 10, 0)) {
+        pillars += project_pillar(w.net, c.x, c.y) ? 1 : 0;
+    }
+    CHECK(pillars > 40);
+    w.ship_hour();
+    CHECK(w.state.ships.phase == 1);
+}
+
+TEST_CASE("ships: Modern removes the line's pillars from the lane of a later port (#142, line first)",
+          "[transport][project][ships]") {
+    SeaWorld w;
+    w.build_line();  // Classic rules while the line is built: pillars everywhere
+    REQUIRE(project_pillar(w.net, w.crossing.x, w.crossing.y));
+    // A road-bridge pillar (0x37 under a road piece) is no project pillar and stays.
+    const Cell bridge{70, 30};
+    REQUIRE(w.net.map.set_track_sprite(bridge.x, bridge.y, 3, 0x37));
+    REQUIRE(w.net.map.set_track_sprite(bridge.x, bridge.y, 4, 0x8C));
+    CHECK_FALSE(project_pillar(w.net, bridge.x, bridge.y));
+    CHECK_FALSE(remove_project_pillar(w.net, bridge.x, bridge.y));
+
+    // The game in Modern: the port tool clears the lane before it asks for the way out (buildings.cpp).
+    w.net.rules.modern_construction = true;
+    CHECK(city::clear_ship_lane(w.net, w.dock.x, w.dock.y, w.shore) >= 1);
+    CHECK_FALSE(project_pillar(w.net, w.crossing.x, w.crossing.y));
+    CHECK(w.piece(w.crossing.x, w.crossing.y, 4) == 0x66);
+    for (int l = 0; l < 4; ++l) {
+        CHECK(w.piece(w.crossing.x, w.crossing.y, l) == kNoSprite);
+    }
+    CHECK(w.piece(bridge.x, bridge.y, 3) == 0x37);
+    CHECK(city::ship_route(w.c, w.dock.x, w.dock.y, w.shore) >= 0);
+    w.add_port();
+    w.ship_hour();
+    CHECK(w.state.ships.phase == 1);
+    CHECK(city::clear_ship_lane(w.net, w.dock.x, w.dock.y, w.shore) == 0);  // nothing left to clear
+}
+
+TEST_CASE("ships: Modern clears pillars on the lane at the next trip of an older game (#142)",
+          "[transport][project][ships]") {
+    SeaWorld w;
+    w.add_port();
+    w.build_line();  // built with the original's rules: the crossing has its pillar
+    REQUIRE(project_pillar(w.net, w.crossing.x, w.crossing.y));
+    w.net.rules.modern_construction = true;  // the game loaded in a Modern run
+    w.ship_hour();
+    CHECK(w.state.ships.phase == 1);
+    CHECK_FALSE(project_pillar(w.net, w.crossing.x, w.crossing.y));
+    CHECK(w.piece(w.crossing.x, w.crossing.y, 4) == 0x66);
+}
+
+TEST_CASE("ships: the finished-line ghost leaves the lanes out in Modern only (#142)", "[transport][project][ships]") {
+    SeaWorld w;
+    w.add_port();
+    Network classic = w.net;
+    (void)project_finished_line(classic, kSchwebe, 1, 10, 0, 4, &w.state.ships);
+    CHECK(classic.map.track_sprite(w.crossing.x, w.crossing.y, 3) == 0x37);
+    Network modern = w.net;
+    modern.rules.modern_construction = true;
+    (void)project_finished_line(modern, kSchwebe, 1, 10, 0, 4, &w.state.ships);
+    CHECK(modern.map.track_sprite(w.crossing.x, w.crossing.y, 3) == kNoSprite);
+    CHECK(modern.map.track_sprite(w.crossing.x, w.crossing.y, 4) == 0x66);
 }

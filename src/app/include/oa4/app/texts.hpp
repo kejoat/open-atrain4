@@ -133,6 +133,7 @@ enum class Text : std::uint8_t {
     boerse_refresh,      // Optionen caption: the Börse redraws its counts after a trade
     news_animations,     // Optionen caption: the news show their RE_<n>.FLC animation (off = the original's /NV)
     demolish,            // the remake's demolish tool (#81): BAUEN row and tool window title
+    monorail_start,      // Modern (#134): where a monorail line may start (the original only says "not possible")
     count_,
 };
 

@@ -418,3 +418,92 @@ TEST_CASE("occupancy, clearance and platform lookup", "[transport][build]") {
     CHECK(t.index == 0);
     CHECK(platform_lookup(w.net, 10, 10, 3).station == -1);
 }
+
+// --- Modern rule #141: EXPAND refuses new rows over water or off the map; the original builds them ---
+
+namespace {
+
+// Station of type 1 (rows along a = 5, tracks along c = 7) with the cursor at `cursor` on level 3, built at stage 1.
+void build_station(BuildWorld& w, Cell cursor) {
+    w.lay(w.step(cursor, 7), 5, 5, 0x41);
+    const StationRequest build{
+        .bus = false, .type = 1, .remove = false, .x = cursor.x, .ys = cursor.y - 6, .view_level = 3};
+    REQUIRE(station_tool(w.net, w.state, build, false, true).ok());
+}
+
+// Cell j (0..4) of row r of the station whose cursor is `cursor`: anchor (cursor + 2 a) + r c + (j - 2) a.
+Cell row_cell(const BuildWorld& w, Cell cursor, int r, int j) {
+    const Cell row = w.step(w.step(cursor, 5, 2), 7, r);
+    return j < 2 ? w.step(row, 1, 2 - j) : w.step(row, 5, j - 2);
+}
+
+// The cells of rows 5..7 become water (ground level 1, water on level 1: the valley cell type). Before the station is
+// built: the catalogue gives an unused cell type to the next new cell stack (3.6a), so type 1 must be in use first.
+void flood_rows_5_to_7(BuildWorld& w, Cell cursor) {
+    for (int r = 5; r <= 7; ++r) {
+        for (int j = 0; j < 5; ++j) {
+            const Cell c = row_cell(w, cursor, r, j);
+            const std::size_t i = MapLayers::index(c.x, c.y);
+            w.net.map.mh[i] = 4;
+            w.net.map.mb[i] = 1;
+        }
+    }
+    w.net.map.recount();
+}
+
+}  // namespace
+
+TEST_CASE("station EXPAND over water: the original builds the rows, Modern refuses (#141)", "[transport][build]") {
+    for (const bool modern : {false, true}) {
+        BuildWorld w;
+        w.net.rules.modern_construction = modern;
+        flood_rows_5_to_7(w, {40, 40});
+        build_station(w, {40, 40});
+        REQUIRE(apply_station_stage(w.net, w.state, 0, true, 3).ok());  // rows 2..4 on land: both
+        const auto before = w.snapshot();
+        const ActionResult second = apply_station_stage(w.net, w.state, 0, true, 3);
+        if (!modern) {
+            REQUIRE(second.ok());  // the original: platform 6 and track 7 stand over the water, without supports
+            CHECK(w.net.stations.byte(0, kStationTrack + 1) == 0x1D);
+            const Cell platform = row_cell(w, {40, 40}, 6, 0);
+            CHECK(w.sprite(platform.x, platform.y) == 0xD3);
+        } else {
+            CHECK(second.refusal == Refusal::rebuild_failed);
+            CHECK(station_stage(w.net, 0, 2, 3) == -21);
+            CHECK(w.snapshot() == before);
+            CHECK(w.net.stations.byte(0, kStationTrack + 1) == 0x00);
+        }
+    }
+}
+
+TEST_CASE("station EXPAND off the map edge: Modern refuses (#141)", "[transport][build]") {
+    // A cursor whose rows 0..4 lie inside the map and row 7 partly outside (tracks run towards direction 7).
+    std::optional<Cell> site;
+    {
+        BuildWorld probe;
+        for (int y = 2; y < 126 && !site; ++y) {
+            const Cell cursor{40, y};
+            const Cell anchor = probe.step(cursor, 5, 2);
+            bool inner = true;
+            for (int r = 0; r <= 4; ++r) {
+                for (int j = -2; j <= 2; ++j) {
+                    const Cell row = probe.step(anchor, 7, r);
+                    const Cell c = j < 0 ? probe.step(row, 1, -j) : probe.step(row, 5, j);
+                    inner = inner && MapLayers::inside(c.x, c.y);
+                }
+            }
+            const Cell far = probe.step(probe.step(anchor, 7, 7), 1, 2);
+            if (inner && !MapLayers::inside(far.x, far.y)) {
+                site = cursor;
+            }
+        }
+    }
+    REQUIRE(site);
+    BuildWorld w;
+    w.net.rules.modern_construction = true;
+    build_station(w, *site);
+    REQUIRE(apply_station_stage(w.net, w.state, 0, true, 3).ok());  // rows 2..4 inside
+    const auto before = w.snapshot();
+    CHECK(apply_station_stage(w.net, w.state, 0, true, 3).refusal == Refusal::rebuild_failed);
+    CHECK(w.snapshot() == before);
+}

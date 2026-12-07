@@ -393,7 +393,10 @@ private:
                     if (buy) {
                         sim::city::apply_buy_out(copy.map, *buy);
                     }
-                    (void)tr::project_finished_line(copy, project_, pick.flag, pick.p.x, pick.p.y, level);
+                    // Modern (#142): the lanes of the port ships get no pillars, as in the build tick.
+                    const sim::GameState* gs = ctx.game_state();
+                    (void)tr::project_finished_line(copy, project_, pick.flag, pick.p.x, pick.p.y, level,
+                                                    gs != nullptr ? &gs->ships : nullptr);
                 },
                 plan.clip)) {
             plan.preview = std::move(*pic);

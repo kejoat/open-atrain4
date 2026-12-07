@@ -31,7 +31,8 @@ decision 2026-12-05: post-1.0 extras may be built now).
   on that cell begins the line with: the same `track_drag` command with length 0, pointing the way of the tool's last
   drag (direction 1 before the first drag; an axis for the axis-only tools), for the tunnel the whole tunnel that way;
   red when the start checks or the cash refuse it (e.g. a bridge or monorail start on the ground; the click then
-  shows the start check's message `0x14/0x4E` or `0x4F`). It stays while a pressed line has not left its start cell. The
+  shows the start check's message `0x14/0x4E` or `0x4F`; in a Modern run the monorail tool explains instead where a
+  line may start, #134, transport.md 3.8.2). It stays while a pressed line has not left its start cell. The
   tunnel tool above ground shows nothing (the tool refuses that click itself, `0x14/0x39`). Slopes already showed
   their footprint and ghost.
 - **Super projects** (#32): the line of the dialog's pick as it stands **once finished** (elevated track, guideway,

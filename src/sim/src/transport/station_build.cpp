@@ -9,6 +9,7 @@
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 
 namespace oa4::sim::transport {
 namespace {
@@ -94,6 +95,32 @@ void set_platform_word(Network& net, std::size_t st, std::uint16_t p) {
 }
 int field(std::uint16_t p, int r) {
     return r < 1 ? 1 : (p >> (2U * static_cast<unsigned>(r - 1))) & 3;
+}
+
+// Remake rule of the Modern run (#141; RuleOptions::modern_construction): a stage that adds rows (3: rows 2..4, 4: rows
+// 5..7) is refused when one of their cells lies off the map or over water (the sprite on level 3 is water, or the
+// terrain class of the cell's ground is water, super-projects.md 4.3). The original tests neither: it builds the rows
+// over the sea on no supports and writes off-map cells into the aliased layers (verified: oracle, 2026-12-07).
+bool new_rows_unsuitable(const Network& net, const Geometry& g, int stage) {
+    if (stage != 3 && stage != 4) {
+        return false;
+    }
+    const int first = stage == 3 ? 2 : 5;
+    for (int r = first; r <= first + 2; ++r) {
+        for (int j = 0; j < 5; ++j) {
+            const Cell c = row_cell(net, g, r, j);
+            if (!MapLayers::inside(c.x, c.y)) {
+                OA4_LOG_DEBUG("transport", "station stage {}: row {} cell ({}, {}) is off the map", stage, r, c.x, c.y);
+                return true;
+            }
+            const std::uint8_t s3 = net.map.cell_sprite(c.x, c.y, 3);
+            if (s3 == 0x34 || s3 == 0x35 || project_terrain_class(net, c.x, c.y) == 0) {
+                OA4_LOG_DEBUG("transport", "station stage {}: row {} cell ({}, {}) is over water", stage, r, c.x, c.y);
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 void set_db(Network& net, int x, int y, int level, std::uint8_t sprite) {
@@ -433,6 +460,9 @@ int station_stage(Network& net, std::size_t st, int code, int view_level) {
         OA4_LOG_DEBUG("transport", "station {} stage code {} refused: {} (platform word {:#06x})", st, code, stage,
                       platform_word(net, st));
         return stage;
+    }
+    if (net.rules.modern_construction && code == 2 && new_rows_unsuitable(net, station_geometry(net, st), stage)) {
+        return -21;  // as if the rows were not free (Modern only)
     }
     const std::uint16_t old = platform_word(net, st);
     unsigned exists = 1;

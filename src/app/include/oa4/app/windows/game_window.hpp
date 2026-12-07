@@ -155,6 +155,8 @@ public:
     // Modern (not the Classic canvas): the remake's demolish tool has its row in the BAUEN sub-menu and its cell in
     // the quick panel (#81). Off in test fakes.
     [[nodiscard]] virtual bool demolish_tool() { return false; }
+    // A Modern run (not Classic): the remake's own construction rules and their explanations (#134, #141, #142).
+    [[nodiscard]] virtual bool modern_rules() { return false; }
     // The executable's tables (satellite colours of the Spielinfo maps); null without them.
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
     // The screen palette as shown now (the file and bank of the date and hour, or a window's own); null without game
