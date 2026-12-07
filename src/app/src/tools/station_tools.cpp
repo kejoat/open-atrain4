@@ -8,6 +8,11 @@
 // with a valid position issues station_tool; a refused position does nothing, like the original's click with a
 // non-zero status code. Refusals of the click itself (cash, a nearly full catalogue, a full record table) show the
 // original's message.
+//
+// Remake extra station rails (transport.md 3.8.4d, issue #116; WindowContext::station_rails): building a train
+// station, the command carries rails = 1, so a site without its five straight rails lays them with the rail tool's
+// drag first. The check and the ghost run that same command on a copy: the price field shows rails plus station, the
+// ghost both; a refused part refuses the whole.
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -124,7 +129,8 @@ private:
                 .remove = remove_mode() ? 1 : 0,
                 .x = cell.x,
                 .ys = cell.ys,
-                .view_level = view_level(ctx)};
+                .view_level = view_level(ctx),
+                .rails = !bus() && !remove_mode() && ctx.station_rails() ? 1 : 0};
     }
 
     // The price field; nullopt = a refused position: the field with a dash in its last cell (capture tools/04).

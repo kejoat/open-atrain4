@@ -94,6 +94,7 @@ constexpr std::array kLabels{
     Label{"tweak.no_takeover", "Keine Übernahme", "No takeover"},
     Label{"tweak.no_year_limit", "Kein Ende im Jahr 999", "No end in year 999"},
     Label{kExtraAutoConnect, "Rampen anschließen", "Auto-connect ramps"},
+    Label{kExtraStationRails, "Bahnhof mit Gleisen", "Station with rails"},
     Label{kExtraProjectMap, "Projekt auf Karte", "Project on map"},
     Label{kExtraBuildOver, "Überbauen (Shift)", "Build over (Shift)"},
     Label{kExtraSpBuildOver, "Projekt überbauen", "Project builds over"},
@@ -114,7 +115,8 @@ constexpr std::array kTweakGroups{
     TweakGroup{"Börse", "Stock market", {"tweak.full_share_volume"}},
     TweakGroup{"Bau",
                "Construction",
-               {kExtraAutoConnect, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap, "tweak.unlimited_catalogue"}},
+               {kExtraAutoConnect, kExtraStationRails, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
+                "tweak.unlimited_catalogue"}},
     TweakGroup{"Spielende",
                "Game end",
                {kPresetEndless, "tweak.no_win", "tweak.no_bankruptcy", "tweak.no_takeover", "tweak.no_year_limit"}},
@@ -125,6 +127,9 @@ constexpr std::array kTweakGroups{
 bool* extra_flag(Extras& e, std::string_view id) noexcept {
     if (id == kExtraAutoConnect) {
         return &e.auto_connect;
+    }
+    if (id == kExtraStationRails) {
+        return &e.station_rails;
     }
     if (id == kExtraProjectMap) {
         return &e.project_map;
@@ -539,6 +544,15 @@ constexpr std::array kDetails{
            "ÄNDERUNG: Die Rampe öffnet dieses Ende. Die Endstücke kosten wie beim Ziehen.",
            "ORIGINAL: A slope next to a road or track end that has no side toward it stays unconnected.\n"
            "TWEAK: The slope opens that end. The end pieces cost as when dragged."},
+    Detail{kExtraStationRails,
+           "ORIGINAL: Ein Bahnhof braucht fünf gerade Gleise in seiner Richtung; fehlen sie, wird er nicht gebaut.\n"
+           "ÄNDERUNG: Der Bahnhof legt die fehlenden geraden Gleise selbst, mit den Regeln und dem Preis des "
+           "Gleiswerkzeugs, als ein Schritt. Geht ein Teil nicht (Kurve, Weiche, Wasser, Gebäude, Geld), wird nichts "
+           "gebaut. Das Preisfeld zeigt Gleise und Bahnhof zusammen.",
+           "ORIGINAL: A station needs five straight rails in its direction; without them it is not built.\n"
+           "TWEAK: The station lays the missing straight rails itself, with the rail tool's rules and price, as one "
+           "step. If a part cannot be built (curve, switch, water, building, money), nothing is built. The price box "
+           "shows rails and station together."},
     Detail{kExtraProjectMap,
            "ORIGINAL: Die Strecke eines Superprojekts wird nur auf der kleinen Karte des Projektfensters gewählt.\n"
            "ÄNDERUNG: Sie lässt sich auch über ein Feld der Hauptkarte wählen, R dreht die Richtung. Regeln und "
@@ -874,7 +888,8 @@ void RulePage::set_all(bool on) {
         }
     }
     if (extras_ != nullptr) {  // "All off" / "All on" on the tweaks page: the remake extras too
-        for (const std::string_view id : {kExtraAutoConnect, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
+        for (const std::string_view id :
+             {kExtraAutoConnect, kExtraStationRails, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
             *extra_flag(*extras_, id) = on;
         }
     }

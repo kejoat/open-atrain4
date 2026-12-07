@@ -507,3 +507,184 @@ TEST_CASE("station EXPAND off the map edge: Modern refuses (#141)", "[transport]
     CHECK(apply_station_stage(w.net, w.state, 0, true, 3).refusal == Refusal::rebuild_failed);
     CHECK(w.snapshot() == before);
 }
+
+// --- remake extra station rails (transport.md 3.8.4d, #116): the missing straight rails are laid with the station ---
+
+namespace {
+
+// A type-1 station request at `cursor` (level 3) with the extra on or off.
+StationRequest rails_request(Cell cursor, bool rails) {
+    return {.bus = false,
+            .type = 1,
+            .remove = false,
+            .x = cursor.x,
+            .ys = cursor.y - 6,
+            .view_level = 3,
+            .prices = {},
+            .rails = rails};
+}
+
+}  // namespace
+
+TEST_CASE("station rails: off, a site without rails is refused as in the original (-1)", "[transport][build][rails]") {
+    BuildWorld w;
+    const auto before = w.snapshot();
+    const StationResult r = station_tool(w.net, w.state, rails_request({40, 40}, false), false, true);
+    CHECK(r.code == -1);
+    CHECK(w.snapshot() == before);
+}
+
+TEST_CASE("station rails: on bare ground the rail drag and the station are built, booked as their sum",
+          "[transport][build][rails]") {
+    const Cell cursor{.x = 40, .y = 40};
+    // What a player does by hand: the rail tool's drag over the track row (cursor + c, four steps along a), then the
+    // station.
+    BuildWorld manual;
+    const DragResult laid =
+        track_drag(manual.net, manual.state, drag(TrackTool::rail, manual.step(cursor, 7), 5, 4), false, true);
+    REQUIRE(laid.ok());
+    REQUIRE(laid.built == 5);
+    const StationResult station = station_tool(manual.net, manual.state, rails_request(cursor, false), false, true);
+    REQUIRE(station.ok());
+
+    BuildWorld w;
+    const auto before = w.snapshot();
+    // The check (no apply) gives the same total and changes nothing.
+    const StationResult dry = station_tool(w.net, w.state, rails_request(cursor, true), false, false);
+    REQUIRE(dry.ok());
+    CHECK(dry.booked == laid.booked + station.booked);
+    CHECK(w.snapshot() == before);
+
+    const StationResult r = station_tool(w.net, w.state, rails_request(cursor, true), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.rails_built == 5);
+    CHECK(r.rails_cost == laid.booked);
+    CHECK(r.booked == laid.booked + station.booked);
+    CHECK(r.price == station.price);
+    CHECK(r.land == station.land);
+    CHECK(r.level == 3);
+    CHECK(r.stage == 1);
+    CHECK(w.state.cash == 10'000'000 - laid.booked - station.booked);
+    CHECK(w.snapshot() == manual.snapshot());
+    for (int j = 0; j < 5; ++j) {
+        const Cell t = w.step(w.step(cursor, 7), 5, j);
+        CHECK(w.piece(t.x, t.y) == 0x80);  // station track over the laid rails
+    }
+}
+
+TEST_CASE("station rails: a full row lays nothing; a partial row costs what the drag over it books",
+          "[transport][build][rails]") {
+    const Cell cursor{.x = 40, .y = 40};
+    {
+        BuildWorld w;
+        w.lay(w.step(cursor, 7), 5, 5, 0x41);
+        BuildWorld plain;
+        plain.lay(plain.step(cursor, 7), 5, 5, 0x41);
+        const StationResult want = station_tool(plain.net, plain.state, rails_request(cursor, false), false, true);
+        const StationResult r = station_tool(w.net, w.state, rails_request(cursor, true), false, true);
+        REQUIRE(r.ok());
+        CHECK(r.rails_built == 0);
+        CHECK(r.booked == want.booked);
+        CHECK(w.snapshot() == plain.snapshot());
+    }
+    {
+        BuildWorld manual;
+        manual.lay(manual.step(cursor, 7), 5, 2, 0x41);
+        const DragResult laid =
+            track_drag(manual.net, manual.state, drag(TrackTool::rail, manual.step(cursor, 7), 5, 4), false, true);
+        REQUIRE(laid.ok());
+        const StationResult station = station_tool(manual.net, manual.state, rails_request(cursor, false), false, true);
+        REQUIRE(station.ok());
+
+        BuildWorld w;
+        w.lay(w.step(cursor, 7), 5, 2, 0x41);
+        const StationResult r = station_tool(w.net, w.state, rails_request(cursor, true), false, true);
+        REQUIRE(r.ok());
+        CHECK(r.rails_built == laid.built);
+        CHECK(r.booked == laid.booked + station.booked);
+        CHECK(w.snapshot() == manual.snapshot());
+    }
+}
+
+TEST_CASE("station rails: a refused part refuses the whole and changes nothing", "[transport][build][rails]") {
+    const Cell cursor{.x = 40, .y = 40};
+    SECTION("track in the building row (-6)") {
+        BuildWorld w;
+        REQUIRE(w.net.map.set_track_sprite(w.step(cursor, 5, 4).x, w.step(cursor, 5, 4).y, 3, 0x41));
+        const auto before = w.snapshot();
+        const StationResult r = station_tool(w.net, w.state, rails_request(cursor, true), false, true);
+        CHECK(r.code == -6);
+        CHECK(r.booked == 0);
+        CHECK(w.snapshot() == before);
+    }
+    SECTION("a crossing rail in the track row stays a switch (-5)") {
+        BuildWorld w;
+        // A rail across the track row's middle cell: the drag makes a switch there, which no station takes.
+        const Cell middle = w.step(w.step(cursor, 7), 5, 2);
+        REQUIRE(track_drag(w.net, w.state, drag(TrackTool::rail, w.step(middle, 7, 2), 3, 4), false, true).ok());
+        const auto before = w.snapshot();
+        const StationResult r = station_tool(w.net, w.state, rails_request(cursor, true), false, true);
+        CHECK_FALSE(r.ok());
+        CHECK(w.snapshot() == before);
+    }
+    SECTION("water under the track row") {
+        BuildWorld w;
+        for (int j = 0; j < 5; ++j) {
+            const Cell t = w.step(w.step(cursor, 7), 5, j);
+            const std::size_t i = MapLayers::index(t.x, t.y);
+            w.net.map.mh[i] = 4;
+            w.net.map.mb[i] = 1;
+        }
+        w.net.map.recount();
+        const auto before = w.snapshot();
+        const StationResult r = station_tool(w.net, w.state, rails_request(cursor, true), false, true);
+        CHECK_FALSE(r.ok());
+        CHECK(w.snapshot() == before);
+    }
+    SECTION("cash for the rails but not for the station") {
+        BuildWorld probe;
+        const DragResult laid =
+            track_drag(probe.net, probe.state, drag(TrackTool::rail, probe.step(cursor, 7), 5, 4), false, true);
+        REQUIRE(laid.ok());
+        BuildWorld w;
+        w.state.cash = laid.booked + 100;
+        const auto before = w.snapshot();
+        const StationResult r = station_tool(w.net, w.state, rails_request(cursor, true), false, true);
+        CHECK(r.refused_cash);
+        CHECK(r.code == 0);
+        CHECK(r.booked == 0);
+        CHECK(w.snapshot() == before);
+    }
+    SECTION("no cash for the rails") {
+        BuildWorld w;
+        w.state.cash = 0;
+        const auto before = w.snapshot();
+        const StationResult r = station_tool(w.net, w.state, rails_request(cursor, true), false, true);
+        CHECK(r.refused_cash);
+        CHECK(w.snapshot() == before);
+    }
+    SECTION("catalogue nearly full after the rails") {
+        BuildWorld w;
+        for (std::size_t e = 1; e < 509; ++e) {
+            if (w.net.map.dc[e] == 0) {
+                w.net.map.dc[e] = 1;
+            }
+        }
+        const auto before = w.snapshot();
+        const StationResult r = station_tool(w.net, w.state, rails_request(cursor, true), false, true);
+        CHECK_FALSE(r.ok());
+        CHECK(w.snapshot() == before);
+    }
+}
+
+TEST_CASE("station rails: bus stops and removal ignore the extra", "[transport][build][rails]") {
+    BuildWorld w;
+    StationRequest bus = rails_request({40, 40}, true);
+    bus.bus = true;
+    const auto before = w.snapshot();
+    CHECK(station_tool(w.net, w.state, bus, false, true).code == -1);  // no road is laid
+    StationRequest rm = rails_request({40, 40}, true);
+    rm.remove = true;
+    CHECK(station_tool(w.net, w.state, rm, false, true).code == -11);
+    CHECK(w.snapshot() == before);
+}

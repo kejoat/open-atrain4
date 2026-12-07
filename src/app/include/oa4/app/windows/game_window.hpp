@@ -261,6 +261,9 @@ public:
     // Remake extra sp_build_over (super-projects.md 12): the super-project dialog buys out the buildings on its line
     // (Optionen PROJEKT ÜBERBAUEN, off by default and in test fakes; rule-changing).
     [[nodiscard]] virtual bool super_project_build_over() { return false; }
+    // Remake extra station rails (transport.md 3.8.4d, issue #116): the station tool lays the missing straight rails
+    // with the station (SPIELREGELN, off by default, in a Classic run and in test fakes).
+    [[nodiscard]] virtual bool station_rails() { return false; }
     // The game state of the running game (the super-project words); null without a game. The default asks session().
     [[nodiscard]] virtual const sim::GameState* game_state();
 };

@@ -247,6 +247,9 @@ struct StationTool {  // station (tool 3) or bus stop (tool 8): build or remove 
     std::int32_t x = 0;  // cursor screen cell
     std::int32_t ys = 0;
     std::int32_t view_level = 3;
+    // Remake extra station rails (transport.md 3.8.4d; SPIELREGELN): 1 = lay the missing straight rails first, as one
+    // change. 0 = original. The result's `amount` then includes the rails, `code` stays the stage.
+    std::int32_t rails = 0;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("bus", s.bus);
@@ -255,6 +258,7 @@ struct StationTool {  // station (tool 3) or bus stop (tool 8): build or remove 
         f("x", s.x);
         f("ys", s.ys);
         f("view_level", s.view_level);
+        f("rails", s.rails);
     }
 };
 struct StationStage {  // EXPAND / REDUCE of the station window (3c1f:1232)

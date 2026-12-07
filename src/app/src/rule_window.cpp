@@ -194,7 +194,7 @@ std::size_t RuleWindow::legend_capacity() {
                                 describe_option(info.id, rule_option_label(info.id, lang), lang, true).size() + note);
             }
             for (const std::string_view id :
-                 {kExtraAutoConnect, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
+                 {kExtraAutoConnect, kExtraStationRails, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
                 most = std::max(most, describe_option(id, rule_option_label(id, lang), lang, false).size());
             }
             // Nothing under the mouse: page hint, fixes profile, usage, badge note, keys.

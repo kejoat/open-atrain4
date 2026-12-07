@@ -71,6 +71,9 @@ struct Extras {
     bool sp_build_over = false;
     // P3: a slope opens a road / track end that has no side toward it (transport.md 3.8.3a; the end drags are booked).
     bool auto_connect = false;
+    // Station rails (transport.md 3.8.4d, issue #116): a train station placed where its five straight rails are missing
+    // lays them first, with the rail tool's rules and price, as one change. Off = the original.
+    bool station_rails = false;
     // P2 ghost preview (docs/design/ghost-preview.md): the tools show the object semi-transparent at the cursor (red
     // when refused, with the reason) and highlight what a removal takes away. Display only. On by default; a Classic
     // run (the vanilla reference, chosen per launch) turns it off.

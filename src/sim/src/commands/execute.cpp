@@ -544,12 +544,18 @@ Result run(const TrackSlope& c, const Target& t, bool free) {
 }
 
 Result run(const StationTool& c, const Target& t, bool free) {
-    if (!flag(c.bus) || !flag(c.remove) || c.type < 0 || c.type > 7 || c.view_level < 0 || c.view_level > 15 ||
-        c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127) {
+    if (!flag(c.bus) || !flag(c.remove) || !flag(c.rails) || c.type < 0 || c.type > 7 || c.view_level < 0 ||
+        c.view_level > 15 || c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127) {
         return refuse(Reason::invalid_argument);
     }
-    tr::StationRequest req{
-        .bus = c.bus != 0, .type = c.type, .remove = c.remove != 0, .x = c.x, .ys = c.ys, .view_level = c.view_level};
+    tr::StationRequest req{.bus = c.bus != 0,
+                           .type = c.type,
+                           .remove = c.remove != 0,
+                           .x = c.x,
+                           .ys = c.ys,
+                           .view_level = c.view_level,
+                           .prices = {},
+                           .rails = c.rails != 0};
     // The live price words, once the city copied them from its tables (all 0 = not initialised: the table values).
     if (t.city != nullptr &&
         std::ranges::any_of(t.city->state.building_prices, [](std::int16_t w) { return w != 0; })) {

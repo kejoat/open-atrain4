@@ -38,7 +38,8 @@ std::string env(const char* name) {
 constexpr std::size_t kLegacyFixAllMin = 30;
 
 // The rule-changing extras ("rule_extras"; before #101 inside "extras").
-constexpr std::array<std::string_view, 4> kRuleExtraKeys{"auto_connect", "project_map", "build_over", "sp_build_over"};
+constexpr std::array<std::string_view, 5> kRuleExtraKeys{"auto_connect", "station_rails", "project_map", "build_over",
+                                                         "sp_build_over"};
 
 // "mods": {"enabled": ["id", ...], "defaults": {"id": {"setting": value}}}; wrong types are skipped with a warning.
 ModChoices read_mod_choices(const save::Json& j) {
@@ -299,6 +300,7 @@ Settings load_settings(const fs::path& file, bool& found) {
         }
         if (rx != nullptr) {
             s.extras.auto_connect = get_bool(*rx, "auto_connect", false);
+            s.extras.station_rails = get_bool(*rx, "station_rails", false);
             s.extras.project_map = get_bool(*rx, "project_map", false);
             s.extras.build_over = get_bool(*rx, "build_over", false);
             s.extras.sp_build_over = get_bool(*rx, "sp_build_over", false);
@@ -437,6 +439,7 @@ void apply_classic_run(Settings& s) {
     s.extras.build_over = false;
     s.extras.sp_build_over = false;
     s.extras.auto_connect = false;
+    s.extras.station_rails = false;
     s.extras.project_map = false;
     s.rules = sim::RuleOptions{};
     // The Patches page's profile does not reach the run either (it would switch fixes on again, #84); "none" matches
@@ -451,6 +454,7 @@ void keep_stored_classic_choice(Settings& to_store, const Settings& stored) {
     to_store.extras.build_over = stored.extras.build_over;
     to_store.extras.sp_build_over = stored.extras.sp_build_over;
     to_store.extras.auto_connect = stored.extras.auto_connect;
+    to_store.extras.station_rails = stored.extras.station_rails;
     to_store.extras.project_map = stored.extras.project_map;
     to_store.rules = stored.rules;
     to_store.fixes_profile = stored.fixes_profile;
@@ -494,6 +498,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("extras", std::move(e));
     save::Json rx = save::Json::object();
     rx.set("auto_connect", save::Json::boolean(s.extras.auto_connect));
+    rx.set("station_rails", save::Json::boolean(s.extras.station_rails));
     rx.set("project_map", save::Json::boolean(s.extras.project_map));
     rx.set("build_over", save::Json::boolean(s.extras.build_over));
     rx.set("sp_build_over", save::Json::boolean(s.extras.sp_build_over));

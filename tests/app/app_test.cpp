@@ -2255,6 +2255,25 @@ TEST_CASE("fixes profile: a Classic run ignores the profile and gives it back to
     CHECK(fixes_on(s.rules) == fix_option_count());
 }
 
+TEST_CASE("station rails (#116): stored in openA4.json, off in a Classic run, given back to the file",
+          "[app][settings][classic][rails]") {
+    const fs::path dir = temp_dir("station_rails_settings");
+    app::Settings s;
+    CHECK_FALSE(s.extras.station_rails);  // off by default: the original
+    s.extras.station_rails = true;
+    std::string error;
+    REQUIRE(app::save_settings(dir / "openA4.json", s, &error));
+    bool found = false;
+    app::Settings loaded = app::load_settings(dir / "openA4.json", found);
+    REQUIRE(found);
+    CHECK(loaded.extras.station_rails);
+    const app::Settings stored = loaded;
+    app::apply_classic_run(loaded);
+    CHECK_FALSE(loaded.extras.station_rails);
+    app::keep_stored_classic_choice(loaded, stored);
+    CHECK(loaded.extras.station_rails);
+}
+
 namespace {
 
 // The open rule page (#103): row index of option `id`, and the centre of a part of a row (0 heading, 1 EIN or the value

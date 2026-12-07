@@ -785,6 +785,36 @@ window's area taken from `5c31:DE6A` after another tool was opened in between, s
 refusals and every status code of 3.8.4b except −7 (the catalogue tests never fired: no map is near
 full).
 
+#### 3.8.4d Remake extra station rails (issue #116, Modern only) *(remake; owner request 2026-12-07)*
+
+The original refuses a train station whose track row lacks the five straight rails (codes −1, −4, −5 of 3.8.4b); the
+player first lays them with the rail tool. The remake extra **station rails** does that step for him (setting
+`extras.station_rails` in `openA4.json`, off by default, forced off in a Classic run; row BAHNHOF MIT GLEISEN / STATION WITH
+RAILS in the construction group of the SPIELREGELN page, stored under `"rule_extras"` like the other rule extras of
+issue #101). The station tool then sends `station_tool.rails = 1` for a train station in
+build mode (bus stops and removal never; 0 = the original's click). With it:
+
+1. The original's validation runs first. Code 0 or any refusal other than −1, −4, −5: the original click, unchanged.
+2. Otherwise, on copies of the network and the game state: the rail tool's straight drag (3.8.2) from the screen cell
+   cursor + c, direction a, 4 steps (the five cells of the track row), window level = the tool's, with the drag's own
+   start level, checks, price, affordability test and booking; then the original station click on the result.
+3. The copies replace network and state only when the drag was not refused, the station passes every check at the
+   drag's level, the money suffices for both (the drag's test first, then the station's quarter test on what is left)
+   and the click shows no message (catalogue nearly full, record table full). Then it is **one change**: one command,
+   one journal entry, one undo step in the editor, one `construction_built` hook with the total.
+4. Otherwise nothing changes: a drag the money refuses or a station the money refuses reports the money (message
+   0x0C); any other refusal is a refused position (the tool's dash, the click does nothing). A curve or switch in the
+   row stays a switch after the drag (3.8.2a) and the station refuses it (−5); water, slopes and buildings refuse as
+   the drag and the station do. The quirk "booked before the record exists" of 3.8.4b cannot occur: a failed record
+   discards the copies, the money included.
+5. Price: what the drag books (shown price × built / visited, 3.8.2; rails already lying in the row still count as
+   visited cells) plus the station's booking; the check returns that total, so the price field shows it and the ghost
+   (BAUVORSCHAU) shows rails and station together. Result fields: `rails_built`, `rails_cost` (in `booked`).
+
+**Not remake-only.** The result is the state the original produces from the same start with a rail drag and a station
+click, so saves stay valid for DOSBox (tests: `construction_build_test.cpp` "station rails", the station tool and
+ghost tests in `tests/app/tools`).
+
 #### 3.8.5 Building tools (`2282:000a`; tools 10…18, 22, 23) and the land tool (tool 19) *(code; verified: oracle)*
 
 Not transport, kept here because the old text mixed them up. One handler serves all of them; it runs for every event

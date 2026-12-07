@@ -43,6 +43,7 @@ enum class RowKind : std::uint8_t { option, number, heading };
 // other remake settings they act at once, also in a running game (never locked there), and a game
 // that used one is marked remake-only ("remake_extras").
 inline constexpr std::string_view kExtraAutoConnect = "extra.auto_connect";
+inline constexpr std::string_view kExtraStationRails = "extra.station_rails";  // #116
 inline constexpr std::string_view kExtraProjectMap = "extra.project_map";
 inline constexpr std::string_view kExtraBuildOver = "extra.build_over";
 inline constexpr std::string_view kExtraSpBuildOver = "extra.sp_build_over";

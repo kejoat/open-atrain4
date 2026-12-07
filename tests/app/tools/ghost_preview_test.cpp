@@ -272,11 +272,13 @@ public:
     }
     bool super_project_map() override { return project_map; }
     bool super_project_build_over() override { return sp_build_over; }
+    bool station_rails() override { return rails; }
     const sim::city::City* city_model() override { return &world.c; }
 
     bool ghost = true;
     bool project_map = false;
     bool sp_build_over = false;
+    bool rails = false;        // the remake extra station rails (#116)
     app::MapPreview last_net;  // the last network preview (super-project line)
     bool with_palette = true;
     formats::Palette palette = test_palette();
@@ -517,6 +519,47 @@ TEST_CASE("ghost preview: the station tool shows the station semi-transparent, r
     CHECK(count(ctx, kWhite) < count(plain, kWhite) + 200);  // no reason box on hover
     ctx.move(kOffMap);
     CHECK(diff(clean, ctx.map_area()) == std::string{});
+}
+
+TEST_CASE("ghost preview: with station rails the ghost shows the station and the rails it lays (#116)",
+          "[app][tools][ghost][rails]") {
+    // Without the extra bare ground is refused even in the free run: no picture, the footprint tinted red.
+    GhostContext off;
+    open_station_tool(off, 1);
+    off.move(cell_point(kSite));
+    CHECK_FALSE(off.last.result.ok());
+    CHECK_FALSE(off.last_free.result.ok());
+
+    PlainContext plain;
+    open_station_tool(plain, 1);
+    plain.move(cell_point(kSite));
+    const std::vector<std::uint8_t> outline = plain.pixels();
+    GhostContext ctx;
+    ctx.rails = true;
+    open_station_tool(ctx, 1);
+    ctx.move(cell_point(kSite));
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    REQUIRE(ctx.last_command.has_value());
+    CHECK(std::get<cmd::StationTool>(*ctx.last_command).rails == 1);
+    CHECK(check_ghost(ctx, outline, ctx.last, GhostStyle::place, ctx.palette) > 50);
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.world.net.map.track_sprite(ctx.world.step(kSite, 7).x, ctx.world.step(kSite, 7).y, 3) == tr::kNoSprite);
+    // The cells the ghost is drawn from: the building row and the five cells of the track row the rails take.
+    std::optional<world::MapData> after;
+    const world::MapData before = app::network_map_data(ctx.world.net, ctx.av, "test");
+    REQUIRE(cmd::preview(*ctx.last_command, ctx.target(), false, [&](const cmd::Target& t) {
+                after = app::network_map_data(*t.net, ctx.av, "test");
+            }).ok());
+    REQUIRE(after.has_value());
+    const std::vector<render::Point> cells = app::changed_cells(before, *after);
+    for (int j = 0; j < 5; ++j) {
+        const tr::Cell track = ctx.world.step(ctx.world.step(kSite, 7), 5, j);
+        const tr::Cell building = ctx.world.step(kSite, 5, j);
+        CAPTURE(j);
+        CHECK(std::ranges::find(cells, render::Point{track.x, track.y}) != cells.end());
+        CHECK(std::ranges::find(cells, render::Point{building.x, building.y}) != cells.end());
+    }
 }
 
 TEST_CASE("ghost preview: the ghost is drawn below the tool window, cut only by the window itself (#77)",

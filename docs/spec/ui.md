@@ -1732,6 +1732,10 @@ background (#118, #139).
 
 A drag tool keeps the start cell while the button is held and the handler extends the line (transport.md 3.8.2). The
 tool window's `E` box shows the price; the station tool's status line shows its validation code (transport.md 3.8.4b).
+**Remake extra station rails** (issue #116, Modern only; `extras.station_rails`, row BAHNHOF MIT GLEISEN / STATION WITH RAILS in
+the SPIELREGELN construction group of #101, stored under `"rule_extras"`): the station tool's build command carries `rails = 1`, so over a site without its five straight rails the
+price field shows rails plus station, the ghost both, and one click builds both as one change; a refused part
+refuses the whole (transport.md 3.8.4d). Off and in a Classic run: the original's dash and silent click.
 **Window hook of the track tools** `454e:21c2` *(code)*: `5c31:D77E` = mode byte, `5c31:DE6A` = the slope variant
 (tools 0 / 5), then the button marks `1822:1362(id, 0, 0, table, first, last)` over the entries first…last of the
 tool's hit table: the entry with that id gets 0x0B → 0xCB (grey → green) and 0xBB → 0xBF (text black → white), every

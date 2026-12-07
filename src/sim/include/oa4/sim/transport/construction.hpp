@@ -206,6 +206,9 @@ struct StationRequest {
     // The live price words DS:0x0F02 (city::CityState::building_prices, raised by news 0x40); empty = the start values
     // of Tables. The station costs word T, the bus stop word 8 + T (tool_price, 3.8.4).
     std::span<const std::int16_t> prices{};
+    // Remake extra station rails (transport.md 3.8.4d, issue #116; SPIELREGELN): building a train station where the
+    // five straight rails are missing lays them first with the rail tool's straight drag. Off = the original.
+    bool rails = false;
 };
 
 struct StationResult {
@@ -220,10 +223,16 @@ struct StationResult {
     std::int32_t land = 0;    // 5c31:1AE0: land_price / 4 (building)
     std::int32_t booked = 0;  // booked before anything is built (quirk 23)
     int stage = 0;            // station: result of the stage call (not checked by the original)
+    // Station rails (3.8.4d): cells the drag laid and what it booked (included in `booked`).
+    int rails_built = 0;
+    std::int32_t rails_cost = 0;
     [[nodiscard]] bool ok() const noexcept { return code == 0 && message.none() && !refused_cash; }
 };
 
-// Validation and (with `apply`) the click (3.8.4b). `free` (editor): no affordability test and no booking.
+// Validation and (with `apply`) the click (3.8.4b). `free` (editor): no affordability test and no booking. With
+// `req.rails` (3.8.4d) a train station refused for missing rails (-1, -4, -5) is tried again after the rail drag over
+// its track row, on copies of the network and the game state that replace both only when drag and station succeed:
+// one change and one booking, never half of it.
 StationResult station_tool(Network& net, GameState& state, const StationRequest& req, bool free, bool apply);
 // Stage apply 3c1f:1a36 with apply: code 0 new (stage 1), 1 remove (2), 2 expand (3 / 4, -23 full), 3 reduce (5 / 6,
 // -24); the map rebuild failing gives -21 (rows not free) or -22 (level) with the platform word restored. Returns the

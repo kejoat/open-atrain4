@@ -92,6 +92,8 @@ public:
     void own_message(const std::string& text) override { messages.push_back(text); }
     [[nodiscard]] bool modern_rules() override { return modern; }
     bool modern = false;  // a Modern run (#141)
+    bool station_rails() override { return rails; }
+    bool rails = false;  // the remake extra station rails (#116)
     bool open_window(std::string_view name) override {
         const app::WindowEntry* e = app::find_window(name);
         return e != nullptr && manager.open(*this, *e);
@@ -314,6 +316,97 @@ TEST_CASE("station tool: a click the cash refuses shows the original's message a
     CHECK(ctx.messages.size() == 1);
     CHECK(ctx.world.snapshot() == before);
     CHECK(ctx.paints.empty());
+}
+
+TEST_CASE("station tool with station rails: bare ground shows the total and one click builds rails and station",
+          "[app][tools][g2b][rails]") {
+    StationContext ctx;
+    ctx.rails = true;
+    open_fresh(ctx, "tool_station", 1);
+    ctx.move(cell_point(kSite));
+    // A valid position although no rail is there: the price field shows digits, not the dash.
+    bool digits = false;
+    for (std::int32_t x = 24; x < kPriceX; x += 8) {
+        digits = digits || ctx.at(x, kPriceY + 2) == kInk;
+    }
+    CHECK(digits);
+    const cmd::StationTool want{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38, .view_level = 15, .rails = 1};
+    // The total is what the rail tool's drag and the station would book one after the other.
+    sim::test::BuildWorld by_hand;
+    by_hand.state.cash = 100'000'000;
+    cmd::Controls controls;
+    const cmd::Target hand{.state = &by_hand.state,
+                           .rules = &by_hand.rules,
+                           .net = &by_hand.net,
+                           .city = &by_hand.c,
+                           .controls = &controls};
+    const tr::Cell track = by_hand.step(kSite, 7);
+    const cmd::Result rails = cmd::apply(
+        cmd::TrackDrag{.tool = 0, .x = track.x, .ys = track.y - 6, .view_level = 15, .dir = 5, .steps = 4}, hand);
+    REQUIRE(rails.ok());
+    REQUIRE(rails.code == 5);  // cells built
+    cmd::StationTool plain = want;
+    plain.rails = 0;
+    const cmd::Result station = cmd::apply(plain, hand);
+    REQUIRE(station.ok());
+    const cmd::Result total = ctx.check(want);
+    REQUIRE(total.ok());
+    CHECK(total.amount == rails.amount + station.amount);
+
+    ctx.click(cell_point(kSite));
+    REQUIRE(ctx.issued.size() == 1);  // one command: one journal entry, one undo step
+    CHECK(cmd::to_string(ctx.issued.front()) == cmd::to_string(cmd::Command{want}));
+    CHECK(ctx.world.net.stations.active(0));
+    CHECK(ctx.world.snapshot() == by_hand.snapshot());
+    CHECK(ctx.messages.empty());
+    // Remove mode does not carry the extra.
+    ctx.click(kRemove);
+    ctx.click(cell_point(kSite));
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(std::get<cmd::StationTool>(ctx.issued.back()).rails == 0);
+    ctx.click(kBuild);
+}
+
+TEST_CASE("station tool with station rails: a refused part refuses the whole click", "[app][tools][g2b][rails]") {
+    StationContext ctx;
+    ctx.rails = true;
+    // Track in the building row: the rails could be laid, the station not (-6).
+    const tr::Cell building = ctx.world.step(kSite, 5, 4);
+    REQUIRE(ctx.world.net.map.set_track_sprite(building.x, building.y, 3, 0x41));
+    open_fresh(ctx, "tool_station", 1);
+    const auto before = ctx.world.snapshot();
+    ctx.move(cell_point(kSite));
+    CHECK(price_cell_inked(ctx));  // the dash
+    ctx.click(cell_point(kSite));
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.world.snapshot() == before);
+    // Cash for neither: the click is issued, refused with the original's message, nothing changes.
+    REQUIRE(ctx.world.net.map.set_track_sprite(building.x, building.y, 3, tr::kNoSprite));
+    ctx.world.state.cash = 10;
+    const auto poor = ctx.world.snapshot();
+    ctx.click(cell_point(kSite));
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(ctx.messages.size() == 1);
+    CHECK(ctx.world.snapshot() == poor);
+}
+
+TEST_CASE("station tool without station rails (the original): bare ground stays refused", "[app][tools][g2b][rails]") {
+    StationContext ctx;
+    open_fresh(ctx, "tool_station", 1);
+    const auto before = ctx.world.snapshot();
+    ctx.move(cell_point(kSite));
+    CHECK(price_cell_inked(ctx));
+    ctx.click(cell_point(kSite));
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.world.snapshot() == before);
+    // The command without the extra is the original's click.
+    CHECK(cmd::apply(cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38, .view_level = 15},
+                     ctx.target())
+              .reason == cmd::Reason::position_refused);
+    CHECK(
+        cmd::apply(cmd::StationTool{.bus = 0, .type = 1, .x = 40, .ys = 38, .view_level = 15, .rails = 2}, ctx.target())
+            .reason == cmd::Reason::invalid_argument);
+    CHECK(ctx.world.snapshot() == before);
 }
 
 TEST_CASE("bus-stop tool: window 38, one-cell footprint, station_tool with bus = 1", "[app][tools][g2b]") {

@@ -522,9 +522,10 @@ ActionResult apply_station_stage(Network& net, GameState& state, std::size_t st,
     return {.refusal = Refusal::none, .amount = booked, .slot = -1};
 }
 
-StationResult station_tool(Network& net, GameState& state, const StationRequest& req, bool free, bool apply) {
-    OA4_LOG_SCOPE("station_tool", "bus={} type={} remove={} cursor=({}, {}) view={} free={} apply={}", req.bus,
-                  req.type, req.remove, req.x, req.ys, req.view_level, free, apply);
+namespace {
+
+// The original's click (3c1f:0000): validation and, with `apply`, the build or removal.
+StationResult station_click(Network& net, GameState& state, const StationRequest& req, bool free, bool apply) {
     StationResult out;
     const int type = req.type & 7;
     const int o = type & 3;
@@ -654,6 +655,92 @@ StationResult station_tool(Network& net, GameState& state, const StationRequest&
                   req.bus ? "bus-stop" : "station", req.remove ? "remove" : "build", anchor.x, anchor.y, level, type,
                   out.record, out.stage, out.price, out.land, out.booked);
     return out;
+}
+
+// The codes that say "the five straight rails are not there" (3.8.4b): -1 no track below the cursor, -4 a cell of the
+// track row without rail, -5 a rail piece that is not the straight along a.
+bool rails_missing(int code) noexcept {
+    return code == -1 || code == -4 || code == -5;
+}
+
+// Remake extra station rails (transport.md 3.8.4d): the rail tool's straight drag over the track row (from cursor + c,
+// four steps along a), then the plain click, both on copies; the copies replace `net` and `state` only when both
+// succeed at the drag's level. nullopt = the drag itself was refused (not the money): the caller keeps the plain
+// result.
+std::optional<StationResult> station_with_rails(Network& net, GameState& state, const StationRequest& req, bool free,
+                                                bool apply) {
+    const int o = (req.type & 7) & 3;
+    const int a = net.tables.u8(kRowDir + static_cast<std::uint32_t>(o));
+    const int c = net.tables.u8(kTrackDir + static_cast<std::uint32_t>(o));
+    const Cell start = step(net, Cell{.x = req.x, .y = req.ys}, c, 1);
+    const DragRequest drag{.tool = TrackTool::rail,
+                           .remove = false,
+                           .x = start.x,
+                           .ys = start.y,
+                           .view_level = req.view_level,
+                           .tunnel_level = 0,
+                           .dir = a,
+                           .steps = 4};
+    Network work = net;
+    GameState ws = state;
+    const DragResult laid = track_drag(work, ws, drag, free, true);
+    if (laid.refused_cash) {
+        StationResult out;
+        out.level = laid.level;
+        out.refused_cash = true;
+        OA4_LOG_DEBUG("transport", "station rails: the drag from ({}, {}) dir {} cannot be paid", start.x, start.y, a);
+        return out;
+    }
+    if (!laid.ok() || laid.level < 0) {
+        OA4_LOG_DEBUG("transport", "station rails: the drag from ({}, {}) dir {} is refused ({:#x}, {:#x})", start.x,
+                      start.y, a, laid.refusal.a, laid.refusal.b);
+        return std::nullopt;
+    }
+    StationResult r = station_click(work, ws, req, free, true);
+    if (r.code == 0 && r.level != laid.level) {
+        r.code = -1;  // the station would stand on other track than the rails just laid
+    }
+    if (!r.ok()) {
+        OA4_LOG_DEBUG("transport",
+                      "station rails: station refused after the drag at L{} (code {}, message ({:#x}, "
+                      "{:#x}), cash {})",
+                      laid.level, r.code, r.message.a, r.message.b, r.refused_cash);
+        r.record = -1;
+        r.stage = 0;
+        r.booked = 0;
+        return r;  // nothing of the copies is kept
+    }
+    r.rails_built = laid.built;
+    r.rails_cost = laid.booked;
+    r.booked += laid.booked;
+    if (apply) {
+        net = std::move(work);
+        state = std::move(ws);
+    }
+    OA4_LOG_DEBUG("transport", "station rails: {} cells laid at L{} for {}, station record {}, total {}", laid.built,
+                  laid.level, laid.booked, r.record, r.booked);
+    return r;
+}
+
+}  // namespace
+
+StationResult station_tool(Network& net, GameState& state, const StationRequest& req, bool free, bool apply) {
+    OA4_LOG_SCOPE("station_tool", "bus={} type={} remove={} cursor=({}, {}) view={} rails={} free={} apply={}", req.bus,
+                  req.type, req.remove, req.x, req.ys, req.view_level, req.rails, free, apply);
+    if (!req.rails || req.bus || req.remove) {
+        return station_click(net, state, req, free, apply);
+    }
+    const StationResult plain = station_click(net, state, req, free, false);
+    if (!rails_missing(plain.code)) {
+        return apply ? station_click(net, state, req, free, true) : plain;
+    }
+    if (apply) {
+        net.tool_variant = static_cast<std::int16_t>(req.type & 7);  // as the plain click (3c1f:00cf)
+    }
+    if (std::optional<StationResult> r = station_with_rails(net, state, req, free, apply)) {
+        return *r;
+    }
+    return plain;
 }
 
 }  // namespace oa4::sim::transport
