@@ -832,7 +832,17 @@ background.
 `DS:0x0EC8` = speed + 1, speed `DS:0x0FAA` = 80, window 27 drawn at (152, 208). While `DS:0x0EC8` ≠ 0 the main loop
 polls only the empty table `DS:0x0DF4` (no shortcuts), hides the cursor every tick and counts `6a1a:762C` up; Esc (or a
 right click) restores the speed, clears `DS:0x0EC8`, closes window 27 and redraws both map windows (`152e:02e4`). The
-game-end check also cancels it.
+game-end check also cancels it. Further clicks on the hourglass do nothing in the original (only the empty table is
+polled); the Classic mode keeps that.
+
+**Turbo (Modern only, #204).** The cursor stays visible, and the poll during fast-forward has the hourglass boxes of the
+panels (0x9C, window 1's 0xD1; the hover starts at the button face as everywhere in Modern, #128) besides Esc and the
+right click. Each further click raises the time multiplier ×1 → ×1.5 → ×2 → ×3 → ×4 → ×5 (a click at ×5 does
+nothing); Esc or a right click ends fast-forward at once at any step and resets it to ×1. The multiplier is shown in
+a 56 × 40 box of the windows' look with a D field (8, 10, 40, 20) under the banner's middle, at banner + (148, 44)
+("X1", "X1.5" ... in ASC16L; the banner text leaves no room: the English one has 38 characters in a 336-pixel field).
+The box is saved and restored with the banner. How the multiplier drives the ticks: [`main-loop.md`](main-loop.md)
+"The remake: ticks per frame".
 
 ### 4.4.2 Dual view (events 0x9A / 0x9B, 0xCF / 0xD0) **[new 2026-12-06]** *(code; DOSBox: variables read live, frames compared)*
 

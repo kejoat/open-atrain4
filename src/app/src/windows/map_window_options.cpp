@@ -8,6 +8,8 @@
 #include <cstdlib>
 #include <format>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "factories.hpp"
 #include "oa4/app/audio/sound_board.hpp"
@@ -28,6 +30,27 @@ constexpr std::uint32_t kFastWindow = 27;
 constexpr std::int32_t kOptionsY = 320;  // windows 20 and 21 (Y 0x140)
 constexpr std::int32_t kLevelY = 272;    // window 22 (Y 0x110)
 constexpr render::Point kFastAt{152, 208};
+// Modern turbo (#204): a small box under the banner's middle with the time multiplier in a D field ("X1.5" = 32
+// pixels of the 16-row font; the banner text itself leaves no room in the English edition).
+constexpr std::uint32_t kTurboSaveId = 2134;  // background id (the remake's windows use 2000..)
+constexpr std::int32_t kTurboW = 56;
+constexpr std::int32_t kTurboH = 40;
+constexpr std::int32_t kFastW = 352;
+constexpr std::int32_t kFastH = 40;
+constexpr std::int32_t kTurboGap = 4;
+
+formats::FmtWindow turbo_window(std::uint32_t id, const std::string& label) {
+    formats::FmtRecord field;
+    field.type = 'D';
+    field.kind = formats::fmt_kind_of('D');
+    field.numbers = {8, 10, kTurboW - 16, 20};
+    field.text = label;
+    return {.id = id,
+            .width = static_cast<std::uint32_t>(kTurboW),
+            .height = static_cast<std::uint32_t>(kTurboH),
+            .offset = 0,
+            .records = {std::move(field)}};
+}
 
 // Window w's X for a window `width` wide (1177:0844: DS:0x0EA4 + 2w - 0x30 - width).
 std::int32_t panel_window_x(WindowContext& ctx, std::int32_t width) {
@@ -319,17 +342,43 @@ public:
         const render::Point o = ctx.dialog_origin();
         at_ = {o.x + kFastAt.x, o.y + kFastAt.y};
         draw_fmt(ctx, kFastWindow, at_);
+        if (const std::string label = ctx.fast_forward_label(); !label.empty()) {
+            draw_fmt(ctx, turbo_window(kTurboSaveId, label), turbo_at());  // closed with the banner, in reverse
+            turbo_ = true;
+        }
         return Step::keep;
     }
     void on_map_redrawn(WindowContext& ctx) override {
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         desk.fmt().draw(desk.canvas(), kFastWindow, at_.x, at_.y, sysui::window_options(ctx));
+        draw_turbo(ctx);
+    }
+    // Modern: the hourglass was clicked again; the multiplier changed.
+    Step retrigger(WindowContext& ctx) override {
+        draw_turbo(ctx);
+        return Step::keep;
     }
     [[nodiscard]] bool modal() const noexcept override { return false; }
 
 private:
+    [[nodiscard]] render::Point turbo_at() const noexcept {
+        return {at_.x + (kFastW - kTurboW) / 2, at_.y + kFastH + kTurboGap};
+    }
+    // Draws the multiplier box again in place (its background stays the one saved when the banner opened).
+    void draw_turbo(WindowContext& ctx) const {
+        const std::string label = ctx.fast_forward_label();
+        if (!turbo_ || label.empty()) {
+            return;
+        }
+        ui::Desktop& desk = ctx.desktop();
+        const formats::A4Fmt fmt(std::vector<formats::FmtWindow>{turbo_window(0, label)});
+        const render::Point at = turbo_at();
+        ui::FmtRenderer(fmt, desk.resources().fonts).draw(desk.canvas(), 0, at.x, at.y, sysui::window_options(ctx));
+    }
+
     render::Point at_{};
+    bool turbo_ = false;
 };
 
 // --- CODES ---------------------------------------------------------------------------------------------------------

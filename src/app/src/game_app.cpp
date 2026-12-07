@@ -228,6 +228,10 @@ public:
                app_.screen_ == Screen::map;
     }
     [[nodiscard]] bool modern_ui() override { return !app_.settings_.extras.classic_canvas; }
+    [[nodiscard]] std::string fast_forward_label() override {
+        return app_.fast_forward_ && !app_.settings_.extras.classic_canvas ? turbo_label(app_.turbo_step_)
+                                                                           : std::string{};
+    }
     [[nodiscard]] std::int32_t menu_right() override { return app_.left_menu_right(); }
     void menu_tables(std::vector<const ui::HitTable*>& out) override {
         app_.left_menu_hits_ =
@@ -1556,10 +1560,21 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     if (fast_forward_ && !session_->state().fast_forward) {
         end_fast_forward();  // the game end cancelled it (economy.md 11)
     }
+    // SCHNELLGANG: the empty table DS:0x0DF4, no shortcuts; Esc or a right click ends it. Modern (#204) polls the
+    // hourglass boxes too: a click there raises the time multiplier.
+    const ui::HitTable turbo_hits = fast_forward_ ? fast_forward_hits() : ui::HitTable{};
+    const std::array<const ui::HitTable*, 1> turbo_tables{&turbo_hits};
     for (int i = 0; i < kPollsPerFrame && fast_forward_ && !modal_open(); ++i) {
-        // SCHNELLGANG: the empty table DS:0x0DF4, no shortcuts; Esc or a right click ends it.
-        if (desk_->poll({.fast_forward = true}).code == ui::event::escape) {
+        const std::uint16_t c =
+            desk_
+                ->poll({.fast_forward = true,
+                        .tables = turbo_hits.size() > 1 ? std::span<const ui::HitTable* const>{turbo_tables}
+                                                        : std::span<const ui::HitTable* const>{}})
+                .code;
+        if (c == ui::event::escape) {
             end_fast_forward();
+        } else if (c != 0) {
+            raise_turbo();
         }
     }
     const auto map_screen_tables = [this] {
@@ -1676,54 +1691,75 @@ void GameApp::run_ticks(std::int64_t elapsed_us) {
     if (!session_ || modal_open() || return_to_title_) {
         return;
     }
-    const std::uint32_t due = pacer_.advance(elapsed_us, settings_.speed, kMaxTicksPerFrame);
+    // Modern turbo (#204): the multiplier only makes more of the same ticks due per real second.
+    const int tenths = fast_forward_ ? turbo_tenths(turbo_step_) : 10;
+    const std::uint32_t due = pacer_.advance(elapsed_us, settings_.speed, kMaxTicksPerFrame, tenths);
     const auto start = std::chrono::steady_clock::now();
-    run_due_ticks(due);
+    // Modern fast-forward caps the frame's tick work in real time, so the next poll (Esc, a right click) comes in
+    // time on any PC; the ticks that did not fit are dropped. Classic keeps the plain tick count cap.
+    const bool capped = fast_forward_ && !settings_.extras.classic_canvas;
+    const std::uint32_t done =
+        run_due_ticks(due, capped ? start + tick_time_budget_ : std::chrono::steady_clock::time_point::max());
+    if (done < due && capped) {
+        OA4_LOG_TRACE("app", "turbo x{}.{}: {} of {} ticks fit in the frame", tenths / 10, tenths % 10, done, due);
+    }
     times_.sim_ns +=
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
 }
 
-void GameApp::run_due_ticks(std::uint32_t due) {
-    for (std::uint32_t i = 0; i < due; ++i) {
-        const std::uint16_t day = session_->state().day;
-        const std::uint16_t hour = session_->state().hour;
-        const sim::Outcome outcome = session_->tick();
-        audio_->on_tick(session_->state());
-        if (!game_windows_.empty() && desk_) {  // refresh of non-modal windows (the Umsatz bar, ui.md 11)
-            if (session_->state().hour != hour) {
-                game_windows_.hour(*window_ctx_);
-            }
-            if (session_->state().day != day) {
-                game_windows_.day(*window_ctx_);
-            }
+std::uint32_t GameApp::run_due_ticks(std::uint32_t due, std::chrono::steady_clock::time_point deadline) {
+    const std::int64_t deadline_ns =
+        deadline == std::chrono::steady_clock::time_point::max()
+            ? std::numeric_limits<std::int64_t>::max()
+            : std::chrono::duration_cast<std::chrono::nanoseconds>(deadline.time_since_epoch()).count();
+    return run_ticks_capped(
+        due, deadline_ns,
+        [] {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                       std::chrono::steady_clock::now().time_since_epoch())
+                .count();
+        },
+        [this] { return run_one_tick(); });
+}
+
+bool GameApp::run_one_tick() {
+    const std::uint16_t day = session_->state().day;
+    const std::uint16_t hour = session_->state().hour;
+    const sim::Outcome outcome = session_->tick();
+    audio_->on_tick(session_->state());
+    if (!game_windows_.empty() && desk_) {  // refresh of non-modal windows (the Umsatz bar, ui.md 11)
+        if (session_->state().hour != hour) {
+            game_windows_.hour(*window_ctx_);
         }
-        sim::Events events = session_->take_events();
-        if (!events.empty()) {
-            handle_events(events);
-        }
-        queue_mod_messages();
-        if (outcome != sim::Outcome::running) {
-            // check_game_end (or a mod's game.end_check) pushed the game_lost event with the reason in b.
-            std::int32_t reason = -1;
-            for (const sim::Event& e : events) {
-                if (e.kind == sim::EventKind::game_lost) {
-                    reason = e.b;
-                }
-            }
-            end_game(outcome == sim::Outcome::won, reason);
-            return;
-        }
-        if (const sim::GameState& now = session_->state(); system_state_.pause.due(now.year, now.month, now.day)) {
-            // Programmed pause (Pause Prog.): the game stops until a click (banner 15, ui.md 8.1).
-            OA4_LOG_INFO("app", "programmed pause reached at {:03}-{:02}-{:02}", now.year, now.month, now.day);
-            system_state_.pause.on = false;
-            open_game_window("pause_banner");
-            return;
-        }
-        if (!notices_.empty()) {
-            return;  // the original's picture show and message box stop the game inside the tick
+        if (session_->state().day != day) {
+            game_windows_.day(*window_ctx_);
         }
     }
+    sim::Events events = session_->take_events();
+    if (!events.empty()) {
+        handle_events(events);
+    }
+    queue_mod_messages();
+    if (outcome != sim::Outcome::running) {
+        // check_game_end (or a mod's game.end_check) pushed the game_lost event with the reason in b.
+        std::int32_t reason = -1;
+        for (const sim::Event& e : events) {
+            if (e.kind == sim::EventKind::game_lost) {
+                reason = e.b;
+            }
+        }
+        end_game(outcome == sim::Outcome::won, reason);
+        return false;
+    }
+    if (const sim::GameState& now = session_->state(); system_state_.pause.due(now.year, now.month, now.day)) {
+        // Programmed pause (Pause Prog.): the game stops until a click (banner 15, ui.md 8.1).
+        OA4_LOG_INFO("app", "programmed pause reached at {:03}-{:02}-{:02}", now.year, now.month, now.day);
+        system_state_.pause.on = false;
+        open_game_window("pause_banner");
+        return false;
+    }
+    // The original's picture show and message box stop the game inside the tick.
+    return notices_.empty();
 }
 
 void GameApp::handle_events(const sim::Events& events) {

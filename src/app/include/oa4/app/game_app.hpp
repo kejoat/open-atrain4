@@ -9,6 +9,7 @@
 // original runs modal windows inside a tick, so the game stands still: main-loop.md "What a tick is"). Simulation
 // events become message boxes (DIAL/PNAME texts and portraits) where the specs name the text.
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
@@ -283,6 +284,11 @@ public:
     [[nodiscard]] std::int32_t dual_split() const noexcept { return split(); }
     // SCHNELLGANG (event 0x9C, window 27) is running: only Esc / a right click ends it.
     [[nodiscard]] bool fast_forward() const noexcept { return fast_forward_; }
+    // Modern turbo (#204): the hourglass step while fast-forward runs (0 = x1 .. kTurboMaxStep = x5); always 0 in
+    // Classic.
+    [[nodiscard]] int turbo_step() const noexcept { return turbo_step_; }
+    // Modern: the real time the ticks of one frame may take before the rest is dropped (#204). Tests lower or raise it.
+    void set_tick_time_budget(std::chrono::nanoseconds budget) noexcept { tick_time_budget_ = budget; }
     // The satellite part of panel w as drawn (marker and hover rectangle; tests).
     [[nodiscard]] const SatelliteView& satellite_view(int window) const noexcept {
         return sats_[static_cast<std::size_t>(window & 1)];
@@ -395,7 +401,12 @@ private:
     // The poll's event with the tool cells acting on the release (armed_tool_); 0 while a cell is held.
     [[nodiscard]] std::uint16_t release_tool_click(const ui::PollResult& r);
     void run_ticks(std::int64_t elapsed_us);
-    void run_due_ticks(std::uint32_t due);
+    // Runs up to `due` ticks; stops at a message, a pause or the game end, and once steady_clock passes `deadline`.
+    // Returns the ticks run.
+    std::uint32_t run_due_ticks(std::uint32_t due, std::chrono::steady_clock::time_point deadline =
+                                                       std::chrono::steady_clock::time_point::max());
+    // One tick with its window refreshes and events; false when the frame's ticks must stop after it.
+    bool run_one_tick();
     void frame_inner(std::int64_t elapsed_us, bool mouse_inside);
     void show_next_message();
     // The open picture show: true while it keeps the screen (the caller returns).
@@ -505,6 +516,10 @@ private:
     // SCHNELLGANG: speed 80 with the action counter running until Esc (main loop image 0x18E4).
     void start_fast_forward();
     void end_fast_forward();
+    // Modern (#204): one more click on the running hourglass raises the time multiplier one step (up to x5).
+    void raise_turbo();
+    // Modern: the hourglass boxes of the panels, the only targets polled while fast-forward runs.
+    [[nodiscard]] ui::HitTable fast_forward_hits() const;
     // The simulation's view level follows the active window (window 1 in dual mode, 5c31:0326).
     void sync_view_level();
     // The window context as its base (AppWindowContext is complete only in game_app.cpp).
@@ -720,6 +735,8 @@ private:
     std::int32_t view_cut_ = 0;           // rows the Umsatz bar takes off the map view (6a1a:4B24 = 448 - cut)
     bool fast_forward_ = false;
     int fast_forward_speed_ = 0;  // DS:0x0EC8 - 1: the speed before SCHNELLGANG
+    int turbo_step_ = 0;          // Modern: the hourglass step (#204), 0 = x1
+    std::chrono::nanoseconds tick_time_budget_{std::chrono::milliseconds(12)};  // Modern: tick work cap per frame
     int synced_view_level_ = -1;  // the level last sent with SetViewLevel (-1: none yet)
     int bar_drag_ = -1;           // window whose satellite scroll bar is being dragged, -1 = none (Modern only)
     std::optional<render::Point> hover_cursor_;  // cursor at the last satellite hover update

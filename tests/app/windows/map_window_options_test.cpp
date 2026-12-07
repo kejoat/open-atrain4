@@ -3,11 +3,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "../../ui/ui_test_support.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/window_manager.hpp"
+#include "oa4/ui/fmt_window.hpp"
 
 namespace {
 
@@ -50,6 +52,7 @@ public:
     void play_sound(std::string_view /*clip*/) override {}
     void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
     [[nodiscard]] int panel_window() const override { return window; }
+    [[nodiscard]] std::string fast_forward_label() override { return turbo; }
     [[nodiscard]] std::int32_t panel_right_edge(int w) const override { return w == 0 ? 640 : 352; }
     std::optional<Settings> map_view_settings(int /*w*/) override { return settings; }
     void set_map_view_settings(int w, const Settings& s) override {
@@ -69,6 +72,7 @@ public:
     Settings settings{};
     std::vector<Settings> applied;
     int applied_window = -1;
+    std::string turbo;  // Modern fast-forward multiplier (#204), empty = Classic
 };
 
 std::unique_ptr<app::GameWindow> make(const char* name) {
@@ -170,4 +174,31 @@ TEST_CASE("SCHNELLGANG (27): a non-modal banner at (152, 208)", "[app][windows][
     ctx.fb.fill(0x11);
     w->on_map_redrawn(ctx);
     CHECK(ctx.fb.at({152, 208}) == 0xBB);
+    CHECK(ctx.fb.at({300, 252}) == 0x11);  // Classic: no multiplier box
+    w->close(ctx);
+}
+
+TEST_CASE("SCHNELLGANG (27), Modern (#204): the multiplier box under the banner follows each click",
+          "[app][windows][map-windows][turbo]") {
+    MapWindowContext ctx;
+    ctx.turbo = "X1";
+    auto w = make("fast_forward_banner");
+    REQUIRE(w->open(ctx) == app::Step::keep);
+    CHECK(ctx.fb.at({152, 208}) == 0xBB);
+    // 56 x 40 under the banner's middle: (152 + 148, 208 + 44); its D field (8, 10, 40, 20) is white.
+    CHECK(ctx.fb.at({300, 252}) == 0xBB);
+    CHECK(ctx.fb.at({355, 291}) == 0xBB);
+    CHECK(ctx.fb.at({300 + 9, 252 + 11}) == ui::colour::white);
+    CHECK(ctx.fb.at({356, 252}) == kBack);
+    ctx.turbo = "X1.5";
+    ctx.fb.fill(0x11);
+    CHECK(w->retrigger(ctx) == app::Step::keep);  // another click: only the box is drawn again
+    CHECK(ctx.fb.at({300, 252}) == 0xBB);
+    CHECK(ctx.fb.at({152, 208}) == 0x11);
+    w->on_map_redrawn(ctx);
+    CHECK(ctx.fb.at({152, 208}) == 0xBB);
+    CHECK(ctx.fb.at({300, 252}) == 0xBB);
+    w->close(ctx);  // both come off: the background saved at the opening is back
+    CHECK(ctx.fb.at({300, 252}) == kBack);
+    CHECK(ctx.fb.at({152, 208}) == kBack);
 }

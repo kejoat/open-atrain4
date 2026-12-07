@@ -472,7 +472,11 @@ bool GameApp::panel_event(std::uint16_t code) {
                     }
                     return true;
                 case panel::fast:
-                    start_fast_forward();
+                    if (fast_forward_) {
+                        raise_turbo();  // Modern (#204); Classic polls no button while it runs
+                    } else {
+                        start_fast_forward();
+                    }
                     return true;
                 default:
                     return true;
@@ -704,6 +708,7 @@ void GameApp::start_fast_forward() {
         return;
     }
     fast_forward_ = true;
+    turbo_step_ = 0;
     fast_forward_speed_ = settings_.speed;
     static_cast<void>(window_context().issue(sim::cmd::SetFastForward{.on = 1}));
     settings_.speed = kFastForwardSpeed;  // 1177:0e0e: DS:0x0EC8 = speed + 1, speed 80
@@ -712,9 +717,50 @@ void GameApp::start_fast_forward() {
     if (const WindowEntry* e = find_window("fast_forward_banner")) {
         open_registered(*e);
     }
-    if (desk_) {
-        desk_->hide_cursor();  // the main loop hides the cursor every tick while it runs
+    if (desk_ && settings_.extras.classic_canvas) {
+        desk_->hide_cursor();  // the main loop hides the cursor every tick while it runs; Modern keeps it (#204)
     }
+}
+
+void GameApp::raise_turbo() {
+    if (!fast_forward_ || settings_.extras.classic_canvas) {
+        return;  // Classic: the original polls no button while SCHNELLGANG runs
+    }
+    const int next = next_turbo_step(turbo_step_);
+    if (next == turbo_step_) {
+        OA4_LOG_DEBUG("app", "SCHNELLGANG: already at {}", turbo_label(turbo_step_));
+        return;
+    }
+    turbo_step_ = next;
+    OA4_LOG_DEBUG("app", "SCHNELLGANG: time multiplier {} ({} tenths)", turbo_label(turbo_step_),
+                  turbo_tenths(turbo_step_));
+    if (const WindowEntry* e = find_window("fast_forward_banner")) {
+        open_registered(*e);  // the open banner is retriggered: it shows the new multiplier
+    }
+}
+
+ui::HitTable GameApp::fast_forward_hits() const {
+    ui::HitTable t;
+    if (settings_.extras.classic_canvas) {
+        t.push_back(ui::HitEntry{});
+        return t;
+    }
+    for (const ui::HitTable& table : map_hits_) {
+        for (const ui::HitEntry& e : table) {
+            if (e.kind == ui::kHitEnd) {
+                break;
+            }
+            if (e.kind != ui::kHitAbsolute && e.kind != ui::kHitOffset) {
+                continue;
+            }
+            const std::optional<PanelAction> a = decode_panel_event(static_cast<std::uint16_t>(e.id), dual_);
+            if (a && a->kind == PanelAction::Kind::button && a->arg == panel::fast) {
+                t.push_back(e);
+            }
+        }
+    }
+    t.push_back(ui::HitEntry{});
+    return t;
 }
 
 void GameApp::end_fast_forward() {
@@ -722,6 +768,7 @@ void GameApp::end_fast_forward() {
         return;
     }
     fast_forward_ = false;
+    turbo_step_ = 0;
     settings_.speed = fast_forward_speed_;
     if (session_ && session_->state().fast_forward) {
         static_cast<void>(window_context().issue(sim::cmd::SetFastForward{.on = 0}));

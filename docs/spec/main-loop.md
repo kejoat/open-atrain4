@@ -81,6 +81,22 @@ are very likely right; items marked *(guess)* are interpretations of what a rout
   hourly start-of-hour event and the event polling differ slightly, and `DS:0x762C` counts ticks (this counter
   feeds the random generator, see [`rng.md`](rng.md)).
 
+### The remake: ticks per frame
+
+The remake has a frame clock instead of the busy-wait. Each frame polls the input first, then runs the ticks that are
+due for the real time since the last frame (`app/pacing.hpp`): a tick period of 220 + 280 × (80 − speed) µs, the
+remainder carried to the next frame, at most 2,000 ticks per frame (the rest of the time is dropped, so a slow frame
+does not make the game race afterwards). A message, a programmed pause or the game end stops the frame's ticks at once.
+
+**Turbo (Modern only, #204).** While fast-forward runs, each further click on the hourglass raises a time multiplier:
+×1 (the first click), ×1.5, ×2, ×3, ×4, ×5; more clicks stay at ×5. The multiplier only scales the real time fed to the
+pacer (kept in tenths of a µs, so ×1.5 keeps its fraction), so more of the **same** ticks run per second: the game
+after N ticks is identical at every multiplier and at every speed, and replays stay exact. Modern fast-forward also
+caps the frame's tick work in real time (12 ms): the ticks that do not fit are dropped, so a PC that cannot keep up
+runs at a lower effective rate instead of freezing, and the next frame's poll (Esc, a right click) still comes within
+one frame. The multiplier is logged at DEBUG (`app`). Classic keeps the original's single fast-forward and only the
+2,000-tick cap.
+
 ## Clock: `sim_clock_advance` (`1177:14de`, image `0x2C4E`) *(code)*
 
 Variables (all u16, DGROUP): year `0x0FAC`, month `0x0FAE`, day `0x0FB0`, hour `0x0FB2`, sub-tick `0x0FB4`, weekday

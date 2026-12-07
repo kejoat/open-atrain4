@@ -223,6 +223,50 @@ TEST_CASE("game speed pacing follows the measured reference pace", "[app][pacing
     CHECK(p.advance(0, 80, 100) == 0);  // capped time is dropped
 }
 
+TEST_CASE("turbo (#204): click steps, labels and the scaled pace", "[app][pacing][turbo]") {
+    // Clicks 2..6 on the running hourglass: x1.5, x2, x3, x4, x5; more clicks stay at x5.
+    constexpr std::array<int, 7> kTenths{10, 15, 20, 30, 40, 50, 50};
+    constexpr std::array<const char*, 7> kLabels{"X1", "X1.5", "X2", "X3", "X4", "X5", "X5"};
+    int step = 0;
+    for (std::size_t click = 0; click < kTenths.size(); ++click) {
+        INFO("click " << click + 1);
+        CHECK(app::turbo_tenths(step) == kTenths[click]);
+        CHECK(app::turbo_label(step) == kLabels[click]);
+        step = app::next_turbo_step(step);
+    }
+    CHECK(step == app::kTurboMaxStep);
+
+    // x1.5 keeps its fraction: 22 frames of 1 ms at speed 80 are 22,000 x 1.5 / 220 = 150 ticks, not 22 x 6.
+    app::TickPacer p;
+    std::uint32_t ticks = 0;
+    for (int i = 0; i < 22; ++i) {
+        ticks += p.advance(1000, 80, 2000, 15);
+    }
+    CHECK(ticks == 150);
+    // x5 = a fifth of the period; x1 is the old pace.
+    CHECK(p.advance(220, 80, 2000, 50) == 5);
+    CHECK(p.advance(220, 80, 2000) == 1);
+}
+
+TEST_CASE("turbo (#204): the frame's work cap stops the ticks at the deadline", "[app][pacing][turbo]") {
+    std::int64_t clock = 0;
+    int ran = 0;
+    const auto now = [&] { return clock; };
+    const auto tick = [&] {
+        ++ran;
+        clock += 100;  // every tick takes 100 ns
+        return true;
+    };
+    CHECK(app::run_ticks_capped(50, 1'000, now, tick) == 10);  // 10 ticks reach the deadline
+    CHECK(ran == 10);
+    clock = 0;
+    CHECK(app::run_ticks_capped(5, 1'000, now, tick) == 5);  // all fit
+    clock = 0;
+    CHECK(app::run_ticks_capped(5, 0, now, tick) == 1);  // a slow PC still gets one tick per frame
+    ran = 0;
+    CHECK(app::run_ticks_capped(5, 1'000'000, now, [&] { return ++ran < 3; }) == 3);  // a message stops at once
+}
+
 TEST_CASE("menu texts in the game's encoding", "[app][texts]") {
     CHECK(app::to_game_text("Börse") == "BgRSE");
     CHECK(app::to_game_text("Züge & Fähre, Straße") == "ZhGE & FfHRE, STRASSE");
@@ -6644,4 +6688,163 @@ TEST_CASE("BMP button (#125): the screen is written as PNG or JPG when BILDFORMA
             CHECK(raw[1] == 0xD8);
         }
     }
+}
+
+namespace {
+
+constexpr render::Point kHourglass640{625, 411};  // window 0's 0x9C box at column 592 (map_panel.cpp)
+
+void start_turbo_game(app::GameApp& a) {
+    start_wide(a, {640, 480});
+    a.set_tick_time_budget(std::chrono::seconds(60));  // tests count ticks: nothing may be dropped
+}
+
+// Runs the session to exactly `n` ticks in frames that make at most 100 ticks due at `tenths`.
+void run_to_ticks(app::GameApp& a, std::uint64_t n, int tenths) {
+    for (int guard = 0; guard < 10'000 && a.session()->ticks() < n; ++guard) {
+        const std::uint64_t left = std::min<std::uint64_t>(100, n - a.session()->ticks());
+        a.frame(static_cast<std::int64_t>(left) * 2200 / tenths);
+    }
+    REQUIRE(a.session()->ticks() == n);
+}
+
+std::vector<std::pair<std::string, std::vector<std::uint8_t>>> saved_files(app::GameApp& a, const fs::path& dir) {
+    REQUIRE(a.session()->save(dir).ok());
+    std::vector<std::pair<std::string, std::vector<std::uint8_t>>> files;
+    for (const fs::directory_entry& e : fs::directory_iterator(dir)) {
+        if (e.path().extension() == ".DAT") {
+            files.emplace_back(e.path().filename().string(), read_bytes(e.path()));
+        }
+    }
+    std::ranges::sort(files);
+    return files;
+}
+
+}  // namespace
+
+TEST_CASE("turbo (#204): each click on the running hourglass raises the multiplier up to x5", "[app][turbo]") {
+    Fixture fx("turbo-steps");
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_turbo_game(a);
+    const int speed = a.settings().speed;
+    click(a, kHourglass640);
+    REQUIRE(a.fast_forward());
+    CHECK(a.turbo_step() == 0);
+    CHECK(a.settings().speed == 80);
+    for (int step = 1; step <= app::kTurboMaxStep + 2; ++step) {
+        click(a, kHourglass640);
+        CHECK(a.fast_forward());
+        CHECK(a.turbo_step() == std::min(step, app::kTurboMaxStep));
+    }
+    click(a, {300, 200});  // a click elsewhere does nothing
+    CHECK(a.turbo_step() == app::kTurboMaxStep);
+    CHECK(a.fast_forward());
+    // x5 at speed 80: 44 us per tick.
+    const std::uint64_t before = a.session()->ticks();
+    a.frame(44 * 100);
+    CHECK(a.session()->ticks() - before == 100);
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
+    CHECK_FALSE(a.fast_forward());
+    CHECK(a.turbo_step() == 0);
+    CHECK(a.settings().speed == speed);
+}
+
+TEST_CASE("turbo (#204): a right click or Esc ends fast-forward at once at every step", "[app][turbo]") {
+    Fixture fx("turbo-stop");
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_turbo_game(a);
+    const int speed = a.settings().speed;
+    for (const bool right_click : {true, false}) {
+        for (int step = 0; step <= app::kTurboMaxStep; ++step) {
+            INFO((right_click ? "right click" : "Esc") << " at step " << step);
+            click(a, kHourglass640);
+            for (int i = 0; i < step; ++i) {
+                click(a, kHourglass640);
+            }
+            REQUIRE(a.fast_forward());
+            REQUIRE(a.turbo_step() == step);
+            a.frame(10'000);  // ticks run meanwhile
+            if (right_click) {
+                click(a, {300, 200}, ui::Button::right);
+            } else {
+                a.input().key({.key = ui::Key::escape});
+                a.frame(0);
+            }
+            // Stopped within that one frame, whatever the step.
+            CHECK_FALSE(a.fast_forward());
+            CHECK_FALSE(a.session()->state().fast_forward);
+            CHECK(a.turbo_step() == 0);
+            CHECK(a.settings().speed == speed);
+        }
+    }
+}
+
+TEST_CASE("turbo (#204): the game after N ticks is the same at x1, x1.5 and x5", "[app][turbo][determinism]") {
+    constexpr std::uint64_t kTicks = 3 * 312 + 17;  // across hours, ends mid-hour
+    std::vector<std::vector<std::pair<std::string, std::vector<std::uint8_t>>>> runs;
+    for (const int clicks : {0, 1, 5}) {
+        INFO("extra clicks " << clicks);
+        Fixture fx(clicks == 0 ? "turbo-x1" : (clicks == 1 ? "turbo-x15" : "turbo-x5"));
+        add_panel_pictures(fx);
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        start_turbo_game(a);
+        click(a, kHourglass640);
+        for (int i = 0; i < clicks; ++i) {
+            click(a, kHourglass640);
+        }
+        REQUIRE(a.turbo_step() == clicks);
+        REQUIRE(a.session()->ticks() == 0);
+        run_to_ticks(a, kTicks, app::turbo_tenths(clicks));
+        runs.push_back(saved_files(a, fx.root / "out"));
+    }
+    REQUIRE_FALSE(runs[0].empty());
+    CHECK(runs[1] == runs[0]);
+    CHECK(runs[2] == runs[0]);
+}
+
+TEST_CASE("turbo (#204): Modern caps the frame's tick work in real time, Classic keeps the tick count",
+          "[app][turbo][classic]") {
+    for (const bool classic : {false, true}) {
+        INFO("classic " << classic);
+        Fixture fx(classic ? "turbo-cap-classic" : "turbo-cap-modern");
+        add_panel_pictures(fx);
+        app::Settings settings;
+        settings.extras.classic_canvas = classic;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        start_wide(a, {640, 480});
+        a.set_tick_time_budget(std::chrono::nanoseconds(0));  // a PC far too slow for the pace
+        a.press(app::panel::fast);
+        REQUIRE(a.fast_forward());
+        a.frame(220 * 100);  // 100 ticks due at x1
+        // Modern drops what does not fit (one tick per frame here) and polls again; Classic runs all 100.
+        CHECK(a.session()->ticks() == (classic ? 100U : 1U));
+        a.frame(0);
+        CHECK(a.session()->ticks() == (classic ? 100U : 1U));  // the dropped ticks do not come back later
+    }
+}
+
+TEST_CASE("turbo (#204): Classic keeps the original single fast-forward", "[app][turbo][classic]") {
+    Fixture fx("turbo-classic");
+    add_panel_pictures(fx);
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(fx.resources(), fx.config(), classic);
+    start_turbo_game(a);
+    a.press(app::panel::fast);
+    REQUIRE(a.fast_forward());
+    for (int i = 0; i < 3; ++i) {
+        click(a, kHourglass640);  // the original polls the empty table: further clicks do nothing
+        a.press(app::panel::fast);
+    }
+    CHECK(a.fast_forward());
+    CHECK(a.turbo_step() == 0);
+    CHECK(a.settings().speed == 80);
+    const std::uint64_t before = a.session()->ticks();
+    a.frame(220 * 100);
+    CHECK(a.session()->ticks() - before == 100);  // speed 80 at x1
+    click(a, {300, 200}, ui::Button::right);
+    CHECK_FALSE(a.fast_forward());
 }

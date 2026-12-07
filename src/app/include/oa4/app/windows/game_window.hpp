@@ -176,6 +176,8 @@ public:
     [[nodiscard]] virtual bool better_menus() { return false; }
     // Modern canvas (not Classic): the remake's keyboard extras of the tools (R cycles the variants, #115).
     [[nodiscard]] virtual bool modern_ui() { return false; }
+    // The time multiplier of the running fast-forward ("X1" .. "X5", Modern only, #204); empty in Classic and fakes.
+    [[nodiscard]] virtual std::string fast_forward_label() { return {}; }
     // Right edge (canvas x) of the left menu as drawn now: the open sub-menus' pictures, else the panel or the
     // SYMBOLLEISTE strip. 0 in test fakes (no menu).
     [[nodiscard]] virtual std::int32_t menu_right() { return 0; }
