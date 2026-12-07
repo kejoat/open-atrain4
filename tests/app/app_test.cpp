@@ -32,6 +32,7 @@
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/pacing.hpp"
+#include "oa4/app/pointer_input.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/texts.hpp"
@@ -4671,6 +4672,84 @@ TEST_CASE("wheel routing: the in-game System menu's Spieltakt row takes the whee
     g.wheel(0, -1, false, {300, 300});                         // the map behind the menu
     CHECK(g.settings().speed == speed);
     CHECK(g.map_zoom() == zoom);
+}
+
+// The window pixel in the middle of canvas pixel p (a mouse event of main.cpp carries window pixels).
+std::pair<float, float> window_px(const app::PointerMapping& m, render::Point p) {
+    const render::Point w = render::logical_to_window(m.where, p);
+    const float half = static_cast<float>(m.where.scale) / 2;
+    return {static_cast<float>(w.x) + half, static_cast<float>(w.y) + half};
+}
+
+void wheel_at(app::GameApp& a, const app::PointerMapping& m, render::Point p, float dy) {
+    const auto [x, y] = window_px(m, p);
+    app::wheel_event(a, m, 0, dy, x, y, false);
+}
+
+TEST_CASE("wheel event path: window pixels reach the canvas pixel under the pointer, bars clamp", "[app][wheel]") {
+    app::PointerMapping m;
+    m.where = {.logical = {800, 600}, .dest = {160, 40, 1600, 1200}, .scale = 2};
+    CHECK(app::window_to_canvas(m, 160.0F, 40.0F) == render::Point{0, 0});
+    CHECK(app::window_to_canvas(m, 161.9F, 41.9F) == render::Point{0, 0});
+    CHECK(app::window_to_canvas(m, 162.0F, 42.0F) == render::Point{1, 1});
+    CHECK(app::window_to_canvas(m, 10.0F, 2000.0F) == render::Point{0, 599});  // on the bars
+    const auto [x, y] = window_px(m, {123, 456});
+    CHECK(app::window_to_canvas(m, x, y) == render::Point{123, 456});
+}
+
+TEST_CASE("wheel event path: the Spieltakt row and the Spieltakt window's slider step the speed in Modern (#183)",
+          "[app][wheel][ui][speed]") {
+    Fixture fx;
+    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    start_map_game(g);
+    // The canvas at 2x in a window with bars, the event in window pixels: the same path as an SDL wheel event.
+    app::PointerMapping m;
+    m.where = {.logical = {800, 600}, .dest = {160, 40, 1600, 1200}, .scale = 2};
+    alt_key(g, 's');
+    REQUIRE(g.menu_open());
+    REQUIRE(g.settings().speed == 40);
+    wheel_at(g, m, menu_item(kMapSpeedRow, kMenuX800), 1);
+    CHECK(g.settings().speed == 42);
+
+    click(g, menu_item(kMapSpeedRow, kMenuX800));
+    REQUIRE(g.window_name() == "speed");
+    const render::Point at = ui::system_menu_slot_position(kMapSpeedRow, kMenuX800);
+    const render::Point slider{at.x + 38 + 4 * 20 + 1, at.y + 36};
+    wheel_at(g, m, slider, 1);  // up = faster, one cell (2) per notch like the arrows
+    CHECK(g.settings().speed == 44);
+    wheel_at(g, m, slider, -3);
+    CHECK(g.settings().speed == 38);
+    wheel_at(g, m, {at.x + 5, at.y + 5}, 0.5F);  // anywhere over the window; half notches add up
+    CHECK(g.settings().speed == 38);
+    wheel_at(g, m, {at.x + 5, at.y + 5}, 0.5F);
+    CHECK(g.settings().speed == 40);
+    wheel_at(g, m, slider, 50);  // stops at the fast end
+    CHECK(g.settings().speed == 80);
+    wheel_at(g, m, {at.x + 300, at.y + 200}, -1);  // outside the window: nothing
+    CHECK(g.settings().speed == 80);
+    CHECK(g.window_name() == "speed");
+}
+
+TEST_CASE("wheel event path: the Classic Spieltakt window ignores the wheel like the DOS original (#183)",
+          "[app][wheel][ui][speed][classic]") {
+    Fixture fx;
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fx.resources(), fx.config(), classic);
+    c.set_canvas({640, 480});
+    app::PointerMapping m;
+    m.where = {.logical = {640, 480}, .dest = {320, 60, 1280, 960}, .scale = 2};
+    REQUIRE(c.menu_open());
+    click(c, menu_item(5));
+    REQUIRE(c.window_name() == "speed");
+    const int speed = c.settings().speed;
+    const render::Point at = ui::system_menu_slot_position(5);
+    const auto cell = [&](int i) { return render::Point{at.x + 38 + 4 * i + 1, at.y + 36}; };
+    wheel_at(c, m, cell(20), 1);
+    wheel_at(c, m, cell(20), -2);
+    CHECK(c.settings().speed == speed);
+    click(c, cell(10));  // the slider is where the wheel was
+    CHECK(c.settings().speed == 20);
 }
 
 TEST_CASE("wheel routing: the map zoom works only over the map view (#130)", "[app][wheel][ui]") {

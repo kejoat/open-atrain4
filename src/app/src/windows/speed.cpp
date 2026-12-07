@@ -67,13 +67,28 @@ public:
         } else {
             return Step::keep;
         }
-        sys_->set_speed(speed);
-        sys_->settings_changed();
-        redraw(ctx);
+        set_speed(ctx, speed);
+        return Step::keep;
+    }
+
+    // Remake extra (#183): the wheel over the window steps the slider one cell per notch (> 0 = up = faster), like
+    // the arrows. The DOS original has no wheel, so Classic ignores it.
+    Step on_wheel(WindowContext& ctx, int notches, render::Point at) override {
+        const bool over = at.x >= at_.x && at.x < at_.x + kSpeedSize.w && at.y >= at_.y && at.y < at_.y + kSpeedSize.h;
+        if (notches == 0 || !over || sys_->settings().extras.classic_canvas) {
+            return Step::keep;
+        }
+        set_speed(ctx, sys_->settings().speed + 2 * notches);  // the app clamps to 0..80
         return Step::keep;
     }
 
 private:
+    void set_speed(WindowContext& ctx, int speed) {
+        sys_->set_speed(speed);
+        sys_->settings_changed();
+        redraw(ctx);
+    }
+
     void redraw(WindowContext& ctx) {
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);

@@ -49,6 +49,7 @@ openA4_add_module(app
         src/news_notices.cpp
         src/original_texts.cpp
         src/picture_job.cpp
+        src/pointer_input.cpp
         src/hd_layers.cpp
         src/rule_page.cpp
         src/rule_window.cpp

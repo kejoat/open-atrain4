@@ -952,7 +952,7 @@ the label stays the picture's "BMP"):
    Spielregeln, Mods, Karteneditor, Spieltakt, **KLASSISCH / CLASSIC** (0xAC, directly above Beenden:
    `MenuItem::before`), Beenden. Classic and the System menu of a running game keep all original rows. **Wheel**
    (remake only, not in Classic): the mouse wheel over the Spieltakt row steps the game speed by 2 per notch (up =
-   faster), like the arrows of window 10.
+   faster), like the arrows of window 10; so does the wheel anywhere over window 10 itself (the slider, #183).
    **Classic System menu** *(owner decisions 2026-12-06 and #87)*: with the Classic canvas the System menu, on the title
    screen **and in a running game**, shows **only the original's rows** (the 192 px picture, Spieltakt in row 5, Beenden in row 7): no PATCHES, SPIELREGELN, MODS,
    KARTENEDITOR or KLASSISCH, and their events are ignored there (`GameApp::classic_menu()`). So the sub-windows of a Classic

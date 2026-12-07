@@ -38,6 +38,7 @@
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/mouse_confine.hpp"
+#include "oa4/app/pointer_input.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/content/edition.hpp"
 #include "oa4/content/importer.hpp"
@@ -965,13 +966,12 @@ private:
         window.set_backdrop(edge_fill_shown_, edge_fill_.generation());
     }
 
-    Point to_canvas(float x, float y) const {
-        const Point px{static_cast<std::int32_t>(std::floor(x)), static_cast<std::int32_t>(std::floor(y))};
-        if (focus_view_) {
-            return oa4::render::focus_to_canvas(focus_, *focus_view_, px);
-        }
-        return oa4::render::clamp_to_logical(where_, oa4::render::window_to_logical(where_, px));
+    // The canvas in the window this frame (pointer_input.hpp: the tests use the same mapping).
+    oa4::app::PointerMapping pointer_mapping() const {
+        return {.where = where_, .focus_view = focus_view_, .focus = focus_};
     }
+
+    Point to_canvas(float x, float y) const { return oa4::app::window_to_canvas(pointer_mapping(), x, y); }
 
     // Modern title: the pointer image reaches beyond the canvas, so the window draws it (also over the bars) and the
     // canvas cursor leaves this frame's picture. Returns whether the canvas cursor was taken off (give it back with
@@ -1041,7 +1041,7 @@ private:
             }
         } else if (const auto* w = std::get_if<MouseWheelEvent>(&event)) {
             if (!window.ui_wants_mouse()) {
-                app_.wheel(w->dx, w->dy, shift_left_ || shift_right_, to_canvas(w->x, w->y));
+                oa4::app::wheel_event(app_, pointer_mapping(), w->dx, w->dy, w->x, w->y, shift_left_ || shift_right_);
             }
         } else if (const auto* we = std::get_if<WindowEvent>(&event)) {
             if (we->kind == WindowEvent::Kind::focus_lost) {
