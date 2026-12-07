@@ -127,6 +127,17 @@ if(OPENA4_BUILD_TESTS)
              COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>"
                      "-DMODS=${PROJECT_SOURCE_DIR}/tests/cli/mods-rejected" "-DEXPECT_RC=1"
                      -P "${PROJECT_SOURCE_DIR}/tests/cli/check_mod_quiet.cmake")
+    # `map render --full` (#170): usage and error exit without game data; the picture itself with A4_TEST_EXE and
+    # A4_TEST_MAPS (local only, SKIPPED otherwise).
+    add_test(NAME cli.map-render-full
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DREAL=OFF"
+                     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/map-render-full"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_map_render_full.cmake")
+    add_test(NAME cli.map-render-full-real
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DREAL=ON"
+                     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/map-render-full-real"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_map_render_full.cmake")
+    set_tests_properties(cli.map-render-full-real PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 300)
     add_test(NAME cli.mod-check.missing COMMAND openA4-cli mod check "${CMAKE_CURRENT_BINARY_DIR}/no-such-mod")
     set_tests_properties(cli.mod-check.missing PROPERTIES WILL_FAIL TRUE)
     # The support bundle lists the installed mods (M8.12 follow-up): the sample mods as a mods folder.
