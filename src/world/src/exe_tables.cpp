@@ -22,9 +22,8 @@ template <class... Parts>
     throw FormatError(os.str());
 }
 
-// Known build (a hash is not game data); keep in sync with data/editions/de-cd.tsv.
-constexpr std::size_t kExeSize = 463185;
-constexpr std::string_view kExeSha256 = "1348329386524602ac2cec1674147d779dcaccf302ac3d82326a8b3b3f8f1ccd";
+constexpr auto kExeSize = static_cast<std::size_t>(kSupportedExeSize);
+constexpr std::string_view kExeSha256 = kSupportedExeSha256;
 constexpr std::size_t kDsToFile = 0x64440 + 0x5E00;  // DS offset -> file offset
 
 // DGROUP offsets from maps.md. The mode table is indexed by id with base 0x35DC.
@@ -323,6 +322,10 @@ std::optional<std::string> dgroup_text(std::span<const DgroupWindow> windows, st
         return std::nullopt;
     }
     return std::nullopt;
+}
+
+bool is_supported_exe(std::span<const std::uint8_t> exe) {
+    return exe.size() == kExeSize && sha256_hex(exe) == kExeSha256;
 }
 
 GameTables read_exe_tables(const formats::ByteSource& exe) {

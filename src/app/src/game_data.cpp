@@ -10,13 +10,18 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
 
+#include "oa4/content/edition.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/core/sha256.hpp"
 #include "oa4/save/new_game.hpp"
+#include "oa4/world/exe_tables.hpp"
 #include "oa4/world/map_data.hpp"
 
 namespace oa4::app {
@@ -146,6 +151,30 @@ std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language 
         ++added;
     }
     return added;
+}
+
+std::string unsupported_exe_message(const fs::path& path, std::span<const std::uint8_t> exe) {
+    const std::string sha = sha256_hex(exe);
+    const content::EditionDb db = content::EditionDb::builtin();
+    const std::vector<const content::Edition*> known = db.find_by_exe(exe.size(), sha);
+    const std::string edition = known.empty() ? std::string{} : known.front()->name;
+    constexpr std::string_view kWhy =
+        "OpenA4 reads the game's map, rule and window tables, the mouse pointer and some texts from the program file "
+        "(_.EXE) of the German CD edition (A IV Network$, 1995) and knows where they are only in that build.";
+    if (!edition.empty()) {
+        return std::format(
+            "{} is recognised, but OpenA4 cannot play with it yet. {} In this edition's program file they lie at "
+            "other places (and its prices are scaled to its currency), so it cannot drive the game.\n\nImport the "
+            "German CD edition as well (it is then preferred): the maps that only this edition has are listed in the "
+            "new-game list too, and the remake's own menus can be set to English. docs/editions.md says what each "
+            "edition supports.\n\n(file {}, {} bytes, SHA-256 {})",
+            edition, kWhy, path.string(), exe.size(), sha);
+    }
+    return std::format(
+        "{} is not a program file OpenA4 knows ({} bytes, SHA-256 {}). {} A program file changed by the EXE patcher "
+        "(a4patch) does not work either: pass the game folder with the unpatched _.EXE or the patcher's backup "
+        "_.EXE.orig next to it, or import your own copy of the German CD edition.",
+        path.string(), exe.size(), sha, kWhy);
 }
 
 GameData discover_game_data(const viewer::DataSet& data) {

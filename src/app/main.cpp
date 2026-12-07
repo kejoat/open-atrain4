@@ -446,6 +446,11 @@ struct LoadedData {
           pname(oa4::viewer::load_messages(oa4::viewer::need_file(set, "PNAME.TXT"))) {
         const oa4::formats::FileSource src(game.exe);
         exe = src.read_vector(0, static_cast<std::size_t>(src.size()));
+        // Every reader below uses offsets of the German CD build; other editions fail here with a clear message
+        // (issue #164) instead of in the first reader.
+        if (!oa4::world::is_supported_exe(exe)) {
+            throw oa4::app::DataError(oa4::app::unsupported_exe_message(game.exe, exe));
+        }
         cursor = oa4::ui::read_cursor_from_exe(exe);
         clock_names = oa4::ui::read_clock_names_from_exe(exe);
         vehicle_texts = oa4::app::read_vehicle_texts_from_exe(exe);

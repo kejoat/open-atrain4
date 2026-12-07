@@ -10,7 +10,9 @@ import AtAGlance from '../../../components/AtAGlance.astro';
 <AtAGlance>
 - **No download or installer yet.** Ready-made setups for Windows and Linux are planned for version 1.0; until then
   you build OpenA4 from source.
-- **You need your own copy** of the original: the German CD, the US *C.E.O.* CD or the English floppy release.
+- **You need your own copy** of the original. To play, that is the **German CD** for now; the US *C.E.O.* CD and the
+  English floppy release can be imported as well and add their maps (the floppy's Como and Vancouver), but OpenA4
+  cannot play with them alone yet.
 - Three steps: **build**, **import** your copy once, **play**.
 </AtAGlance>
 
@@ -37,12 +39,16 @@ A source can be a CD image (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `
 with an installed game. Every file is checked first; if something is missing or modified, **nothing is copied** and
 the message names the files. Sources are only read, never changed, and everything runs offline.
 
-| Edition | Import |
-| --- | --- |
-| *A IV Network$*, German CD (the reference) | yes |
-| *C.E.O.*, US CD | yes |
-| *A IV Network$*, English floppy | yes; brings the extra maps Como and Vancouver |
-| US standalone install, French CD, English floppy v1.122 | recognised, not importable yet |
+| Edition | Import | Play |
+| --- | --- | --- |
+| *A IV Network$*, German CD (the reference) | yes | yes |
+| *C.E.O.*, US CD | yes | together with the German CD (adds its maps) |
+| *A IV Network$*, English floppy | yes | together with the German CD (adds the extra maps Como and Vancouver) |
+| US standalone install, French CD, English floppy v1.122 | recognised, not importable yet | no |
+
+Only the German CD can drive the game so far: OpenA4 reads the game's tables from its program file, and the other
+editions keep them elsewhere. Imported alone, they do not start; the game then says which edition it found and asks
+for the German CD.
 
 An installed game alone is not enough for a CD edition (maps, videos and music stay on the CD): add the CD or its
 image as a second source. Details: [installer guide](https://github.com/kejoat/open-atrain4/blob/main/docs/installer.md).

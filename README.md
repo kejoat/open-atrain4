@@ -13,8 +13,9 @@
 
 OpenA4 is a free, open-source remake of the 1995 railway-tycoon game **A-Train IV** (*A IV Network$*, US title
 *C.E.O.*, Artdink/Infogrames) that runs natively on current Windows and Linux PCs, in widescreen and at any resolution.
-It contains no game data: you need **your own copy of the original** (the German CD, the US *C.E.O.* CD or the English
-floppy release) and import it once. **Classic mode** plays exactly like the original; **Modern mode** adds optional
+It contains no game data: you need **your own copy of the original** and import it once. To play, that is the
+**German CD** for now; the US *C.E.O.* CD and the English floppy release can be imported as well and add their maps
+(the floppy's Como and Vancouver), but OpenA4 cannot play with them alone yet. **Classic mode** plays exactly like the original; **Modern mode** adds optional
 extras and easy modding. The project is released under the AGPL-3.0 (see [License](#license)).
 
 Full guide, game manual and modding docs (English and German): <https://kejoat.github.io/open-atrain4/>

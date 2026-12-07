@@ -5,8 +5,10 @@
 // Works on an imported data folder (docs/installer.md: <root>/editions/<id>/files/HD/..., .../files/MAPnn) and on a
 // plain game folder (e.g. a DOSBox install). Nothing is ever written there.
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -49,6 +51,12 @@ struct GameData {
 
 // Throws DataError when A4.FMT, a required file, the executable or every map is missing.
 [[nodiscard]] GameData discover_game_data(const viewer::DataSet& data);
+
+// The game reads its tables, cursor and some texts at fixed offsets of the German CD's `_.EXE`
+// (world::is_supported_exe). For any other file (`exe` read from `path`) this says why the game cannot start and what
+// helps, in words for the player: another edition (named, issue #164), a patched or changed German executable, or an
+// unknown file.
+[[nodiscard]] std::string unsupported_exe_message(const std::filesystem::path& path, std::span<const std::uint8_t> exe);
 
 // Mod maps (M8.5): checks every map of `scan` like the original's loader would need it (the 13 map files with their
 // exact sizes, then the map validator world::MapData) and appends the good ones to `game.maps` after the original

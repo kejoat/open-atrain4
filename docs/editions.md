@@ -166,6 +166,16 @@ Findings:
 10. Small "changed" functions with a 1-4 line difference (about half of the changed list) are mostly function
     boundary artefacts of the analysis, not behavioural changes.
 
+## What OpenA4 supports per edition (issue #164)
+
+OpenA4 reads the game's tables (map view, buildings, transport, city, satellite map), the cursor, the clock names and
+the vehicle texts at fixed offsets of the German CD build (`world::is_supported_exe`), so **only `de-cd` can drive the
+game**. `us-cd-ceo` and `en-floppy-a` can be imported (their files are verified and stored like the CD's) and, with
+`de-cd` imported as well, add their own maps to the new-game list (floppy: Como, Vancouver; US CD: its own Berlin,
+Paris and London scenarios); their texts, rules and prices are not used. Imported alone they do not start: the game
+shows a message naming the edition and asking for the German CD (see [installer.md](installer.md)). Mapping the
+tables of the other builds (other data-segment layout, money scaled per currency, see "Code" below) is open work.
+
 ## Candidate options (ADR 0011: differences become options, vanilla stays German CD)
 
 1. **Economy scale / currency profile** (DM, USD x2/3, GBP x0.4, FRF x4). Needs a decision: the remake should keep

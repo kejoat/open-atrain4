@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "../content/fake_edition.hpp"
+#include "oa4/world/exe_tables.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 using namespace oa4::test;
@@ -115,4 +116,22 @@ TEST_CASE("first run: stage texts and importable editions", "[app][first-run]") 
     for (const auto& e : editions) {
         CHECK_THAT(e, !ContainsSubstring("us-ceo-netplay"));  // exe-only: recognised, not importable
     }
+}
+
+TEST_CASE("first run: an import without the German CD says the game cannot be played with it yet (#164)",
+          "[app][first-run]") {
+    oa4::content::EditionDb db;
+    oa4::content::Edition floppy{.id = "en-floppy-a", .name = "English floppy", .exe_sha256 = std::string(64, '0')};
+    oa4::content::Edition cd{
+        .id = "de-cd", .name = "German CD", .exe_sha256 = std::string{oa4::world::kSupportedExeSha256}};
+    db.add(floppy);
+    db.add(cd);
+    oa4::content::ImportResult r;
+    r.status = ImportStatus::ok;
+    r.available = {"en-floppy-a"};
+    CHECK_THAT(joined(oa4::app::describe_import(r, db, false, Language::en)),
+               ContainsSubstring("cannot play with this edition alone yet"));
+    CHECK_THAT(joined(oa4::app::describe_import(r, db, false, Language::de)), ContainsSubstring("deutsche CD-Ausgabe"));
+    r.available = {"de-cd", "en-floppy-a"};
+    CHECK_THAT(joined(oa4::app::describe_import(r, db, false, Language::en)), !ContainsSubstring("cannot play"));
 }

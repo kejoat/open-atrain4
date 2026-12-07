@@ -54,12 +54,21 @@ You need one supported edition of the original as a **source**:
 
 Supported editions (recognised by the SHA-256 of the game program `_.EXE`):
 
-| Edition id | Edition | Import |
-|---|---|---|
-| `de-cd` | A IV Network$, German CD (reference) | yes |
-| `us-cd-ceo` | C.E.O., US CD | yes |
-| `en-floppy-a` | A IV Network$, English floppy (build A) | yes |
-| `us-ceo-netplay`, `fr-cd`, `en-floppy-v1122` | US standalone install, French CD, English floppy v1.122 | recognised only (file list not recorded yet) |
+| Edition id | Edition | Import | Play |
+|---|---|---|---|
+| `de-cd` | A IV Network$, German CD (reference) | yes | yes |
+| `us-cd-ceo` | C.E.O., US CD | yes | only together with `de-cd` (adds its maps) |
+| `en-floppy-a` | A IV Network$, English floppy (build A) | yes | only together with `de-cd` (adds Como and Vancouver) |
+| `us-ceo-netplay`, `fr-cd`, `en-floppy-v1122` | US standalone install, French CD, English floppy v1.122 | recognised only (file list not recorded yet) | no |
+
+**Why only the German CD plays (issue #164):** the game reads its map, rule and window tables, the mouse pointer and
+some texts at fixed offsets of the German CD's `_.EXE` (`world::is_supported_exe`, `src/world/src/exe_tables.cpp`).
+The other builds hold the same tables at other offsets and with prices scaled to their currency
+([editions.md](editions.md) "Code"), and those offsets are not mapped yet. An import without the German CD succeeds,
+but the import screen notes that the game cannot be played with it alone, and starting the game shows a message that
+names the edition and what to import (`app::unsupported_exe_message`) instead of failing in the first table reader.
+The German CD is always the preferred edition when it is imported (manifest `priority` 10), so its program file and
+texts drive the game and the other editions add their maps.
 
 Import without a window (scripts, sandbox tests; the import screen calls the same importer):
 
