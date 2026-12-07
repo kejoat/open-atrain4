@@ -1071,8 +1071,28 @@ mode's pick (`top_level`, 3.8.5b) and the cell c = (x, ys + 2 L):
    (`CityState::demolish_used`, `"remake_extras": ["demolish"]` in `OPENA4.JSON`).
 3. **Anything else** refuses without changing anything: a building of the tools' kinds the player does not own and the
    extra cannot buy (multi-cell, factories, landmarks of the map) with the remove click's own message −9 (0x14, 0x2E)
-   (without the original's quirk of booking first: the tool never runs the click on them); ground, track, stations,
-   bus stops, water with (0x14, 0x28). Track, stations and the Super Projects stay with their own tools.
+   (without the original's quirk of booking first: the tool never runs the click on them); ground and water with
+   (0x14, 0x28).
+
+**Every other object (issue #119).** The tool picks its command with `sim::cmd::plan_demolish` (`demolish.hpp`):
+a building found by `city::demolish_target` (own, town, or refused with −9) wins when its level is at least the level
+of the highest transport object at the cursor; otherwise, from min(view, 11) down (with the above-ground view only
+down to the cell's ground level, so tunnels are reached from the underground view), the first level of the cell
+(x, ys + 2L) with a station cell (`platform_lookup`), a bus stop record, or a track piece decides:
+
+- station: `station_tool` remove (bus 0) of that station, type = its size class, cursor = its anchor two steps back
+  along the row direction, view = its level (the station tool's price, booking and stage 1);
+- bus stop: `station_tool` remove (bus 1) on the stop's cell;
+- slope piece (kind 4 / 8): `track_slope` remove (road for kind 8) on the cell;
+- any other piece: `track_drag` remove with `steps` 0 of the tools that remove its kind (as the editor's demolish:
+  rail and rail bridge for kinds 1 / 9, rail and road for crossings, road and road bridge, monorail, the tunnel tools),
+  directions 0…7 (axis tools 1, 3, 5, 7); the first drag whose free run changes the cell's piece is taken (the start
+  rule a = d, b = none of 3.8.2: one connection goes, a straight piece as a whole without touching its neighbours, a
+  tunnel along its axis).
+
+The chosen command is validated like any click (price, cash, the tool's refusals and messages) and issued as it is;
+nothing is marked remake-only. A track piece no drag can change (a vehicle on it, a Super Project line) refuses with
+the first candidate's message, or (0x14, 0x28). The Super Projects keep their own tools.
 
 `city::demolish_target` is the same search without the click (the tool's outline, ghost footprint and price);
 `free` (the ghost's free run) skips the cash test and the booking. *Design choices decided by Claude, pending owner

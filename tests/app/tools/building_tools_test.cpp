@@ -213,6 +213,7 @@ public:
     std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect clip) override { paints.push_back(clip); }
     const sim::GameState* game_state() override { return &world.state; }
+    const tr::Network* network() override { return &world.net; }
 
     // The ghost preview (remake extra P2, #78) like the game's: commands and network changes on copies, drawn by the
     // test painter; no palette, so the ghost is the dither (refused: kGhostRefusedInk on the odd pixels).
@@ -1097,4 +1098,33 @@ TEST_CASE("variant key: R and Shift+R cycle the variants of the building tool, t
     ctx.modern = false;
     key(false);
     CHECK(ctx.at(icon(0).x, icon(0).y) == kGreen);
+}
+
+TEST_CASE("demolish tool: own track goes one piece per click, a foreign building shows the not-ours message (#119)",
+          "[app][tools][g2c][demolish]") {
+    ToolContext ctx;
+    ctx.world.lay({40, 40}, 5, 3, 0x41);
+    const tr::Cell mid = ctx.world.step({40, 40}, 5);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(kGround.x + 4, kGround.y, 3, 0xAA));  // a park nobody owns
+    REQUIRE(ctx.open("tool_demolish"));
+    ctx.move(cell_point(mid));
+    CHECK(map_changed(ctx) > 0);  // the piece's outline
+    ctx.click(cell_point(mid));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.issued.front());
+    REQUIRE(drag != nullptr);
+    CHECK(drag->remove == 1);
+    CHECK(ctx.messages.empty());
+    CHECK(ctx.world.piece(mid.x, mid.y) == tr::kNoSprite);
+    CHECK(ctx.world.piece(40, 40) == 0x41);
+
+    // The park: the remove click's message (0x14, 0x2E), nothing issued, nothing changed.
+    const auto before = ctx.world.snapshot();
+    ctx.move(cell_point({kGround.x + 4, kGround.y}));
+    CHECK(price_ink_columns(ctx, kDemolishPriceRow) == 1);  // the dash
+    ctx.click(cell_point({kGround.x + 4, kGround.y}));
+    CHECK(ctx.issued.size() == 1);
+    REQUIRE(ctx.messages.size() == 1);
+    CHECK(ctx.messages.front() == "20/46");
+    CHECK(ctx.world.snapshot() == before);
 }

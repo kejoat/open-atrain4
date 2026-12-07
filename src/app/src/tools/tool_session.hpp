@@ -15,6 +15,7 @@
 #include "ghost.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/render/geometry.hpp"
+#include "oa4/sim/commands/demolish.hpp"
 #include "oa4/sim/commands/execute.hpp"
 
 namespace oa4::app::tools {
@@ -160,6 +161,12 @@ protected:
     // The level the window's view shows (DS:0x0ED4 + offset; 15 = above ground).
     [[nodiscard]] std::int32_t view_level(WindowContext& ctx) const;
     [[nodiscard]] std::optional<ScreenCell> cursor_cell() const noexcept { return cursor_; }
+    // What a removal at `cell` would take away and the command that does it (sim::cmd::plan_demolish with the view's
+    // level, validated through ctx.check); an empty plan without a game.
+    [[nodiscard]] sim::cmd::DemolishPlan removal_plan(WindowContext& ctx, ScreenCell cell,
+                                                      sim::cmd::DemolishScope scope) const;
+    // The plan's map cells as screen cells (for show_outline / show_ghost).
+    [[nodiscard]] static std::vector<ScreenCell> plan_cells(const sim::cmd::DemolishPlan& plan);
 
 private:
     [[nodiscard]] std::optional<ScreenCell> cell_at(WindowContext& ctx, render::Point p) const;

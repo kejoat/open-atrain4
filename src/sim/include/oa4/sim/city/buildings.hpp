@@ -152,6 +152,10 @@ BuildingResult building_sketch(City& city, GameState& state, const BuildingReque
 
 // --- remake tool ABREISSEN / DEMOLISH (transport.md 3.8.5h; issue #81) ---
 
+// The remove click's status code for a building the player does not own (3.8.5d: no subsidiary at the cell, message
+// (0x14, 0x2E)); the demolish tool refuses such a building with it.
+inline constexpr int kRemoveNotOwned = -9;
+
 // What the general demolish tool does at the cursor (screen cell x, ys at the view level; the building's level is the
 // top occupied level there, the remove mode's pick).
 enum class DemolishTarget : std::uint8_t {

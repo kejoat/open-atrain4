@@ -161,14 +161,17 @@ used). Missing files are named in an error window and in the log; nothing is eve
   build tool is open the object appears semi-transparent at the cursor, red with the reason in a small box when the
   click would be refused; in remove mode what would disappear is highlighted; in a large station's window, resting
   the mouse on VERGR / VERKL shows the platforms the stage adds or takes away. Display only.
-- **Abreißen / Demolish** (tool 27, issue #81, not in a Classic run): one tool for every building, in the
+- **Abreißen / Demolish** (tool 27, issues #81 / #119, not in a Classic run): one tool for every object, in the
   Symbolleiste under the right column's PROJEKT label and as the last row of the BAUEN text menu (on a 640 × 480
   canvas the text menu has no room for it; the Symbolleiste cell is always there). The player's own buildings go with
   their own tool's ENTFERNEN rules and price, also when the mouse is on any cell of a factory or the airport; a town
   building (hotel, shop, house, office tower of the city) is bought out at its market value and removed, the same price
   as *Überbauen*, and the game is then marked remake-only. The tool window's price box shows the price before the
   click (also when the cash is short), Bauvorschau tints the building green or red; a refusal shows the original's
-  message on the click. Track, stations and the Super Projects keep their own tools
+  message on the click. Own track, roads, bridges and monorail go one connection per click (a straight piece as a
+  whole), tunnels as a whole from the underground view, stations, bus stops and slopes as a whole, each with its own
+  tool's rules, price and messages; a building of the map that cannot be bought shows *Dieses Gebäude gehört nicht der
+  AIV-Gruppe*. Only the Super Projects keep their own tools
   ([`spec/ui.md`](spec/ui.md) 16.7, [`spec/transport.md`](spec/transport.md) 3.8.5h).
 - **Mouse** (game window): **wheel on the map zooms** around the pointer, up = zoom in (full size), down = zoom out
   (the original's half size); Optionen → Mausrad → SCROLLEN makes it scroll instead (Shift + wheel: sideways). The

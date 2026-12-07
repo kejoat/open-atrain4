@@ -1,10 +1,11 @@
-// The remake's demolish tool 27 (issue #81, Modern only; ui.md 16.7, transport.md 3.8.5h): one tool for every
-// building. Its window is built by the remake in the style of the building tools' windows (title bar and the white
-// price box at (16, 16)); the original has no such window. The cursor cell shows the outline of the building it would
-// take away, its price in the box ("-" where it refuses, the price also when the cash is short, like #78) and, with
-// BAUVORSCHAU, the building tinted green (it goes) or red (refused). A click issues building_demolish: the player's
-// own building is removed with its tool's ENTFERNEN rules and price, a town building is bought out and removed at the
-// build-over price. Refusals show the original's message on the click.
+// The remake's demolish tool 27 (issues #81, #119, Modern only; ui.md 16.7, transport.md 3.8.5h): one tool for every
+// object. Its window is built by the remake in the style of the building tools' windows (title bar and the white price
+// box at (16, 16)); the original has no such window. The cursor cell shows the outline of what a click would take away
+// (sim::cmd::plan_demolish: a building, a station, a bus stop, a slope or one connection of a track piece), its price
+// in the box ("-" where it refuses, the price also when the cash is short, like #78) and, with BAUVORSCHAU, the object
+// tinted green (it goes) or red (refused). A click issues the object's own remove command (building_demolish for
+// buildings: the player's own with its tool's ENTFERNEN rules, a town building bought out); refusals show the
+// original's message of that tool.
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -15,7 +16,6 @@
 #include "building_tools.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/core/log.hpp"
-#include "oa4/sim/city/buildings.hpp"
 
 namespace oa4::app::tools {
 namespace {
@@ -61,7 +61,17 @@ protected:
     }
 
     void on_press(WindowContext& ctx, ScreenCell cell) override {
-        build(ctx, command(ctx, cell));
+        const sim::cmd::DemolishPlan plan = removal_plan(ctx, cell, sim::cmd::DemolishScope::everything);
+        if (plan.command) {
+            build(ctx, *plan.command);
+        } else {
+            OA4_LOG_INFO("app", "demolish tool at ({}, {}): nothing to remove ({}; message {:#x}, {:#x})", cell.x,
+                         cell.ys, sim::cmd::reason_name(plan.result.reason), plan.result.message_a,
+                         plan.result.message_b);
+            if (plan.result.message_a != 0 || plan.result.message_b != 0) {
+                ctx.message(plan.result.message_a, plan.result.message_b);
+            }
+        }
         on_cursor(ctx, cursor_cell());
     }
 
@@ -71,38 +81,25 @@ protected:
             show_price_or_dash(ctx, std::nullopt);
             return;
         }
-        const sim::cmd::BuildingDemolish cmd = command(ctx, *cell);
-        const std::vector<ScreenCell> cells = target_cells(ctx, cmd);
+        const sim::cmd::DemolishPlan plan = removal_plan(ctx, *cell, sim::cmd::DemolishScope::everything);
+        std::vector<ScreenCell> cells = plan_cells(plan);
+        if (cells.empty()) {
+            cells.push_back(*cell);
+        }
         show_outline(ctx, cells);
-        const sim::cmd::Result r = ctx.check(cmd);
         // The price also when the cash is short: the figure the player needs (as the build-over total, #78).
-        const bool priced = r.ok() || r.reason == sim::cmd::Reason::cannot_afford;
-        show_price_or_dash(ctx, priced ? std::optional<std::int32_t>{r.amount} : std::nullopt);
-        show_ghost(ctx, cmd, true, cells);
+        const bool priced = plan.command &&
+                            (plan.result.ok() || plan.result.reason == sim::cmd::Reason::cannot_afford) &&
+                            (plan.result.ok() || plan.result.amount > 0);
+        show_price_or_dash(ctx, priced ? std::optional<std::int32_t>{plan.result.amount} : std::nullopt);
+        const sim::cmd::Command ghost = plan.command
+                                            ? *plan.command
+                                            : sim::cmd::Command{sim::cmd::BuildingDemolish{
+                                                  .x = cell->x, .ys = cell->ys, .view_level = view_level(ctx)}};
+        show_ghost(ctx, ghost, true, cells);
     }
 
 private:
-    [[nodiscard]] sim::cmd::BuildingDemolish command(WindowContext& ctx, ScreenCell cell) const {
-        return {.x = cell.x, .ys = cell.ys, .view_level = view_level(ctx)};
-    }
-
-    // The screen cells of the building the click would take away (the cursor cell when there is none).
-    static std::vector<ScreenCell> target_cells(WindowContext& ctx, const sim::cmd::BuildingDemolish& c) {
-        const sim::city::City* city = ctx.city_model();
-        const sim::GameState* state = ctx.game_state();
-        std::vector<ScreenCell> out;
-        if (city != nullptr && state != nullptr && city->net != nullptr) {
-            const sim::city::DemolishResult t = sim::city::demolish_target(*city, *state, c.x, c.ys, c.view_level);
-            for (const sim::transport::Cell m : t.cells) {
-                out.push_back({.x = m.x, .ys = m.y - 2 * t.level});
-            }
-        }
-        if (out.empty()) {
-            out.push_back({.x = c.x, .ys = c.ys});
-        }
-        return out;
-    }
-
     std::int32_t id_;
 };
 

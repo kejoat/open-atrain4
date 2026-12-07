@@ -7,6 +7,7 @@ openA4_add_module(sim
         src/bank.cpp
         src/clock.cpp
         src/commands/command.cpp
+        src/commands/demolish.cpp
         src/commands/execute.cpp
         src/economy.cpp
         src/game_state.cpp

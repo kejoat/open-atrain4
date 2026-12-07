@@ -242,6 +242,26 @@ void MapToolWindow::close(WindowContext& ctx) {
     close_fmt_windows(ctx);
 }
 
+sim::cmd::DemolishPlan MapToolWindow::removal_plan(WindowContext& ctx, ScreenCell cell,
+                                                   sim::cmd::DemolishScope scope) const {
+    const sim::transport::Network* net = ctx.network();
+    const sim::GameState* state = ctx.game_state();
+    if (net == nullptr || state == nullptr) {
+        return {};
+    }
+    return sim::cmd::plan_demolish(*net, ctx.city_model(), *state, cell.x, cell.ys, view_level(ctx), scope,
+                                   [&ctx](const sim::cmd::Command& c) { return ctx.check(c); });
+}
+
+std::vector<ScreenCell> MapToolWindow::plan_cells(const sim::cmd::DemolishPlan& plan) {
+    std::vector<ScreenCell> out;
+    out.reserve(plan.cells.size());
+    for (const sim::transport::Cell c : plan.cells) {
+        out.push_back({.x = c.x, .ys = c.y - 2 * plan.level});
+    }
+    return out;
+}
+
 std::int32_t MapToolWindow::view_level(WindowContext& ctx) const {
     const std::optional<render::MapViewport> view = ctx.map_viewport();
     return view ? view->deepest_level : 15;

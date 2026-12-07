@@ -2036,7 +2036,8 @@ original after picking a type without building.
 
 ### 16.7 Remake tool 27: ABREISSEN / DEMOLISH (issue #81, Modern only) *(remake; decided by Claude for the owner's request 2026-12-06)*
 
-One tool that removes any building, instead of opening the building's own tool and switching to ENTFERNEN. Not in
+One tool that removes any object (#119: also track, roads, stations, bus stops, tunnels, bridges and slopes), instead
+of opening the object's own tool and switching to ENTFERNEN. Not in
 the original: a Classic run (`--classic`, the title's KLASSISCH) shows neither
 entry, so the vanilla screens stay pixel-identical.
 
@@ -2053,14 +2054,23 @@ entry, so the vanilla screens stay pixel-identical.
 - **Window** (no `A4.FMT` record; built in code like an `A4.FMT` window, id 157): 112 × 62 at (16, 16), the title bar
   `D` (6, 9, 99, 20) with ABREISSEN / DEMOLISH and the white price box `D` (6, 33, 99, 20). No mode buttons; Esc / a
   right click ends it like every tool.
-- **Cursor.** The outline of the building the click would take away (all its cells, also when the mouse is on any
-  cell of a multi-cell building; the cursor cell where there is none). The price box shows the price: the building's
-  own ENTFERNEN price for the player's building, purchase + removal for a town building (transport.md 3.8.5h), also
-  when the cash is short (as the build-over total, #78); `-` where the click would be refused. With BAUVORSCHAU the
-  building is tinted **green** (`GhostStyle::remove_ok`: what goes) or **red** (refused: the free run's picture, or the
-  footprint where even that has none). Refusals show the original's message only on the click (no hover box, #77).
-- **Click**: command `building_demolish {x, ys, view_level}` (transport.md 3.8.5h). Track, stations and the Super
-  Projects stay with their own tools.
+- **Cursor.** What the click would take away is chosen by `sim::cmd::plan_demolish` (transport.md 3.8.5h): the
+  topmost object at the cursor, a building, a station (all its cells), a bus stop, a slope or one connection of a
+  track piece. Its outline (all cells of a building or station, also when the mouse is on any of its cells; the cursor
+  cell where there is nothing); the price box shows the price of the object's own remove click: the building's own
+  ENTFERNEN price for the player's building, purchase + removal for a town building, the station / bus-stop tool's
+  removal price, the slope's, the track drag's (one cell: its land part); also when the cash is short (as the
+  build-over total, #78; the track drag reports no price on a cash refusal and shows `-`); `-` where the click would be
+  refused. With BAUVORSCHAU the object is tinted **green** (`GhostStyle::remove_ok`: what goes) or **red** (refused:
+  the free run's picture, or the footprint where even that has none). Refusals show the message of that object's own
+  tool only on the click (no hover box, #77): a building the player does not own and the tool cannot buy
+  (multi-cell, factories, landmarks) the remove click's (0x14, 0x2E) *Dieses Gebäude gehört nicht der AIV-Gruppe*,
+  ground and water (0x14, 0x28).
+- **Click**: the plan's command, the object's own tool in remove mode with its rules, price, booking and messages:
+  `building_demolish {x, ys, view_level}` for buildings, `station_tool` with `remove` 1 (bus 0 / 1) for a station or
+  bus stop, `track_slope` remove for a slope, `track_drag` remove with `steps` 0 for a track, road, bridge or monorail
+  piece (one connection: a straight goes whole without touching its neighbours, a switch loses one branch) and for a
+  tunnel (the whole tunnel along its axis, from the underground view only). The Super Projects keep their own tools.
 
 Code: `src/app/src/tools/demolish_tool.cpp` (window, cursor, price, ghost), `src/app/src/windows/left_panel.cpp`
 (BAUEN row), `ui::left_panel_hits` / `ui::draw_left_panels` (quick cell), `WindowContext::demolish_tool()` and

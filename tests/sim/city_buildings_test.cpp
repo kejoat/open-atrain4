@@ -8,6 +8,7 @@
 #include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/land.hpp"
 #include "oa4/sim/city/trading.hpp"
+#include "oa4/sim/commands/demolish.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/transport/super_project.hpp"
 
@@ -1134,4 +1135,142 @@ TEST_CASE("demolish: track, ground, stations, other kinds and short cash refuse 
     CHECK(poor.amount > 1'000);  // the price, shown in the box also on a cash refusal
     CHECK(w.snapshot() == poor_snap);
     CHECK_FALSE(w.c.state.demolish_used);
+}
+
+// --- the demolish plan: every object with its own tool's remove click (issue #119) and the build tools' hover (#117)
+
+namespace {
+
+cmd::DemolishPlan plan_at(BuildingWorld& w, cmd::Controls& controls, tr::Cell c,
+                          cmd::DemolishScope scope = cmd::DemolishScope::everything) {
+    const cmd::Target t = demolish_target(w, controls);
+    return cmd::plan_demolish(w.net, &w.c, w.state, c.x, c.y - 2 * kLevel, 15, scope,
+                              [&t](const cmd::Command& command) { return cmd::validate(command, t); });
+}
+
+}  // namespace
+
+TEST_CASE("demolish plan: a straight rail piece goes alone with the rail tool's one-cell remove drag",
+          "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    w.lay({40, 40}, 5, 3, 0x41);
+    const tr::Cell mid = w.step({40, 40}, 5);
+    const tr::Cell end = w.step({40, 40}, 5, 2);
+    const cmd::DemolishPlan plan = plan_at(w, controls, mid);
+    CHECK(plan.kind == cmd::DemolishKind::track);
+    CHECK(plan.level == kLevel);
+    CHECK_FALSE(plan.own);
+    REQUIRE(plan.ok());
+    const auto* drag = std::get_if<cmd::TrackDrag>(&*plan.command);
+    REQUIRE(drag != nullptr);
+    CHECK(drag->tool == static_cast<std::int32_t>(tr::TrackTool::rail));
+    CHECK(drag->remove == 1);
+    CHECK(drag->steps == 0);
+    const std::int32_t cash = w.state.cash;
+    const cmd::Result r = cmd::apply(*plan.command, demolish_target(w, controls));
+    REQUIRE(r.ok());
+    CHECK(r.amount == plan.result.amount);
+    CHECK(w.state.cash == cash - r.amount);
+    CHECK(w.piece(mid.x, mid.y) == tr::kNoSprite);
+    CHECK(w.piece(40, 40) == 0x41);  // the neighbours keep their pieces
+    CHECK(w.piece(end.x, end.y) == 0x41);
+    // The build tools' hover offers no track.
+    CHECK(plan_at(w, controls, {40, 40}, cmd::DemolishScope::own_buildings).kind == cmd::DemolishKind::none);
+}
+
+TEST_CASE("demolish plan: a road piece goes with the road tool", "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    w.lay({50, 50}, 3, 2, 0x8D);
+    const cmd::DemolishPlan plan = plan_at(w, controls, {50, 50});
+    REQUIRE(plan.ok());
+    const auto* drag = std::get_if<cmd::TrackDrag>(&*plan.command);
+    REQUIRE(drag != nullptr);
+    CHECK(drag->tool == static_cast<std::int32_t>(tr::TrackTool::road));
+    REQUIRE(cmd::apply(*plan.command, demolish_target(w, controls)).ok());
+    CHECK(w.piece(50, 50) == tr::kNoSprite);
+    const tr::Cell next = w.step({50, 50}, 3);
+    CHECK(w.piece(next.x, next.y) == 0x8D);
+}
+
+TEST_CASE("demolish plan: a station goes from any of its cells, a bus stop from its cell",
+          "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    w.lay(w.step({70, 70}, 7), 5, 5, 0x41);
+    REQUIRE(cmd::apply(
+                cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 70, .ys = 70 - 2 * kLevel, .view_level = 15}, t)
+                .ok());
+    REQUIRE(w.net.stations.active(0));
+    // A cell of the track row, two cells along the station from the building row's first cell.
+    const tr::Cell track_cell = w.step(w.step({70, 70}, 7), 5, 2);
+    const cmd::DemolishPlan plan = plan_at(w, controls, track_cell);
+    CHECK(plan.kind == cmd::DemolishKind::station);
+    CHECK(plan.own);
+    CHECK(plan.cells.size() >= 10);  // the building row and the track row
+    REQUIRE(plan.ok());
+    const auto* station = std::get_if<cmd::StationTool>(&*plan.command);
+    REQUIRE(station != nullptr);
+    CHECK(station->remove == 1);
+    CHECK(station->bus == 0);
+    CHECK(plan_at(w, controls, {70, 70}, cmd::DemolishScope::own_buildings).kind == cmd::DemolishKind::station);
+    const std::int32_t cash = w.state.cash;
+    const cmd::Result r = cmd::apply(*plan.command, t);
+    REQUIRE(r.ok());
+    CHECK(w.state.cash == cash - plan.result.amount);
+    CHECK_FALSE(w.net.stations.active(0));
+
+    // A bus stop: a road straight on the track row (cursor + c, c = 1 for type 0).
+    const tr::Cell stop{90, 90};
+    w.lay(w.step(stop, 1), 3, 1, 0x8C);
+    REQUIRE(cmd::apply(
+                cmd::StationTool{
+                    .bus = 1, .type = 0, .remove = 0, .x = stop.x, .ys = stop.y - 2 * kLevel, .view_level = 15},
+                t)
+                .ok());
+    REQUIRE(w.net.bus_stops.active(0));
+    const cmd::DemolishPlan bus = plan_at(w, controls, stop);
+    CHECK(bus.kind == cmd::DemolishKind::bus_stop);
+    REQUIRE(bus.ok());
+    REQUIRE(cmd::apply(*bus.command, t).ok());
+    CHECK_FALSE(w.net.bus_stops.active(0));
+}
+
+TEST_CASE("demolish plan: buildings, refusals and the own-buildings scope", "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    w.pile(42, 40);
+    REQUIRE(w.place(12, 0, 40, 40).ok());
+    city_building(w, 60, 60, 0xF1);                            // a town hotel: bought out
+    REQUIRE(w.net.map.set_cell_sprite(90, 90, kLevel, 0xAA));  // an amusement park nobody owns
+
+    const cmd::DemolishPlan own = plan_at(w, controls, {40, 40});
+    CHECK(own.kind == cmd::DemolishKind::building);
+    CHECK(own.own);
+    REQUIRE(own.ok());
+    CHECK(std::holds_alternative<cmd::BuildingDemolish>(*own.command));
+    CHECK(plan_at(w, controls, {40, 40}, cmd::DemolishScope::own_buildings).ok());
+
+    const cmd::DemolishPlan town = plan_at(w, controls, {60, 60});
+    CHECK(town.kind == cmd::DemolishKind::building);
+    CHECK_FALSE(town.own);
+    CHECK(town.command.has_value());
+    CHECK(plan_at(w, controls, {60, 60}, cmd::DemolishScope::own_buildings).kind == cmd::DemolishKind::none);
+
+    // Not the player's and not for sale: the remove click's "not ours" message, no command.
+    const cmd::DemolishPlan park = plan_at(w, controls, {90, 90});
+    CHECK(park.kind == cmd::DemolishKind::building);
+    CHECK_FALSE(park.command.has_value());
+    CHECK(park.result.message_a == 0x14);
+    CHECK(park.result.message_b == 0x2E);
+    CHECK(plan_at(w, controls, {90, 90}, cmd::DemolishScope::own_buildings).kind == cmd::DemolishKind::none);
+
+    // Plain ground: nothing, the original's (0x14, 0x28).
+    const cmd::DemolishPlan ground = plan_at(w, controls, {100, 100});
+    CHECK(ground.kind == cmd::DemolishKind::none);
+    CHECK_FALSE(ground.command.has_value());
+    CHECK(ground.result.message_a == 0x14);
+    CHECK(ground.result.message_b == 0x28);
 }
