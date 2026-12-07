@@ -500,8 +500,9 @@ closed (no loans), `0x2547` = loan-rate surcharge +5 points (cleared weekly when
 ### 13.3 Hook points for the remake's rule options (plan.md §4)
 
 The original has no economy rule options; the remake's options map to these points: *bank/exchange always open* →
-skip the office-hours and day-type refusals (9.1); *no tax* → skip the June-1 subtraction (8); *monthly payment* /
-*cash floor* → extra booking at day 1 / clamp before `check_game_end`; *higher loan limit* → the 7/10 factor (9.2).
+skip the office-hours and day-type refusals (9.1); *no tax* → skip the June-1 subtraction (8); *monthly payment* →
+extra booking at day 1; *start capital* → the new game's cash (12, once at the start); *higher loan limit* → the 7/10
+factor (9.2).
 In vanilla mode all of them are off. Their ids (`tweak.*`) and the `fix.*` option of each quirk in section 14 are
 listed in [`../modding/rules.md`](../modding/rules.md).
 

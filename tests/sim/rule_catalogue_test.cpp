@@ -64,9 +64,9 @@ TEST_CASE("parse_option and set_option check ids, kinds and ranges", "[sim][rule
     CHECK(error.find("outside") != std::string::npos);
     CHECK_FALSE(parse_option(r, "fix.nothing", &error));
     CHECK_FALSE(parse_option(r, "tweak.no_tax=maybe", &error));
-    CHECK_FALSE(parse_option(r, "tweak.cash_floor.amount=x", &error));
-    CHECK_FALSE(set_option(r, "tweak.cash_floor.amount", true, &error));
-    CHECK_FALSE(set_option_number(r, "tweak.cash_floor", 5, &error));
+    CHECK_FALSE(parse_option(r, "tweak.start_capital.amount=x", &error));
+    CHECK_FALSE(set_option(r, "tweak.start_capital.amount", true, &error));
+    CHECK_FALSE(set_option_number(r, "tweak.start_capital", 5, &error));
     // A parameter counts only while its switch is on.
     CHECK(r.vanilla());
     r.tweak.monthly_payment = true;

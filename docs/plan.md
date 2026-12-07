@@ -67,7 +67,7 @@ The original is 640×480 with square pixels, so no aspect correction is needed.
 ## 4. Mods, options and vanilla
 
 1. **Rule options (built in):** an own in-game menu with the owner's tweaks as individually selectable options:
-   bank/stock exchange always open, no tax, monthly payment, cash floor, later e.g. higher loan limit. All **off by
+   bank/stock exchange always open, no tax, monthly payment, start capital, later e.g. higher loan limit. All **off by
    default**, chosen per new game, stored in the save and shown as "modified rules".
 2. **Data mods:** a folder or zip in `mods/` with a `mod.json` manifest (id, version, author, dependencies,
    conflicts). Mods can change rule values (validated against a published schema), replace graphics/sounds/texts and

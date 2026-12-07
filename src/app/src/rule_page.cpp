@@ -77,8 +77,8 @@ constexpr std::array kLabels{
     Label{"tweak.no_tax", "Keine Steuer", "No tax"},
     Label{"tweak.monthly_payment", "Monatliche Zahlung", "Monthly payment"},
     Label{"tweak.monthly_payment.amount", "Betrag", "Amount"},
-    Label{"tweak.cash_floor", "Mindestkasse", "Cash floor"},
-    Label{"tweak.cash_floor.amount", "Betrag", "Amount"},
+    Label{"tweak.start_capital", "Startkapital", "Start capital"},
+    Label{"tweak.start_capital.amount", "Betrag", "Amount"},
     Label{"tweak.higher_loan_limit", "Höherer Kreditrahmen", "Higher loan limit"},
     Label{"tweak.higher_loan_limit.percent", "Prozent der Aktiva", "Percent of assets"},
     Label{"tweak.real_time_rng", "Echtzeit-Zufall", "Real-time random"},
@@ -372,16 +372,16 @@ constexpr std::array kDetails{
            "übernimmt, Esc verwirft. Gespeichert wird in Einheiten zu 10 DM.",
            "The monthly amount in DM. Type digits, backspace deletes; Enter keeps the value, Esc drops it. It is "
            "stored in units of 10 DM."},
-    Detail{"tweak.cash_floor",
-           "ORIGINAL: Die Kasse kann beliebig tief sinken, auch bis zum verlorenen Spiel.\n"
-           "ÄNDERUNG: Liegt die Kasse zu jeder vollen Stunde unter dem Mindestbetrag, wird sie vor der "
-           "Spielende-Prüfung darauf angehoben.",
-           "ORIGINAL: The cash can sink without limit, up to a lost game.\n"
-           "TWEAK: Cash below the floor is raised to it at every full hour, before the game-end check."},
-    Detail{"tweak.cash_floor.amount",
-           "Der Mindestbetrag der Kasse in DM. Tippen Sie Ziffern ein, die Rückschritt-Taste löscht; Eingabe "
-           "übernimmt, Esc verwirft.",
-           "The cash floor in DM. Type digits, backspace deletes; Enter keeps the value, Esc drops it."},
+    Detail{"tweak.start_capital",
+           "ORIGINAL: Jedes neue Spiel beginnt mit dem festen Startgeld des Spiels (oder dem der Karte).\n"
+           "ÄNDERUNG: Ein neues Spiel beginnt mit dem gewählten Betrag. Er gilt nur einmal beim Start, danach "
+           "nie wieder.",
+           "ORIGINAL: Every new game starts with the game's fixed start cash (or the map's).\n"
+           "TWEAK: A new game starts with the chosen amount. It applies once at the start, never again."},
+    Detail{"tweak.start_capital.amount",
+           "Das Startkapital in DM. Tippen Sie Ziffern ein, die Rückschritt-Taste löscht; Eingabe übernimmt, Esc "
+           "verwirft.",
+           "The start capital in DM. Type digits, backspace deletes; Enter keeps the value, Esc drops it."},
     Detail{"tweak.higher_loan_limit",
            "ORIGINAL: Der Kreditrahmen beträgt 7/10 der Aktiva abzüglich der Kredite.\n"
            "ÄNDERUNG: Der Rahmen ergibt sich aus einem Prozentsatz der Aktiva abzüglich der Kredite.",

@@ -28,9 +28,10 @@ menu pages *Patches* (every `fix.*` option on its own switch, with *Fix all* / *
 them read-only in a running game (owner decision D2). Each row has an info button "I" on its left (keyboard: "N" / "B" pick the row, "I" opens it) with a longer explanation in German or English: what the original does and what the option changes (texts in `src/app/src/rule_page.cpp`; a test requires one per option and language). Mods get a separate entry later. The choice is remembered in the settings file `openA4.json` (`"rules"`, by id) as the default of the next new game, together with `"fixes_profile"` (`all` / `none` / `custom`): with `all`, every fix is on at load, also one a later version adds.
 
 - **Saves:** `OPENA4.JSON` stores the options by id under `"options"`: every switch that is on as `"<id>": true`, the
-  number of a tweak that is on as `"<id>": <number>` (e.g. `"tweak.cash_floor.amount": 10000000`). `"vanilla"` is
+  number of a tweak that is on as `"<id>": <number>` (e.g. `"tweak.start_capital.amount": 12500000`). `"vanilla"` is
   `false` when any option is on. Loading a save uses the options stored with it; the version-1 names
-  `bank_always_open` / `no_tax` are still read.
+  `bank_always_open` / `no_tax` are still read. The retired `tweak.cash_floor` (replaced by `tweak.start_capital`,
+  #137) is dropped with a log line, in saves and in `openA4.json`.
 - **Effective rules hash:** SHA-256 of the catalogue version, every key with its value and every active option
   (`"rules_hash"` in `OPENA4.JSON`). With no options and no mods it equals the vanilla hash of your EXE; a load with
   other rules logs a warning.
@@ -206,8 +207,8 @@ rule catalogue version 2, 1482 keys
 | `tweak.no_tax` | tweak | economy.md 8, 13.3 | the 1 June tax payment is skipped |
 | `tweak.monthly_payment` | tweak | economy.md 13.3 | a fixed amount is added to cash on day 1 of every month at 0:00 (no income booking, not taxed) |
 | `tweak.monthly_payment.amount` | number 1..100000000 (with `tweak.monthly_payment`) | economy.md 13.3 | amount in units of 10 DM |
-| `tweak.cash_floor` | tweak | economy.md 11, 13.3 | cash below the floor is raised to it at every full hour before the game-end check |
-| `tweak.cash_floor.amount` | number 1..1000000000 (with `tweak.cash_floor`) | economy.md 11, 13.3 | floor in units of 10 DM |
+| `tweak.start_capital` | tweak | economy.md 12, 13.3 | a new game starts with this cash instead of the original's start cash (applied once at the start, never during play) |
+| `tweak.start_capital.amount` | number 1..1000000000 (with `tweak.start_capital`) | economy.md 12, 13.3 | start cash in units of 10 DM |
 | `tweak.higher_loan_limit` | tweak | economy.md 9.2, 13.3 | the loan limit is AKTIVA x percent / 100 - loans instead of x 7 / 10 |
 | `tweak.higher_loan_limit.percent` | number 1..1000 (with `tweak.higher_loan_limit`) | economy.md 9.2 | percent of AKTIVA |
 | `tweak.real_time_rng` | tweak | rng.md; ADR 0014 | random numbers use the original's real-time term (BIOS clock) instead of the nominal clock: runs are not reproducible |

@@ -55,8 +55,7 @@ void hourly(GameState& state, World& world, Rng& rng, Events& events, const Rule
 // tweak.monthly_payment pays its amount at the start of day 1.
 void daily(GameState& state, World& world, Events& events, const RuleOptions& rules = {});
 
-// check_game_end (11): win >= 1.9e9, lose cash <= 0 or year overflow, else the cash milestones. tweak.cash_floor raises
-// the cash to its floor first.
+// check_game_end (11): win >= 1.9e9, lose cash <= 0 or year overflow, else the cash milestones.
 [[nodiscard]] Outcome check_game_end(GameState& state, Events& events, const RuleOptions& rules = {});
 
 // New game (12) after the map's AV values are in `state` (A-IV price, phase, held shares, weekday and the clock as

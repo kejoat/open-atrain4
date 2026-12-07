@@ -83,10 +83,12 @@ struct TweakOptions {
     bool no_tax = false;            // skip the 1 June tax payment (8)
     bool monthly_payment = false;   // pay monthly_payment_amount on day 1 at 0:00 (cash only, no income booking)
     std::int32_t monthly_payment_amount = 5'000'000;  // units (50 million DM)
-    bool cash_floor = false;                      // cash below cash_floor_amount is raised before the game-end check
-    std::int32_t cash_floor_amount = 10'000'000;  // units (100 million DM)
-    bool higher_loan_limit = false;               // loan limit = AKTIVA x loan_limit_percent / 100 - loans (9.2)
-    std::int32_t loan_limit_percent = 100;        // vanilla: 70
+    // A new game starts with start_capital_amount in cash instead of the original's (economy.md 12, 13.3; issue #137):
+    // applied once at the start, never during play.
+    bool start_capital = false;
+    std::int32_t start_capital_amount = 12'500'000;  // units (125 million DM, the original's start cash)
+    bool higher_loan_limit = false;                  // loan limit = AKTIVA x loan_limit_percent / 100 - loans (9.2)
+    std::int32_t loan_limit_percent = 100;           // vanilla: 70
     bool real_time_rng = false;  // the original's real-time random term instead of the nominal clock (ADR 0014)
     // Weekly share volumes (and the outside investor's A-IV purchase) with a 32-bit product: 4..9 % of the shares as
     // intended, so the investor buys about 3x as fast in a slump (city-and-market.md 4.5).

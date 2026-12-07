@@ -372,6 +372,11 @@ sim::RuleOptions options_from_json(const Json& json, std::vector<std::string>* p
         if (id == "bank_always_open" || id == "no_tax") {
             id = "tweak." + id;  // version-1 names
         }
+        if (id == "tweak.cash_floor" || id == "tweak.cash_floor.amount") {
+            // Retired (issue #137, replaced by tweak.start_capital): the game loads without it.
+            OA4_LOG_INFO("save", "OPENA4.JSON options: the retired rule option '{}' is dropped", id);
+            continue;
+        }
         const sim::OptionInfo* info = sim::find_option(id);
         if (info == nullptr) {
             problem(std::format("unknown rule option '{}' (written by a newer release?) is ignored", id));

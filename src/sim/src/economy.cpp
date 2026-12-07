@@ -448,10 +448,6 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
 }
 
 Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
-    if (rules.tweak.cash_floor && s.cash < rules.tweak.cash_floor_amount) {
-        OA4_LOG_DEBUG("sim", "tweak.cash_floor: cash {} raised to {}", s.cash, rules.tweak.cash_floor_amount);
-        s.cash = rules.tweak.cash_floor_amount;
-    }
     OA4_LOG_SCOPE("check_game_end", "cash={} level={} year_overflow={}", s.cash, s.milestone_level, s.year_overflow);
     if (s.cash >= rules.params.win_cash) {
         OA4_LOG_INFO("sim", "game won: cash {} units", s.cash);
@@ -508,6 +504,11 @@ void start_new_game(GameState& s, World& world, Events& events, const NewGameMap
         }
     }
     s.cash = map.start_cash.value_or(rules.params.newgame_cash);
+    if (rules.tweak.start_capital) {  // once, at the start only (issue #137)
+        OA4_LOG_INFO("sim", "tweak.start_capital: start cash {} units instead of {}", rules.tweak.start_capital_amount,
+                     s.cash);
+        s.cash = rules.tweak.start_capital_amount;
+    }
     s.stammkapital = map.stammkapital / divisor;
     s.profit = map.profit / divisor;
     s.loans = map.loans / divisor;

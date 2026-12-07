@@ -291,11 +291,25 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.extras.smooth_scrolling = true;
     CHECK(s.rules.vanilla());  // a fresh install: every fix and tweak off
     s.rules.fix.no_self_block = true;
-    s.rules.tweak.cash_floor = true;
-    s.rules.tweak.cash_floor_amount = 1234;
+    s.rules.tweak.start_capital = true;
+    s.rules.tweak.start_capital_amount = 1234;
     REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     CHECK(found);
+    {
+        // The retired cash floor (#137) becomes no rule and is not written again.
+        std::ofstream old(dir / "floor.json");
+        old << R"({"rules": {"tweak.cash_floor": true, "tweak.cash_floor.amount": 5, "tweak.no_tax": true}})";
+    }
+    const app::Settings floor = app::load_settings(dir / "floor.json", found);
+    CHECK(floor.rules.tweak.no_tax);
+    CHECK_FALSE(floor.rules.tweak.start_capital);
+    REQUIRE(app::save_settings(dir / "floor.json", floor, nullptr));
+    {
+        std::ifstream in(dir / "floor.json");
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        CHECK(text.find("cash_floor") == std::string::npos);
+    }
     {
         std::ofstream bad(dir / "bad.json");
         bad << "{ nope";

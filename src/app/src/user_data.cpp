@@ -270,6 +270,12 @@ Settings load_settings(const fs::path& file, bool& found) {
             }
         }
         if (const save::Json* r = j.find("rules"); r != nullptr && r->is_object()) {
+            if (r->find("tweak.cash_floor") != nullptr || r->find("tweak.cash_floor.amount") != nullptr) {
+                // Retired (issue #137): not written again, so this happens once.
+                OA4_LOG_INFO("app",
+                             "settings: the retired rule tweak.cash_floor (Mindestkasse) is dropped; see "
+                             "tweak.start_capital");
+            }
             for (const sim::OptionInfo& info : sim::option_catalogue()) {
                 const save::Json* v = r->find(info.id);
                 if (v == nullptr) {

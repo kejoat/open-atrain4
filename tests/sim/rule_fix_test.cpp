@@ -782,16 +782,23 @@ TEST_CASE("tweak.monthly_payment: cash on day 1, not booked as income", "[sim][r
     }
 }
 
-TEST_CASE("tweak.cash_floor: cash is raised before the game-end check", "[sim][rules]") {
+TEST_CASE("tweak.start_capital: the new game's cash, once; never during play (#137)", "[sim][rules]") {
     for (const bool on : {false, true}) {
         RuleOptions r;
-        r.tweak.cash_floor = on;
-        r.tweak.cash_floor_amount = 1'000;
+        r.tweak.start_capital = on;
+        r.tweak.start_capital_amount = 4'321;
         GameState s;
         Events ev;
+        economy::start_new_game(s, null_world(), ev, {.scenario = 1}, r);
+        CHECK(s.cash == (on ? 4'321 : r.params.newgame_cash));
+        // A map's own start cash gives way to the tweak too.
+        GameState m;
+        economy::start_new_game(m, null_world(), ev, {.scenario = 1, .start_cash = 777}, r);
+        CHECK(m.cash == (on ? 4'321 : 777));
+        // During play nothing raises the cash again: below zero the game is lost as in the original.
         s.cash = -5;
-        CHECK(economy::check_game_end(s, ev, r) == (on ? Outcome::running : Outcome::lost));
-        CHECK(s.cash == (on ? 1'000 : -5));
+        CHECK(economy::check_game_end(s, ev, r) == Outcome::lost);
+        CHECK(s.cash == -5);
     }
 }
 
