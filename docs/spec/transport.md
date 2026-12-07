@@ -857,6 +857,24 @@ in direction 3; the pieces are read in this order. Ids below 0xA8 (the ski slope
 classes 4, 5, 6. It is set only once the build-mode level test passed (L ≥ 0) and, in remove mode, only by classes
 4…6: the remove click of the other classes uses the area left by the last build-mode validation (state, not saved).
 
+**Why class 0 snaps, and no free placement** *(code; verified 2026-12-07, headless DOSBox, Berlin)* **[new 2026-12-07,
+#195]**: the building tools move a class-0 building to the grid of its footprint; they never refuse a mouse cell for
+its alignment. With VERGNÜGUNG (2 × 2) the six mouse cells tried gave two clicked cells, both with even diagonal
+coordinates u, v (`6a1a:7B5A` / `7B58`, the x / ys the click `2282:000a` reads, equal the snapped `76D4` / `76CE`); the
+1 × 1 HOTEL on the same mouse cells gave six different cells. The reason is the map format: a class-0 building stores
+only its id in each of its cells (no anchor, no piece number, in the save as on the live map), and the map view picks
+the piece from the map position modulo the footprint (`152e:2b36`, maps.md "Sprite selection"). Placed off the grid,
+the same cells would show the pieces cyclically shifted, and the turnover (city-and-market.md 3.2) would find the wrong
+piece at the subsidiary cell and pay nothing. A Modern switch for free placement is therefore **not** safe *(decided by
+Claude, issue #195)*: (1) AV.DAT has no field for the offset, so the original would draw such a save broken and pay no
+turnover, which a `remake_extras` mark cannot prevent; (2) the remake's own renderer, turnover and `footprint_cells`
+(the multi-cell buy-out of #22 and the demolish tool, which find a building by its anchor on the grid) share the rule,
+and two off-grid buildings of the same id side by side could no longer be told apart. Free placement would need a
+remake-only per-cell piece layer (saved beside AV.DAT) read by the map view, the turnover, `footprint_cells`, demolish
+and the editor, plus a fallback for the original; that is a design task of its own, not a rules switch. Classes 1, 2
+and 7 (single cells, towers, factories, the airport, the tool-15 objects whose cells hold their pieces) already follow
+the mouse cell.
+
 **3.8.5b Validation.** Cursor screen cell (x, ys), view level as in 3.8.2. The cursor cell is the mouse cell snapped
 to the tool's size (ui.md 16.3, `1e54:0818`): the class-0 buildings move in steps of their footprint, so their anchor
 always holds the first piece of the map view's position rule (maps.md); every other class keeps the mouse cell. The
