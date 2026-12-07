@@ -239,6 +239,7 @@ public:
             app_.dispatch(code);
         }
     }
+    [[nodiscard]] bool remove_key_held() override { return !app_.settings_.extras.classic_canvas && app_.ctrl_held_; }
     std::optional<render::MapViewport> map_viewport() override {
         if (app_.screen_ != Screen::map) {
             return std::nullopt;

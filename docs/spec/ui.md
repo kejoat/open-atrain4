@@ -2086,6 +2086,27 @@ Code: `src/app/src/tools/demolish_tool.cpp` (window, cursor, price, ghost), `src
 `MapFrameState::demolish_tool` (Modern). Tests: `tests/app/tools/building_tools_test.cpp` `[demolish]`,
 `tests/app/windows/left_panel_test.cpp` `[demolish]`.
 
+### 16.8 Remake: hold Ctrl for the remove mode (issue #120, Modern only) *(remake; decided by Claude for the owner's request 2026-12-07)*
+
+While a Ctrl key (left or right) is held, a build tool works in its remove mode; releasing it returns to the mode the
+buttons were set to. Tools: rail, road, tunnel, bridge and monorail with their slope variants, station, bus stop and
+the building tools 10…18, 22, 23 (`MapToolWindow::ctrl_removes`). Not the land tool (its second mode sells land), the
+vehicle tools or the demolish tool. The stored mode byte (`DS:0x1002 + k`, `tools::tool_mode`) is not changed:
+`remove_mode()` is the byte or the held key.
+
+- **At once.** Pressing or releasing Ctrl redraws the tool's state without a mouse move (`MapToolWindow::on_poll`):
+  the green mode button moves (`mode_button()`, 0x3E8 / 0x3E9), then the tool's `on_mode` runs as for a click on the
+  button (a drag line in progress is dropped) and draws the cursor cell again: outline, price and the BAUVORSCHAU ghost
+  of the removal. A click while Ctrl is held issues the tool's remove command.
+- **Keys** (`main.cpp`, scancodes 224 / 228, `GameApp::set_ctrl_held`): only the held state is new; the key still
+  reaches the game as before, so Ctrl-S (satellite) works, and while it is held for it the tool shows its remove mode.
+  The game has no other Ctrl shortcut and the wheel ignores Ctrl; Ctrl + wheel (working level) belongs to the map
+  editor, which has its own input. A focus loss counts as released. `WindowContext::remove_key_held()` is false in a
+  Classic run (`--classic`), so the vanilla tools are unchanged.
+
+Code: `src/app/src/tools/tool_session.*`, the tools' `ctrl_removes`. Tests: `tests/app/tools/building_tools_test.cpp`
+`[ctrl]`.
+
 ## 17. System-menu windows in `A4.FMT` look **[new 2026-12-05]**
 
 Package G10 (2026-12-05): Optionen, Spieltakt, Pause Prog., Beenden, the text input and the BMP export window run on

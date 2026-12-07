@@ -173,6 +173,9 @@ used). Missing files are named in an error window and in the log; nothing is eve
   tool's rules, price and messages; a building of the map that cannot be bought shows *Dieses Gebäude gehört nicht der
   AIV-Gruppe*. Only the Super Projects keep their own tools
   ([`spec/ui.md`](spec/ui.md) 16.7, [`spec/transport.md`](spec/transport.md) 3.8.5h).
+- **Ctrl = remove** (issue #120, not in a Classic run): while Ctrl is held, the track, road, tunnel, bridge, monorail,
+  station, bus-stop and building tools work in ENTFERNEN mode (the green button, the outline, the price and the build
+  preview switch at once); releasing it builds again. The land tool keeps buying ([`spec/ui.md`](spec/ui.md) 16.8).
 - **Mouse** (game window): **wheel on the map zooms** around the pointer, up = zoom in (full size), down = zoom out
   (the original's half size); Optionen → Mausrad → SCROLLEN makes it scroll instead (Shift + wheel: sideways). The
   zoom is off in the Classic canvas, which keeps the original's view. **Wheel in a window** with a scrolling list

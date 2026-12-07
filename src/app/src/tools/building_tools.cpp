@@ -180,7 +180,7 @@ protected:
     void draw_state(WindowContext& ctx) override {
         locate_price_box(ctx);
         // Hook 1822:0d9a (2282:1618, 2282:166e): mode buttons, the variant icon / storey rows, the group buttons.
-        mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
+        mark_buttons(ctx, mode_button(), 0, 1);
         const int count = variant_count(tool());
         if (tool() == kTowerTool) {
             if (rows_group_ != tower_group()) {  // 2282:361e: only when the group changed (DS:0x382E)
@@ -226,6 +226,7 @@ protected:
     }
 
     void on_mode(WindowContext& ctx) override { on_cursor(ctx, cursor_cell()); }
+    [[nodiscard]] bool ctrl_removes() const noexcept override { return true; }
 
     // Window 48's hook first resets DS:0x382E, so a fresh window gets its row pictures.
     void on_window_drawn(WindowContext& /*ctx*/) override { rows_group_ = -1; }

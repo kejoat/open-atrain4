@@ -57,7 +57,7 @@ protected:
     }
 
     void draw_state(WindowContext& ctx) override {
-        mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
+        mark_buttons(ctx, mode_button(), 0, 1);
         mark_buttons(ctx, static_cast<std::uint16_t>(kFirstIcon + type_of(bus())), kFirstIconEntry,
                      kFirstIconEntry + kTypes - 1);
     }
@@ -75,6 +75,7 @@ protected:
     }
 
     void on_mode(WindowContext& ctx) override { on_cursor(ctx, cursor_cell()); }
+    [[nodiscard]] bool ctrl_removes() const noexcept override { return true; }
 
     void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
         if (!cell) {

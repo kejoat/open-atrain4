@@ -885,6 +885,8 @@ private:
                 // The key-up of a Shift released in another window never arrives.
                 shift_left_ = shift_right_ = false;
                 app_.set_shift_held(false);
+                ctrl_left_ = ctrl_right_ = false;
+                app_.set_ctrl_held(false);
             } else if (we->kind == WindowEvent::Kind::focus_gained) {
                 focused_ = true;
             }
@@ -899,6 +901,11 @@ private:
 
     void handle_key(const oa4::platform::KeyEvent& key, oa4::platform::Window& window) {
         constexpr oa4::platform::Keycode kF1 = 0x4000003A;
+        if (key.scancode == oa4::viewer::kScancodeLeftCtrl || key.scancode == oa4::viewer::kScancodeRightCtrl) {
+            // Only the held state is new (#120); the key goes on to the game as before (Ctrl-S and the like).
+            (key.scancode == oa4::viewer::kScancodeLeftCtrl ? ctrl_left_ : ctrl_right_) = key.down;
+            app_.set_ctrl_held(ctrl_left_ || ctrl_right_);
+        }
         if (key.scancode == oa4::viewer::kScancodeLeftShift) {
             shift_left_ = key.down;
             app_.set_shift_held(shift_left_ || shift_right_);
@@ -983,6 +990,8 @@ private:
     bool focused_ = true;
     bool shift_left_ = false;
     bool shift_right_ = false;
+    bool ctrl_left_ = false;
+    bool ctrl_right_ = false;
 };
 
 // The map editor (M9.3) on the player's data, or on the built-in preview graphics without --data.

@@ -171,6 +171,9 @@ public:
     // A click on a left menu entry while a tool window was open (that window is closed already): handled like a click
     // on the map screen (toggle a sub-menu, open the tool).
     virtual void menu_click(std::uint16_t /*code*/) {}
+    // Modern: a Ctrl key is held, so the build tools work in remove mode until it is released (#120). Classic and test
+    // fakes: false.
+    [[nodiscard]] virtual bool remove_key_held() { return false; }
     // The executable's tables (satellite colours of the Spielinfo maps); null without them.
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
     // The screen palette as shown now (the file and bank of the date and hour, or a window's own); null without game

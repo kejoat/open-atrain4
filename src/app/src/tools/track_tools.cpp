@@ -102,7 +102,7 @@ protected:
 
     void draw_state(WindowContext& ctx) override {
         // Hook 454e:21c2: mode buttons, variant icons, the slope price.
-        mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
+        mark_buttons(ctx, mode_button(), 0, 1);
         if (tool() == 20 || tool() == 21) {
             mark_buttons(ctx, static_cast<std::uint16_t>(kFirstIcon + variant_of(tool())), 2, 3);
         }
@@ -215,6 +215,7 @@ protected:
 
 private:
     [[nodiscard]] bool drag_follows_mouse() const noexcept override { return start_.has_value(); }
+    [[nodiscard]] bool ctrl_removes() const noexcept override { return true; }
     [[nodiscard]] bool slope_tool() const noexcept { return tool() == 0 || tool() == 5; }
     [[nodiscard]] int slope_variant() const noexcept { return slope_tool() ? variant_of(tool()) : 0; }
 

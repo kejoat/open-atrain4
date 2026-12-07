@@ -176,6 +176,8 @@ public:
     }
     [[nodiscard]] const sim::city::City* city_model() override { return &world.c; }
     [[nodiscard]] bool build_over_held() override { return build_over; }
+    [[nodiscard]] bool remove_key_held() override { return ctrl; }
+    bool ctrl = false;        // Modern with Ctrl held (#120)
     bool build_over = false;  // the Optionen extra is on and Shift is held
     // Better menus (#114): the menu's right edge and one menu cell (a hit box over the left strip, event 0x82).
     [[nodiscard]] bool better_menus() override { return better; }
@@ -1127,4 +1129,58 @@ TEST_CASE("demolish tool: own track goes one piece per click, a foreign building
     REQUIRE(ctx.messages.size() == 1);
     CHECK(ctx.messages.front() == "20/46");
     CHECK(ctx.world.snapshot() == before);
+}
+
+TEST_CASE("building tools: holding Ctrl is the remove mode at once, releasing it builds again (#120)",
+          "[app][tools][g2c][ctrl]") {
+    ToolContext ctx;
+    own_hotel(ctx);
+    BuildingWorld vanilla;  // the price of the hotel tool's own ENTFERNEN
+    vanilla.pile(42, 40);
+    cmd::Controls controls;
+    const cmd::Target vt{.state = &vanilla.state,
+                         .rules = &vanilla.rules,
+                         .net = &vanilla.net,
+                         .city = &vanilla.c,
+                         .controls = &controls};
+    REQUIRE(cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 40, .ys = 34, .view_level = 15}, vt).ok());
+    const cmd::Result removal =
+        cmd::validate(cmd::BuildingRemove{.tool = 12, .variant = 0, .x = 40, .ys = 34, .view_level = 15}, vt);
+    REQUIRE(removal.ok());
+
+    open_hotel(ctx);
+    ctx.move(cell_point({40, 40}));
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
+    CHECK(price_ink_columns(ctx, kPriceRow) == 1);  // building on the hotel is refused: the dash
+    // Ctrl down, the mouse resting: ENTFERNEN turns green, the price is the removal's.
+    ctx.ctrl = true;
+    ctx.run();
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGreen);
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGrey);
+    CHECK(price_ink_columns(ctx, kPriceRow) == digit_cells(removal.amount));
+    CHECK(app::tools::tool_mode(12) == 0);  // the stored mode byte stays BAUEN
+    // A click while it is held removes with the hotel tool's ENTFERNEN.
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::holds_alternative<cmd::BuildingRemove>(ctx.issued.front()));
+    CHECK(ctx.world.sprite(40, 40) == 1);
+    // Released: BAUEN again at once.
+    ctx.ctrl = false;
+    ctx.run();
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGrey);
+    ctx.click(cell_point(kGround));
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(std::holds_alternative<cmd::BuildingPlace>(ctx.issued.back()));
+}
+
+TEST_CASE("land tool: Ctrl does not switch it to selling (#120)", "[app][tools][g2c][ctrl]") {
+    ToolContext ctx;
+    REQUIRE(ctx.open("tool_land"));
+    const render::Point buy{16 + 6 + 25, 16 + 126 + 10};
+    ctx.click(buy);
+    ctx.ctrl = true;
+    ctx.move({300, 40});
+    CHECK(app::tools::tool_mode(19) == 0);
+    CHECK(ctx.at(buy.x, buy.y) == kGreen);  // KAUF stays green
 }

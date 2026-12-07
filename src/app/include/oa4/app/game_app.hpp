@@ -183,6 +183,8 @@ public:
     void wheel(float dx, float dy, bool shift, render::Point at = {});
     // A Shift key is held (the building tools' build-over extra reads it at the click and the price preview).
     void set_shift_held(bool held) noexcept { shift_held_ = held; }
+    // A Ctrl key is held (Modern: the build tools work in remove mode while it is, #120).
+    void set_ctrl_held(bool held) noexcept { ctrl_held_ = held; }
     void drag_begin(render::Point canvas);
     void drag_move(render::Point canvas);
     void drag_end();
@@ -538,6 +540,7 @@ private:
     bool started_ = false;
     bool quit_ = false;
     bool shift_held_ = false;
+    bool ctrl_held_ = false;
     bool editor_requested_ = false;
     bool classic_restart_requested_ = false;
     bool full_redraw_ = false;

@@ -174,6 +174,7 @@ Step MapToolWindow::open(WindowContext& ctx) {
     } else {
         OA4_LOG_WARN("app", "tool {}: no map view; only the window's buttons work", tool_);
     }
+    remove_held_ = ctrl_removes() && ctx.remove_key_held();
     on_window_drawn(ctx);
     draw_state(ctx);
     cursor_ = cell_at(ctx, ctx.desktop().input().position());
@@ -220,6 +221,17 @@ Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
 void MapToolWindow::on_poll(WindowContext& ctx) {
     const ui::InputRouter& in = ctx.desktop().input();
     const std::optional<ScreenCell> cell = cell_at(ctx, in.position());
+    // Pressing or releasing Ctrl switches the mode at once: the green mode button, the ghost and the price follow
+    // without a mouse move (#120), like a click on the mode button but without changing the stored mode byte.
+    if (const bool held = ctrl_removes() && ctx.remove_key_held(); held != remove_held_) {
+        remove_held_ = held;
+        OA4_LOG_DEBUG("app", "tool {}: Ctrl {}: {} mode", tool_, held ? "held" : "released",
+                      remove_mode() ? "remove" : "build");
+        cursor_ = cell;
+        build_over_ = ctx.build_over_held();
+        draw_state(ctx);
+        on_mode(ctx);  // the tools' on_mode draws the cursor cell again
+    }
     // Pressing or releasing Shift with the build-over extra on changes the command under a resting mouse (#78).
     const bool over = ctx.build_over_held();
     if (cell != cursor_ || over != build_over_) {

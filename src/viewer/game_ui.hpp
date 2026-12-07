@@ -19,6 +19,9 @@ namespace oa4::viewer {
 // SDL scancodes of the shift keys (USB HID usage ids); only right Shift scrolls the map (ui.md 4.2).
 inline constexpr platform::Scancode kScancodeLeftShift = 225;
 inline constexpr platform::Scancode kScancodeRightShift = 229;
+// ... and of the Ctrl keys: held in a build tool, the tool works in remove mode (Modern, #120).
+inline constexpr platform::Scancode kScancodeLeftCtrl = 224;
+inline constexpr platform::Scancode kScancodeRightCtrl = 228;
 
 // Pictures of a data folder by name, loaded on first use and cached.
 class GamePictures final : public ui::PictureSource {

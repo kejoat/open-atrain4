@@ -81,7 +81,8 @@ public:
     [[nodiscard]] bool passes_menu_clicks() const noexcept override { return dx_ > 0; }
 
     [[nodiscard]] int tool() const noexcept { return tool_; }
-    [[nodiscard]] bool remove_mode() const noexcept { return tool_mode(tool_) == 1; }
+    // The tool's mode byte, or - in a tool that allows it - a held Ctrl (Modern, #120).
+    [[nodiscard]] bool remove_mode() const noexcept { return tool_mode(tool_) == 1 || remove_held_; }
 
 protected:
     // Draws the tool window at origin() (16 + dx, 16): A4.FMT window k + 30; the remake's own tools build theirs.
@@ -113,6 +114,14 @@ protected:
     // True while a drag line follows the mouse: the end cell is then picked over the whole map view, also under the
     // tool window and the side panels (capture 2026-12-06, #61), not only in the part right of the window.
     [[nodiscard]] virtual bool drag_follows_mouse() const noexcept { return false; }
+    // A held Ctrl puts the tool in remove mode (WindowContext::remove_key_held, #120): the build tools with ENTFERNEN
+    // (track, road, tunnel, bridge, monorail and their slopes, stations, bus stops, buildings). Not the land tool (its
+    // second mode sells land), the vehicle tools or the demolish tool.
+    [[nodiscard]] virtual bool ctrl_removes() const noexcept { return false; }
+    // The mode button that shows the current mode green (0x3E8 build, 0x3E9 remove; a held Ctrl counts).
+    [[nodiscard]] std::uint16_t mode_button() const noexcept {
+        return static_cast<std::uint16_t>(remove_mode() ? kRemoveButton : kBuildButton);
+    }
 
     // Footprint outline on the map (XOR, ui.md 16.3): replaces the current one; an empty list erases it. It also
     // takes the ghost preview away (show_ghost draws the new one).
@@ -194,6 +203,7 @@ private:
     std::int32_t price_dy_ = 2;
     std::optional<ScreenCell> cursor_{};
     bool build_over_ = false;     // WindowContext::build_over_held() at the last on_cursor
+    bool remove_held_ = false;    // Ctrl held in a tool that allows it (#120)
     bool green_removal_ = false;  // set_green_removal
     bool pressed_ = false;        // a press on the map was reported and the button is still down
     bool button_held_ = false;    // the same for a button of the window
