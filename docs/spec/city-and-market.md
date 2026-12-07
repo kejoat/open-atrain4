@@ -718,7 +718,11 @@ Random states covered the start trends 0, 1 and 3…11, P up to 65,535, B from t
 
 ### 4.4 Other trend writers
 
-Stock window event 0x40 sets t = 8 (`518d:06d2`; *guess: debug key*). `2696:058a` (re-initialise: P = rr(50, 2B)
+Stock window event 0x40 sets t = 8 (`518d:06d2`) **(verified: DOSBox, #225)**: with the Börse open, a key word
+0x0340 (`@`, no shift flags) put into the BIOS keyboard buffer set `DS:0x16C2` from 0 or 3 to 8 while the clock stood
+still; Shift+2 (the `@` of a US layout) left it at 0. `kbd_read` (`2965:0019`) adds the BIOS shift flags to a
+character key (ui.md 4.2), so a Shift or AltGr `@` (0x2xx / 0x8xx) never reaches the window: only keyboards with an
+unshifted `@` (the Japanese layout) can start the crash phase this way. Remake: `stock_close` field `trend_key`. `2696:058a` (re-initialise: P = rr(50, 2B)
 clamped 20…225, then 13 × (history shift + 5 daily updates)) has no caller.
 
 ### 4.5 Weekly jobs **(verified: 3,000 random states + the chained runs of 4.3)**

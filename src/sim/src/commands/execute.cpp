@@ -1042,7 +1042,16 @@ Result run(const StockOpen& /*c*/, const Target& t, bool /*free*/) {
     return out;
 }
 // 518d:0784: the 32-bit total of the holdings against the total read on opening.
+constexpr std::uint16_t kTrendKeyState = 8;  // 518d:06d2
+
 Result run(const StockClose& c, const Target& t, bool /*free*/) {
+    if (c.trend_key != 0) {
+        if (t.city == nullptr) {
+            return refuse(Reason::unavailable);
+        }
+        OA4_LOG_INFO("cmd", "stock window key 0x40: market trend {} -> {}", t.city->state.market.trend, kTrendKeyState);
+        t.city->state.market.trend = kTrendKeyState;
+    }
     std::uint32_t held = 0;
     for (const std::uint16_t h : t.state->shares_held) {
         held += h;

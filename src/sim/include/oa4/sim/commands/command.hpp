@@ -417,12 +417,17 @@ struct StockOpen {
     static void fields(Self& /*self*/, F&& /*f*/) {}
 };
 // Closing: news 0x26 when the shares held are more than 5,000 below `held_at_open` (DS:0x1ABE read on opening).
+// `trend_key` = 1: event 0x40 (an unshifted `@` key) came during the visit, which sets the market trend state
+// DS:0x16C2 to 8 (518d:06d2, city-and-market.md 4.4). The window is modal and the clock stands still, so setting it
+// at closing is the same as at the key press.
 struct StockClose {
     static constexpr std::string_view kName = "stock_close";
     std::int32_t held_at_open = 0;
+    std::int32_t trend_key = 0;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("held_at_open", s.held_at_open);
+        f("trend_key", s.trend_key);
     }
 };
 

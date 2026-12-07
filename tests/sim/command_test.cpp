@@ -74,7 +74,7 @@ std::vector<Command> samples() {
         SuperProjectOpen{.project = 0},
         make_set_name(true, "AB CD"),
         StockOpen{},
-        StockClose{.held_at_open = 6'000},
+        StockClose{.held_at_open = 6'000, .trend_key = 1},
         ScheduleStop{.slot = 31, .edit = 6, .row = 3, .value = 12, .extend = 0x02FF},
         VehicleRename{.slot = 4, .name = make_name_text("ICE EXPRESS")},
         StationRename{.bus = 1, .station = 7, .name = make_name_text("RATHAUS")},
@@ -414,6 +414,13 @@ TEST_CASE("stock window: opening check, share value recompute, news 0x26 on clos
     const Target economy_only{.state = &f.state, .rules = &f.rules};
     CHECK(apply(StockClose{.held_at_open = 0}, economy_only).ok());
     CHECK(apply(StockClose{.held_at_open = 99'999}, economy_only).reason == Reason::unavailable);
+    // #225: the '@' key during the visit (event 0x40, 518d:06d2) sets the market trend state to 8; verified in DOSBox.
+    f.c.state.market.trend = 3;
+    REQUIRE(f.run(StockClose{.held_at_open = 0}).ok());
+    CHECK(f.c.state.market.trend == 3);
+    REQUIRE(f.run(StockClose{.held_at_open = 0, .trend_key = 1}).ok());
+    CHECK(f.c.state.market.trend == 8);
+    CHECK(apply(StockClose{.held_at_open = 0, .trend_key = 1}, economy_only).reason == Reason::unavailable);
 }
 
 TEST_CASE("controls and missing models", "[sim][cmd]") {

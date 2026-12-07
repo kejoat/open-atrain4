@@ -1762,9 +1762,9 @@ written as **index 0** whatever foreground the wrapper passes, unset ones in the
   quantities `0x16CA` / `0x16C6` (written back on Esc) and the edited quantity `0xAE44`.
 
 Remake (G8, `src/app/src/windows/stock_market.cpp`): commands `stock_open` (step 1 and the recompute) and
-`stock_close` (field `held_at_open`, the news rule) keep replays identical; the trades are `shares_buy` /
-`shares_sell`. Not reproduced: the palette fade, dragging the scroll thumb, the debug event 0x40 (it would set the
-market trend to a crash), the 16-bit compare of a sell quantity above 65,535; the broker's own texts use the
+`stock_close` (fields `held_at_open`, the news rule, and `trend_key`, event 0x40 seen) keep replays identical; the
+trades are `shares_buy` / `shares_sell`. Event 0x40 is reproduced (#225, city-and-market.md 4.4): only an unshifted
+`@` key gives it, as on the original. Not reproduced: the palette fade, dragging the scroll thumb, the 16-bit compare of a sell quantity above 65,535; the broker's own texts use the
 remake's own-text message box (advisor portrait). The oracle render of windows 81 and 82 (Berlin
 snapshot) has the same layout as a capture of the original's Börse (list, scroll track, 13-week chart, INFO fields)
 *(verified: oracle + capture)*.

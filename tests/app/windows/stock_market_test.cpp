@@ -265,7 +265,7 @@ TEST_CASE("Boerse: the screen, both windows, list, marks, scroll bar and digit c
     CHECK(v.ctx.at(0, 0) == kScreen);
     CHECK(v.ctx.at(100, 200) == kScreen);
     CHECK_FALSE(v.ctx.palette.has_value());
-    CHECK(v.ctx.issued.back() == "stock_close held_at_open=0");
+    CHECK(v.ctx.issued.back() == "stock_close held_at_open=0 trend_key=0");
     CHECK(v.ctx.bounds_changes == 2);
 }
 
@@ -376,7 +376,7 @@ TEST_CASE("Boerse: sell mode, refusals, selling, remembered state and news 0x26"
     CHECK(v.ctx.messages.back() == "31/89");
     v.escape();
     // DS:0x1ABE is read before the list recomputes it: the holding set by the test was not counted yet.
-    CHECK(v.ctx.issued.back() == "stock_close held_at_open=0");
+    CHECK(v.ctx.issued.back() == "stock_close held_at_open=0 trend_key=0");
     // The next visit keeps row, company and mode.
     v.ctx.issued.clear();
     REQUIRE(v.open());
@@ -385,7 +385,19 @@ TEST_CASE("Boerse: sell mode, refusals, selling, remembered state and news 0x26"
     // Shares gone during the visit (a test shortcut for a sale): the closing command carries the opening total.
     v.state().shares_held[0] = 999;
     v.escape();
-    CHECK(v.ctx.issued.back() == "stock_close held_at_open=6000");
+    CHECK(v.ctx.issued.back() == "stock_close held_at_open=6000 trend_key=0");
+    // #225: an unshifted '@' (event 0x40) is remembered for the closing command; Shift+2 is not a plain key.
+    REQUIRE(v.open());
+    v.ctx.desk->input().key({.key = ui::Key::character, .ch = '2', .shift_left = true});
+    v.wm.update(v.ctx);
+    v.escape();
+    CHECK(v.ctx.issued.back().ends_with(" trend_key=0"));
+    REQUIRE(v.open());
+    v.ctx.desk->input().key({.key = ui::Key::character, .ch = '@'});
+    v.wm.update(v.ctx);
+    CHECK(v.wm.modal_open());
+    v.escape();
+    CHECK(v.ctx.issued.back().ends_with(" trend_key=1"));
 }
 
 TEST_CASE("Boerse: refresh after a buy redraws the quantity and values, vanilla keeps them", "[app][windows][stock]") {

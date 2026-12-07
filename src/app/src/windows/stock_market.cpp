@@ -45,6 +45,7 @@ constexpr std::uint16_t kCursorRight = 1012;
 constexpr std::uint16_t kDigitUp = 1013;
 constexpr std::uint16_t kDigitDown = 1014;
 constexpr std::uint16_t kOk = 1015;
+constexpr std::uint16_t kTrendKey = 0x40;  // '@': market trend state 8 (city-and-market.md 4.4)
 
 constexpr std::int32_t kRows = 6;
 constexpr auto kCompanies = static_cast<std::int32_t>(sim::kCompanyCount);
@@ -220,7 +221,8 @@ public:
             ctx.desktop().close_window(kScreenSave, o_.x, o_.y);
         }
         ctx.set_palette(std::nullopt);
-        const sim::cmd::Result r = ctx.issue(sim::cmd::StockClose{.held_at_open = held_at_open_});
+        const sim::cmd::Result r =
+            ctx.issue(sim::cmd::StockClose{.held_at_open = held_at_open_, .trend_key = trend_key_ ? 1 : 0});
         OA4_LOG_INFO("app", "stock exchange closed: shares held {} (at opening {}), news 0x26 {}", r.code,
                      held_at_open_, r.news ? "raised (the news picture show is not implemented yet)" : "no");
     }
@@ -243,6 +245,10 @@ public:
 private:
     void handle(WindowContext& ctx, std::uint16_t code) {
         const sim::GameState& s = ctx.session()->state();
+        if (code == kTrendKey) {
+            trend_key_ = true;  // 518d:06c6: only an unshifted '@' gives 0x40 (Shift / AltGr make it 0x2xx / 0x8xx)
+            return;
+        }
         if (code == kUp || code == kDown) {
             const std::int32_t top = code == kUp ? mem_.top - 1 : mem_.top + 1;
             if (top < 0 || top > kCompanies - kRows) {
@@ -660,6 +666,7 @@ private:
     std::int32_t field_width_ = 7;  // DS:0xA5C6
     bool picture_drawn_ = false;
     bool opened_ = false;
+    bool trend_key_ = false;  // event 0x40 came during this visit
 };
 
 }  // namespace
