@@ -4,9 +4,11 @@
 #include "oa4/core/piece_layer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -106,17 +108,41 @@ TEST_CASE("piece layer: OPENA4.JSON round trip, remake-only mark, stale cells an
     CHECK_FALSE(sc.vanilla);
     CHECK(lists_extra(sc));
 
-    // Through the files on disk.
-    const std::filesystem::path dir = test::unique_root("oa4-piece-layer") / "SAV01";
-    std::filesystem::remove_all(dir);
+    // Through the files on disk: hidden from the original (AV.DAT scenario word 0, the number in the layer object),
+    // restored for the remake.
+    const std::filesystem::path root = test::unique_root("oa4-piece-layer");
+    std::filesystem::remove_all(root);
+    set.file(save::SaveFile::av)[0] = 7;  // scenario 7
     save::IoReport report;
-    set.write(dir, save::WriteKind::save_folder, report);
+    set.write(root / "SAV01", save::WriteKind::save_folder, report);
     REQUIRE(report.ok());
-    const save::SaveSet back = save::SaveSet::read(dir, save::SetKind::save, report);
+    const auto scenario_on_disk = [](const std::filesystem::path& folder) {
+        std::ifstream in(folder / "AV.DAT", std::ios::binary);
+        std::array<char, 2> head{};
+        in.read(head.data(), 2);
+        return static_cast<unsigned>(static_cast<unsigned char>(head[0])) |
+               (static_cast<unsigned>(static_cast<unsigned char>(head[1])) << 8U);
+    };
+    CHECK(scenario_on_disk(root / "SAV01") == 0);  // the original lists the slot as empty
+    const save::SaveSet back = save::SaveSet::read(root / "SAV01", save::SetKind::save, report);
+    CHECK(back.file(save::SaveFile::av)[0] == 7);
+    REQUIRE(back.sidecar_opt().has_value());
+    CHECK(save::hides_scenario(*back.sidecar_opt()));
+    CHECK(save::hidden_scenario(*back.sidecar_opt()) == 7);
     tr::MapLayers loaded;
     REQUIRE_FALSE(save::load_map_layers(back, loaded, false).has_value());
     CHECK(loaded.pieces == m.pieces);
     CHECK(loaded.cell_sprite(b[3].x, b[3].y, kLevel) == 0xAA);
+    // Without an off-grid building nothing is hidden.
+    save::SaveSet plain(save::SetKind::save);
+    tr::MapLayers aligned;
+    aligned.recount();
+    CHECK_FALSE(save::store_map_layers(aligned, plain));
+    plain.file(save::SaveFile::av)[0] = 7;
+    plain.write(root / "SAV02", save::WriteKind::save_folder, report);
+    REQUIRE(report.ok());
+    CHECK(scenario_on_disk(root / "SAV02") == 7);
+    CHECK_FALSE((plain.has_sidecar() && save::hides_scenario(*plain.sidecar_opt())));
 
     // A cell that no longer holds a multi-cell building is dropped with a message; bad cells too.
     save::Json edited = *layer;

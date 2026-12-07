@@ -270,14 +270,14 @@ void SaveSet::read_into(const std::filesystem::path& folder, SetKind kind, IoRep
             }
         }
     }
-    // A remake-only catalogue extension (saves.md 13): AV.DAT hides the scenario number, the sidecar keeps it.
-    if (const auto ext = catalogue_extension(*this); ext && ext->scenario != 0) {
+    // A remake-only catalogue extension or piece layer (saves.md 13, 15): AV.DAT hides the scenario number, the
+    // sidecar keeps it.
+    if (const unsigned scenario = sidecar_ ? hidden_scenario(*sidecar_) : 0U; scenario != 0) {
         auto& av = file(SaveFile::av);
         if (av.size() >= 2 && av[0] == 0 && av[1] == 0) {
-            av[0] = static_cast<std::uint8_t>(ext->scenario & 0xFFU);
-            av[1] = static_cast<std::uint8_t>(ext->scenario >> 8U);
-            OA4_LOG_DEBUG("save", "'{}': remake-only catalogue ({} rows), scenario {} from the sidecar",
-                          folder.string(), ext->rows, ext->scenario);
+            av[0] = static_cast<std::uint8_t>(scenario & 0xFFU);
+            av[1] = static_cast<std::uint8_t>(scenario >> 8U);
+            OA4_LOG_DEBUG("save", "'{}': remake-only set, scenario {} from the sidecar", folder.string(), scenario);
         }
     }
     OA4_LOG_DEBUG("save", "read '{}' as {}: {} issue(s)", folder.string(), is_save_ ? "save" : "map",
@@ -299,27 +299,26 @@ void SaveSet::write(const std::filesystem::path& folder, WriteKind kind, IoRepor
     }
     const bool to_save = kind == WriteKind::save_folder;
     const std::size_t count = to_save ? kFileCount : kMapFileCount;
-    // Remake-only catalogue extension (saves.md 13): scenario word 0 in AV.DAT, so the original lists the slot as
-    // empty; the number goes into the sidecar's "catalogue" object.
+    // Remake-only catalogue extension or piece layer (saves.md 13, 15): scenario word 0 in AV.DAT, so the original
+    // lists the slot as empty and never loads it; the number goes into the sidecar's "catalogue" / "piece_layer".
     std::optional<Sidecar> sidecar = sidecar_;
     std::vector<std::uint8_t> hidden_av;
-    if (sidecar) {
-        if (const Json* ext = sidecar->unknown.find(kCatalogueKey); ext != nullptr && ext->is_object()) {
-            hidden_av = file(SaveFile::av);
-            if (hidden_av.size() >= 2) {
-                const unsigned scenario =
-                    static_cast<unsigned>(hidden_av[0]) | (static_cast<unsigned>(hidden_av[1]) << 8U);
-                hidden_av[0] = 0;
-                hidden_av[1] = 0;
-                Json patched = *ext;
-                if (scenario != 0) {
+    if (sidecar && hides_scenario(*sidecar)) {
+        hidden_av = file(SaveFile::av);
+        if (hidden_av.size() >= 2) {
+            const unsigned scenario = static_cast<unsigned>(hidden_av[0]) | (static_cast<unsigned>(hidden_av[1]) << 8U);
+            hidden_av[0] = 0;
+            hidden_av[1] = 0;
+            for (const std::string_view key : hiding_keys()) {
+                if (const Json* o = sidecar->unknown.find(key); o != nullptr && o->is_object() && scenario != 0) {
+                    Json patched = *o;
                     patched.set("scenario", Json::number(scenario));
+                    sidecar->unknown.set(std::string{key}, std::move(patched));
                 }
-                sidecar->unknown.set(std::string{kCatalogueKey}, std::move(patched));
-                sidecar->remake_only = true;
-                OA4_LOG_INFO("save", "'{}': remake-only catalogue extension, AV.DAT written with scenario 0 (was {})",
-                             folder.string(), scenario);
             }
+            sidecar->remake_only = true;
+            OA4_LOG_INFO("save", "'{}': remake-only set, AV.DAT written with scenario 0 (was {})", folder.string(),
+                         scenario);
         }
     }
     for (std::size_t i = 0; i < count; ++i) {

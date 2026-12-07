@@ -11,6 +11,7 @@
 //   save::store_map_layers(net.map, set);                   // vanilla files, or vanilla files + extension
 //   if (auto why = save::load_map_layers(set, net.map, rules.tweak.unlimited_catalogue)) throw Error(*why);
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -69,6 +70,18 @@ inline constexpr std::string_view kFreePlacementExtra = "free_building_placement
 // id (0xA8..0xBF) at its level is skipped with a message in `problems` and a warning in the log.
 [[nodiscard]] std::optional<std::string> piece_layer_from_json(const Json& json, sim::transport::MapLayers& map,
                                                                std::vector<std::string>* problems = nullptr);
+
+// --- the original's empty slot (saves.md 13, 15) ---
+//
+// A set with the catalogue extension or a piece layer is hidden from the original: SaveSet::write stores AV.DAT with
+// scenario word 0 (the original lists the slot as empty and never loads it) and records the real number as "scenario"
+// in each of these objects; SaveSet::read puts it back.
+// The OPENA4.JSON objects that hide the scenario: "catalogue" and "piece_layer".
+[[nodiscard]] std::array<std::string_view, 2> hiding_keys() noexcept;
+// The sidecar has one of them (an object).
+[[nodiscard]] bool hides_scenario(const Sidecar& sc) noexcept;
+// The scenario number one of them records (1..65535), 0 = none.
+[[nodiscard]] unsigned hidden_scenario(const Sidecar& sc) noexcept;
 
 // "<what> uses the unlimited cell catalogue (N stacks; the original holds 511) ...": the refusal text for vanilla mode.
 [[nodiscard]] std::string unlimited_refusal(std::string_view what, const CatalogueExtensionInfo& info);

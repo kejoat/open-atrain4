@@ -293,12 +293,11 @@ SlotInfo read_slot_info(const fs::path& folder) {
             info.modded = !sc.mods.empty();
             info.remake_only = sc.remake_only;
             info.vanilla = sc.vanilla && !sc.remake_only && sc.mods.empty();
-            // M9.16: a remake-only catalogue hides the scenario number from the original (AV word 0 = 0).
-            if (const save::Json* ext = sc.unknown.find(save::kCatalogueKey); ext != nullptr && !info.used) {
-                if (const save::Json* n = ext->find("scenario")) {
-                    info.scenario = static_cast<unsigned>(n->as_int(0));
-                    info.used = info.scenario != 0;
-                }
+            // M9.16, #195: a remake-only catalogue or piece layer hides the scenario number from the original (AV
+            // word 0 = 0).
+            if (!info.used) {
+                info.scenario = save::hidden_scenario(sc);
+                info.used = info.scenario != 0;
             }
         } catch (const std::exception& e) {
             OA4_LOG_DEBUG("app", "{}: OPENA4.JSON not readable for the slot list: {}", folder.string(), e.what());

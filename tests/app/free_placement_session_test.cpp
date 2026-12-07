@@ -4,6 +4,8 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <fstream>
+#include <system_error>
 #include <vector>
 
 #include "../sim/build_test_util.hpp"
@@ -103,10 +105,21 @@ TEST_CASE("session: a freely placed building's piece layer survives new game, sa
     CHECK(info.used);
     CHECK(info.remake_only);
     CHECK_FALSE(info.vanilla);  // Classic refuses the slot (#87)
+    CHECK(info.scenario == 1);  // the remake still lists it ...
+    {
+        std::ifstream av(root / "SAV01" / "AV.DAT", std::ios::binary);
+        std::array<char, 2> head{};
+        av.read(head.data(), 2);
+        CHECK(head[0] == 0);  // ... the original lists it as empty
+        CHECK(head[1] == 0);
+    }
 
     auto loaded = app::GameSession::load(root / "SAV01", &tables);
     REQUIRE(loaded->network() != nullptr);
     CHECK(loaded->network()->map.pieces == layer);
     CHECK(loaded->simulation().rules().tweak.free_building_placement);
-    fs::remove_all(root);
+    loaded.reset();
+    s.reset();
+    std::error_code ec;
+    fs::remove_all(root, ec);  // best effort (a scanner may hold a file a moment longer)
 }

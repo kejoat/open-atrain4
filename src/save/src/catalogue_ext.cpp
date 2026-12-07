@@ -82,6 +82,30 @@ std::optional<CatalogueExtensionInfo> info_of(const Json& ext) {
 
 }  // namespace
 
+std::array<std::string_view, 2> hiding_keys() noexcept {
+    return {kCatalogueKey, kPieceLayerKey};
+}
+
+bool hides_scenario(const Sidecar& sc) noexcept {
+    return std::ranges::any_of(hiding_keys(), [&sc](std::string_view k) {
+        const Json* o = sc.unknown.find(k);
+        return o != nullptr && o->is_object();
+    });
+}
+
+unsigned hidden_scenario(const Sidecar& sc) noexcept {
+    for (const std::string_view k : hiding_keys()) {
+        if (const Json* o = sc.unknown.find(k); o != nullptr && o->is_object()) {
+            if (const Json* s = o->find("scenario")) {
+                if (const std::int64_t v = s->as_int(0); v > 0 && v <= 0xFFFF) {
+                    return static_cast<unsigned>(v);
+                }
+            }
+        }
+    }
+    return 0;
+}
+
 std::optional<CatalogueExtensionInfo> catalogue_extension(const SaveSet& set) {
     if (!set.has_sidecar()) {
         return std::nullopt;
@@ -353,7 +377,13 @@ bool store_map_layers(const tr::MapLayers& in, SaveSet& set) {
     if (in.has_piece_entries()) {
         // #195: freely placed buildings. The original would draw them shifted: the game is remake-only.
         Sidecar& sc = set.sidecar();
-        sc.unknown.set(std::string{kPieceLayerKey}, piece_layer_to_json(in));
+        Json layer = piece_layer_to_json(in);
+        if (const Json* old = sc.unknown.find(kPieceLayerKey); old != nullptr && old->is_object()) {
+            if (const Json* s = old->find("scenario")) {
+                layer.set("scenario", *s);  // until SaveSet::write records the current one
+            }
+        }
+        sc.unknown.set(std::string{kPieceLayerKey}, std::move(layer));
         Json extras = Json::array();
         if (const Json* old = sc.unknown.find("remake_extras"); old != nullptr && old->is_array()) {
             extras = *old;

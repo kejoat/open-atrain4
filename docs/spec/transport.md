@@ -1025,9 +1025,8 @@ building it belongs to reads a **remake-only piece layer** (`MapLayers::pieces`,
   one is gone the switch changes freely again.
 - **Saves:** the layer goes into OPENA4.JSON `"piece_layer"` (saves.md 15); such a save lists `free_building_placement`
   in `"remake_extras"` and is remake-only, so the remake in Classic refuses it (#87). The original cannot read the
-  layer: loaded there, these buildings show shifted pieces and earn nothing (the same picture as a building the editor
-  put off the grid). The mark does not hide the slot from the original (unlike the catalogue extension, saves.md
-  13): the rest of the save stays playable there.
+  layer, so such a save is hidden from it like the catalogue extension: AV.DAT is written with scenario word 0 (the
+  original lists the slot as empty), the sidecar keeps the number and the remake restores it.
 
 **3.8.5b Validation.** Cursor screen cell (x, ys), view level as in 3.8.2. The cursor cell is the mouse cell snapped
 to the tool's size (ui.md 16.3, `1e54:0818`): the class-0 buildings move in steps of their footprint, so their anchor

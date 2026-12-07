@@ -486,10 +486,14 @@ original files, so the option alone never changes a byte:
 original's grid; the piece each of its cells shows is then kept in a per-cell layer the original's files have no place
 for (`src/save/catalogue_ext.hpp`, `oa4/core/piece_layer.hpp`):
 
-- **The original's files are unchanged:** every cell of such a building holds the building's id as always (MB, MR,
-  DB, DC, MA; AV.DAT keeps its scenario word).
-- **OPENA4.JSON** gets the top-level object `"piece_layer"`: `format` (1) and `cells`, one array `[x, y, level, su,
-  sv]` per cell with an entry, in row order (x, y map cell 0…127, level 0…15 the building's level, su / sv 0…15 the
+- **The layer files are unchanged:** every cell of such a building holds the building's id as always (MB, MR, DB, DC,
+  MA).
+- **AV.DAT word 0 (scenario number) is written as 0**, as for the catalogue extension (13): the original lists the slot
+  as empty and never loads a save whose buildings it would draw with shifted pieces. The real number goes into
+  `"piece_layer"` as `scenario`; the remake restores it when it reads the set and lists the slot as used
+  (`save::hidden_scenario`). Without an off-grid building the key is absent and AV.DAT keeps its number.
+- **OPENA4.JSON** gets the top-level object `"piece_layer"`: `format` (1), `scenario` (see above) and `cells`, one
+  array `[x, y, level, su, sv]` per cell with an entry, in row order (x, y map cell 0…127, level 0…15 the building's level, su / sv 0…15 the
   anchor's shift along u / v, not both 0). It is written whenever at least one entry exists and removed when none is
   left. The same write adds `"free_building_placement"` to `"remake_extras"` (kept afterwards, like the other extras)
   and sets `"remake_only": true`, so the remake in Classic refuses the save (#87).
@@ -498,8 +502,9 @@ for (`src/save/catalogue_ext.hpp`, `oa4/core/piece_layer.hpp`):
   (0xA8…0xBF) on its level is skipped with a message (a stale entry never moves the pieces of another building). A set
   without the key has an empty layer: the original's rule.
 - The map editor's undo image carries the layer as an extra slot (16,384 little-endian words, empty without entries).
-- Loaded by the original, the buildings show their pieces shifted and their subsidiaries earn nothing (the original's
-  position rule); everything else of the save is intact.
+- The remake loads such a save in Modern (its `options` carry the switch); in Classic it refuses it (#87). Should the
+  scenario word be restored by hand, the original would show the buildings with shifted pieces and pay their
+  subsidiaries nothing (its position rule).
 
 ## Open questions
 
