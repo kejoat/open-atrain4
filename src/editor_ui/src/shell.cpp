@@ -474,15 +474,13 @@ void EditorShell::pick_ground(render::Point cell) {
     const bool ground = p && std::ranges::find(editor::kGroundSurfaces, p->surface) != editor::kGroundSurfaces.end();
     if (!ground) {
         const editor::CellInfo info = editor::describe_cell(doc_->map(), cell.x, cell.y);
-        status_ =
-            std::format("{} {}", lang_ == Lang::de ? "Hier ist keine Bodenart, sondern:" : "No ground type here but:",
-                        cell_kind_label(info.kind, lang_));
+        status_ = std::format("{} {}", tr(Str::hint_no_ground, lang_), cell_kind_label(info.kind, lang_));
         return;
     }
     catalogue_.set_ground_surface(p->surface,
                                   p->surface == editor::Surface::forest ? p->stage : catalogue_.forest_stage());
     status_ = std::format(
-        "{}: {}", lang_ == Lang::de ? "Bodenart übernommen" : "Ground type taken",
+        "{}: {}", tr(Str::ground_taken, lang_),
         p->surface == editor::Surface::forest ? forest_stage_label(p->stage, lang_) : surface_label(p->surface, lang_));
 }
 
@@ -616,8 +614,7 @@ bool EditorShell::super_project_click(render::Point cell, bool remove) {
     if (cmds.empty()) {
         set_status(
             Str::status_refused,
-            with_detail(lang_ == Lang::de ? "Hier kann keine Linie eines Super-Projekts liegen."
-                                          : "No Super Project line can pass here.",
+            with_detail(tr(Str::hint_no_super_line, lang_),
                         "no Super Project line through this cell (rows 0..5 and 127 cannot be picked)", expert_));
         return false;
     }
@@ -954,9 +951,7 @@ std::string EditorShell::pointer_reason() const {
         case Tool::height: {
             const TerrainPreview& p = terrain_.preview(*doc_, at, brush_ - 1);
             if (!p.blocked.empty()) {
-                return with_detail(lang_ == Lang::de ? "Hier steht ein Gebäude oder liegt ein Gleis. Erst abreißen."
-                                                     : "A building or track is in the way. Demolish first.",
-                                   p.message, expert_);
+                return with_detail(tr(Str::hint_terrain_blocked, lang_), p.message, expert_);
             }
             return {};
         }
@@ -987,9 +982,8 @@ std::string EditorShell::pointer_reason() const {
         case Tool::super_project: {
             const SuperProjectPreview p = super_project_.preview(*doc_, at);
             if (!p.blocked.empty()) {
-                return with_detail(lang_ == Lang::de ? "Die Linie ist an den roten Feldern blockiert."
-                                                     : "The line is blocked at the red cells.",
-                                   std::format("{} blocked cells", p.blocked.size()), expert_);
+                return with_detail(tr(Str::hint_line_blocked, lang_), std::format("{} blocked cells", p.blocked.size()),
+                                   expert_);
             }
             return {};
         }
@@ -1679,18 +1673,14 @@ void EditorShell::ui_catalogue() {
         auto found = catalogue_.draw(*doc_, res_.maps, lang_);
         if (const auto on = catalogue_.take_unlimited_request()) {
             const editor::Result r = doc_->set_unlimited_catalogue(*on);
-            status_ =
-                r.ok() ? std::string{*on ? (lang_ == Lang::de ? "Unbegrenzter Katalog an (nur Remake)"
-                                                              : "Unlimited catalogue on (remake-only)")
-                                         : (lang_ == Lang::de ? "Unbegrenzter Katalog aus" : "Unlimited catalogue off")}
-                       : r.message;
+            status_ = r.ok() ? std::string{tr(*on ? Str::unlimited_on : Str::unlimited_off, lang_)} : r.message;
         }
         if (found) {
             std::vector<Marker> marks;
             for (const render::Point c : *found) {
                 marks.push_back({.cell = c, .text = std::format("({}, {})", c.x, c.y)});
             }
-            status_ = std::format("{}: {}", lang_ == Lang::de ? "Zellen gefunden" : "cells found", marks.size());
+            status_ = std::format("{}: {}", tr(Str::cells_found, lang_), marks.size());
             set_markers(std::move(marks));
         }
     }

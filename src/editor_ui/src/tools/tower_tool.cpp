@@ -10,6 +10,7 @@
 #include "oa4/editor/tower.hpp"
 #include "oa4/editor_ui/choices.hpp"
 #include "oa4/editor_ui/picture_list.hpp"
+#include "oa4/editor_ui/tool_texts.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/world/map_data.hpp"
 
@@ -17,39 +18,7 @@ namespace oa4::editor_ui {
 
 namespace {
 
-struct Text {
-    const char* de;
-    const char* en;
-};
-constexpr Text kSprite{"Was die Stadt baut", "What the town builds"};
-constexpr Text kBuilt{"Stockwerke gebaut", "Storeys built"};
-constexpr Text kTarget{"Stockwerke Ziel", "Storeys target"};
-constexpr Text kGrowing{"Wächst (Bit 7)", "Growing (bit 7)"};
-constexpr Text kProtect{"Geschützt, im Besitz (Bit 3)", "Protected, owned (bit 3)"};
-constexpr Text kBuiltSimple{"Stockwerke jetzt", "Storeys now"};
-constexpr Text kTargetSimple{"Wächst bis (Stockwerke)", "Grows up to (storeys)"};
-constexpr Text kGrowingSimple{"Wächst weiter", "Keeps growing"};
-constexpr Text kProtectSimple{"Gehört der Spielerfirma", "Owned by the player's company"};
-constexpr Text kHintSimple{"Linke Taste setzt das Hochhaus auf ebenes Land, rechte Taste entfernt es.",
-                           "Left button places the high-rise on flat land, right button removes it."};
-constexpr Text kHouseHint{
-    "Linke Taste malt mit dem Pinsel auf ebenem Land (eine Siedlung), rechte Taste macht daraus wieder freies Land.",
-    "Left button paints with the brush on flat land (a settlement), right button turns it back into open land."};
-constexpr Text kPreview{"Vorschau (Kartenansicht)", "Preview (map view)"};
-constexpr Text kHint{
-    "Linke Taste setzt den Turm, rechte Taste entfernt ihn. Ein geschützter Turm bekommt seinen Eintrag in der "
-    "Filialtabelle (Kategorie 12, 13, 18, 19), ein ungeschützter keinen. Die Sprites 0xA2 bis 0xA6 hat das "
-    "Gebäude-Werkzeug.",
-    "Left button places the tower, right button removes it. A protected tower gets its subsidiary table entry "
-    "(category 12, 13, 18, 19), an unprotected one none. Sprites 0xA2 to 0xA6 belong to the building tool."};
-constexpr Text kFixed{"Feste Höhe des Wahrzeichens: %d Stockwerke", "Fixed landmark height: %d storeys"};
-constexpr Text kRoof{"Dach", "roof"};
-constexpr Text kStorey{"Stockwerk", "storey"};
-constexpr Text kGround{"Boden", "ground"};
-
-const char* pick(const Text& t, Lang lang) noexcept {
-    return lang == Lang::de ? t.de : t.en;
-}
+using namespace tt::tower;
 
 constexpr std::int32_t kPreviewY = 46;  // map row of the synthetic cell (visible in the viewport below)
 constexpr std::int32_t kPreviewLevel = 3;
@@ -145,7 +114,7 @@ void TowerTool::choose(std::int32_t v) {
 }
 
 void TowerTool::ui_panel(Lang lang, const std::vector<TowerPart>& parts, ThumbnailCache* thumbs, bool expert) {
-    ImGui::TextUnformatted(pick(kSprite, lang));
+    ImGui::TextUnformatted(pick_text(kSprite, lang));
     std::vector<Choice> choices = town_choices(lang, expert, settings_.target + 1);
     if (!expert) {
         hide_numbers(choices);
@@ -155,44 +124,44 @@ void TowerTool::ui_panel(Lang lang, const std::vector<TowerPart>& parts, Thumbna
         choose(choices[static_cast<std::size_t>(i)].value);
     }
     if (settings_.town != 0) {
-        ImGui::TextWrapped("%s", pick(kHouseHint, lang));
+        ImGui::TextWrapped("%s", pick_text(kHouseHint, lang));
         return;
     }
     if (storeys_.fixed) {
         // A landmark: the game's fixed height (#69).
-        ImGui::Text(pick(kFixed, lang), storeys_.max);
+        ImGui::Text(pick_text(kFixed, lang), storeys_.max);
     } else {
         int built = settings_.built + 1;
-        if (ImGui::SliderInt(pick(expert ? kBuilt : kBuiltSimple, lang), &built, 1, storeys_.max)) {
+        if (ImGui::SliderInt(pick_text(expert ? kBuilt : kBuiltSimple, lang), &built, 1, storeys_.max)) {
             settings_.built = built - 1;
             settings_.target = std::max(settings_.target, settings_.built);  // built <= target (B-TOWER-GROWTH)
         }
         int target = settings_.target + 1;
-        if (ImGui::SliderInt(pick(expert ? kTarget : kTargetSimple, lang), &target, storeys_.min, storeys_.max)) {
+        if (ImGui::SliderInt(pick_text(expert ? kTarget : kTargetSimple, lang), &target, storeys_.min, storeys_.max)) {
             settings_.target = target - 1;
             settings_.built = std::min(settings_.built, settings_.target);
         }
     }
-    ImGui::Checkbox(pick(expert ? kGrowing : kGrowingSimple, lang), &settings_.growing);
+    ImGui::Checkbox(pick_text(expert ? kGrowing : kGrowingSimple, lang), &settings_.growing);
     ImGui::BeginDisabled(editor::tower_category(static_cast<std::uint8_t>(settings_.sprite)) < 0);
-    ImGui::Checkbox(pick(expert ? kProtect : kProtectSimple, lang), &settings_.protect);
+    ImGui::Checkbox(pick_text(expert ? kProtect : kProtectSimple, lang), &settings_.protect);
     ImGui::EndDisabled();
     if (!expert) {
-        ImGui::TextWrapped("%s", pick(kHintSimple, lang));
+        ImGui::TextWrapped("%s", pick_text(kHintSimple, lang));
         return;
     }
     ImGui::Text("MA 0x%02X", ma());
     ImGui::Separator();
-    ImGui::TextUnformatted(pick(kPreview, lang));
+    ImGui::TextUnformatted(pick_text(kPreview, lang));
     for (std::size_t i = parts.size(); i-- > 0;) {
         const TowerPart& p = parts[i];
         const char* what = i + 1 == parts.size() && p.level == kPreviewLevel + settings_.built + 1
-                               ? pick(kRoof, lang)
-                               : (p.id == 0x0B ? pick(kGround, lang) : pick(kStorey, lang));
+                               ? pick_text(kRoof, lang)
+                               : (p.id == 0x0B ? pick_text(kGround, lang) : pick_text(kStorey, lang));
         ImGui::Text("L%d  0x%03X  %s", p.level, p.id, what);
     }
     ImGui::Separator();
-    ImGui::TextWrapped("%s", pick(kHint, lang));
+    ImGui::TextWrapped("%s", pick_text(kHint, lang));
 }
 
 }  // namespace oa4::editor_ui

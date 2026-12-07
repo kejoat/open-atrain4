@@ -7,6 +7,16 @@ namespace oa4::editor_ui {
 
 enum class Lang : std::uint8_t { de, en };
 
+// One German/English pair (UTF-8) of a tool panel (tool_texts.hpp).
+struct UiText {
+    const char* de;
+    const char* en;
+};
+
+[[nodiscard]] constexpr const char* pick_text(const UiText& t, Lang lang) noexcept {
+    return lang == Lang::de ? t.de : t.en;
+}
+
 enum class Str : std::uint16_t {
     app_title,
     menu_file,
@@ -122,6 +132,14 @@ enum class Str : std::uint16_t {
     view_expert,   // #71: Ansicht > Expertenmodus
     expert_badge,  // the status mark while expert mode is on
     panel_info,    // the Inspector panel in simple mode ("what is here?")
+    hint_no_ground,
+    ground_taken,
+    hint_no_super_line,
+    hint_terrain_blocked,
+    hint_line_blocked,
+    unlimited_on,
+    unlimited_off,
+    cells_found,
     count_,
 };
 

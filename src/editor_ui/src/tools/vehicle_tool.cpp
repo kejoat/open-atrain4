@@ -9,6 +9,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor_ui/tool_texts.hpp"
 #include "oa4/formats/font.hpp"
 #include "oa4/sim/transport/schedule.hpp"
 
@@ -16,65 +17,16 @@ namespace oa4::editor_ui {
 
 namespace {
 
+using namespace tt::vehicle;
+
 namespace tr = sim::transport;
 namespace sc = sim::cmd;
 using editor::MapCell;
 
-// The panel's texts (only this tool uses them; the shell's table stays in texts.cpp).
-struct Text {
-    const char* de;
-    const char* en;
-};
-constexpr Text kSlot{"Platz", "Slot"};
-constexpr Text kTrain{"Zug", "Train"};
-constexpr Text kBus{"Bus", "Bus"};
-constexpr Text kEmpty{"leer", "empty"};
-constexpr Text kOnMap{"auf der Karte", "on the map"};
-constexpr Text kProject{"Super-Projekt, nur lesen", "Super Project, read-only"};
-constexpr Text kModel{"Modell", "Model"};
-constexpr Text kCars{"Wagen", "Cars"};
-constexpr Text kBuy{"Kaufen (kostenlos)", "Buy (free of charge)"};
-constexpr Text kSell{"Verkaufen", "Sell"};
-constexpr Text kName{"Name", "Name"};
-constexpr Text kRename{"Umbenennen", "Rename"};
-constexpr Text kPlace{"Einsetzen", "Place"};
-constexpr Text kReverse{"Wenden", "Reverse"};
-constexpr Text kHint{
-    "Linke Taste: das gewählte Fahrzeug einsetzen (wie das Spielwerkzeug, ohne Kosten) bzw. das Fahrzeug unter dem "
-    "Zeiger wenden. Rechte Taste: das Fahrzeug unter dem Zeiger von der Karte nehmen.",
-    "Left button: place the selected vehicle (the game's tool, free of charge) or reverse the vehicle under the "
-    "pointer. Right button: take the vehicle under the pointer off the map."};
-constexpr Text kSchedule{"Fahrplan", "Schedule"};
-constexpr Text kMonths{"Fährt in den Monaten (SPEZIAL)", "Runs in the months (SPECIAL)"};
 constexpr std::array<const char*, 12> kMonthNames{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"};
-constexpr Text kStops{"Haltestellen (Probefahrt des Spiels)", "Stops (the game's trial run)"};
-constexpr Text kNoStops{"keine Haltestellenliste, Fehler", "no stop list, error"};
-constexpr std::array<Text, 5> kActions{{
-    {"DURCH", "PASS"},
-    {"NACH", "TO"},
-    {"UMKEHR", "TURN"},
-    {"AB", "START"},
-    {"1 STUNDE", "1 HOUR"},
-}};
-constexpr Text kHour{"Abfahrt (Stunde)", "Departure (hour)"};
-constexpr Text kSet{"Setzen", "Set"};
-constexpr Text kSetAll{"Alle setzen", "Set all"};
-constexpr Text kDelete{"Löschen", "Delete"};
-constexpr Text kStation{"Bahnhof / Haltestelle", "Station / stop"};
-constexpr Text kUseStation{"Für die Zeile wählen", "Use for the row"};
-constexpr Text kRaw{"Abfahrt je Bahnhof (AS / SB, roh)", "Departure per station (AS / SB, raw)"};
 constexpr std::array<const char*, 14> kDepartures{"0", "1", "2", "3",  "4",  "5",        "6",
                                                   "7", "8", "9", "10", "11", "14 1 STD", "15 DURCH"};
-constexpr Text kPm{"PM", "PM"};
-constexpr Text kTurn{"UMKEHR", "TURN"};
-constexpr Text kJunctions{"Weichen und Kreuzungen (AP / PB)", "Switches and junctions (AP / PB)"};
-constexpr Text kNoJunctions{"keine Einträge", "no records"};
-constexpr Text kBranch{"Abzweig", "Branch"};
 constexpr std::array<const char*, 4> kFields{"gerade", "+2", "-2", "(3 = gerade)"};
-
-const char* pick(const Text& t, Lang lang) noexcept {
-    return lang == Lang::de ? t.de : t.en;
-}
 
 std::string game_name(std::span<const std::uint8_t> bytes) {
     std::string name;
@@ -101,18 +53,19 @@ std::string slot_label(const tr::Network& net, std::int32_t slot, Lang lang) {
     const tr::Vehicle& v = net.vehicles[s];
     const bool bus = editor::bus_slot(slot);
     const std::int32_t number = bus ? slot - static_cast<std::int32_t>(tr::kFirstBusSlot) + 1 : slot + 1;
-    std::string out = std::format("{} {:02}: ", slot >= editor::kEditableSlots ? "SP" : pick(bus ? kBus : kTrain, lang),
-                                  slot >= editor::kEditableSlots ? slot - editor::kEditableSlots + 1 : number);
+    std::string out =
+        std::format("{} {:02}: ", slot >= editor::kEditableSlots ? "SP" : pick_text(bus ? kBus : kTrain, lang),
+                    slot >= editor::kEditableSlots ? slot - editor::kEditableSlots + 1 : number);
     if (v.model == 0) {
-        return out + pick(kEmpty, lang);
+        return out + pick_text(kEmpty, lang);
     }
-    out +=
-        std::format("{} ({} {}, {} {})", game_name(v.name), pick(kModel, lang), v.model, v.cars_n, pick(kCars, lang));
+    out += std::format("{} ({} {}, {} {})", game_name(v.name), pick_text(kModel, lang), v.model, v.cars_n,
+                       pick_text(kCars, lang));
     if (v.on_map()) {
-        out += std::format(", {}", pick(kOnMap, lang));
+        out += std::format(", {}", pick_text(kOnMap, lang));
     }
     if (slot >= editor::kEditableSlots) {
-        out += std::format(" [{}]", pick(kProject, lang));
+        out += std::format(" [{}]", pick_text(kProject, lang));
     }
     return out;
 }
@@ -199,7 +152,7 @@ std::optional<editor::Command> VehicleTool::ui_panel(Lang lang, const editor::Do
     const tr::Network& net = doc->network();
     settings_.slot = std::clamp(settings_.slot, 0, editor::kEditableSlots - 1);
     const std::string current = slot_label(net, settings_.slot, lang);
-    if (ImGui::BeginCombo(pick(kSlot, lang), current.c_str())) {
+    if (ImGui::BeginCombo(pick_text(kSlot, lang), current.c_str())) {
         for (std::int32_t s = 0; s < static_cast<std::int32_t>(tr::kSlots); ++s) {
             const std::string label = slot_label(net, s, lang);
             ImGui::BeginDisabled(!editor::editable_slot(s));
@@ -214,12 +167,12 @@ std::optional<editor::Command> VehicleTool::ui_panel(Lang lang, const editor::Do
         out = c;
     }
     if (net.vehicles[static_cast<std::size_t>(settings_.slot)].model != 0) {
-        if (ImGui::CollapsingHeader(pick(kSchedule, lang), ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (ImGui::CollapsingHeader(pick_text(kSchedule, lang), ImGuiTreeNodeFlags_DefaultOpen)) {
             if (const auto c = ui_schedule(lang, *doc)) {
                 out = c;
             }
         }
-        if (ImGui::CollapsingHeader(pick(kJunctions, lang))) {
+        if (ImGui::CollapsingHeader(pick_text(kJunctions, lang))) {
             if (const auto c = ui_junctions(lang, *doc)) {
                 out = c;
             }
@@ -239,12 +192,12 @@ std::optional<editor::Command> VehicleTool::ui_purchase(Lang lang, const editor:
     if (v.model == 0) {
         const auto [lo, hi] = editor::model_range(slot);
         settings_.model = std::clamp(settings_.model, lo, hi);
-        ImGui::SliderInt(pick(kModel, lang), &settings_.model, lo, hi);
+        ImGui::SliderInt(pick_text(kModel, lang), &settings_.model, lo, hi);
         if (!bus) {
-            ImGui::SliderInt(pick(kCars, lang), &settings_.cars, editor::kMinTrainCars, editor::kMaxTrainCars);
+            ImGui::SliderInt(pick_text(kCars, lang), &settings_.cars, editor::kMinTrainCars, editor::kMaxTrainCars);
             settings_.cars = std::clamp(settings_.cars, editor::kMinTrainCars, editor::kMaxTrainCars);
         }
-        if (ImGui::Button(pick(kBuy, lang))) {
+        if (ImGui::Button(pick_text(kBuy, lang))) {
             out = editor::SimCommand{
                 sc::VehicleBuy{.slot = slot, .model = settings_.model, .cars = bus ? 1 : settings_.cars}};
         }
@@ -256,26 +209,26 @@ std::optional<editor::Command> VehicleTool::ui_purchase(Lang lang, const editor:
     }
     std::array<char, 64> buf{};
     std::copy_n(name_edit_.begin(), std::min(name_edit_.size(), buf.size() - 1), buf.begin());
-    if (ImGui::InputText(pick(kName, lang), buf.data(), buf.size())) {
+    if (ImGui::InputText(pick_text(kName, lang), buf.data(), buf.size())) {
         name_edit_ = buf.data();
     }
-    if (ImGui::Button(pick(kRename, lang))) {
+    if (ImGui::Button(pick_text(kRename, lang))) {
         out = editor::SetVehicleName{.slot = slot, .name = name_edit_};
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(v.on_map());
-    if (ImGui::Button(pick(kSell, lang))) {
+    if (ImGui::Button(pick_text(kSell, lang))) {
         out = editor::SimCommand{sc::VehicleSell{.slot = slot}};
     }
     ImGui::EndDisabled();
-    if (ImGui::RadioButton(pick(kPlace, lang), settings_.mode == VehicleMode::place)) {
+    if (ImGui::RadioButton(pick_text(kPlace, lang), settings_.mode == VehicleMode::place)) {
         settings_.mode = VehicleMode::place;
     }
     ImGui::SameLine();
-    if (ImGui::RadioButton(pick(kReverse, lang), settings_.mode == VehicleMode::reverse)) {
+    if (ImGui::RadioButton(pick_text(kReverse, lang), settings_.mode == VehicleMode::reverse)) {
         settings_.mode = VehicleMode::reverse;
     }
-    ImGui::TextWrapped("%s", pick(kHint, lang));
+    ImGui::TextWrapped("%s", pick_text(kHint, lang));
     return out;
 }
 
@@ -288,7 +241,7 @@ std::optional<editor::Command> VehicleTool::ui_schedule(Lang lang, const editor:
     const tr::StopTable& table = bus ? net.bus_stops : net.stations;
 
     // SPECIAL: the month mask (bit m - 1 set = no run in month m).
-    ImGui::TextUnformatted(pick(kMonths, lang));
+    ImGui::TextUnformatted(pick_text(kMonths, lang));
     for (unsigned m = 0; m < 12; ++m) {
         const auto mask_now = static_cast<unsigned>(v.month_mask);
         bool runs = ((mask_now >> m) & 1U) == 0;
@@ -303,11 +256,11 @@ std::optional<editor::Command> VehicleTool::ui_schedule(Lang lang, const editor:
 
     // The stop list of the schedule window (the game's trial run) and its edits (the game's router).
     ImGui::Separator();
-    ImGui::TextUnformatted(pick(kStops, lang));
+    ImGui::TextUnformatted(pick_text(kStops, lang));
     const tr::StopList list = tr::stop_list(net, static_cast<unsigned>(slot), static_cast<int>(doc.av().state.hour),
                                             static_cast<int>(doc.av().state.sub_tick));
     if (list.result != 0) {
-        ImGui::TextDisabled("%s %d", pick(kNoStops, lang), list.error);
+        ImGui::TextDisabled("%s %d", pick_text(kNoStops, lang), list.error);
     }
     const int last = tr::stop_list_last(list);
     row_ = std::clamp(row_, 0, static_cast<int>(tr::kStopRows) - 1);
@@ -324,7 +277,7 @@ std::optional<editor::Command> VehicleTool::ui_schedule(Lang lang, const editor:
                                           : (row.flags & tr::kRowHour) == 0 ? std::format("{:02}:00", row.departure)
                                                                             : std::string{"1 STD"};
             label = std::format("{:2}  {:<16} {}  {:<7} {} {}", r + 1, stop_name(table, row.station), row.platform + 1,
-                                pick(kActions[static_cast<std::size_t>(action)], lang), arrival, departure);
+                                pick_text(kActions[static_cast<std::size_t>(action)], lang), arrival, departure);
         }
         ImGui::PushID(r);
         if (ImGui::Selectable(label.c_str(), r == row_)) {
@@ -340,20 +293,20 @@ std::optional<editor::Command> VehicleTool::ui_schedule(Lang lang, const editor:
         if (a != 0) {
             ImGui::SameLine();
         }
-        if (ImGui::Button(pick(kActions[a], lang))) {
+        if (ImGui::Button(pick_text(kActions[a], lang))) {
             edit(tr::StopEdit::action, row_, static_cast<std::int32_t>(a));
         }
     }
-    ImGui::SliderInt(pick(kHour, lang), &hour_, 0, 23);
-    if (ImGui::Button(pick(kSet, lang))) {
+    ImGui::SliderInt(pick_text(kHour, lang), &hour_, 0, 23);
+    if (ImGui::Button(pick_text(kSet, lang))) {
         edit(tr::StopEdit::time, row_, hour_);
     }
     ImGui::SameLine();
-    if (ImGui::Button(pick(kSetAll, lang))) {
+    if (ImGui::Button(pick_text(kSetAll, lang))) {
         edit(tr::StopEdit::time_all, 0, hour_);
     }
     ImGui::SameLine();
-    if (ImGui::Button(pick(kDelete, lang))) {
+    if (ImGui::Button(pick_text(kDelete, lang))) {
         edit(tr::StopEdit::remove, row_, 0);
     }
     if (!bus) {
@@ -370,7 +323,7 @@ std::optional<editor::Command> VehicleTool::ui_schedule(Lang lang, const editor:
     const std::string picked = table.active(static_cast<std::size_t>(station_))
                                    ? stop_name(table, static_cast<std::size_t>(station_))
                                    : std::string{"-"};
-    if (ImGui::BeginCombo(pick(kStation, lang), picked.c_str())) {
+    if (ImGui::BeginCombo(pick_text(kStation, lang), picked.c_str())) {
         for (std::size_t i = 0; i < table.count() && table.active(i); ++i) {
             if (ImGui::Selectable(std::format("{:02} {}", i, stop_name(table, i)).c_str(),
                                   static_cast<std::size_t>(station_) == i)) {
@@ -381,13 +334,13 @@ std::optional<editor::Command> VehicleTool::ui_schedule(Lang lang, const editor:
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(!table.active(static_cast<std::size_t>(station_)));
-    if (ImGui::Button(pick(kUseStation, lang))) {
+    if (ImGui::Button(pick_text(kUseStation, lang))) {
         edit(tr::StopEdit::station, row_, station_);
     }
     ImGui::EndDisabled();
 
     // The raw bits of every station: departure nibble, PM, TURN (schedule_set).
-    if (ImGui::TreeNode(pick(kRaw, lang))) {
+    if (ImGui::TreeNode(pick_text(kRaw, lang))) {
         for (std::size_t i = 0; i < table.count() && table.active(i); ++i) {
             const editor::ScheduleEntry e = editor::schedule_entry(net, slot, i);
             ImGui::PushID(static_cast<int>(i));
@@ -397,9 +350,9 @@ std::optional<editor::Command> VehicleTool::ui_schedule(Lang lang, const editor:
             ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0F);
             bool changed = ImGui::Combo("##dep", &index, kDepartures.data(), static_cast<int>(kDepartures.size()));
             ImGui::SameLine();
-            changed = ImGui::Checkbox(pick(kPm, lang), &pm) || changed;
+            changed = ImGui::Checkbox(pick_text(kPm, lang), &pm) || changed;
             ImGui::SameLine();
-            changed = ImGui::Checkbox(pick(kTurn, lang), &turn) || changed;
+            changed = ImGui::Checkbox(pick_text(kTurn, lang), &turn) || changed;
             ImGui::SameLine();
             ImGui::TextUnformatted(std::format("{:02} {}", i, stop_name(table, i)).c_str());
             if (changed) {
@@ -422,7 +375,7 @@ std::optional<editor::Command> VehicleTool::ui_junctions(Lang lang, const editor
     const bool bus = editor::bus_slot(slot);
     const auto rows = editor::junction_choices(doc.network(), slot);
     if (rows.empty()) {
-        ImGui::TextDisabled("%s", pick(kNoJunctions, lang));
+        ImGui::TextDisabled("%s", pick_text(kNoJunctions, lang));
     }
     for (const editor::JunctionChoiceRow& r : rows) {
         ImGui::PushID(static_cast<int>(r.record));
@@ -434,7 +387,7 @@ std::optional<editor::Command> VehicleTool::ui_junctions(Lang lang, const editor
         };
         if (!bus) {
             bool branch = r.values[0] != 0;
-            if (ImGui::Checkbox(std::format("{}##b", pick(kBranch, lang)).c_str(), &branch)) {
+            if (ImGui::Checkbox(std::format("{}##b", pick_text(kBranch, lang)).c_str(), &branch)) {
                 set(0, branch ? 1 : 0);
             }
             ImGui::SameLine();

@@ -8,51 +8,20 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor_ui/tool_texts.hpp"
 
 namespace oa4::editor_ui {
 
 namespace {
 
-using editor::TerrainOp;
+using namespace tt::terrain;
 
-// The panel's texts (only this tool uses them; the shell's table stays in texts.cpp).
-struct Text {
-    const char* de;
-    const char* en;
-};
-constexpr std::array<Text, 6> kOpTexts{{
-    {"Heben", "Raise"},
-    {"Senken", "Lower"},
-    {"Einebnen", "Level"},
-    {"Glätten", "Smooth"},
-    {"Höhe setzen", "Set height"},
-    {"Wasser", "Water"},
-}};
-constexpr Text kStrength{"Stärke (Viertelebenen)", "Strength (quarter levels)"};
-constexpr Text kHeight{"Höhe (Viertelebenen)", "Height (quarter levels)"};
-constexpr Text kWaterHeight{"Wassertiefe: Eckhöhe", "Water: corner height"};
-constexpr Text kSmoothSlopes{"Hügel glätten", "Smooth hill"};
-constexpr Text kSmoothTip{
-    "Hebt und senkt als sanfter Hügel mit gleichmäßigen Hängen statt einer Stufe. Je größer der Pinsel, desto "
-    "flacher der Hang.",
-    "Raises and lowers as a gentle hill with even slopes instead of one step. The larger the brush, the flatter "
-    "the slope."};
-constexpr Text kHint{
-    "Linke Taste: Werkzeug, rechte Taste: Heben und Senken vertauscht. Ein Strich ist ein "
-    "Rückgängig-Schritt. Zellen mit Gleisen oder Gebäuden bleiben unverändert (rot).",
-    "Left button: the tool, right button: raise and lower swapped. A stroke is one undo step. Cells "
-    "with tracks or buildings keep their heights (red)."};
+using editor::TerrainOp;
 
 // Simple mode (#71 item 13): strength as gentle / medium / strong (quarter levels), water as the depths of the shipped
 // maps' water cells (ground level 2, 1, 0 under the water surface on level 3).
 constexpr std::array<std::int32_t, 3> kStrengthSteps{1, 4, 8};
-constexpr std::array<Text, 3> kStrengthNames{{{"sanft", "gentle"}, {"mittel", "medium"}, {"stark", "strong"}}};
 constexpr std::array<std::int32_t, 3> kWaterSteps{8, 4, 0};
-constexpr std::array<Text, 3> kWaterNames{{{"flach", "shallow"}, {"tief", "deep"}, {"sehr tief", "very deep"}}};
-
-const char* pick(const Text& t, Lang lang) noexcept {
-    return lang == Lang::de ? t.de : t.en;
-}
 
 std::string key_of(const editor::TerrainEdit& e) {
     return std::format("{} {} {} {} {} {} {}", e.tool, e.x, e.y, e.radius, e.strength, e.height, e.smooth);
@@ -164,22 +133,22 @@ const TerrainPreview& TerrainTool::preview(const editor::Document& doc, render::
 std::string terrain_level_name(int level, Lang lang) {
     switch (level) {
         case 0:
-            return pick({"Meeresgrund", "Sea floor"}, lang);
+            return pick_text(kSeaFloor, lang);
         case 1:
-            return pick({"Tiefes Ufer", "Deep shore"}, lang);
+            return pick_text(kDeepShore, lang);
         case 2:
-            return pick({"Ufer", "Shore"}, lang);
+            return pick_text(kShore, lang);
         case 3:
-            return pick({"Normales Land", "Normal land"}, lang);
+            return pick_text(kNormalLand, lang);
         default:
-            return std::format("{} {}", pick({"Hügel", "Hill"}, lang), level - 3);
+            return std::format("{} {}", pick_text(kHill, lang), level - 3);
     }
 }
 
 void TerrainTool::ui_panel(Lang lang, bool expert) {
     for (std::size_t i = 0; i < kOpTexts.size(); ++i) {
         const auto op = static_cast<TerrainOp>(i);
-        if (ImGui::RadioButton(pick(kOpTexts[i], lang), settings_.op == op)) {
+        if (ImGui::RadioButton(pick_text(kOpTexts[i], lang), settings_.op == op)) {
             settings_.op = op;
         }
         if (i % 2 == 0) {
@@ -194,19 +163,19 @@ void TerrainTool::ui_panel(Lang lang, bool expert) {
         case TerrainOp::raise:
         case TerrainOp::lower:
         case TerrainOp::smooth:
-            ImGui::SliderInt(pick(kStrength, lang), &settings_.strength, 1, editor::kMaxTerrainStrength);
+            ImGui::SliderInt(pick_text(kStrength, lang), &settings_.strength, 1, editor::kMaxTerrainStrength);
             ui_smooth_toggle(lang);
             break;
         case TerrainOp::set:
-            ImGui::SliderInt(pick(kHeight, lang), &settings_.height, 0, editor::kMaxTerrainHeight);
+            ImGui::SliderInt(pick_text(kHeight, lang), &settings_.height, 0, editor::kMaxTerrainHeight);
             break;
         case TerrainOp::water:
-            ImGui::SliderInt(pick(kWaterHeight, lang), &settings_.water_height, 0, editor::kGroundHeight - 1);
+            ImGui::SliderInt(pick_text(kWaterHeight, lang), &settings_.water_height, 0, editor::kGroundHeight - 1);
             break;
         case TerrainOp::level:
             break;
     }
-    ImGui::TextWrapped("%s", pick(kHint, lang));
+    ImGui::TextWrapped("%s", pick_text(kHint, lang));
 }
 
 void TerrainTool::ui_smooth_toggle(Lang lang) {
@@ -214,9 +183,9 @@ void TerrainTool::ui_smooth_toggle(Lang lang) {
     if (settings_.op != TerrainOp::raise && settings_.op != TerrainOp::lower) {
         return;
     }
-    ImGui::Checkbox(pick(kSmoothSlopes, lang), &settings_.smooth_slopes);
+    ImGui::Checkbox(pick_text(kSmoothSlopes, lang), &settings_.smooth_slopes);
     if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s", pick(kSmoothTip, lang));
+        ImGui::SetTooltip("%s", pick_text(kSmoothTip, lang));
     }
 }
 
@@ -226,10 +195,10 @@ void TerrainTool::ui_simple(Lang lang) {
         case TerrainOp::raise:
         case TerrainOp::lower:
         case TerrainOp::smooth: {
-            ImGui::TextUnformatted(pick({"Stärke", "Strength"}, lang));
+            ImGui::TextUnformatted(pick_text(kStrengthLabel, lang));
             for (std::size_t i = 0; i < kStrengthSteps.size(); ++i) {
                 ImGui::SameLine();
-                if (ImGui::RadioButton(pick(kStrengthNames[i], lang), settings_.strength == kStrengthSteps[i])) {
+                if (ImGui::RadioButton(pick_text(kStrengthNames[i], lang), settings_.strength == kStrengthSteps[i])) {
                     settings_.strength = kStrengthSteps[i];
                 }
             }
@@ -238,7 +207,7 @@ void TerrainTool::ui_simple(Lang lang) {
         }
         case TerrainOp::set: {
             const int level = std::clamp(settings_.height / 4, 0, editor::kMaxTerrainHeight / 4);
-            if (ImGui::BeginCombo(pick({"Höhe", "Height"}, lang), terrain_level_name(level, lang).c_str())) {
+            if (ImGui::BeginCombo(pick_text(kHeightLabel, lang), terrain_level_name(level, lang).c_str())) {
                 for (int l = 0; l <= editor::kMaxTerrainHeight / 4; ++l) {
                     if (ImGui::Selectable(terrain_level_name(l, lang).c_str(), l == level)) {
                         settings_.height = 4 * l;
@@ -246,14 +215,14 @@ void TerrainTool::ui_simple(Lang lang) {
                 }
                 ImGui::EndCombo();
             }
-            ImGui::TextDisabled("%s", pick({"Normales Land ist Ebene 3.", "Normal land is level 3."}, lang));
+            ImGui::TextDisabled("%s", pick_text(kLevel3, lang));
             break;
         }
         case TerrainOp::water:
-            ImGui::TextUnformatted(pick({"See / Meer", "Lake / sea"}, lang));
+            ImGui::TextUnformatted(pick_text(kLakeSea, lang));
             for (std::size_t i = 0; i < kWaterSteps.size(); ++i) {
                 ImGui::SameLine();
-                if (ImGui::RadioButton(pick(kWaterNames[i], lang), settings_.water_height == kWaterSteps[i])) {
+                if (ImGui::RadioButton(pick_text(kWaterNames[i], lang), settings_.water_height == kWaterSteps[i])) {
                     settings_.water_height = kWaterSteps[i];
                 }
             }
@@ -261,7 +230,7 @@ void TerrainTool::ui_simple(Lang lang) {
         case TerrainOp::level:
             break;
     }
-    ImGui::TextWrapped("%s", pick(kHint, lang));
+    ImGui::TextWrapped("%s", pick_text(kHint, lang));
 }
 
 }  // namespace oa4::editor_ui

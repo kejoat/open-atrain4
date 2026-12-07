@@ -133,6 +133,15 @@ constexpr std::array<Entry, static_cast<std::size_t>(Str::count_)> kTexts{{
     {"Expertenmodus", "Expert mode"},
     {"Experte", "Expert"},
     {"Was ist hier?", "What is here?"},
+    {"Hier ist keine Bodenart, sondern:", "No ground type here but:"},
+    {"Bodenart übernommen", "Ground type taken"},
+    {"Hier kann keine Linie eines Super-Projekts liegen.", "No Super Project line can pass here."},
+    {"Hier steht ein Gebäude oder liegt ein Gleis. Erst abreißen.",
+     "A building or track is in the way. Demolish first."},
+    {"Die Linie ist an den roten Feldern blockiert.", "The line is blocked at the red cells."},
+    {"Unbegrenzter Katalog an (nur Remake)", "Unlimited catalogue on (remake-only)"},
+    {"Unbegrenzter Katalog aus", "Unlimited catalogue off"},
+    {"Zellen gefunden", "cells found"},
 }};
 
 }  // namespace

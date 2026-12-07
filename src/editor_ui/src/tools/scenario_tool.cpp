@@ -9,50 +9,14 @@
 #include <string>
 
 #include "oa4/editor/document.hpp"
+#include "oa4/editor_ui/tool_texts.hpp"
 #include "oa4/save/new_game.hpp"
 
 namespace oa4::editor_ui {
 
 namespace {
 
-struct Text {
-    const char* de;
-    const char* en;
-};
-constexpr Text kName{"Kartenname (16 Zeichen)", "Map name (16 characters)"};
-constexpr Text kProfile{"Szenario-Profil (Ziel-Slot MAPnn)", "Scenario profile (target slot MAPnn)"};
-constexpr Text kPlaysLike{"Spielt sich wie Karte", "Plays like map"};
-constexpr Text kAmountDm{"Betrag (DM, 0 = leer)", "Amount (DM, 0 = empty)"};
-constexpr Text kRatePercent{"Zins (% pro Jahr)", "Interest (% per year)"};
-constexpr Text kDueDate{"Fällig am (Tag, Monat, Jahr)", "Due on (day, month, year)"};
-constexpr Text kCamera{"Startansicht Fenster", "Start view window"};
-constexpr Text kCell{"Zelle oben links", "Top-left cell"};
-constexpr Text kZoom{"Zoom (1 normal, 2 weit)", "Zoom (1 normal, 2 wide)"};
-constexpr Text kLevel{"Tiefste sichtbare Ebene", "Deepest visible level"};
-constexpr Text kFromView{"Aktuelle Ansicht übernehmen", "Use the current view"};
-constexpr Text kLoans{"Kredite beim Start", "Loans at the start"};
-constexpr Text kLoan{"Kredit", "Loan"};
-constexpr Text kAmount{"Betrag (x 10 DM, 0 = leer)", "Amount (x 10 DM, 0 = empty)"};
-constexpr Text kRate{"Zins (0..1000)", "Rate (0..1000)"};
-constexpr Text kDue{"Fällig (Jahr, Monat, Tag)", "Due (year, month, day)"};
-constexpr Text kStamm{"Stammkapital (x 10 DM)", "Stammkapital (x 10 DM)"};
-constexpr Text kEconomy{"Konjunktur-Index (5..220)", "Economy index (5..220)"};
-constexpr Text kRemake{"Nur im Remake (DOSBox ignoriert das)", "Remake only (DOSBox ignores this)"};
-constexpr Text kCash{"Startkapital (x 10 DM)", "Start cash (x 10 DM)"};
-constexpr Text kDate{"Startdatum (Jahr, Monat, Tag)", "Start date (year, month, day)"};
-constexpr Text kDescDe{"Beschreibung (deutsch)", "Description (German)"};
-constexpr Text kDescEn{"Beschreibung (englisch)", "Description (English)"};
-constexpr Text kApply{"Übernehmen", "Apply"};
-constexpr Text kReset{"Verwerfen", "Discard"};
-constexpr Text kHint{
-    "Die Werte gelten erst nach \"Übernehmen\" (ein Rückgängig-Schritt). Startkapital, Startdatum und Beschreibung "
-    "liest nur das Remake; das Original setzt bei jedem neuen Spiel 12.500.000 und den 1. April Jahr 1.",
-    "The values take effect with \"Apply\" (one undo step). Start cash, start date and description are read by the "
-    "remake only; the original starts every new game with 12,500,000 and 1 April year 1."};
-
-const char* pick(const Text& t, Lang lang) noexcept {
-    return lang == Lang::de ? t.de : t.en;
-}
+using namespace tt::scenario;
 
 std::string trimmed(std::string s) {
     while (!s.empty() && (s.back() == ' ' || s.back() == '\0')) {
@@ -74,20 +38,20 @@ void clamp_int(std::int32_t& v, std::int32_t lo, std::int32_t hi) {
 }  // namespace
 
 std::string scenario_profile_name(std::int32_t slot, Lang lang) {
-    static constexpr std::array<Text, 10> kNames{{{"Berlin", "Berlin"},
-                                                  {"Göteborg", "Goeteborg"},
-                                                  {"Seattle", "Seattle"},
-                                                  {"Barcelona", "Barcelona"},
-                                                  {"Wien", "Vienna"},
-                                                  {"Moskau", "Moscow"},
-                                                  {"Paris", "Paris"},
-                                                  {"London", "London"},
-                                                  {"Kaimaninseln", "Cayman Islands"},
-                                                  {"Washington D.C.", "Washington D.C."}}};
+    static constexpr std::array<UiText, 10> kNames{{{"Berlin", "Berlin"},
+                                                    {"Göteborg", "Goeteborg"},
+                                                    {"Seattle", "Seattle"},
+                                                    {"Barcelona", "Barcelona"},
+                                                    {"Wien", "Vienna"},
+                                                    {"Moskau", "Moscow"},
+                                                    {"Paris", "Paris"},
+                                                    {"London", "London"},
+                                                    {"Kaimaninseln", "Cayman Islands"},
+                                                    {"Washington D.C.", "Washington D.C."}}};
     if (slot < 1 || slot > 10) {
         return {};
     }
-    return pick(kNames[static_cast<std::size_t>(slot - 1)], lang);
+    return pick_text(kNames[static_cast<std::size_t>(slot - 1)], lang);
 }
 
 std::vector<std::string> scenario_profile_lines(const save::ScenarioProfile& p, Lang lang) {
@@ -98,8 +62,7 @@ std::vector<std::string> scenario_profile_lines(const save::ScenarioProfile& p, 
     out.push_back(de ? std::format("Die A-IV-Aktie startet mit {} Aktien.", p.a4_shares)
                      : std::format("The A-IV stock starts with {} shares.", p.a4_shares));
     if (p.news_10_34_off) {
-        out.emplace_back(de ? "Zwei Nachrichten (10 und 34) kommen auf dieser Karte nie."
-                            : "Two news items (10 and 34) never appear on this map.");
+        out.emplace_back(pick_text(kNewsNever, lang));
     }
     return out;
 }
@@ -204,17 +167,17 @@ std::optional<ScenarioEdit> ScenarioTool::ui_panel(Lang lang, const editor::Docu
     sync(*doc);
     ScenarioValues& v = edit_;
 
-    if (ImGui::InputText(pick(kName, lang), name_buf_.data(), 17)) {
+    if (ImGui::InputText(pick_text(kName, lang), name_buf_.data(), 17)) {
         v.name = name_buf_.data();
     }
     if (expert) {
-        if (ImGui::SliderInt(pick(kProfile, lang), &v.profile, 1, 10)) {
+        if (ImGui::SliderInt(pick_text(kProfile, lang), &v.profile, 1, 10)) {
             clamp_int(v.profile, 1, 10);
         }
     } else {
         // The profile by the map it plays like (#93); the sentence says what that means.
         const std::string current = std::format("{} ({})", scenario_profile_name(v.profile, lang), v.profile);
-        if (ImGui::BeginCombo(pick(kPlaysLike, lang), current.c_str())) {
+        if (ImGui::BeginCombo(pick_text(kPlaysLike, lang), current.c_str())) {
             for (std::int32_t slot = 1; slot <= 10; ++slot) {
                 const std::string label = std::format("{} ({})", scenario_profile_name(slot, lang), slot);
                 if (ImGui::Selectable(label.c_str(), slot == v.profile)) {
@@ -242,19 +205,19 @@ std::optional<ScenarioEdit> ScenarioTool::ui_panel(Lang lang, const editor::Docu
     for (std::size_t w = 0; w < v.camera.size(); ++w) {
         StartCamera& c = v.camera[w];
         ImGui::PushID(static_cast<int>(w));
-        const std::string head = std::format("{} {}", pick(kCamera, lang), w + 1);
+        const std::string head = std::format("{} {}", pick_text(kCamera, lang), w + 1);
         if (ImGui::CollapsingHeader(head.c_str(), w == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0)) {
             std::array<int, 2> cell{c.x, c.y};
-            if (ImGui::InputInt2(pick(kCell, lang), cell.data())) {
+            if (ImGui::InputInt2(pick_text(kCell, lang), cell.data())) {
                 c.x = std::clamp(cell[0], 0, 127);
                 c.y = std::clamp(cell[1], 0, 127);
             }
             if (expert) {
-                ImGui::SliderInt(pick(kZoom, lang), &c.zoom, 1, 2);
-                ImGui::SliderInt(pick(kLevel, lang), &c.level, 0, 15);
+                ImGui::SliderInt(pick_text(kZoom, lang), &c.zoom, 1, 2);
+                ImGui::SliderInt(pick_text(kLevel, lang), &c.level, 0, 15);
             }
             ImGui::BeginDisabled(!view.has_value());
-            if (ImGui::Button(pick(kFromView, lang)) && view) {
+            if (ImGui::Button(pick_text(kFromView, lang)) && view) {
                 c.x = std::clamp(view->x, 0, 127);
                 c.y = std::clamp(view->y, 0, 127);
             }
@@ -263,21 +226,21 @@ std::optional<ScenarioEdit> ScenarioTool::ui_panel(Lang lang, const editor::Docu
         ImGui::PopID();
     }
 
-    if (ImGui::CollapsingHeader(pick(kLoans, lang))) {
+    if (ImGui::CollapsingHeader(pick_text(kLoans, lang))) {
         for (std::size_t k = 0; k < v.loans.size(); ++k) {
             StartLoan& l = v.loans[k];
             ImGui::PushID(static_cast<int>(10 + k));
-            const std::string head = std::format("{} {}", pick(kLoan, lang), k + 1);
+            const std::string head = std::format("{} {}", pick_text(kLoan, lang), k + 1);
             ImGui::SeparatorText(head.c_str());
             if (expert) {
-                if (ImGui::InputInt(pick(kAmount, lang), &l.amount, 10'000, 1'000'000)) {
+                if (ImGui::InputInt(pick_text(kAmount, lang), &l.amount, 10'000, 1'000'000)) {
                     clamp_int(l.amount, 0, 100'000'000);
                 }
-                if (ImGui::InputInt(pick(kRate, lang), &l.rate)) {
+                if (ImGui::InputInt(pick_text(kRate, lang), &l.rate)) {
                     clamp_int(l.rate, 0, 1000);
                 }
                 std::array<int, 3> due{l.year, l.month, l.day};
-                if (ImGui::InputInt3(pick(kDue, lang), due.data())) {
+                if (ImGui::InputInt3(pick_text(kDue, lang), due.data())) {
                     l.year = std::clamp(due[0], 1, 999);
                     l.month = std::clamp(due[1], 1, 12);
                     l.day = std::clamp(due[2], 1, 31);
@@ -285,14 +248,14 @@ std::optional<ScenarioEdit> ScenarioTool::ui_panel(Lang lang, const editor::Docu
             } else {
                 // Player's words: DM (the file counts units of 10 DM), percent per year, a due date.
                 int dm = l.amount * 10;
-                if (ImGui::InputInt(pick(kAmountDm, lang), &dm, 100'000, 10'000'000)) {
+                if (ImGui::InputInt(pick_text(kAmountDm, lang), &dm, 100'000, 10'000'000)) {
                     l.amount = std::clamp(dm, 0, 1'000'000'000) / 10;
                 }
-                if (ImGui::SliderInt(pick(kRatePercent, lang), &l.rate, 0, 28, "%d %%")) {
+                if (ImGui::SliderInt(pick_text(kRatePercent, lang), &l.rate, 0, 28, "%d %%")) {
                     clamp_int(l.rate, 0, 1000);
                 }
                 std::array<int, 3> due{l.day, l.month, l.year};
-                if (ImGui::InputInt3(pick(kDueDate, lang), due.data())) {
+                if (ImGui::InputInt3(pick_text(kDueDate, lang), due.data())) {
                     l.day = std::clamp(due[0], 1, 31);
                     l.month = std::clamp(due[1], 1, 12);
                     l.year = std::clamp(due[2], 1, 999);
@@ -305,17 +268,17 @@ std::optional<ScenarioEdit> ScenarioTool::ui_panel(Lang lang, const editor::Docu
         }
     }
     if (expert) {
-        if (ImGui::InputInt(pick(kStamm, lang), &v.stammkapital, 10'000, 1'000'000)) {
+        if (ImGui::InputInt(pick_text(kStamm, lang), &v.stammkapital, 10'000, 1'000'000)) {
             clamp_int(v.stammkapital, 0, 100'000'000);
         }
-        if (ImGui::SliderInt(pick(kEconomy, lang), &v.economy_index, 5, 220)) {
+        if (ImGui::SliderInt(pick_text(kEconomy, lang), &v.economy_index, 5, 220)) {
             clamp_int(v.economy_index, 5, 220);
         }
     }
 
-    ImGui::SeparatorText(pick(kRemake, lang));
+    ImGui::SeparatorText(pick_text(kRemake, lang));
     bool cash_on = v.options.start_cash.has_value();
-    if (ImGui::Checkbox(pick(kCash, lang), &cash_on)) {
+    if (ImGui::Checkbox(pick_text(kCash, lang), &cash_on)) {
         v.options.start_cash = cash_on ? std::optional<std::int32_t>{12'500'000} : std::nullopt;
     }
     if (v.options.start_cash) {
@@ -325,7 +288,7 @@ std::optional<ScenarioEdit> ScenarioTool::ui_panel(Lang lang, const editor::Docu
         }
     }
     bool date_on = v.options.start_date.has_value();
-    if (ImGui::Checkbox(pick(kDate, lang), &date_on)) {
+    if (ImGui::Checkbox(pick_text(kDate, lang), &date_on)) {
         v.options.start_date = date_on ? std::optional<std::array<unsigned, 3>>{{1U, 4U, 1U}} : std::nullopt;
     }
     if (v.options.start_date) {
@@ -336,10 +299,10 @@ std::optional<ScenarioEdit> ScenarioTool::ui_panel(Lang lang, const editor::Docu
                  static_cast<unsigned>(std::clamp(date[2], 1, 31))};
         }
     }
-    if (ImGui::InputTextMultiline(pick(kDescDe, lang), desc_de_.data(), desc_de_.size(), ImVec2(0.0F, 60.0F))) {
+    if (ImGui::InputTextMultiline(pick_text(kDescDe, lang), desc_de_.data(), desc_de_.size(), ImVec2(0.0F, 60.0F))) {
         v.options.description_de = desc_de_.data();
     }
-    if (ImGui::InputTextMultiline(pick(kDescEn, lang), desc_en_.data(), desc_en_.size(), ImVec2(0.0F, 60.0F))) {
+    if (ImGui::InputTextMultiline(pick_text(kDescEn, lang), desc_en_.data(), desc_en_.size(), ImVec2(0.0F, 60.0F))) {
         v.options.description_en = desc_en_.data();
     }
 
@@ -350,15 +313,15 @@ std::optional<ScenarioEdit> ScenarioTool::ui_panel(Lang lang, const editor::Docu
     }
     std::optional<ScenarioEdit> out;
     ImGui::BeginDisabled(!modified() || invalid.has_value());
-    if (ImGui::Button(pick(kApply, lang))) {
+    if (ImGui::Button(pick_text(kApply, lang))) {
         out = scenario_edit(base_, edit_);
     }
     ImGui::SameLine();
-    if (ImGui::Button(pick(kReset, lang))) {
+    if (ImGui::Button(pick_text(kReset, lang))) {
         reset(*doc);
     }
     ImGui::EndDisabled();
-    ImGui::TextWrapped("%s", pick(kHint, lang));
+    ImGui::TextWrapped("%s", pick_text(kHint, lang));
     return out;
 }
 

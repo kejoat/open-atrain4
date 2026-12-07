@@ -12,105 +12,18 @@
 #include "oa4/editor_ui/choices.hpp"
 #include "oa4/editor_ui/picture_list.hpp"
 #include "oa4/editor_ui/plain.hpp"
+#include "oa4/editor_ui/tool_texts.hpp"
 #include "oa4/formats/font.hpp"
 
 namespace oa4::editor_ui {
 
 namespace {
 
+using namespace tt::transport;
+
 namespace tr = sim::transport;
 using editor::MapCell;
 using editor::Strictness;
-
-// The panel's texts (only these tools use them; the shell's table stays in texts.cpp).
-struct Text {
-    const char* de;
-    const char* en;
-};
-constexpr std::array<Text, 7> kTrackModes{{
-    {"Gleis / Straße", "Track / road"},
-    {"Tunnel", "Tunnel"},
-    {"Brücke", "Bridge"},
-    {"Einschienenbahn", "Monorail"},
-    {"Steigung", "Slope"},
-    {"Portal am Kartenrand", "Map-edge portal"},
-    {"Gleisstück (roh)", "Raw track piece"},
-}};
-constexpr std::array<Text, 4> kStationModes{{
-    {"Bahnhof", "Train station"},
-    {"Bushaltestelle", "Bus stop"},
-    {"Erweitern", "Expand"},
-    {"Verkleinern", "Reduce"},
-}};
-constexpr Text kStrictness{"Strenge", "Strictness"};
-constexpr Text kGameRules{"Spielregeln", "Game rules"};
-constexpr Text kFormatOnly{"Nur Format", "Format only"};
-constexpr Text kStrictHint{
-    "Spielregeln: nur was ein Spieler bauen kann. Nur Format: auch Portale und rohe Gleisstücke wie in den "
-    "Originalkarten; Formatfehler bleiben unmöglich.",
-    "Game rules: only what a player can build. Format only: also portals and raw track pieces as in the shipped "
-    "maps; format errors stay impossible."};
-constexpr Text kSlopeVariant{"Rampe", "Slope"};
-constexpr Text kSlopeConnect{"Rampe anschliessen (Extra)", "Auto-connect ramp (extra)"};
-constexpr Text kSlopeRotate{"Mausrad (beim Gleis auch R): Rampe drehen. Strg+Mausrad: Arbeitsebene.",
-                            "Mouse wheel (rail: also R): turn the slope. Ctrl+wheel: working level."};
-constexpr Text kType{"Bahnhof (klein: Land, groß: Stadt)", "Station (small: country, large: city)"};
-constexpr Text kStopType{"Bushaltestelle", "Bus stop"};
-constexpr Text kPiece{"Gleisstück (hex)", "Track piece (hex)"};
-constexpr Text kRepair{"AP/PB-Einträge reparieren", "Repair AP/PB records"};
-constexpr Text kTrackHint{
-    "Linke Taste ziehen: bauen, rechte Taste: entfernen (wie das Spielwerkzeug, ohne Kosten). Ebene: Arbeitsebene "
-    "oder der Boden der Zelle.",
-    "Left drag: build, right button: remove (the game's tool, free of charge). Level: the working level or the "
-    "cell's ground."};
-constexpr Text kRecords{"Bahnhöfe und Haltestellen", "Stations and stops"};
-constexpr Text kName{"Name", "Name"};
-constexpr Text kRename{"Umbenennen", "Rename"};
-constexpr Text kNone{"(keine)", "(none)"};
-constexpr Text kDemolishHint{
-    "Klick: entfernt Bahnhof, Haltestelle, Gleis, Straße oder Gebäude unter dem Zeiger mit dem passenden "
-    "Spielwerkzeug.",
-    "Click: removes the station, stop, track, road or building under the pointer with the matching game tool."};
-constexpr Text kSmallStation{
-    "Kleiner Bahnhof (Landbahnhof, Typ 0-3): behält seine Größe. Nur große Bahnhöfe (Typ 4-7) lassen sich "
-    "erweitern oder verkleinern.",
-    "Small (country) station, type 0-3: keeps its size. Only large stations (type 4-7) can be expanded or reduced."};
-constexpr Text kNoStation{"kein Bahnhof an dieser Zelle", "no station at this cell"};
-constexpr Text kNothing{"nichts zu entfernen", "nothing to remove"};
-
-constexpr Text kNeedsFormatTier{"Nur in der Strenge \"Nur Format\".", "Only with the strictness \"format only\"."};
-constexpr Text kAutoOrient{"Nach dem Gleis ausrichten", "Turn to the track"};
-constexpr Text kRotateHint{
-    "R oder Mausrad: nächster Typ (Drehung, dann große Art), Umschalt+R zurück. Ausrichten: auf das gerade Gleis "
-    "(die Straße) zeigen, der Bahnhof dreht sich dazu. Strg+Mausrad: Arbeitsebene.",
-    "R or mouse wheel: next type (rotation, then the large kind), Shift+R back. Turn to the track: point at the "
-    "straight rails (the road), the station turns to them. Ctrl+wheel: working level."};
-// The station tool's status codes (transport.md 3.8.4b) and the stage results (3.8.4a) in words.
-constexpr std::array<std::pair<int, Text>, 13> kStationCodes{{
-    {-1, {"Ebene unter 0.", "Level below 0."}},
-    {-2,
-     {"Ein kleiner Bahnhof und eine Haltestelle stehen auf dem Boden; darüber nur ein großer Bahnhof.",
-      "A small station and a bus stop stand on the ground; above it only a large station."}},
-    {-3, {"Unter der Erde nur ein großer Bahnhof.", "Below the ground only a large station."}},
-    {-30, {"Die Zellen darunter sind nicht frei.", "The cells below are not free."}},
-    {-4,
-     {"Ein Bahnhof braucht 5 gerade Schienen neben dem Gebäude; eine Haltestelle eine Straße.",
-      "A station needs 5 straight rails beside the building; a bus stop needs a road."}},
-    {-5,
-     {"Die Schienen müssen gerade und parallel zum Bahnsteig liegen.",
-      "The rails must be straight and parallel to the platform."}},
-    {-6, {"Platz für das Gebäude belegt.", "The building's cells are not free."}},
-    {-11, {"Ebene unter 0.", "Level below 0."}},
-    {-12, {"Hier ist kein Bahnhof.", "No station here."}},
-    {-13, {"Hier ist keine Haltestelle.", "No bus stop here."}},
-    {-21, {"Platz für die Bahnsteige belegt.", "The platform cells are not free."}},
-    {-23, {"Der Bahnhof hat schon seine größte Stufe.", "The station is already at its largest."}},
-    {-24, {"Der Bahnhof hat schon seine kleinste Stufe.", "The station is already at its smallest."}},
-}};
-
-const char* pick(const Text& t, Lang lang) noexcept {
-    return lang == Lang::de ? t.de : t.en;
-}
 
 tr::TrackTool track_tool(Tool tool, TrackMode mode) noexcept {
     const bool road = tool == Tool::road;
@@ -190,17 +103,17 @@ std::string TransportTool::reason(const TransportPreview& p, Lang lang, bool exp
     }
     std::string plain;
     if (p.message.find("keeps its size") != std::string::npos) {
-        plain = pick(kSmallStation, lang);
+        plain = pick_text(kSmallStation, lang);
     } else if (p.message.find("format only") != std::string::npos) {
-        plain = pick(kNeedsFormatTier, lang);
+        plain = pick_text(kNeedsFormatTier, lang);
     } else if (p.message == kNothing.en) {
-        plain = pick(kNothing, lang);
+        plain = pick_text(kNothing, lang);
     } else if (p.message == kNoStation.en) {
-        plain = pick(kNoStation, lang);
+        plain = pick_text(kNoStation, lang);
     } else if (p.station && p.code != 0) {
         for (const auto& [code, text] : kStationCodes) {
             if (code == p.code) {
-                plain = pick(text, lang);
+                plain = pick_text(text, lang);
             }
         }
     }
@@ -273,7 +186,7 @@ ToolCommand TransportTool::command(const editor::Document& doc, Tool tool, rende
                     out.command = editor::SimCommand{*c};
                     out.label = expand ? "expand station" : "reduce station";
                 } else {
-                    out.refusal = pick(kNoStation, Lang::en);
+                    out.refusal = pick_text(kNoStation, Lang::en);
                 }
                 break;
             }
@@ -282,7 +195,7 @@ ToolCommand TransportTool::command(const editor::Document& doc, Tool tool, rende
         out.command = editor::demolish_command(doc, a, level, settings_.strictness);
         out.label = "demolish";
         if (!out.command) {
-            out.refusal = pick(kNothing, Lang::en);
+            out.refusal = pick_text(kNothing, Lang::en);
         }
     } else {
         out.refusal = "not a transport tool";
@@ -340,16 +253,16 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
                                                        ThumbnailCache* thumbs, bool expert) {
     std::optional<editor::Command> out;
     if (expert) {
-        ImGui::TextUnformatted(pick(kStrictness, lang));
-        if (ImGui::RadioButton(pick(kGameRules, lang), settings_.strictness == Strictness::game_rules)) {
+        ImGui::TextUnformatted(pick_text(kStrictness, lang));
+        if (ImGui::RadioButton(pick_text(kGameRules, lang), settings_.strictness == Strictness::game_rules)) {
             settings_.strictness = Strictness::game_rules;
         }
         ImGui::SameLine();
-        if (ImGui::RadioButton(pick(kFormatOnly, lang), settings_.strictness == Strictness::format_only)) {
+        if (ImGui::RadioButton(pick_text(kFormatOnly, lang), settings_.strictness == Strictness::format_only)) {
             settings_.strictness = Strictness::format_only;
         }
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("%s", pick(kStrictHint, lang));
+            ImGui::SetTooltip("%s", pick_text(kStrictHint, lang));
         }
         ImGui::Separator();
     }
@@ -372,23 +285,23 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
                 continue;  // format-only edits live in expert mode (#71 item 14)
             }
             ImGui::BeginDisabled(needs_format && !format);
-            if (ImGui::RadioButton(pick(kTrackModes[i], lang), mode == m)) {
+            if (ImGui::RadioButton(pick_text(kTrackModes[i], lang), mode == m)) {
                 mode = m;
             }
             ImGui::EndDisabled();
         }
         if (mode == TrackMode::slope) {
-            ImGui::TextUnformatted(pick(kSlopeVariant, lang));
+            ImGui::TextUnformatted(pick_text(kSlopeVariant, lang));
             const std::vector<Choice> slopes = numbers(slope_choices(tool == Tool::road, lang));
             if (const int i = picture_list("slopes", slopes, find_choice(slopes, settings_.slope_variant), thumbs);
                 i >= 0) {
                 settings_.slope_variant = slopes[static_cast<std::size_t>(i)].value;
             }
-            ImGui::Checkbox(pick(kSlopeConnect, lang), &settings_.slope_connect);
-            ImGui::TextWrapped("%s", pick(kSlopeRotate, lang));
+            ImGui::Checkbox(pick_text(kSlopeConnect, lang), &settings_.slope_connect);
+            ImGui::TextWrapped("%s", pick_text(kSlopeRotate, lang));
         }
         if (mode == TrackMode::piece) {
-            ImGui::InputInt(pick(kPiece, lang), &settings_.piece, 1, 16, ImGuiInputTextFlags_CharsHexadecimal);
+            ImGui::InputInt(pick_text(kPiece, lang), &settings_.piece, 1, 16, ImGuiInputTextFlags_CharsHexadecimal);
             settings_.piece = std::clamp(settings_.piece, 0, 0xFE);
             const std::vector<Choice> pieces = piece_choices(lang);
             if (ImGui::BeginChild("pieces", ImVec2(0.0F, ImGui::GetFontSize() * 18.0F))) {
@@ -399,14 +312,14 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
             }
             ImGui::EndChild();
         }
-        ImGui::TextWrapped("%s", pick(kTrackHint, lang));
-        if (expert && doc != nullptr && ImGui::Button(pick(kRepair, lang))) {
+        ImGui::TextWrapped("%s", pick_text(kTrackHint, lang));
+        if (expert && doc != nullptr && ImGui::Button(pick_text(kRepair, lang))) {
             out = editor::RepairJunctions{};
         }
         return out;
     }
     if (tool == Tool::demolish) {
-        ImGui::TextWrapped("%s", pick(kDemolishHint, lang));
+        ImGui::TextWrapped("%s", pick_text(kDemolishHint, lang));
         return out;
     }
     if (tool != Tool::station) {
@@ -414,7 +327,7 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
     }
     for (std::size_t i = 0; i < kStationModes.size(); ++i) {
         const auto m = static_cast<StationMode>(i);
-        if (ImGui::RadioButton(pick(kStationModes[i], lang), settings_.station == m)) {
+        if (ImGui::RadioButton(pick_text(kStationModes[i], lang), settings_.station == m)) {
             settings_.station = m;
         }
         if (i % 2 == 0) {
@@ -424,29 +337,29 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
     if ((settings_.station == StationMode::station || settings_.station == StationMode::bus_stop) && doc != nullptr) {
         const bool bus = settings_.station == StationMode::bus_stop;
         std::int32_t& type = bus ? settings_.stop_type : settings_.station_type;
-        ImGui::TextUnformatted(pick(bus ? kStopType : kType, lang));
+        ImGui::TextUnformatted(pick_text(bus ? kStopType : kType, lang));
         const std::vector<Choice> types = numbers(station_choices(doc->network().tables, bus, lang));
         if (const int i = picture_list(bus ? "stops" : "stations", types, find_choice(types, type), thumbs); i >= 0) {
             type = types[static_cast<std::size_t>(i)].value;
         }
     }
     if (settings_.station == StationMode::station || settings_.station == StationMode::bus_stop) {
-        ImGui::Checkbox(pick(kAutoOrient, lang), &settings_.auto_orient);
-        ImGui::TextWrapped("%s", pick(kRotateHint, lang));
+        ImGui::Checkbox(pick_text(kAutoOrient, lang), &settings_.auto_orient);
+        ImGui::TextWrapped("%s", pick_text(kRotateHint, lang));
     }
-    ImGui::TextWrapped("%s", pick(kTrackHint, lang));
+    ImGui::TextWrapped("%s", pick_text(kTrackHint, lang));
     if (doc == nullptr) {
         return out;
     }
     // The records with name editing and the stage buttons of the station window.
     ImGui::Separator();
-    ImGui::TextUnformatted(pick(kRecords, lang));
+    ImGui::TextUnformatted(pick_text(kRecords, lang));
     const tr::Network& net = doc->network();
     const tr::StopTable& sel_table = selected_bus_ ? net.bus_stops : net.stations;
     const bool valid = selected_ >= 0 && static_cast<std::size_t>(selected_) < sel_table.count() &&
                        sel_table.active(static_cast<std::size_t>(selected_));
     const std::string preview_label =
-        valid ? record_label(sel_table, static_cast<std::size_t>(selected_), selected_bus_) : pick(kNone, lang);
+        valid ? record_label(sel_table, static_cast<std::size_t>(selected_), selected_bus_) : pick_text(kNone, lang);
     if (ImGui::BeginCombo("##records", preview_label.c_str())) {
         for (const bool bus : {false, true}) {
             const tr::StopTable& t = bus ? net.bus_stops : net.stations;
@@ -471,10 +384,10 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
     }
     std::array<char, 64> buf{};
     std::copy_n(name_edit_.begin(), std::min(name_edit_.size(), buf.size() - 1), buf.begin());
-    if (ImGui::InputText(pick(kName, lang), buf.data(), buf.size())) {
+    if (ImGui::InputText(pick_text(kName, lang), buf.data(), buf.size())) {
         name_edit_ = buf.data();
     }
-    if (ImGui::Button(pick(kRename, lang))) {
+    if (ImGui::Button(pick_text(kRename, lang))) {
         out = editor::SetStopName{.bus = selected_bus_ ? 1 : 0, .record = selected_, .name = name_edit_};
     }
     if (!selected_bus_) {
@@ -486,12 +399,12 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
             const std::string why = editor::tier_refusal(net, c, settings_.strictness);
             ImGui::SameLine();
             ImGui::BeginDisabled(!why.empty());
-            if (ImGui::Button(pick(kStationModes[expand != 0 ? 2 : 3], lang))) {
+            if (ImGui::Button(pick_text(kStationModes[expand != 0 ? 2 : 3], lang))) {
                 out = c;
             }
             ImGui::EndDisabled();
             if (!why.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                ImGui::SetTooltip("%s", pick(kSmallStation, lang));
+                ImGui::SetTooltip("%s", pick_text(kSmallStation, lang));
             }
         }
     }
