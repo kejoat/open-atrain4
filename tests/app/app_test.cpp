@@ -8,8 +8,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
@@ -2228,16 +2230,15 @@ TEST_CASE("rule page: the Endlosspiel preset switches the four game-end tweaks (
     REQUIRE(row != nullptr);
     CHECK(row->label == app::to_game_text("Endlosspiel"));
     CHECK_FALSE(page.on(*row));
-    // The preset heads the "Spielende" group, the four switches follow it.
+    // The preset heads the "Spielende" group, followed by the game ends there; no bankruptcy and no takeover sit in
+    // MOGELN since #179, the preset still switches all four.
     const auto at = static_cast<std::size_t>(row - rows.data());
     REQUIRE(at >= 1);
     CHECK(rows[at - 1].kind == app::RowKind::heading);
     CHECK(rows[at - 1].label == app::to_game_text("Spielende"));
-    for (std::size_t k = 0; k < 4; ++k) {
+    for (std::size_t k = 0; k < 2; ++k) {
         REQUIRE(rows[at + 1 + k].info != nullptr);
-        CHECK(rows[at + 1 + k].info->id == std::array<std::string_view, 4>{"tweak.no_win", "tweak.no_bankruptcy",
-                                                                           "tweak.no_takeover",
-                                                                           "tweak.no_year_limit"}[k]);
+        CHECK(rows[at + 1 + k].info->id == std::array<std::string_view, 2>{"tweak.no_win", "tweak.no_year_limit"}[k]);
     }
     CHECK_FALSE(app::rule_acts_at_new_game_only(app::kPresetEndless));
     CHECK_FALSE(app::rule_option_detail(app::kPresetEndless, app::Language::en).empty());
@@ -2377,7 +2378,26 @@ render::Point centre_of(const app::GameApp& a, render::Rect r) {
     return {win.x + r.x + r.w / 2, win.y + r.y + r.h / 2};
 }
 
-render::Point rule_at(const app::GameApp& a, std::string_view id, int part) {
+// Scrolls the open rule page with the wheel until rule `id` is wholly in view (heading and buttons).
+void show_rule(app::GameApp& a, std::string_view id) {
+    const std::size_t row = rule_row(a, id);
+    const render::Rect win = a.window_rect();
+    const render::Point inside{win.x + 100, win.y + 100};
+    const auto shown = [&] {
+        const app::RuleWindow::RowBoxes b = a.rule_window()->row_boxes(row);
+        return b.heading.h == 13 && b.left.h == 18;
+    };
+    if (!shown()) {
+        a.wheel(0, 1000, false, inside);  // to the top, then down stop by stop
+    }
+    for (int i = 0; i < 100 && !shown(); ++i) {
+        a.wheel(0, -1, false, inside);
+    }
+    REQUIRE(shown());
+}
+
+render::Point rule_at(app::GameApp& a, std::string_view id, int part) {
+    show_rule(a, id);
     const app::RuleWindow::RowBoxes b = a.rule_window()->row_boxes(rule_row(a, id));
     return centre_of(a, part == 0 ? b.heading : (part == 1 ? b.left : b.right));
 }
@@ -2438,6 +2458,117 @@ TEST_CASE("rule pages: the legend follows the mouse; a click on a heading or I p
     key(a, 'b');
     key(a, 'i');
     CHECK(w.pinned() == static_cast<int>(first));
+}
+
+TEST_CASE("Spielregeln: MOGELN / CHEATS is the last group, the page lists the same rule keys (#179)", "[app][rules]") {
+    // Every tweak switch (numbers show below their switch when it is on), the preset and the remake extras.
+    sim::RuleOptions opts;
+    std::set<std::string> expected{std::string{app::kPresetEndless},     std::string{app::kExtraAutoConnect},
+                                   std::string{app::kExtraStationRails}, std::string{app::kExtraProjectMap},
+                                   std::string{app::kExtraBuildOver},    std::string{app::kExtraSpBuildOver}};
+    for (const sim::OptionInfo& o : sim::option_catalogue()) {
+        if (o.id.starts_with("tweak.")) {
+            expected.insert(std::string{o.id});
+            if (o.is_switch()) {
+                sim::set_option(opts, o.id, true);
+            }
+        }
+    }
+    for (const app::Language lang : {app::Language::de, app::Language::en}) {
+        CAPTURE(app::language_code(lang));
+        app::Extras ex;
+        const app::RulePage page(opts, lang, false, app::RuleMode::tweaks, nullptr, &ex);
+        const std::vector<app::RuleRow> rows = page.rows();
+        std::set<std::string> listed;
+        std::vector<std::string> groups;
+        std::vector<std::string> last;  // the switches of the last group, in order
+        for (const app::RuleRow& r : rows) {
+            if (r.kind == app::RowKind::heading) {
+                groups.push_back(r.label);
+                last.clear();
+            } else if (!r.id.empty()) {
+                CHECK(listed.insert(std::string{r.id}).second);  // each key once
+                if (r.kind != app::RowKind::number) {
+                    last.push_back(std::string{r.id});
+                }
+            }
+        }
+        CHECK(listed == expected);
+        REQUIRE_FALSE(groups.empty());
+        CHECK(groups.back() == app::to_game_text(lang == app::Language::de ? "Mogeln" : "Cheats"));
+        CHECK(std::ranges::count(groups, app::to_game_text(lang == app::Language::de ? "Börse" : "Stock market")) == 0);
+        CHECK(last == std::vector<std::string>{"tweak.monthly_payment", "tweak.start_capital",
+                                               "tweak.higher_loan_limit", "tweak.no_tax", "tweak.no_bankruptcy",
+                                               "tweak.no_takeover"});
+    }
+}
+
+TEST_CASE("rule pages in a running game: a click on a heading pins its description, marked light blue (#177)",
+          "[app][rules][ui]") {
+    // As the owner plays: 960 x 540, a running game, press and release in separate frames after the mouse came to rest
+    // on the heading, then the mouse leaves the window. Free and locked rules alike.
+    const render::Size c{960, 540};
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.set_canvas(c);
+    a.frame(0);
+    const render::Point away{8, 100};  // the left panel, outside the page
+    const auto press_at = [&](render::Point p) {
+        a.input().mouse_move(p);
+        a.frame(0);
+        a.input().mouse_button(ui::Button::left, true);
+        a.frame(0);
+        a.input().mouse_button(ui::Button::left, false);
+        a.frame(0);
+    };
+    const std::map<std::string_view, std::string_view> other{
+        {"tweak.bank_always_open", "tweak.higher_cash_cap"},
+        {"tweak.start_capital", "tweak.monthly_payment"},
+        {"fix.economy.leap_day_loans", "fix.economy.keep_tax_on_load"}};
+    for (const auto& [page, id] :
+         {std::pair{ui::system_menu::gameplay_tweaks, std::string_view{"tweak.bank_always_open"}},
+          std::pair{ui::system_menu::gameplay_tweaks, std::string_view{"tweak.start_capital"}},
+          std::pair{ui::system_menu::bug_fixes, std::string_view{"fix.economy.leap_day_loans"}}}) {
+        CAPTURE(page, id);
+        a.press(page);
+        REQUIRE(a.window_name() == "rules");
+        a.input().mouse_move(away);
+        a.frame(0);
+        const app::RuleWindow& w = *a.rule_window();
+        const std::size_t row = rule_row(a, id);
+        const std::string label = app::to_small_text(w.rows()[row].label);
+        // The page hint says how to pin.
+        CHECK(w.legend().front() == app::to_small_text(app::text(app::Text::rules_hint_running, a.language())));
+        press_at(rule_at(a, id, 0));
+        CHECK(w.pinned() == static_cast<int>(row));
+        a.input().mouse_move(away);
+        a.frame(0);
+        CHECK(w.hovered() == -1);
+        REQUIRE_FALSE(w.legend().empty());
+        CHECK(w.legend()[0].starts_with(label));
+        // The pinned heading is filled light blue (unlike the yellow hover), also with the mouse away.
+        const render::Rect win = a.window_rect();
+        const app::RuleWindow::RowBoxes b = w.row_boxes(row);
+        CHECK(a.framebuffer().at({win.x + b.heading.x + 2, win.y + b.heading.y + 2}) == std::uint8_t{0x9B});
+        // The pin holds while the mouse passes another rule.
+        a.input().mouse_move(rule_at(a, other.at(id), 0));
+        a.frame(0);
+        CHECK(w.hovered() == static_cast<int>(rule_row(a, other.at(id))));
+        CHECK(w.legend()[0].starts_with(label));
+        // A second click releases it: no pin, no light blue (the legend keeps the last chosen rule for N / B / I).
+        press_at(rule_at(a, id, 0));
+        CHECK(w.pinned() == -1);
+        a.input().mouse_move(away);
+        a.frame(0);
+        const app::RuleWindow::RowBoxes released = w.row_boxes(row);
+        CHECK(a.framebuffer().at({win.x + released.heading.x + 2, win.y + released.heading.y + 2}) !=
+              std::uint8_t{0x9B});
+        a.input().key({.key = ui::Key::escape});
+        a.frame(0);
+        REQUIRE_FALSE(a.window_open());
+    }
 }
 
 TEST_CASE("rule pages: the look of Optionen, EIN / AUS, ALLES EIN / AUS, new game stores options by id",
@@ -2580,21 +2711,45 @@ TEST_CASE("rule pages in a running game: locked rules are dimmed, take no clicks
     REQUIRE(w.rows()[rule_row(a, "tweak.start_capital")].locked);
     REQUIRE_FALSE(w.rows()[rule_row(a, "tweak.no_tax")].locked);
     REQUIRE_FALSE(w.rows()[rule_row(a, app::kExtraBuildOver)].locked);
-    // Dimmed: every other pixel of the locked rule's bar and buttons in the window's interior colour, the chosen AUS
-    // still green in between; the free rule's bar plain white.
+    // Greyed (#168): the glyphs keep their shape, only their colours change. The locked rule's bar stays white with its
+    // ink (title, NEUES SPIEL badge box) dark grey; the buttons are flat (the interior colour, grey outline), the
+    // chosen AUS pale green with a green outline; no black is left. The free rule's bar and buttons are untouched.
+    constexpr std::uint8_t kGreyInk = 0xC7;
+    constexpr std::uint8_t kPaleGreen = 0xB0;
+    constexpr std::uint8_t kGreen = 0xCB;
+    show_rule(a, "tweak.start_capital");  // MOGELN, the last group (#179); the free monthly payment is the row above
     const app::RuleWindow::RowBoxes start = w.row_boxes(rule_row(a, "tweak.start_capital"));
-    const app::RuleWindow::RowBoxes tax = w.row_boxes(rule_row(a, "tweak.no_tax"));
+    const app::RuleWindow::RowBoxes tax = w.row_boxes(rule_row(a, "tweak.monthly_payment"));
+    REQUIRE(tax.heading.h == 13);
     const auto px = [&](render::Rect r, std::int32_t dx, std::int32_t dy) {
         return fb.at({win.x + r.x + dx, win.y + r.y + dy});
     };
-    const std::array<std::uint8_t, 2> bar{px(start.heading, 20, 1), px(start.heading, 21, 1)};
-    CHECK(std::ranges::count(bar, ui::colour::light_grey) == 1);
-    CHECK(std::ranges::count(bar, ui::colour::white) == 1);
-    const std::array<std::uint8_t, 2> chosen{px(start.right, 4, 3), px(start.right, 5, 3)};
-    CHECK(std::ranges::count(chosen, std::uint8_t{0xCB}) == 1);
-    CHECK(std::ranges::count(chosen, ui::colour::light_grey) == 1);
+    const auto count = [&](render::Rect r, std::uint8_t colour) {
+        int n = 0;
+        for (std::int32_t dy = 0; dy < r.h; ++dy) {
+            for (std::int32_t dx = 0; dx < r.w; ++dx) {
+                n += px(r, dx, dy) == colour ? 1 : 0;
+            }
+        }
+        return n;
+    };
+    CHECK(px(start.heading, 20, 1) == ui::colour::white);
+    CHECK(px(start.heading, 21, 1) == ui::colour::white);
+    CHECK(count(start.heading, kGreyInk) > 100);  // title and badge box
+    CHECK(count(start.heading, ui::colour::white) > 100);
+    for (const render::Rect r : {start.heading, start.left, start.right}) {
+        CHECK(count(r, ui::colour::black) == 0);
+    }
+    CHECK(px(start.left, 4, 3) == ui::colour::light_grey);
+    CHECK(px(start.left, 0, 0) == ui::colour::grey);
+    CHECK(count(start.left, kGreyInk) > 0);  // EIN
+    CHECK(px(start.right, 4, 3) == kPaleGreen);
+    CHECK(px(start.right, 0, 0) == kGreen);
+    CHECK(count(start.right, kGreyInk) > 0);  // AUS
+    CHECK(count(start.right, ui::colour::white) == 0);
     CHECK(px(tax.heading, 20, 1) == ui::colour::white);
-    CHECK(px(tax.heading, 21, 1) == ui::colour::white);
+    CHECK(px(tax.right, 4, 3) == kGreen);
+    CHECK(count(tax.heading, kGreyInk) == 0);
     // No clicks: EIN of the locked rule leaves it off; the free one switches the running game.
     click(a, rule_at(a, "tweak.start_capital", 1));
     CHECK_FALSE(a.session()->rules().tweak.start_capital);
@@ -2690,8 +2845,10 @@ TEST_CASE("rule pages: only the start capital acts at a new game only and carrie
     a.frame(0);
     // The badge: a dark box at the right end of the heading bar, inside it.
     const render::Rect win = a.window_rect();
+    show_rule(a, "tweak.start_capital");  // MOGELN (#179); the monthly payment (no badge) is the row above
     const app::RuleWindow::RowBoxes start = a.rule_window()->row_boxes(rule_row(a, "tweak.start_capital"));
-    const app::RuleWindow::RowBoxes tax = a.rule_window()->row_boxes(rule_row(a, "tweak.no_tax"));
+    const app::RuleWindow::RowBoxes tax = a.rule_window()->row_boxes(rule_row(a, "tweak.monthly_payment"));
+    REQUIRE(tax.heading.h == 13);
     const auto right_end = [&](render::Rect r) { return a.framebuffer().at({win.x + r.x + r.w - 6, win.y + r.y + 2}); };
     CHECK(right_end(start.heading) == ui::colour::black);
     CHECK(right_end(tax.heading) == ui::colour::white);
@@ -2708,7 +2865,8 @@ TEST_CASE("rule pages layout: two columns without overlaps, every heading fits i
                                                  app::kExtraSpBuildOver};
     for (const app::Language lang : {app::Language::de, app::Language::en}) {
         CAPTURE(app::language_code(lang));
-        // Every name fits its 194-wide bar in one of the two label fonts, next to the badge where there is one.
+        // Every name fits its 194-wide bar in the large label font (no small-font fallback, #176), next to the badge
+        // where there is one, and speaks player words (no hex ids).
         const std::string badge = app::to_small_text(app::text(app::Text::rule_new_game_only, lang));
         std::vector<std::string_view> ids(extras.begin(), extras.end());
         for (const sim::OptionInfo& o : sim::option_catalogue()) {
@@ -2722,6 +2880,8 @@ TEST_CASE("rule pages layout: two columns without overlaps, every heading fits i
             const bool badged = app::rule_acts_at_new_game_only(id) && (info == nullptr || info->is_switch());
             const app::RuleHeading h = app::rule_heading(caption, badged ? std::string_view{badge} : "");
             CHECK(h.width <= h.room);
+            CHECK(caption.find("0X") == std::string::npos);
+            CHECK(app::rule_option_detail(id, lang).find("0x") == std::string::npos);
             CHECK(h.x >= 4);
             CHECK(h.x + h.width <= 4 + h.room);
         }
@@ -3195,10 +3355,11 @@ render::Size opt_size(render::Size canvas) {
 }
 
 // The window's top-left on a canvas: centred in the centred 640 x 480 dialog area (as GameApp::window_position; a
-// window taller than 480 rows rounds its negative half towards zero).
+// window taller than 480 rows rounds its negative half towards zero), moved up off the bottom bar (#158).
 render::Point opt_origin(render::Size canvas) {
     const render::Size s = opt_size(canvas);
-    return {(canvas.w - 640) / 2 + (640 - s.w) / 2, (canvas.h - 480) / 2 + (480 - s.h) / 2};
+    const std::int32_t centred = (canvas.h - 480) / 2 + (480 - s.h) / 2;
+    return {(canvas.w - 640) / 2 + (640 - s.w) / 2, std::min(centred, canvas.h - ui::kBottomBarHeight - s.h)};
 }
 
 // The content row at the window's top when it is scrolled to the end (0 when everything fits).
@@ -3236,11 +3397,12 @@ TEST_CASE("Optionen: centred, ordered by use, every original and remake button a
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    // Centred on the 640 x 480 screen (#147); the content is taller than the 448 rows of room, so the window is 428
-    // wide with the scroll column and as tall as the room.
+    // Centred on the 640 x 480 screen (#147) and off the bottom bar (#158); the content is taller than the 432 rows of
+    // room, so the window is 428 wide with the scroll column and as tall as the room.
     const render::Point o = opt_origin({640, 480});
     const render::Size size = opt_size({640, 480});
-    REQUIRE(size.h == 448);
+    REQUIRE(size.h == 432);
+    REQUIRE(o.y == 16);
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x + 3, o.y + 3}) == ui::colour::light_grey);
@@ -3555,7 +3717,7 @@ void check_frame(const render::Framebuffer8& fb, render::Rect r) {
 }  // namespace
 
 TEST_CASE("Optionen, Patches and Spielregeln are centred on every screen and fit it (#147)", "[app][options][ui]") {
-    // Optionen shows its whole content where the canvas has room for it, else it scrolls (480 rows: 428 x 448).
+    // Optionen shows its whole content where the canvas has room for it, else it scrolls (480 rows: 428 x 432).
     // 4:3, 16:9 and 21:9 canvases (zoom 1 and 2 of the usual windows) on the map screen; the title is always 640 x 480.
     const std::array<render::Size, 4> canvases{
         {render::Size{640, 480}, render::Size{1280, 720}, render::Size{1720, 720}, render::Size{854, 480}}};
@@ -3585,10 +3747,11 @@ TEST_CASE("Optionen, Patches and Spielregeln are centred on every screen and fit
             CHECK(o.y >= 16);
             check_frame(a.framebuffer(), {o.x, o.y, s.w, s.h});
             CHECK(std::abs(o.x - (c.w - o.x - s.w)) <= 1);
-            CHECK(std::abs(o.y - (c.h - o.y - s.h)) <= 1);
+            // Centred, or moved up so that the bottom bar stays free (#158).
+            CHECK((std::abs(o.y - (c.h - o.y - s.h)) <= 1 || c.h - (o.y + s.h) == ui::kBottomBarHeight));
             click(a, mouse, ui::Button::right);  // closes Optionen
             REQUIRE_FALSE(a.window_name() == "options");
-            // Patches and Spielregeln: centred, at most the screen less 16 rows above and below.
+            // Patches and Spielregeln: centred, at most the screen less the top bar and the bottom bar.
             for (const std::uint16_t page : {ui::system_menu::bug_fixes, ui::system_menu::gameplay_tweaks}) {
                 CAPTURE(page);
                 a.press(page);
@@ -3597,9 +3760,9 @@ TEST_CASE("Optionen, Patches and Spielregeln are centred on every screen and fit
                 a.frame(0);
                 const render::Rect r = a.window_rect();
                 CHECK(r.y >= 16);
-                CHECK(r.y + r.h <= c.h - 16);
+                CHECK(r.y + r.h <= c.h - ui::kBottomBarHeight);
                 CHECK(std::abs(r.x - (c.w - r.x - r.w)) <= 1);
-                CHECK(std::abs(r.y - (c.h - r.y - r.h)) <= 1);
+                CHECK((std::abs(r.y - (c.h - r.y - r.h)) <= 1 || c.h - (r.y + r.h) == ui::kBottomBarHeight));
                 check_frame(a.framebuffer(), r);
                 a.input().key({.key = ui::Key::escape});
                 a.frame(0);
@@ -3627,13 +3790,13 @@ void check_options_fit(app::GameApp& a, render::Size c) {
     CHECK((s.w == app::kOptionsScrollWidth) == scrolls);
     check_frame(a.framebuffer(), {o.x, o.y, s.w, s.h});
     CHECK(o.y >= ui::kTopBarHeight);
-    CHECK(c.h - (o.y + s.h) >= app::kSettingsPageMargin);
+    CHECK(c.h - (o.y + s.h) >= ui::kBottomBarHeight);  // the bottom bar stays free
 }
 
 }  // namespace
 
 TEST_CASE("settings pages use the canvas height and scroll only when they do not fit (#158)", "[app][options][ui]") {
-    // 480 rows scroll as since #147 (448 rows of room); 1080 rows show everything at once, at least the margin below.
+    // 480 rows scroll (432 rows of room); 1080 rows show everything at once; the bottom bar always stays free.
     const std::array<render::Size, 3> canvases{
         {render::Size{640, 480}, render::Size{960, 540}, render::Size{1920, 1080}}};
     std::array<int, 2> shown_before{};  // rules wholly in view per page on the previous (smaller) canvas
@@ -3646,8 +3809,8 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
         a.set_canvas(c);
         a.frame(0);
         const render::Point mouse{c.w - 4, c.h - 4};
-        CHECK(app::settings_page_room(c.h) == c.h - 32);
-        // Optionen: 448 rows at 480 (scrolls), 508 at 540 (scrolls by 7 rows), the whole 515 rows at 1080.
+        CHECK(app::settings_page_room(c.h) == c.h - 48);
+        // Optionen: 432 rows at 480 (scrolls), 492 at 540 (scrolls by 23 rows), the whole 515 rows at 1080.
         a.press(ui::system_menu::options);
         REQUIRE(a.window_name() == "options");
         a.input().mouse_move(mouse);
@@ -3661,7 +3824,7 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
         CHECK(opt_chosen(a.framebuffer(), o, opt_section(kOptNews, true), opt_end(c)));  // the last row, in view
         click(a, mouse, ui::Button::right);
         REQUIRE_FALSE(a.window_name() == "options");
-        // Patches and Spielregeln: 428 x 448 with the scroll column at 480; a scrolling page fills the room, more rules
+        // Patches and Spielregeln: 428 x 432 with the scroll column at 480; a scrolling page fills the room, more rules
         // in view the taller the canvas; one that fits is as tall as its content, 408 wide without the column, every
         // rule in view and the wheel moves nothing (Spielregeln at 1080; Patches has more rows than 1080 hold).
         for (const std::uint16_t page : {ui::system_menu::bug_fixes, ui::system_menu::gameplay_tweaks}) {
@@ -3670,13 +3833,13 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
             const app::RuleWindow& w = *a.rule_window();
             const render::Rect r = a.window_rect();
             CHECK(r.y >= ui::kTopBarHeight);
-            CHECK(c.h - (r.y + r.h) >= app::kSettingsPageMargin);
+            CHECK(c.h - (r.y + r.h) >= ui::kBottomBarHeight);
             check_frame(a.framebuffer(), r);
             CHECK(r.w == (w.scrolls() ? app::kOptionsScrollWidth : app::kOptionsWidth));
             CHECK((r.h == app::settings_page_room(c.h)) == w.scrolls());
             if (c.h == 480) {
                 CHECK(w.scrolls());
-                CHECK(r.h == 448);
+                CHECK(r.h == 432);
             }
             if (c.h == 1080 && page == ui::system_menu::gameplay_tweaks) {
                 CHECK_FALSE(w.scrolls());
@@ -3694,6 +3857,55 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
             a.frame(0);
             REQUIRE_FALSE(a.window_open());
         }
+    }
+}
+
+TEST_CASE("settings pages at 960x540 leave the bottom bar free (#158)", "[app][options][ui]") {
+    // Play-test D: at 960 x 540 (1920 x 1080 at zoom 2) Optionen covered the top of the bottom bar. Every settings page
+    // ends above it now, the bar's pixels stay as they were.
+    const render::Size c{960, 540};
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.set_canvas(c);
+    const render::Point mouse{8, 100};  // over the left panel, away from the bar and the pages
+    a.input().mouse_move(mouse);
+    a.frame(0);
+    const auto bar_rows = [&] {
+        std::vector<std::uint8_t> rows;
+        for (std::int32_t y = c.h - ui::kBottomBarHeight; y < c.h; ++y) {
+            for (std::int32_t x = 0; x < c.w; ++x) {
+                rows.push_back(a.framebuffer().at({x, y}));
+            }
+        }
+        return rows;
+    };
+    const std::vector<std::uint8_t> bar = bar_rows();
+    CHECK(app::settings_page_room(c.h) == 492);
+    a.press(ui::system_menu::options);
+    REQUIRE(a.window_name() == "options");
+    a.input().mouse_move(mouse);
+    a.frame(0);
+    check_options_fit(a, c);
+    CHECK(opt_size(c) == render::Size{app::kOptionsScrollWidth, 492});  // scrolls by 23 rows
+    CHECK(opt_origin(c).y == ui::kTopBarHeight);
+    CHECK(bar_rows() == bar);
+    click(a, mouse, ui::Button::right);  // closes Optionen
+    REQUIRE_FALSE(a.window_name() == "options");
+    a.input().mouse_move(mouse);
+    a.frame(0);
+    for (const std::uint16_t page : {ui::system_menu::bug_fixes, ui::system_menu::gameplay_tweaks}) {
+        CAPTURE(page);
+        open_rule_page(a, page, mouse);
+        const render::Rect r = a.window_rect();
+        CHECK(r.y >= ui::kTopBarHeight);
+        CHECK(r.y + r.h <= c.h - ui::kBottomBarHeight);
+        check_frame(a.framebuffer(), r);
+        CHECK(bar_rows() == bar);
+        a.input().key({.key = ui::Key::escape});
+        a.frame(0);
+        REQUIRE_FALSE(a.window_open());
     }
 }
 
@@ -3737,14 +3949,14 @@ TEST_CASE("a canvas change lays an open settings page out again (#158)", "[app][
     CHECK_FALSE(a.rule_window()->scrolls());
     CHECK(a.rule_window()->offset() == 0);
     CHECK(a.window_rect().w == app::kOptionsWidth);
-    CHECK(tall.h - (a.window_rect().y + a.window_rect().h) >= app::kSettingsPageMargin);
+    CHECK(tall.h - (a.window_rect().y + a.window_rect().h) >= ui::kBottomBarHeight);
     check_frame(a.framebuffer(), a.window_rect());
     a.set_canvas(small);
     a.input().mouse_move({630, 470});
     a.frame(0);
     REQUIRE(a.window_name() == "rules");
     CHECK(a.rule_window()->scrolls());
-    CHECK(a.window_rect() == render::Rect{106, 16, app::kOptionsScrollWidth, 448});
+    CHECK(a.window_rect() == render::Rect{106, 16, app::kOptionsScrollWidth, 432});
     check_frame(a.framebuffer(), a.window_rect());
 }
 

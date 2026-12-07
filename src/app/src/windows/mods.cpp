@@ -82,13 +82,13 @@ std::string reason_label(mods::ExclusionReason r, Language lang) {
         case R::wrong_edition:
             return tr(lang, {"andere Edition", "other edition"});
         case R::missing_dependency:
-            return tr(lang, {"Abhaengigkeit fehlt", "missing dependency"});
+            return tr(lang, {"Abhängigkeit fehlt", "missing dependency"});
         case R::dependency_disabled:
-            return tr(lang, {"Abhaengigkeit ausgeschaltet", "dependency disabled"});
+            return tr(lang, {"Abhängigkeit ausgeschaltet", "dependency disabled"});
         case R::dependency_version:
-            return tr(lang, {"Abhaengigkeit in falscher Version", "dependency has the wrong version"});
+            return tr(lang, {"Abhängigkeit in falscher Version", "dependency has the wrong version"});
         case R::dependency_excluded:
-            return tr(lang, {"Abhaengigkeit nicht ladbar", "dependency cannot load"});
+            return tr(lang, {"Abhängigkeit nicht ladbar", "dependency cannot load"});
         case R::conflict:
             return tr(lang, {"Konflikt", "conflict"});
         case R::cycle:
@@ -236,7 +236,7 @@ bool ModsPage::toggle() {
     }
     const ModRow r = *row;
     if (locked(r)) {
-        message_ = tr(language_, {"Laufendes Spiel: dieser Mod aendert das Spiel selbst und gilt erst im naechsten "
+        message_ = tr(language_, {"Laufendes Spiel: dieser Mod ändert das Spiel selbst und gilt erst im nächsten "
                                   "neuen Spiel.",
                                   "Running game: this mod changes the game itself and applies to the next new game "
                                   "only."});
@@ -294,7 +294,7 @@ bool ModsPage::move(int delta) {
         return row_it != rows_.end() && row_it->game_affecting;
     };
     if (running_ && (r.game_affecting || is_game(list[static_cast<std::size_t>(to)]))) {
-        message_ = tr(language_, {"Laufendes Spiel: die Reihenfolge spielveraendernder Mods gilt erst im naechsten "
+        message_ = tr(language_, {"Laufendes Spiel: die Reihenfolge spielverändernder Mods gilt erst im nächsten "
                                   "neuen Spiel.",
                                   "Running game: the order of game-changing mods applies to the next new game "
                                   "only."});
@@ -365,7 +365,7 @@ std::vector<std::string> ModsPage::detail_lines(std::size_t columns) const {
                                                        {"Status: aus", "Status: off"},
                                                        {"Status: Fehler", "Status: error"},
                                                        {"Status: nicht kompatibel", "Status: incompatible"},
-                                                       {"Status: Abhaengigkeit fehlt", "Status: missing dependency"}}};
+                                                       {"Status: Abhängigkeit fehlt", "Status: missing dependency"}}};
         std::string status = tr(L, kStateText[static_cast<std::size_t>(row->state)]);
         if (!row->reason.empty()) {
             status += " - " + row->reason;
@@ -373,7 +373,7 @@ std::vector<std::string> ModsPage::detail_lines(std::size_t columns) const {
         paragraphs.push_back(std::move(status));
         if (const std::size_t n = extras().size(); n > 0) {
             paragraphs.push_back(std::format("{}{}{}", tr(L, {"Extras: ", "Extras: "}), n,
-                                             tr(L, {" Eintraege (Knopf EXTRAS)", " entries (button EXTRAS)"})));
+                                             tr(L, {" Einträge (Knopf EXTRAS)", " entries (button EXTRAS)"})));
         }
         if (!row->file.empty()) {
             paragraphs.push_back(tr(L, {"Datei: ", "File: "}) + row->file);
@@ -405,7 +405,7 @@ std::vector<std::string> ModsPage::detail_lines(std::size_t columns) const {
                 const std::string prefix = m->contents.assets + "/";
                 const auto n = std::ranges::count_if(
                     row->package->files, [&](const mods::PackageFile& f) { return f.path.starts_with(prefix); });
-                changes.push_back(std::format("{}{} ({} {})", tr(L, {"- Bilder und Klaenge: ", "- Assets: "}),
+                changes.push_back(std::format("{}{} ({} {})", tr(L, {"- Bilder und Klänge: ", "- Assets: "}),
                                               m->contents.assets, n, tr(L, {"Dateien", "files"})));
             }
             if (!m->contents.maps.empty()) {
@@ -424,7 +424,7 @@ std::vector<std::string> ModsPage::detail_lines(std::size_t columns) const {
             if (!m->contents.texts.empty()) {
                 changes.push_back(tr(L, {"- Texte: ", "- Texts: "}) + m->contents.texts);
             }
-            paragraphs.push_back(tr(L, {"Aendert:", "Changes:"}));
+            paragraphs.push_back(tr(L, {"Ändert:", "Changes:"}));
             if (changes.empty()) {
                 changes.push_back(tr(L, {"- nichts (nur Angaben)", "- nothing (metadata only)"}));
             }
@@ -469,15 +469,15 @@ std::vector<std::string> ModsPage::detail_lines(std::size_t columns) const {
             }
             paragraphs.emplace_back();
             paragraphs.push_back(row->game_affecting
-                                     ? tr(L, {"Aendert das Spiel selbst: Aenderungen gelten erst im naechsten neuen "
+                                     ? tr(L, {"Ändert das Spiel selbst: Änderungen gelten erst im nächsten neuen "
                                               "Spiel.",
                                               "Changes the game itself: changes apply to the next new game only."})
-                                     : tr(L, {"Nur Aussehen und Klang: Aenderungen gelten sofort.",
+                                     : tr(L, {"Nur Aussehen und Klang: Änderungen gelten sofort.",
                                               "Cosmetic only: changes apply at once."}));
         }
         if (row->package != nullptr && !row->package->errors.empty()) {
             paragraphs.emplace_back();
-            paragraphs.push_back(tr(L, {"Pruefung:", "Validation:"}));
+            paragraphs.push_back(tr(L, {"Prüfung:", "Validation:"}));
             constexpr std::size_t kMaxErrors = 12;
             for (std::size_t i = 0; i < row->package->errors.size() && i < kMaxErrors; ++i) {
                 paragraphs.push_back("- " + row->package->errors[i].to_string());
@@ -571,7 +571,7 @@ bool ModsPage::step_setting(std::size_t index, int delta) {
     }
     const ModRow row = *current();
     if (locked(row)) {
-        message_ = tr(language_, {"Laufendes Spiel: Einstellungen dieses Mods gelten erst im naechsten neuen Spiel.",
+        message_ = tr(language_, {"Laufendes Spiel: Einstellungen dieses Mods gelten erst im nächsten neuen Spiel.",
                                   "Running game: this mod's settings apply to the next new game only."});
         return false;
     }
@@ -650,6 +650,10 @@ constexpr int kDetailSlots = (kDetailH - 4) / 16;
 constexpr std::int32_t kButtonY = 306;
 constexpr std::int32_t kButton2Y = 332;
 constexpr std::size_t kNameCols = 18;
+constexpr std::int32_t kNoteY = kListY + kDetailH + 2;  // the note under the lists, up to kNoteLines lines
+constexpr std::size_t kNoteLines = 2;
+constexpr std::size_t kNoteCols = (kModsWindowSize.w - 32) / 8;
+constexpr std::int32_t kKeysY = kNoteY + 16 * static_cast<std::int32_t>(kNoteLines) + 2;  // the key help line
 
 constexpr std::int32_t kIdRow = 1000;  // + slot
 constexpr std::int32_t kIdListUp = 1020;
@@ -717,7 +721,7 @@ std::vector<WindowButton> make_buttons(Ui& ui) {
             b.push_back({.id = kIdRow + static_cast<std::int32_t>(i),
                          .rect = {kListX + 360, kListY + kRowH * static_cast<std::int32_t>(i), 190, kRowH - 2}});
         }
-        b.push_back({.id = kIdBack, .rect = {16, kButtonY, 120, 22}, .label = label({"ZURUECK", "BACK"})});
+        b.push_back({.id = kIdBack, .rect = {16, kButtonY, 120, 22}, .label = label({"ZURÜCK", "BACK"})});
         b.push_back({.id = kIdOk, .rect = {518, kButtonY, 64, 22}, .label = label({"OK", "OK"})});
         return b;
     }
@@ -730,7 +734,7 @@ std::vector<WindowButton> make_buttons(Ui& ui) {
             b.push_back({.id = kIdRow + static_cast<std::int32_t>(i),
                          .rect = {kListX, kListY + kRowH * static_cast<std::int32_t>(i), 546, kRowH - 2}});
         }
-        b.push_back({.id = kIdBack, .rect = {16, kButtonY, 120, 22}, .label = label({"ZURUECK", "BACK"})});
+        b.push_back({.id = kIdBack, .rect = {16, kButtonY, 120, 22}, .label = label({"ZURÜCK", "BACK"})});
         b.push_back({.id = kIdOk, .rect = {518, kButtonY, 64, 22}, .label = label({"OK", "OK"})});
         return b;
     }
@@ -1029,11 +1033,11 @@ ModalWindow make_window(const std::shared_ptr<Ui>& ui) {
         }
         std::string note = page.message();
         if (note.empty() && page.running()) {
-            note = tr(lang, {"Laufendes Spiel: spielveraendernde Mods sind gesperrt (nur im naechsten neuen Spiel).",
+            note = tr(lang, {"Laufendes Spiel: spielverändernde Mods sind gesperrt (nur im nächsten neuen Spiel).",
                              "Running game: game-changing mods are locked (next new game only)."});
         } else if (note.empty() && page.game_change_pending()) {
             note =
-                tr(lang, {"Aenderungen gelten ab dem naechsten neuen Spiel.", "Changes apply from the next new game."});
+                tr(lang, {"Änderungen gelten ab dem nächsten neuen Spiel.", "Changes apply from the next new game."});
         }
         if (page.restart_for_maps() && note.empty()) {
             note = tr(lang, {"Karten neu eingeschalteter Mods erscheinen nach einem Neustart.",
@@ -1043,20 +1047,22 @@ ModalWindow make_window(const std::shared_ptr<Ui>& ui) {
             note = tr(lang, {"Installieren: Mod-Datei oder -Ordner in den Mods-Ordner legen (ORDNER).",
                              "Install: put the mod file or folder into the mods folder (FOLDER)."});
         }
-        if (note.size() > 71) {
-            note = note.substr(0, 71);
+        // Wrapped to two lines: the German notes are longer than one line (#167).
+        const std::vector<std::string> note_lines = wrap_text(game_text(note), kNoteCols);
+        for (std::size_t i = 0; i < note_lines.size() && i < kNoteLines; ++i) {
+            draw_label(c, f, {o.x + 16, o.y + kNoteY + 16 * static_cast<std::int32_t>(i)},
+                       note_lines[i].substr(0, kNoteCols));
         }
-        draw_label(c, f, {o.x + 16, o.y + 256}, game_text(note));
         std::string keys = tr(lang, {"B/N Mod, E Ein/Aus, U/D Reihe, S Einstellungen, O Ordner",
                                      "B/N mod, E on/off, U/D order, S settings, O folder, +/- text"});
         if (ui->settings_mode) {
-            keys = tr(lang, {"B/N Zeile, LEER/E/+ weiter, - zurueck, Q zurueck zur Liste",
+            keys = tr(lang, {"B/N Zeile, LEER/E/+ weiter, - zurück, Q zurück zur Liste",
                              "B/N row, SPACE/E/+ next, - previous, Q back to the list"});
         } else if (ui->extras_mode) {
-            keys = tr(lang, {"B/N Eintrag, LEER/E ausfuehren, Q zurueck zur Liste",
+            keys = tr(lang, {"B/N Eintrag, LEER/E ausführen, Q zurück zur Liste",
                              "B/N entry, SPACE/E run, Q back to the list"});
         }
-        draw_label(c, f, {o.x + 16, o.y + 274}, game_text(keys));
+        draw_label(c, f, {o.x + 16, o.y + kKeysY}, game_text(keys));
         if (!ui->settings_mode && !ui->extras_mode) {
             draw_label(c, f, {o.x + 286, o.y + kButton2Y + 3},
                        game_text(tr(lang, {"X Extras, P Support-Paket", "X extras, P support bundle"})));

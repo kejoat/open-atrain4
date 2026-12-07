@@ -320,9 +320,9 @@ void paint(const ModDialogState& s, Language lang, ui::Canvas& c, const ui::FmtF
         }
     }
     const std::string hint =
-        fields > 0 ? tr(lang, {"B/N Feld/Knopf, 0-9 Wert, +/- aendern, LEER waehlen",
+        fields > 0 ? tr(lang, {"B/N Feld/Knopf, 0-9 Wert, +/- ändern, LEER wählen",
                                "B/N field/button, 0-9 value, +/- change, SPACE choose"})
-                   : tr(lang, {"B/N Knopf, LEER waehlen, ESC abbrechen", "B/N button, SPACE choose, ESC cancel"});
+                   : tr(lang, {"B/N Knopf, LEER wählen, ESC abbrechen", "B/N button, SPACE choose, ESC cancel"});
     draw_label(c, f, {o.x + kMargin, o.y + l.hint_y}, game_text(hint));
     if (s.focus >= fields) {  // the keyboard's button: a black outline
         const std::vector<render::Rect> rects = button_rects(s.dialog, l.buttons_y);

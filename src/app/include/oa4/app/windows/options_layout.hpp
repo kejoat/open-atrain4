@@ -17,12 +17,20 @@ inline constexpr std::int32_t kOptionsWidth = 408;          // the original's wi
 inline constexpr std::int32_t kOptionsScrollWidth = 428;    // with the scroll column at x 407
 inline constexpr std::int32_t kOptionsContentHeight = 515;  // the Modern content (last row's buttons + 11)
 // The settings pages outside Classic (Optionen, Patches, Spielregeln; #158): as tall as their content, at most the
-// room the canvas leaves below the top menu bar (16 rows) and above a bottom margin of the same 16 rows, centred on the
-// canvas; a taller content scrolls (scroll column only then). So a page that fits keeps at least 16 rows above and
-// below, and the room grows with the canvas (480 rows: 448, the room since #147; 1080 rows: 1048).
-inline constexpr std::int32_t kSettingsPageMargin = 16;
+// room the canvas leaves between the top menu bar (16 rows) and the bottom bar (32 rows; the original's windows never
+// cover it), centred like every window and moved up where that would reach the bottom bar; a taller content scrolls
+// (scroll column only then). The room grows with the canvas (480 rows: 432; 540: 492; 1080 rows: 1032).
+inline constexpr std::int32_t kSettingsPageMargin = ui::kBottomBarHeight;  // rows kept free at the canvas bottom
 [[nodiscard]] constexpr std::int32_t settings_page_room(std::int32_t canvas_h) noexcept {
     return canvas_h - ui::kTopBarHeight - kSettingsPageMargin;
+}
+// Top row of a settings page `h` rows tall whose centred top row is `centred_y`: never on the bottom bar, never above
+// the top bar.
+[[nodiscard]] constexpr std::int32_t settings_page_y(std::int32_t centred_y, std::int32_t canvas_h,
+                                                     std::int32_t h) noexcept {
+    const std::int32_t lowest = canvas_h - kSettingsPageMargin - h;
+    const std::int32_t y = centred_y < lowest ? centred_y : lowest;
+    return y > ui::kTopBarHeight ? y : ui::kTopBarHeight;
 }
 // The volume sliders (#97) under MUSIK: bars at y kOptionsVolumeY + k * kOptionsVolumePitch, x 8, 256 wide.
 inline constexpr std::int32_t kOptionsVolumeY = 153;

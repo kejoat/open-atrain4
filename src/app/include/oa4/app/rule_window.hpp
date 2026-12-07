@@ -1,14 +1,15 @@
 #pragma once
 // The Patches and Spielregeln pages (issue #103, docs/spec/ui.md 17.5) in the look of the in-game Optionen window
 // (window 93, ui.md 17): the rules in two columns (issue #147), per rule a white heading bar with its name (the large
-// label font, or the small one when the name does not fit), below it EIN / AUS splitting the column (the chosen one
+// label font, every name worded to fit, #176), below it EIN / AUS splitting the column (the chosen one
 // green, white text) or the white value field of a number, which stands in the cell right of its switch. Rules that
 // act only while a new game is set up carry a "NEUES SPIEL" badge inside their heading bar. In a running game the rules
-// that change only for a new game (#148) are dimmed and take no clicks; the legend says why. Rows that do not fit
-// scroll with one scroll column (shown only then, #158); below them, outside the scroll area, a legend in the small
-// font, as tall as the longest description needs, shows the description of the rule under the mouse (or of the pinned
-// one: a click on its heading pins it, a second click releases it), then ALLES AUS / ALLES EIN / OK. The model is a
-// RulePage; this class only lays out, draws and routes the events. The window draws itself (frame included).
+// that change only for a new game (#148) are greyed (#168) and take no clicks; the legend says why. Rows that do not
+// fit scroll with one scroll column (shown only then, #158); below them, outside the scroll area, a legend in the small
+// font, as tall as the longest description needs, shows the description of the pinned rule (a click on its heading pins
+// it and fills the heading light blue, a second click releases it; #177), else of the rule under the mouse, then ALLES
+// AUS / ALLES EIN / OK. The model is a RulePage; this class only lays out, draws and routes the events. The window
+// draws itself (frame included).
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -27,10 +28,9 @@ namespace oa4::app {
 // a game runs with it, the remake extras at once).
 [[nodiscard]] bool rule_acts_at_new_game_only(std::string_view id) noexcept;
 
-// Where a rule's name stands in its heading bar (bar relative): the large label font ASC08L when it fits the room left
-// of the badge, else the small ASC08S; `width` <= `room` means it fits without clipping.
+// Where a rule's name stands in its heading bar (bar relative), centred in the room left of the badge, always in the
+// large label font ASC08L like every other title (#176); `width` <= `room` means it fits (a test checks every name).
 struct RuleHeading {
-    bool small = false;
     std::int32_t x = 0;
     std::int32_t width = 0;
     std::int32_t room = 0;
@@ -65,7 +65,7 @@ public:
     [[nodiscard]] static std::size_t legend_capacity();
 
     // The window's size on a canvas: as tall as the content needs (the cells of hidden number rows are kept free), at
-    // most settings_page_room() (the canvas less the top bar and a 16-row bottom margin, #158), at least 340 rows;
+    // most settings_page_room() (the canvas less the top bar and the bottom bar, #158), at least 340 rows;
     // 408 wide like Optionen, 428 with the scroll column (x 407) when the content does not fit.
     [[nodiscard]] render::Size size(render::Size canvas) const;
     // size() for the canvas, kept for draw() and the layout queries.

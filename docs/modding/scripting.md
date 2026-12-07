@@ -111,7 +111,7 @@ The game never stops because of a mod (owner decision D5). What happens when you
   a folder `opena4-support-<UTC time>/` with a `manifest.txt` that lists the same app info (in the game also the
   running game's mods) and the installed mods of the mods folder (`mods.installed[n]`: id, version, package hash, on /
   excluded / error with the reason). The game writes it to `<user dir>/support/` and shows the folder (button *ORDNER
-  OEFFNEN / OPEN FOLDER*). It holds no saved games. **Personal data:** file paths in the logs and reports can contain
+  ÖFFNEN / OPEN FOLDER*). It holds no saved games. **Personal data:** file paths in the logs and reports can contain
   the Windows user name, so the bundle's text files write the home folder as `~`; crash dumps (`.dmp`, Windows) hold parts of the game's
   memory and are copied as they are. The window says so too; look through the folder before you post it publicly.
 

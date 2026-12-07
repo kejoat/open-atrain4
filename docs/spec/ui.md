@@ -2371,11 +2371,13 @@ remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smo
 scrolling, build preview, one-click messages, right click, videos, news animations, better menus, better pictures, picture format (the ids do not follow the
 place; the picture format has only the left button, so it must stay the last section).
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
-Modern only)*: the **room** is the canvas less the top menu bar (16 rows) and a **bottom margin of 16 rows**
-(`settings_page_room()`, `kSettingsPageMargin` in `windows/options_layout.hpp`; the 16 match the top bar and the spacing
-the page had since #147, so 480 rows keep their 448). The window is centred, so a page that fits keeps at least 16 rows
-above and below; it covers the upper half of the bottom bar only when it fills the room. Optionen shows its whole
-content when the room holds it (every canvas of 547 rows or more, e.g. 1080; 480 rows scroll, 540 rows scroll by 7);
+Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
+menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in
+`windows/options_layout.hpp`; 480 rows: 432, 540: 492, 1080: 1032). The window is centred and moved up where it would
+reach the bottom bar (`settings_page_y()`), so a page that fills the room sits right under the top bar and ends at
+the bottom bar's top row; no settings page covers either bar (test "settings pages at 960x540 leave the bottom bar
+free"). Optionen shows its whole content when the room holds it (every canvas of 563 rows or more, e.g. 1080; 480 rows
+scroll, 540 rows scroll by 23);
 else it is as tall as the room and **428 wide** with the scroll column
 (the look of the list windows' column, 5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with
 the white thumb of size window / content) at x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel
@@ -2550,23 +2552,25 @@ Fahrpläne (train 1) are identical to the oracle's pictures of the Berlin snapsh
 
 The two rule pages of the System menu (and of Spielinfo's PATCHES / SPIELREGELN) list the rule options of
 [`../modding/rules.md`](../modding/rules.md): *Patches* every `fix.*` option under a heading per area, *Spielregeln*
-the `tweak.*` options under the headings WIRTSCHAFT, BÖRSE, BAU, SPIELENDE, SPIELABLAUF (ECONOMY, STOCK MARKET,
-CONSTRUCTION, GAME END, GAME), a number field below its switch while that is on. The BAU group also holds the five
+the `tweak.*` options under the headings WIRTSCHAFT, BAU, SPIELENDE, SPIELABLAUF and last MOGELN (ECONOMY,
+CONSTRUCTION, GAME END, GAME, CHEATS; #179: MOGELN holds monthly payment, start money, higher loan limit, no tax, no
+bankruptcy and no takeover, VOLLE AKTIENMENGEN moved to WIRTSCHAFT; only the page order, the keys stay), a number field
+below its switch while that is on. The BAU group also holds the five
 **rule-changing remake extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, BAHNHOF MIT GLEISEN (#116),
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF KARTE. They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
-(never dimmed there, #148); a Classic run lists none.
+(never greyed there, #148); a Classic run lists none.
 
 **Look** *(issue #103, owner decisions 2026-12-07: variant B, badge in the heading bar; code
 `app/rule_window.hpp`)*: the window has the look of Optionen (section 17): the frame of an `A4.FMT` window, centred,
-as tall as the content needs within Optionen's room (the canvas less the 16-row top bar and the 16-row bottom margin,
+as tall as the content needs within Optionen's room (the canvas less the 16-row top bar and the 32-row bottom bar,
 #158; at least 340), **408 wide** like Optionen when everything fits (1080 rows: Spielregeln) and **428 wide** with the
-scroll column when it does not, then as tall as the room (480 rows: 448; 1080 rows: Patches, the longer page, 1048
+scroll column when it does not, then as tall as the room (480 rows: 432; 1080 rows: Patches, the longer page, 1032
 rows and scrolls the rest): the page title
 (PATCHES / SPIELREGELN, ASC16L, centred) over a rule, then the scroll area, then, outside it, the legend and the
 buttons. In the scroll area each group's name stands centred between two rules (ASC16L); each rule is one Optionen
 section, **in two columns** *(issue #147)* of 194 (x 8 and 206, like Optionen's rows of two): a white heading bar `D`
-with its name centred in ASC08L, or in the small ASC08S when it does not fit the bar (next to the badge), so no name is
-ever clipped (`rule_heading()`), below it EIN / AUS (`B`, 96 + 97 wide, 1 row apart) with the chosen one green (0xCB)
+with its name centred in ASC08L (`rule_heading()`; every name is worded to fit the bar next to the badge, no
+small-font fallback, a test checks both languages; names and texts in player words without internal ids, #176), below it EIN / AUS (`B`, 96 + 97 wide, 1 row apart) with the chosen one green (0xCB)
 and white text; the rules fill the cells left to right, 37 rows apart, a group heading starts a new row. A number
 shows its value centred in a white field `E` of the cell's width instead (typed digits with `_`); a switch with a
 number starts a row and its number takes the cell right of it, which stays free while the switch is off, so a click
@@ -2580,7 +2584,8 @@ line above; as many lines as the longest description of any rule in German or En
 value field: `RuleWindow::legend_capacity()`, a test hovers every rule of both pages in both languages and requires
 no cut line): the description of the rule under the mouse (its name,
 then the ORIGINAL / FIX or TWEAK paragraphs of `rule_page.cpp`); a click on a rule's heading **pins** it (the legend
-keeps it when the mouse leaves; a second click releases it), as does `I` for the rule chosen with `N` / `B`. With
+keeps it when the mouse leaves; a second click releases it), as does `I` for the rule chosen with `N` / `B`; the
+pinned rule's heading bar is filled light blue 0x9B (unlike the yellow hover) while it stays pinned *(#177)*. With
 nothing under the mouse or pinned it shows the page hint (GILT FÜR DAS NÄCHSTE NEUE SPIEL / LAUFENDES SPIEL:
 GRAUE REGELN SIND GESPERRT), the fixes profile (Patches), how the legend works, what the badge means and the keys. The heading
 bars and buttons light up yellow under the mouse like `B` boxes (hover style 2). **Buttons**: ALLES AUS, ALLES EIN
@@ -2590,8 +2595,11 @@ becomes one player command `set_rule` (executed now, written to the replay journ
 stays). Locked are every rule of a **Classic** game (as in the original) and, in Modern, the rules a running game never
 changes and those the game's state forbids now (`cmd::rule_lock`: 64-bit cash off while the money needs it, the
 unlimited catalogue off with more than 511 stacks, the Super Project cost fix while a project is picked; list in
-[`../modding/rules.md`](../modding/rules.md)). Locked rules are **dimmed** (every other pixel of the heading bar and
-the buttons in the interior colour 0x0F, the chosen button still green between), their buttons have no hit boxes, and
+[`../modding/rules.md`](../modding/rules.md)). Locked rules are **greyed** without touching the glyphs' shapes (#168; a
+checkerboard over the 8-pixel font made titles and the NEUES SPIEL badge unreadable): the heading bar stays white, its
+ink (title, badge box) and the button labels turn dark grey 0xC7 (97, 97, 97: 6:1 on the white bar, 4:1 on the interior),
+the buttons are flat in the interior colour 0x0F with a grey 0x0B outline, the chosen one pale green 0xB0 with a green
+0xCB outline (all indices the same in every palette bank); their buttons have no hit boxes, and
 the legend says why right below the rule's name (IM LAUFENDEN SPIEL GESPERRT: and the reason); a state lock is drawn
 from the state at the page's last redraw (the next hover), the command checks it again. The remake extras always
 switch (never in Classic, where the page does not list them). Ids: rule row

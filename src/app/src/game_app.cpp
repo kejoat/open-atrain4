@@ -16,6 +16,7 @@
 
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/support_bundle.hpp"
+#include "oa4/app/windows/options_layout.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
 #include "oa4/formats/flic.hpp"
@@ -2947,7 +2948,8 @@ ModalWindow GameApp::rules_window() {
     ModalWindow w;
     w.name = "rules";
     w.save_id = kRulesId;
-    const render::Point at = window_position(size);
+    render::Point at = window_position(size);
+    at.y = settings_page_y(at.y, desk_->canvas().framebuffer().height(), size.h);  // above the bottom bar (#158)
     w.rect = {at.x, at.y, size.w, size.h};
     w.caption = t(rules_page_->mode() == RuleMode::fixes ? Text::bug_fixes : Text::gameplay_tweaks);
     w.draw_all = [this](render::Point origin) { return rules_window_->draw(*desk_, desk_->window_defaults, origin); };

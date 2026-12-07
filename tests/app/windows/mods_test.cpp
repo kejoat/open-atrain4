@@ -165,7 +165,8 @@ TEST_CASE("mod manager: details list author, licence, rule keys, assets, setting
     CHECK(de.rows()[0].name == "Modus a_cosmetic");
     de.select(1);
     CHECK(has_line(de.detail_lines(60), "LIZENZ: CC0-1.0"));
-    CHECK(has_line(de.detail_lines(60), "AENDERT DAS SPIEL SELBST"));
+    // Real umlauts (#167): in the game's encoding 'f' is the Ae glyph.
+    CHECK(has_line(de.detail_lines(60), "fNDERT DAS SPIEL SELBST: fNDERUNGEN GELTEN ERST IM NfCHSTEN"));
 }
 
 TEST_CASE("mod manager: enable, disable and order are stored and survive a restart", "[app][mods]") {
@@ -491,6 +492,44 @@ TEST_CASE("mods window in a running game: game-changing mods stay fixed", "[app]
     CHECK(a.window_name().empty());
     REQUIRE(a.session() != nullptr);
     CHECK(a.session()->mods()->active_ids() == std::vector<std::string>{"b_rules"});  // the running game is unchanged
+}
+
+TEST_CASE("mods window in a running game: the German note wraps to two lines inside the window (#167)",
+          "[app][mods][ui]") {
+    Fixture fx;
+    app::Settings s;
+    s.language = app::Language::de;
+    app::GameApp a(fx.resources(), fx.config(), s);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    for (int i = 0; i < 8 && (a.pending_messages() > 0 || a.message_open()); ++i) {
+        a.frame(0);
+        click(a, {300, 200});
+    }
+    a.frame(0);
+    REQUIRE_FALSE(a.modal_open());
+    a.press(ui::system_menu::mods);
+    REQUIRE(a.window_name() == "mods");
+    a.input().mouse_move({635, 475});
+    a.frame(0);
+    const render::Framebuffer8& fb = a.framebuffer();
+    // Ink in a text line at window row y, between x 16 and the inner right edge.
+    const auto inked = [&](std::int32_t y) {
+        for (std::int32_t dy = 0; dy < 16; ++dy) {
+            for (std::int32_t x = 16; x < 600 - 16; ++x) {
+                if (fb.at(at(x, y + dy)) == ui::colour::black) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    CHECK(inked(252));  // the note's first line, right under the lists
+    CHECK(inked(268));  // its second line: the German note is longer than one line
+    CHECK(inked(286));  // the key help
+    for (std::int32_t y = 252; y < 300; ++y) {
+        CHECK(fb.at(at(600 - 3, y)) == ui::colour::light_grey);  // nothing runs into the frame
+    }
 }
 
 TEST_CASE("mods window: System menu entry opens it, German texts", "[app][mods][ui]") {

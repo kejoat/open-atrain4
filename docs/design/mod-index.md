@@ -230,7 +230,7 @@ German or English like the rest of the menu:
 | list | the index's mods with NEU / NEW, UPDATE, INSTALL. / INSTALLED, ORDNER / FOLDER, INKOMPAT. / INCOMPAT. |
 | details | name, id, state and versions, size, authors, licence, description, homepage (text only); with nothing listed: how to switch it on and the privacy note |
 | status lines | the last result or the exact refusal reason; index name and date of the last check; while working the received kilobytes |
-| buttons | **ZURUECK / BACK**, **ONLINE: AN/AUS / ON/OFF** (the option, stored in `openA4.json`), **PRUEFEN / CHECK** (key `C`), **INSTALLIEREN / INSTALL** (install or update, key `I`), **OK** |
+| buttons | **ZURÜCK / BACK**, **ONLINE: AN/AUS / ON/OFF** (the option, stored in `openA4.json`), **PRÜFEN / CHECK** (key `C`), **INSTALLIEREN / INSTALL** (install or update, key `I`), **OK** |
 
 Opening the page reads only the verified cache; network work runs on a worker thread so the game keeps drawing, and
 closing the window cancels it: the transfer stops at the next chunk (libcurl progress callback, `FileFetcher` every

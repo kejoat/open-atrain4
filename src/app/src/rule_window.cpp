@@ -46,23 +46,22 @@ constexpr std::size_t kLegendColumns = 64;
 // The badge of a rule that acts only at a new game: dark box at the bar's right end, white text after a drawn arrow.
 constexpr std::uint8_t kBadgeFill = ui::colour::black;
 constexpr std::uint8_t kBadgeInk = ui::colour::white;
-constexpr std::int32_t kBadgeIcon = 9;                    // columns of the circular arrow plus its gap
-constexpr std::uint8_t kDimInk = ui::colour::light_grey;  // the checkerboard over a locked rule (#148)
+constexpr std::int32_t kBadgeIcon = 9;  // columns of the circular arrow plus its gap
+// A running game's locked rule (#148), greyed like a disabled control without touching the glyphs' shapes (#168): ink
+// in dark grey (6:1 on the white bar, 4:1 on the interior), the buttons flat in the interior colour with a grey
+// outline, the chosen one pale green with a green outline. All UI indices that are the same in every palette bank.
+constexpr std::uint8_t kPinnedFill = 0x9B;  // (198, 231, 255): the pinned heading bar, unlike the yellow hover (#177)
+constexpr std::uint8_t kGreyInk = 0xC7;     // (97, 97, 97)
+constexpr std::uint8_t kGreyButton = ui::colour::light_grey;     // (210, 210, 210), the window interior
+constexpr std::uint8_t kGreyOutline = ui::colour::grey;          // (162, 162, 162), the normal button fill
+constexpr std::uint8_t kGreyChosen = 0xB0;                       // (158, 215, 142)
+constexpr std::uint8_t kGreyChosenOutline = sysui::kChosenFill;  // (65, 130, 81), the chosen button's green
 
 // Same as Optionen (windows/options.cpp): the advance of ASC08L, space 4.
 std::int32_t caption_width(std::string_view s) {
     std::int32_t w = 0;
     for (const char ch : s) {
         w += ch == ' ' ? 4 : 9;
-    }
-    return w;
-}
-
-// ASC08S: advance 6, space 3; the last glyph's advance includes one free column.
-std::int32_t small_width(std::string_view s) {
-    std::int32_t w = 0;
-    for (const char ch : s) {
-        w += ch == ' ' ? 3 : 6;
     }
     return w;
 }
@@ -131,6 +130,51 @@ void draw_cycle(ui::Canvas& c, std::int32_t x, std::int32_t y, std::uint8_t ink)
     }
 }
 
+// The outline of `r` (x, y, w, h) in `ink`.
+void outline(ui::Canvas& c, render::Rect r, std::uint8_t ink) {
+    const std::int32_t x2 = r.x + r.w - 1;
+    const std::int32_t y2 = r.y + r.h - 1;
+    c.box(r.x, r.y, x2, r.y, ink);
+    c.box(r.x, y2, x2, y2, ink);
+    c.box(r.x, r.y, r.x, y2, ink);
+    c.box(x2, r.y, x2, y2, ink);
+}
+
+// Greys out the drawn rule at `row` (x, y and width of its bar; see kGreyInk): black ink in its bar (title, badge box)
+// and buttons becomes dark grey; a switch's grey button becomes flat with a grey outline, its green chosen button pale
+// green with dark grey text and a green outline. A number field keeps its white box.
+void grey_out(ui::Canvas& c, render::Rect row, bool number) {
+    const std::int32_t buttons_y = row.y + kBarH + 2;
+    for (std::int32_t y = row.y; y < buttons_y + kButtonH; ++y) {
+        for (std::int32_t x = row.x; x < row.x + row.w; ++x) {
+            const std::uint8_t p = c.framebuffer().at({x, y});
+            const bool in_buttons = y >= buttons_y;
+            std::uint8_t to = p;
+            if (p == ui::colour::black) {
+                to = kGreyInk;
+            } else if (in_buttons && !number && p == ui::colour::grey) {
+                to = kGreyButton;
+            } else if (in_buttons && !number && p == sysui::kChosenFill) {
+                to = kGreyChosen;
+            } else if (in_buttons && !number && p == sysui::kWhite) {
+                to = kGreyInk;  // the chosen button's label
+            }
+            if (to != p) {
+                c.pixel(x, y, to);
+            }
+        }
+    }
+    if (number) {
+        return;
+    }
+    const render::Rect left{row.x, buttons_y, row.w / 2 - 1, kButtonH};
+    const render::Rect right{row.x + row.w / 2, buttons_y, row.w - row.w / 2, kButtonH};
+    for (const render::Rect& r : {left, right}) {
+        const bool chosen = c.framebuffer().at({r.x + 1, r.y + 1}) == kGreyChosen;
+        outline(c, r, chosen ? kGreyChosenOutline : kGreyOutline);
+    }
+}
+
 std::int32_t badge_width(std::string_view text) {
     return 4 + kBadgeIcon + static_cast<std::int32_t>(text.size()) * 6 + 3;  // ASC08S advance 6
 }
@@ -163,9 +207,7 @@ bool rule_acts_at_new_game_only(std::string_view id) noexcept {
 RuleHeading rule_heading(std::string_view caption, std::string_view badge) {
     RuleHeading h;
     h.room = kColumnW - 8 - (badge.empty() ? 0 : badge_width(badge) + 2);
-    const std::int32_t large = caption_width(caption);
-    h.small = large > h.room;
-    h.width = h.small ? small_width(caption) : large;
+    h.width = caption_width(caption);
     h.x = 4 + std::max(0, (h.room - h.width) / 2);
     return h;
 }
@@ -391,7 +433,9 @@ std::vector<std::string> RuleWindow::legend() const {
     if (!page_->hint().empty()) {
         out.push_back(to_small_text(page_->hint()));  // a typed value was kept within its range (#104)
     }
-    const int row = hovered_ >= 0 ? hovered_ : (pinned_ >= 0 ? pinned_ : selected_);
+    // A pinned rule keeps the legend while the mouse passes other rules (#177: else the pin looked broken as soon as
+    // the mouse moved on); without a pin the legend follows the mouse.
+    const int row = pinned_ >= 0 ? pinned_ : (hovered_ >= 0 ? hovered_ : selected_);
     if (row >= 0 && static_cast<std::size_t>(row) < rows_.size() && is_rule(rows_[static_cast<std::size_t>(row)])) {
         for (std::string& l : describe(row)) {
             out.push_back(std::move(l));
@@ -448,9 +492,7 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
         }
         const std::string caption = to_small_text(r.label);
         records.push_back(rec('D', {it.x, it.y, it.w, kBarH}));
-        if (const RuleHeading h = rule_heading(caption, badge_of(r)); !h.small) {
-            records.push_back(rec('6', {it.x + h.x, it.y + 3}, caption));  // the small font is drawn below
-        }
+        records.push_back(rec('6', {it.x + rule_heading(caption, badge_of(r)).x, it.y + 3}, caption));
         if (r.kind == RowKind::number) {
             records.push_back(rec('E', {it.x, it.y + kBarH + 2, it.w, kButtonH}));
             continue;
@@ -482,11 +524,6 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
             off.box(x + w + 6, it.y + 13, kRight, it.y + 13, ui::colour::grey);
             continue;
         }
-        if (const std::string caption = to_small_text(r.label);
-            fonts.asc08s != nullptr && rule_heading(caption, badge_of(r)).small) {
-            const RuleHeading h = rule_heading(caption, badge_of(r));
-            ui::draw_text8(off, *fonts.asc08s, caption, it.x + h.x, it.y + 3, ui::colour::black);
-        }
         if (r.kind == RowKind::number && fonts.asc16l != nullptr) {
             const std::int32_t off_x = ui::FmtRenderer::centred_text_offset(it.w, r.value.size());
             ui::draw_text16(off, *fonts.asc16l, r.value, it.x + off_x + 1, it.y + kBarH + 2 + 3, ui::colour::black);
@@ -499,17 +536,19 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
             ui::draw_text8(off, *fonts.asc08s, badge, x + 3 + kBadgeIcon, it.y + 3, kBadgeInk);
         }
     }
-    // A running game's locked rule (#148): dimmed like a disabled control, every other pixel of its bar and buttons in
-    // the window's interior colour, so the chosen button stays recognisably green.
     for (std::size_t i = 0; i < rows_.size(); ++i) {
-        const Item& it = items_[i];
-        if (!rows_[i].locked || it.heading) {
-            continue;
+        if (rows_[i].locked && !items_[i].heading) {
+            grey_out(off, {items_[i].x, items_[i].y, items_[i].w, 0}, rows_[i].kind == RowKind::number);
         }
-        for (std::int32_t y = it.y; y < it.y + kBarH + 2 + kButtonH; ++y) {
+    }
+    // The pinned rule (#177): its heading bar filled light blue (not the yellow hover) for as long as it stays pinned.
+    if (pinned_ >= 0 && static_cast<std::size_t>(pinned_) < items_.size() &&
+        !items_[static_cast<std::size_t>(pinned_)].heading) {
+        const Item& it = items_[static_cast<std::size_t>(pinned_)];
+        for (std::int32_t y = it.y; y < it.y + kBarH; ++y) {
             for (std::int32_t x = it.x; x < it.x + it.w; ++x) {
-                if ((x + y) % 2 == 0) {
-                    off.pixel(x, y, kDimInk);
+                if (off.framebuffer().at({x, y}) == ui::colour::white) {
+                    off.pixel(x, y, kPinnedFill);
                 }
             }
         }

@@ -121,7 +121,7 @@ constexpr std::uint16_t section_id(int k, bool left) {
 }
 // A screen tall enough for the whole content with 16 rows above and below (on 480 rows Optionen scrolls), and the
 // window centred on it: 408 x kOptionsContentHeight, everything fits.
-constexpr render::Size kOptScreen{640, app::kOptionsContentHeight + 32 + 2};
+constexpr render::Size kOptScreen{640, app::kOptionsContentHeight + 2 * ui::kBottomBarHeight};
 constexpr render::Point kOpt{(kOptScreen.w - app::kOptionsWidth) / 2, (kOptScreen.h - app::kOptionsContentHeight) / 2};
 
 struct Rig {
@@ -282,28 +282,30 @@ TEST_CASE("options window: centred, the original's buttons keep their ids at the
 
 TEST_CASE("options window: on a screen too low for the content it scrolls as a whole; every option and the volumes",
           "[app][windows][system]") {
-    // 400 rows: room for 368 (16 above and below), the content is taller: the scroll column, 428 wide, still centred.
+    // 400 rows: room for 352 (the 16-row top bar above, the 32-row bottom bar below, #158), the content is taller: the
+    // scroll column, 428 wide, centred across, right under the top bar.
     Rig r({640, 400});
     REQUIRE(r.ctx.open("options"));
-    const render::Point o{(640 - 428) / 2, (400 - 368) / 2};
+    constexpr std::int32_t h = 352;
+    const render::Point o{(640 - 428) / 2, 16};
     app::Settings& s = r.ctx.services.settings_;
     CHECK(r.ctx.fb.at(o) == ui::colour::black);
-    CHECK(r.ctx.fb.at({o.x + 427, o.y + 367}) == ui::colour::black);
-    // Thumb at the top of the track (y 30..337), not at its bottom.
+    CHECK(r.ctx.fb.at({o.x + 427, o.y + h - 1}) == ui::colour::black);
+    // Thumb at the top of the track (y 30..h - 31), not at its bottom.
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 30 + 5}) == ui::colour::white);
-    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 337 - 2}) != ui::colour::white);
+    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + h - 31 - 2}) != ui::colour::white);
     // The wheel anywhere over the window scrolls it (here over the right column, away from the volume sliders).
     r.wm.wheel(r.ctx, -1, {o.x + 300, o.y + 50});  // one stop: not at the end yet
-    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 337 - 2}) != ui::colour::white);
+    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + h - 31 - 2}) != ui::colour::white);
     r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});  // kept at the end
-    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 337 - 2}) == ui::colour::white);
+    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + h - 31 - 2}) == ui::colour::white);
     // A wheel outside the window does nothing.
     r.wm.wheel(r.ctx, 5, {5, 5});
-    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 337 - 2}) == ui::colour::white);
+    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + h - 31 - 2}) == ui::colour::white);
 
-    // At the end (content row kOptionsContentHeight - 368 at the top) every section is in view: the right button
+    // At the end (content row kOptionsContentHeight - h at the top) every section is in view: the right button
     // turns it off, the left one on (language: English / Deutsch, wheel: SCROLLEN / ZOOM).
-    const std::int32_t end = app::kOptionsContentHeight - 368;
+    const std::int32_t end = app::kOptionsContentHeight - h;
     const std::vector<std::function<bool()>> sections{
         [&s] { return s.language == app::Language::de; },
         [&s] { return s.extras.smooth_scrolling; },

@@ -345,7 +345,7 @@ constexpr std::uint16_t kMusicCells = kMusicGrid + 246;
 constexpr std::uint16_t kEffectsCells = kEffectsGrid + 246;
 constexpr std::int32_t kContentHeight = kOptionsContentHeight;
 // The window outside Classic *(#147, #158)*: centred on the screen, the whole content when settings_page_room() has
-// room for it (canvases of 547 rows or more); else as tall as that room with the scroll column (the look of the list
+// room for it (canvases of 563 rows or more); else as tall as that room with the scroll column (the look of the list
 // windows' column, ui.md 5.4) along the full height right of the content (x 407, 7 px after the original's buttons),
 // 9 px from top and bottom, and the window 20 px wider than the original's.
 constexpr std::int32_t kMinHeight = 200;
@@ -513,7 +513,8 @@ private:
             const std::int32_t h = std::clamp(settings_page_room(canvas_h), kMinHeight, kContentHeight);
             scrolls_ = h < kContentHeight;
             size_ = {scrolls_ ? kScrollWidth : kWidth, h};
-            at_ = sys_->menu_window_position(0, size_);  // 0 = centred (#147)
+            at_ = sys_->menu_window_position(0, size_);   // 0 = centred (#147)
+            at_.y = settings_page_y(at_.y, canvas_h, h);  // above the bottom bar (#158)
         }
         build(ctx);
         if (!classic_) {
