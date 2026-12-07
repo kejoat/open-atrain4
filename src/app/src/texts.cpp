@@ -318,7 +318,6 @@ Fit fit_of(Text id) noexcept {
         case Text::classic_save_refused:
         case Text::mods_later:
         case Text::ghost_refused:
-        case Text::monorail_start:
             return Fit::message;
         case Text::game_lost_takeover:
         case Text::mods_changed:

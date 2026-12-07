@@ -111,8 +111,8 @@ private:
         std::size_t sounds = 0;
         for (const mods::PackageFile& f : package_.files) {
             const std::string key = content::vfs_key(f.path);
-            fonts += key.starts_with("FONTS/") && key.ends_with(".PNG") ? 1 : 0;
-            sounds += key.starts_with("SOUNDS/") || key.starts_with("MUSIC/") ? 1 : 0;
+            fonts += key.starts_with("FONTS/") && key.ends_with(".PNG") ? 1U : 0U;
+            sounds += key.starts_with("SOUNDS/") || key.starts_with("MUSIC/") ? 1U : 0U;
         }
         std::size_t errors = 0;
         for (const mods::AssetFinding& a : mods::check_mod_assets(package_)) {

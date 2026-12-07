@@ -593,7 +593,9 @@ std::optional<formats::BitmapFont> Replacements::font(std::string_view file, con
         const std::span<const std::uint8_t> glyph =
             it != sheet.glyphs.end() ? std::span<const std::uint8_t>(it->second) : original.glyph(g);
         rows.insert(rows.end(), glyph.begin(), glyph.end());
-        replaced += it != sheet.glyphs.end() ? 1 : 0;
+        if (it != sheet.glyphs.end()) {
+            ++replaced;
+        }
     }
     const std::vector<std::string> missing = missing_characters(sheet, font);
     if (!missing.empty()) {

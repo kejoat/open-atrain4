@@ -42,7 +42,8 @@ formats::PcmSound sine(std::uint32_t rate, std::uint16_t channels, double amplit
     s.sample_rate = rate;
     s.channels = channels;
     for (std::size_t i = 0; i < frames; ++i) {
-        const auto v = static_cast<std::int16_t>(std::lround(amplitude * 32767.0 * std::sin(i * 0.05)));
+        const auto v =
+            static_cast<std::int16_t>(std::lround(amplitude * 32767.0 * std::sin(static_cast<double>(i) * 0.05)));
         for (std::uint16_t c = 0; c < channels; ++c) {
             s.samples.push_back(v);
         }
@@ -61,8 +62,8 @@ TEST_CASE("Sound files: WAV, Ogg Vorbis and FLAC decode; broken files are refuse
     CHECK(ogg.sample_rate == 22050);
     CHECK(ogg.channels == 1);
     // The 8-second loop (the encoder's priming may cost a few samples at the edges).
-    CHECK(ogg.samples.size() > 7.9 * ogg.sample_rate);
-    CHECK(ogg.samples.size() < 8.1 * ogg.sample_rate);
+    CHECK(static_cast<double>(ogg.samples.size()) > 7.9 * ogg.sample_rate);
+    CHECK(static_cast<double>(ogg.samples.size()) < 8.1 * ogg.sample_rate);
     CHECK_FALSE(content::check_sound(ogg));
     CHECK(content::measure_loudness(ogg).peak > 0.1);
 

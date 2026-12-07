@@ -202,9 +202,9 @@ void AccredForm::field_key(const ui::KeyInput& key) {
         default:
             break;
     }
-    if (const auto code = typed_code(key)) {
+    if (const auto typed = typed_code(key)) {
         if (assets_.font.text_width(text) < max_width(active_)) {
-            text.push_back(static_cast<char>(*code));
+            text.push_back(static_cast<char>(*typed));
         }
     }
 }
