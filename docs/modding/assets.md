@@ -152,11 +152,8 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `wheel_scroll` | SCROLL | caption |
 | `drag_scrolling` | DRAG (MIDDLE BUTTON) | caption |
 | `mux_videos` | VIDEOS | caption |
-| `build_over` | BUILD OVER (SHIFT) | caption |
-| `sp_build_over` | PROJECT BUILDS OVER | caption |
-| `auto_connect` | AUTO-CONNECT RAMPS | caption |
 | `music_volume` | MUSIC VOLUME | caption |
-| `effects_volume` | SOUND EFFECTS | caption |
+| `effects_volume` | EFFECTS | caption |
 | `slow` | SLOW | caption |
 | `fast` | FAST | caption |
 | `sales` | SALES | caption |
@@ -207,13 +204,11 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `classic_save_refused` | THIS GAME USES REMAKE RULES OR MODS AND CANNOT BE LOADED IN CLASSIC. | message |
 | `bug_fixes` | PATCHES | caption |
 | `gameplay_tweaks` | GAMEPLAY TWEAKS | caption |
-| `fix_all` | FIX ALL | caption |
-| `fixes_none` | NONE | caption |
 | `fixes_profile_all` | PROFILE: ALL FIXES | caption |
 | `fixes_profile_none` | PROFILE: NO FIXES | caption |
 | `fixes_profile_custom` | PROFILE: CUSTOM | caption |
 | `rules_hint_new` | APPLIES TO THE NEXT NEW GAME | caption |
-| `rules_hint_running` | READ-ONLY: CHOSEN AT GAME START | caption |
+| `rules_hint_running` | RUNNING GAME: GREYED RULES ONLY FOR A NEW GAME | caption |
 | `all_off` | ALL OFF | caption |
 | `modified_rules` | MODIFIED RULES | caption |
 | `original_rules` | ORIGINAL RULES | caption |
@@ -222,7 +217,7 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `info_rules` | RULES | caption |
 | `map_editor` | MAP EDITOR | caption |
 | `classic_restart` | CLASSIC | caption |
-| `rules_hint_keys` | I: INFO ON THE ROW   N / B: CHANGE ROW | caption |
+| `rules_hint_keys` | N / B: CHANGE RULE   I: PIN   + / -: SCROLL | caption |
 | `mods` | MODS | caption |
 | `mods_later` | MODS WILL COME WITH A LATER VERSION. | message |
 | `mods_changed` | MODS OF THIS GAME ARE MISSING OR CHANGED: | message |
@@ -236,14 +231,28 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `mod_not_loaded` | MOD %1 NOT LOADED: %2 | message |
 | `ghost_preview` | BUILD PREVIEW | caption |
 | `ghost_refused` | NOT POSSIBLE HERE. | message |
-| `project_map` | PROJECT ON MAP | caption |
-| `title_edge_fill` | FILL TITLE EDGES | caption |
 | `one_click_messages` | ONE CLICK MESSAGES | caption |
-| `full_system_button` | FULL EDGE AREAS | caption |
 | `right_click_menu` | R-CLICK CLOSES MENU | caption |
-| `boerse_refresh` | REFRESH EXCHANGE | caption |
 | `news_animations` | NEWS ANIMATIONS | caption |
 | `demolish` | DEMOLISH | caption |
+| `demolish_row` | Demolish | caption |
+| `monorail_start` | THE MONORAIL STARTS AT PLATFORM 5 OF AN ELEVATED STATION EXPANDED TWICE, OR AT ITS OWN TRACK. | message |
+| `better_menus` | BETTER MENUS | caption |
+| `rule_clamped` | VALUE KEPT WITHIN %1 TO %2 | caption |
+| `all_on` | ALL ON | caption |
+| `rule_new_game_only` | NEW GAME | caption |
+| `rules_legend_usage` | POINT AT A RULE TO SEE ITS DESCRIPTION HERE; CLICK ITS TITLE TO PIN IT. | caption |
+| `rules_badge_note` | ACTS ONLY WHEN A NEW GAME STARTS | caption |
+| `rule_locked` | LOCKED IN A RUNNING GAME, CHANGED ONLY FOR A NEW GAME: | caption |
+| `rule_lock_new_game` | IT ACTS ONLY WHEN A NEW GAME STARTS. | caption |
+| `rule_lock_random` | THE RANDOM SOURCE IS CHOSEN WHEN THE GAME IS SET UP. | caption |
+| `rule_lock_saved` | THE MAP AND THE SAVE DEPEND ON IT. | caption |
+| `rule_lock_project` | A PLANNED SUPER PROJECT WOULD KEEP COST LINES OF THE OLD WAY. | caption |
+| `rule_lock_prices` | THE SHARE PRICES WOULD JUMP TO THE OTHER BASE PRICES. | caption |
+| `picture_format` | PICTURE FORMAT | caption |
+| `better_pictures` | BETTER PICTURES | caption |
+| `picture_saved` | PICTURE SAVED: %1 | message |
+| `picture_failed` | PICTURE NOT SAVED: %1 | message |
 
 </details>
 

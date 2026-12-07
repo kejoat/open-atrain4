@@ -318,12 +318,15 @@ Fit fit_of(Text id) noexcept {
         case Text::classic_save_refused:
         case Text::mods_later:
         case Text::ghost_refused:
+        case Text::monorail_start:
             return Fit::message;
         case Text::game_lost_takeover:
         case Text::mods_changed:
         case Text::mod_suspended:
         case Text::mod_cannot_start:
         case Text::mod_not_loaded:
+        case Text::picture_saved:
+        case Text::picture_failed:
             return Fit::message_with_values;
         default:
             return Fit::caption;
