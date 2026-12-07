@@ -1868,7 +1868,8 @@ su = second and sv = first; for the class-0 buildings (every cell the id, drawn 
 of their footprint (transport.md 3.8.5a), so a building always starts on its first piece and is drawn whole. The remake
 snaps in the building tool window and in the map editor's building brush (`sim::city::cursor_snap` / `snap_cursor`);
 without the snap the pieces came out cyclically shifted, the ghost changed from cell to cell and gaps showed the black
-background (#118, #139).
+background (#118, #139). The snap moves the building, it never refuses a mouse cell; why free placement stays off
+also in Modern: transport.md 3.8.5a (#195).
 
 A drag tool keeps the start cell while the button is held and the handler extends the line (transport.md 3.8.2). The
 tool window's `E` box shows the price; the station tool's status line shows its validation code (transport.md 3.8.4b).
