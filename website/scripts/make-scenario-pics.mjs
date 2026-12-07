@@ -1,8 +1,8 @@
 // Pictures of the scenario pages (issues #170, #207) from whole-map renders of the remake on your own game data. The
 // renders stay git-ignored (default local/captures/scenarios). Two sets:
-//   <slug>-start.png  the in-game picture export (BESSERE BILDER, #125) at the first second of a new game: the same
-//                     render_full_map with the screen palette of 1 April 0:00 (PLT1.COL bank 7, the start hour with
-//                     day and night on) and the original art at 1x. `--render` makes them (see below).
+//   <slug>-start.png  the in-game picture export (BESSERE BILDER, #125) of the map at the start of the game: the same
+//                     render_full_map and original art at 1x, in the midday colours of the start date (PLT1.COL bank 3;
+//                     the game itself starts at 0:00 in the night colours, too dark for the wiki). `--render` makes them.
 //   <slug>-full.png   the same render in daylight (bank 3), the source of the banner and the inline crops:
 //                     openA4-cli map render <MAPnn folder> --exe <_.EXE> --full --out <captureDir>/<slug>-full.png
 // This script writes
@@ -13,7 +13,7 @@
 //   src/assets/screenshots/scen-<slug>-<name>.webp small 1x crops around a map cell (daylight, lossless)
 // Usage: node scripts/make-scenario-pics.mjs [captureDir] [--render <openA4-cli> --data <imported data dir>]
 //   --render first writes every <slug>-start.png: `save newgame` of the map into a temporary folder (the state the
-//   session starts with), then `map render --full` with the start palette. --data is the remake's imported data
+//   session starts with), then `map render --full` with that palette. --data is the remake's imported data
 //   folder (the one holding import.json, e.g. %APPDATA%\OpenA4\data); the primary edition supplies _.EXE and the art.
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, readdir, rm, stat, unlink } from 'node:fs/promises';
@@ -33,10 +33,11 @@ const MAX_BYTES = 1024 * 1024; // the repository guard rejects files above 1 MB
 const STRIP_BYTES = 900 * 1024; // margin below the guard for the full-size strips
 const PREVIEW_WIDTH = 1400;
 const PREVIEW_BYTES = 150 * 1024;
-const FULL_QUALITY = 80;
-// The screen palette of a new game (render/map_palette.cpp): every map starts on 1 April at 0:00 -> season 0
-// (PLT1.COL), hour 0 -> bank 7.
-const START_PALETTE = { file: 'PLT1.COL', bank: 7 };
+const FULL_QUALITIES = [80, 75, 70, 65, 60]; // tried in turn until the whole map fits FULL_BYTES
+const FULL_BYTES = 1536 * 1024; // the full map in all its strips: what the lightbox downloads
+// Every map starts on 1 April (render/map_palette.cpp: season 0, PLT1.COL); bank 3 is its daylight (midday) bank.
+// The start hour 0:00 would be bank 7, the night colours.
+const START_PALETTE = { file: 'PLT1.COL', bank: 3 };
 
 /** Pixel centre of map cell (x, y) on its ground level in the full render (render/full_map.cpp: cell (x, y) is drawn
  *  at X = x * 32 + (y & 1) * 16 + 32, Y = y * 8 + 192; 16 px per level). */
@@ -134,21 +135,25 @@ async function writeStartMap(slug) {
 	const raw = { raw: { width: info.width, height: info.height, channels: info.channels } };
 	const dir = path.join(assets, 'scenario-maps');
 	await save(await fitWebp(sharp(data, raw).resize({ width: PREVIEW_WIDTH }), 75, PREVIEW_BYTES, `${slug} preview`), path.join(dir, `${slug}.webp`));
-	// The fewest strips that each stay below the guard at FULL_QUALITY (strip edges on 16 px, the WebP block size).
-	for (let n = 1; n <= 6; n++) {
-		const step = Math.ceil(info.width / n / 16) * 16;
-		const strips = [];
-		for (let left = 0; left < info.width; left += step) {
-			const width = Math.min(step, info.width - left);
-			strips.push(await sharp(data, raw).extract({ left, top: 0, width, height: info.height }).webp({ quality: FULL_QUALITY, effort: 6 }).toBuffer());
-		}
-		if (strips.every((s) => s.length <= STRIP_BYTES)) {
+	// The highest quality whose whole map fits FULL_BYTES, in the fewest strips that each stay below the guard (strip
+	// edges on 16 px, the WebP block size).
+	for (const quality of FULL_QUALITIES) {
+		for (let n = 1; n <= 6; n++) {
+			const step = Math.ceil(info.width / n / 16) * 16;
+			const strips = [];
+			for (let left = 0; left < info.width; left += step) {
+				const width = Math.min(step, info.width - left);
+				strips.push(await sharp(data, raw).extract({ left, top: 0, width, height: info.height }).webp({ quality, effort: 6 }).toBuffer());
+			}
+			if (!strips.every((s) => s.length <= STRIP_BYTES)) continue;
+			if (strips.reduce((sum, s) => sum + s.length, 0) > FULL_BYTES) break; // more strips will not be smaller
 			for (const old of (await readdir(dir)).filter((f) => f.startsWith(`${slug}-full-`))) await unlink(path.join(dir, old));
 			for (const [i, s] of strips.entries()) await save(s, path.join(dir, `${slug}-full-${i + 1}.webp`));
+			console.log(`${slug}: full map at quality ${quality}`);
 			return;
 		}
 	}
-	throw new Error(`${slug}: the full map does not fit six strips at quality ${FULL_QUALITY}`);
+	throw new Error(`${slug}: the full map does not fit ${FULL_BYTES} bytes at quality ${FULL_QUALITIES.at(-1)}`);
 }
 
 if (opts.render) {
