@@ -106,8 +106,27 @@ public:
     std::optional<render::MapViewport> map_viewport() override {
         const render::Magnifier m = map_magnifier();
         return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20},
-                                     m.scale() > 1 ? m.source_rect() : kView);
+                                     m.scale() > 1 ? m.source_rect() : kView, level);
     }
+    [[nodiscard]] bool modern_ui() override { return modern_ui_on; }
+    bool modern_ui_on = false;  // a Modern run's comfort keys (#198); false = Classic
+    std::optional<MapViewSettings> map_view_settings(int window) override {
+        windows_asked.push_back(window);
+        return MapViewSettings{.level = level};
+    }
+    // The app draws the whole map window again: here the view is filled with another colour (the tool window's pixels
+    // under it must come back).
+    void set_map_view_settings(int window, const MapViewSettings& s) override {
+        windows_set.push_back(window);
+        level = s.level;
+        fb.fill_rect(kView, kRedrawn);
+        ++level_redraws;
+    }
+    static constexpr std::uint8_t kRedrawn = 0x34;
+    int level = 15;  // the deepest visible level of the map window (EBENE)
+    int level_redraws = 0;
+    std::vector<int> windows_asked;
+    std::vector<int> windows_set;
     render::Magnifier map_magnifier() override { return {kView, magnify}; }
     std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect clip) override { paints.push_back(clip); }
@@ -579,4 +598,122 @@ TEST_CASE("station tool: on a map magnified 2x a click hits the cell under the m
     REQUIRE(st != nullptr);
     CHECK(st->x == site.x);
     CHECK(st->ys == site.y - 6);
+}
+
+namespace {
+
+// A plain letter key as the poll sees it (#198: 'q' level down, 'e' level up).
+void press_key(StationContext& ctx, char c, int times = 1) {
+    for (int i = 0; i < times; ++i) {
+        ctx.desk->input().key(ui::KeyInput{.key = ui::Key::character, .ch = c});
+        ctx.run();
+    }
+}
+
+// The five straight rails of the type-1 / type-5 site at level `level` (screen cells as kSite's track row).
+void lay_station_track_at(sim::test::BuildWorld& w, tr::Cell cursor, int level) {
+    tr::Cell p = w.step(cursor, 7);
+    for (int k = 0; k < 5; ++k) {
+        REQUIRE(w.net.map.set_track_sprite(p.x, p.y + 2 * (level - 3), level, 0x41));
+        p = w.step(p, 5);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("level keys: Q / E step the view level of the tool's map window, clamped to 0..15 (#198)",
+          "[app][tools][g2b][level]") {
+    StationContext ctx;
+    ctx.modern_ui_on = true;
+    open_fresh(ctx, "tool_station", 1);
+    ctx.move(cell_point(kSite));
+    // At the top already: nothing to do, the map is not drawn again.
+    press_key(ctx, 'e');
+    CHECK(ctx.level == 15);
+    CHECK(ctx.level_redraws == 0);
+    press_key(ctx, 'q');
+    CHECK(ctx.level == 14);
+    CHECK(ctx.level_redraws == 1);
+    CHECK(ctx.windows_set == std::vector<int>{0});  // the window the tools pick in
+    // The map window was drawn again under the tool window, which keeps its pixels (the green mode button).
+    CHECK(ctx.at(kBuild.x - 30, kBuild.y) == kGreen);
+    CHECK(ctx.at(200, 400) == StationContext::kRedrawn);
+    CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_station"});
+    press_key(ctx, 'q', 20);
+    CHECK(ctx.level == 0);
+    CHECK(ctx.level_redraws == 15);
+    press_key(ctx, 'e', 2);
+    CHECK(ctx.level == 2);
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.messages.empty());
+}
+
+TEST_CASE("level keys: a Classic run keeps the original's keys only (#198)", "[app][tools][g2b][level]") {
+    StationContext ctx;
+    open_fresh(ctx, "tool_station", 1);
+    ctx.move(cell_point(kSite));
+    press_key(ctx, 'q', 3);
+    press_key(ctx, 'e');
+    CHECK(ctx.level == 15);
+    CHECK(ctx.level_redraws == 0);
+    CHECK(ctx.windows_set.empty());
+    CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_station"});
+}
+
+TEST_CASE("level keys: the station goes on the track the lowered view level reaches (#198)",
+          "[app][tools][g2b][level]") {
+    // Rails at the ground level 3 and an elevated line at level 5 over the same screen cells (transport.md 3.8.4b:
+    // the level is the highest track piece at or below min(view level, 11)).
+    const auto prepare = [](StationContext& ctx) {
+        ctx.modern_ui_on = true;
+        lay_station_track_at(ctx.world, kSite, 3);
+        lay_station_track_at(ctx.world, kSite, 5);
+        open_fresh(ctx, "tool_station", 5);
+        ctx.move(cell_point(kSite));
+    };
+    SECTION("view level 15: the elevated line") {
+        StationContext ctx;
+        prepare(ctx);
+        ctx.click(cell_point(kSite));
+        REQUIRE(ctx.issued.size() == 1);
+        CHECK(std::get<cmd::StationTool>(ctx.issued.front()).view_level == 15);
+        REQUIRE(ctx.world.net.stations.active(0));
+        CHECK(ctx.world.net.stations.level(0) == 5);
+    }
+    SECTION("Q down to level 4: the ground line") {
+        StationContext ctx;
+        prepare(ctx);
+        press_key(ctx, 'q', 11);
+        REQUIRE(ctx.level == 4);
+        ctx.click(cell_point(kSite));
+        REQUIRE(ctx.issued.size() == 1);
+        CHECK(std::get<cmd::StationTool>(ctx.issued.front()).view_level == 4);
+        REQUIRE(ctx.world.net.stations.active(0));
+        CHECK(ctx.world.net.stations.level(0) == 3);
+    }
+}
+
+TEST_CASE("level keys: no level places a station where no track is (the original's rule, #198)",
+          "[app][tools][g2b][level]") {
+    StationContext ctx;
+    ctx.modern_ui_on = true;
+    ctx.modern = true;
+    open_fresh(ctx, "tool_station", 5);
+    const auto before = ctx.world.snapshot();
+    ctx.move(cell_point(kSite));
+    for (int step = 0; step < 16; ++step) {
+        ctx.click(cell_point(kSite));
+        CHECK(price_cell_inked(ctx));  // the dash: code -1, no track at or below the view level
+        press_key(ctx, 'q');
+    }
+    CHECK(ctx.level == 0);
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.world.snapshot() == before);
+    for (int level = 0; level <= 15; ++level) {
+        for (const int type : {1, 5}) {
+            CHECK(cmd::validate(cmd::StationTool{.bus = 0, .type = type, .x = 40, .ys = 38, .view_level = level},
+                                ctx.target())
+                      .reason == cmd::Reason::position_refused);
+        }
+    }
 }

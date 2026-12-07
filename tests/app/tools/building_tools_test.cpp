@@ -228,8 +228,18 @@ public:
     std::optional<render::MapViewport> map_viewport() override {
         const render::Magnifier m = map_magnifier();
         return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20},
-                                     m.scale() > 1 ? m.source_rect() : kView);
+                                     m.scale() > 1 ? m.source_rect() : kView, deepest);
     }
+    // The EBENE level of the map window (#198: the level keys set it like a row of window 22).
+    std::optional<MapViewSettings> map_view_settings(int /*window*/) override {
+        return MapViewSettings{.level = deepest};
+    }
+    void set_map_view_settings(int /*window*/, const MapViewSettings& s) override {
+        deepest = s.level;
+        ++level_redraws;
+    }
+    std::int32_t deepest = 15;
+    int level_redraws = 0;
     render::Magnifier map_magnifier() override { return {kView, magnify}; }
     std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect clip) override { paints.push_back(clip); }
@@ -1634,5 +1644,52 @@ TEST_CASE("land tool: the hover shows the original's preview in Classic and the 
         CHECK(cash - ctx.world.state.cash == *mixed);
         ctx.click(cell_point(far), ui::Button::right);
         CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("level keys: Q / E change the view level of the building, land and demolish tools (#198)",
+          "[app][tools][g2c][level]") {
+    const auto key = [](ToolContext& ctx, char c, int times) {
+        for (int i = 0; i < times; ++i) {
+            ctx.desk->input().key(ui::KeyInput{.key = ui::Key::character, .ch = c});
+            ctx.run();
+        }
+    };
+    SECTION("building tool: the command carries the chosen level") {
+        ToolContext ctx;
+        ctx.modern = true;
+        open_hotel(ctx);
+        ctx.world.pile(42, 40);
+        ctx.move(cell_point({40, 40}));
+        key(ctx, 'q', 2);
+        CHECK(ctx.deepest == 13);
+        CHECK(ctx.level_redraws == 2);
+        CHECK(price_ink_columns(ctx, kPriceRow) >= 3);  // the cursor cell was drawn again: price shown
+        ctx.click(cell_point({40, 40}));
+        REQUIRE(ctx.issued.size() == 1);
+        CHECK(cmd::to_string(ctx.issued.front()) ==
+              cmd::to_string(
+                  cmd::Command{cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 40, .ys = 34, .view_level = 13}}));
+    }
+    SECTION("land tool and demolish tool") {
+        for (const std::string_view tool : {"tool_land", "tool_demolish"}) {
+            ToolContext ctx;
+            ctx.modern = true;
+            REQUIRE(ctx.open(tool));
+            ctx.move(cell_point({40, 40}));
+            key(ctx, 'q', 20);
+            CHECK(ctx.deepest == 0);
+            key(ctx, 'e', 3);
+            CHECK(ctx.deepest == 3);
+            CHECK(ctx.level_redraws == 18);
+            CHECK(ctx.manager.names() == std::vector<std::string_view>{tool});
+        }
+    }
+    SECTION("Classic: the keys do nothing") {
+        ToolContext ctx;
+        open_hotel(ctx);
+        key(ctx, 'q', 2);
+        key(ctx, 'e', 1);
+        CHECK(ctx.deepest == 15);
+        CHECK(ctx.level_redraws == 0);
     }
 }

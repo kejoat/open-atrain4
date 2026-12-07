@@ -779,7 +779,9 @@ Each mouse move over the map revalidates the position (error code in `DS:0x47EA`
   unshifted cell; from level min(view level, 15) down); otherwise the highest level holding a track piece at the
   cell anchor + c (`1f6e:08f8`, from level **min(view level, 11)** down to 0, rows with y + 2l > 127 skipped; the
   piece found must be of positive kind, else −1). Rows are shifted by 2L as in 3.8.2 *(code; verified: oracle, M9.1)*.
-  The type buttons also write the type to `5c31:DE6A` (`3c1f:00cf`).
+  The type buttons also write the type to `5c31:DE6A` (`3c1f:00cf`). So the view level only chooses among tracks
+  that exist; without track the code is −1 for every type and view level *(verified headless 2026-12-07, Berlin,
+  types 0 and 4, D = 3 and 12)*. Modern's level keys Q / E (ui.md 16.11, #198) change the view level, not this rule.
 - **Build checks** (first failure gives the code): L < 0 → −1; g = ground level of the cursor cell: bus stop with
   L > g, or T < 4 with L > g → −2; T < 4 with L < g → −3; L < g: the anchor cell must be `cell_free(…, l, 1, 1, 1)`
   at every level l = L…g (no track, buildable) → else −30; the n cells (5 for a station, 1 for a stop) from

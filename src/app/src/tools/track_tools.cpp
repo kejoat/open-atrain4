@@ -146,6 +146,8 @@ protected:
         cancel(ctx);
         on_cursor(ctx, cursor_cell());
     }
+    // #198: a level key drops the line in progress (its start level is fixed).
+    void on_level(WindowContext& ctx) override { cancel(ctx); }
 
     // The question window closed (#133): a yes builds the portal it asked about.
     Step on_resume(WindowContext& ctx) override {

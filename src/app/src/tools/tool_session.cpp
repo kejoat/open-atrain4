@@ -220,6 +220,13 @@ Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
         }
         return Step::keep;
     }
+    if ((code == kLevelDownKey || code == kLevelUpKey) && ctx.modern_ui()) {
+        // #198: Q / E one level down / up, as a row of the EBENE window would set it (no key of the original).
+        if (!pressed_ && !button_held_) {
+            static_cast<void>(step_level(ctx, code == kLevelUpKey ? 1 : -1));
+        }
+        return Step::keep;
+    }
     if (code == kMapEvent) {
         if (pressed_) {
             return Step::keep;  // held mode repeats the event while the button is down
@@ -374,6 +381,52 @@ bool MapToolWindow::right_click_removal(WindowContext& ctx) {
     hover_.reset();
     build(ctx, command);
     cursor_ = cell_at(ctx, in.position());
+    update_cursor(ctx, cursor_);
+    return true;
+}
+
+bool MapToolWindow::step_level(WindowContext& ctx, int dir) {
+    const int window = ctx.pick_window();
+    std::optional<WindowContext::MapViewSettings> s = ctx.map_view_settings(window);
+    if (!s) {
+        OA4_LOG_WARN("app", "tool {}: level key without a map window; ignored", tool_);
+        return false;
+    }
+    const int level = std::clamp(s->level + dir, 0, kDeepestLevel);
+    if (level == s->level) {
+        OA4_LOG_DEBUG("app", "tool {}: level key {:+}: map window {} already at level {}", tool_, dir, window, level);
+        return false;
+    }
+    OA4_LOG_INFO("app", "tool {}: level key {:+}: map window {} level {} -> {}", tool_, dir, window, s->level, level);
+    on_level(ctx);
+    hide_outline(ctx);  // the XOR pixels and the ghost leave before the map is drawn anew
+    ui::Desktop& desk = ctx.desktop();
+    {
+        const ui::CursorPause pause(desk);
+        const bool hovered = desk.hover().suspend(desk.canvas());
+        // The map window is drawn again as a whole (the EBENE window's redraw); the tool window over it keeps its
+        // pixels (marks, price, rows) instead of being drawn a second time over its own saved background.
+        render::Framebuffer8& fb = desk.canvas().framebuffer();
+        const render::Rect keep = render::intersect(window_rect_, {0, 0, fb.size().w, fb.size().h});
+        std::vector<std::uint8_t> pixels;
+        pixels.reserve(static_cast<std::size_t>(std::max(0, keep.w)) * static_cast<std::size_t>(std::max(0, keep.h)));
+        for (std::int32_t y = keep.y; y < keep.y + keep.h; ++y) {
+            for (std::int32_t x = keep.x; x < keep.x + keep.w; ++x) {
+                pixels.push_back(fb.at({x, y}));
+            }
+        }
+        s->level = level;
+        ctx.set_map_view_settings(window, *s);
+        std::size_t i = 0;
+        for (std::int32_t y = keep.y; y < keep.y + keep.h; ++y) {
+            for (std::int32_t x = keep.x; x < keep.x + keep.w; ++x) {
+                fb.put({x, y}, pixels[i++]);
+            }
+        }
+        desk.hover().resume(desk.canvas(), hovered);
+    }
+    cursor_ = cell_at(ctx, desk.input().position());
+    build_over_ = ctx.build_over_held();
     update_cursor(ctx, cursor_);
     return true;
 }

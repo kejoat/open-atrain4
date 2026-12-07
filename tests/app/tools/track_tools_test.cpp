@@ -116,6 +116,16 @@ public:
     }
     const sim::transport::Network* network() override { return &world.net; }
     std::int32_t deepest = 15;  // the view's deepest level D (2: the tunnel view of level 2)
+    [[nodiscard]] bool modern_ui() override { return modern_ui_on; }
+    bool modern_ui_on = false;  // a Modern run's comfort keys (#198)
+    std::optional<MapViewSettings> map_view_settings(int /*window*/) override {
+        return MapViewSettings{.level = deepest};
+    }
+    void set_map_view_settings(int /*window*/, const MapViewSettings& s) override {
+        deepest = s.level;
+        ++level_redraws;
+    }
+    int level_redraws = 0;
     render::Camera camera{.cell_x = 30, .cell_y = 20};
     render::Magnifier map_magnifier() override { return {kView, magnify}; }
     std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
@@ -870,4 +880,81 @@ TEST_CASE("track tools: at the camera limits a rail drag to the top or bottom sc
         CHECK(ctx.issued.size() == issued + 1);
         CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_rail"});
     }
+}
+
+namespace {
+
+void press_key(ToolContext& ctx, char c, int times = 1) {
+    for (int i = 0; i < times; ++i) {
+        ctx.desk->input().key(ui::KeyInput{.key = ui::Key::character, .ch = c});
+        ctx.run();
+    }
+}
+
+}  // namespace
+
+TEST_CASE("level keys: Q / E set the level the track drag starts from (#198)", "[app][tools][g2a][level]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    open_fresh(ctx, "tool_rail");
+    press_key(ctx, 'q', 4);
+    CHECK(ctx.deepest == 11);
+    CHECK(ctx.level_redraws == 4);
+    const sim::transport::Cell start{40, 40};
+    ctx.press(cell_point(start));
+    press_key(ctx, 'e');  // the button is down: no level change in the middle of a drag
+    CHECK(ctx.deepest == 11);
+    ctx.move(cell_point(ctx.world.step(start, 5, 4)));
+    ctx.release();
+    REQUIRE(ctx.issued.size() == 1);
+    const auto& drag = std::get<cmd::TrackDrag>(ctx.issued.front());
+    CHECK(drag.view_level == 11);
+    CHECK(drag.tunnel_level == 11);
+    press_key(ctx, 'e', 9);
+    CHECK(ctx.deepest == 15);
+    CHECK(ctx.level_redraws == 8);
+}
+
+TEST_CASE("level keys: a line started by a click is dropped by a level key (#198)", "[app][tools][g2a][level]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    open_fresh(ctx, "tool_road");
+    const sim::transport::Cell start{38, 50};
+    const sim::transport::Cell end = ctx.world.step(start, 3, 3);
+    ctx.click(cell_point(start));
+    ctx.move(cell_point(end));
+    press_key(ctx, 'q');
+    CHECK(ctx.deepest == 14);
+    ctx.click(cell_point(end));  // starts a new line instead of ending the old one
+    CHECK(ctx.issued.empty());
+}
+
+TEST_CASE("level keys: the tunnel tool works on the level the keys choose (#198)", "[app][tools][g2a][level]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    REQUIRE(ctx.open("tool_tunnel"));
+    ctx.click(kBuild);
+    press_key(ctx, 'q', 13);
+    CHECK(ctx.deepest == 2);
+    const render::Point a = cell_point({40, 40});
+    const render::Point b = cell_point(ctx.world.step({40, 40}, 5, 3));
+    ctx.press(a);
+    ctx.move(b);
+    ctx.release();
+    // Not the above-ground refusal (0x14, 0x39) of view level 15: the command carries the tunnel view's level.
+    CHECK(ctx.messages != std::vector<std::string>{"20/57"});
+    REQUIRE(!ctx.checked.empty());
+    const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.checked.back());
+    REQUIRE(drag != nullptr);
+    CHECK(drag->view_level == 2);
+    CHECK(drag->tunnel_level == 2);
+}
+
+TEST_CASE("level keys: Classic ignores Q and E in the track tools (#198)", "[app][tools][g2a][level]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_rail");
+    press_key(ctx, 'q', 2);
+    press_key(ctx, 'e');
+    CHECK(ctx.deepest == 15);
+    CHECK(ctx.level_redraws == 0);
 }

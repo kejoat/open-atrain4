@@ -40,6 +40,10 @@ inline constexpr std::uint16_t kMapEvent = 0xA0;
 inline constexpr std::uint16_t kBuildButton = 0x3E8;   // 1000: VERLEGEN / BAUEN / EINRICHTEN
 inline constexpr std::uint16_t kRemoveButton = 0x3E9;  // 1001: ENTFERNEN
 inline constexpr int kToolCount = 28;                  // 0..26 of the original, 27 the remake's demolish tool (#81)
+// #198 (Modern): the level keys of the map tools (poll codes of the plain letters; free in the original).
+inline constexpr std::uint16_t kLevelDownKey = 'q';
+inline constexpr std::uint16_t kLevelUpKey = 'e';
+inline constexpr int kDeepestLevel = 15;  // the EBENE window's rows: levels 0 (L-3) .. 15 (L12)
 
 // A screen cell of the tool cursor (the map cell at level L is (x, ys + 2L)).
 struct ScreenCell {
@@ -106,6 +110,9 @@ protected:
     // #115 (Modern): R / Shift+R (dir +1 / -1) cycles the variants of the selected item; false = this tool has none.
     // The tool redraws its marks and the ghost itself.
     virtual bool cycle_variant(WindowContext& /*ctx*/, int /*dir*/) { return false; }
+    // #198 (Modern): the level keys changed the view level the tool works on; a drag in progress is dropped here (its
+    // start level is fixed). The cursor cell is drawn again afterwards.
+    virtual void on_level(WindowContext& /*ctx*/) {}
     // The tool window was just drawn (open), before its first draw_state.
     virtual void on_window_drawn(WindowContext& /*ctx*/) {}
     // The window hook (2.8): marks and price of the tool's current state.
@@ -205,6 +212,9 @@ private:
     void update_cursor(WindowContext& ctx, std::optional<ScreenCell> cell);
     // A right click on the hovered building removes it (#117); true when it was used.
     bool right_click_removal(WindowContext& ctx);
+    // #198: moves the deepest visible level of the map window the tools pick in by `dir` (clamped 0..15, like a row of
+    // the EBENE window); the map is drawn again under the tool window, then the cursor cell. False at a limit.
+    bool step_level(WindowContext& ctx, int dir);
     [[nodiscard]] render::Rect map_clip(WindowContext& ctx) const;
     // The whole map view in canvas pixels (map_clip without the tool window's cut): where drag lines are drawn.
     [[nodiscard]] render::Rect view_clip(WindowContext& ctx) const;

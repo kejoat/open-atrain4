@@ -86,6 +86,8 @@ protected:
         cancel(ctx);
         on_cursor(ctx, cursor_cell());
     }
+    // #198: a level key drops the rectangle in progress, like a mode change.
+    void on_level(WindowContext& ctx) override { cancel(ctx); }
 
     void on_press(WindowContext& ctx, ScreenCell cell) override {
         if (!start_) {

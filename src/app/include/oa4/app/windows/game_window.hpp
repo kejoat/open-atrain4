@@ -245,6 +245,8 @@ public:
     };
     // The map window (0, 1 or 2) whose panel button opened the current window; 0 in test fakes.
     [[nodiscard]] virtual int panel_window() const { return 0; }
+    // The map window the tools pick in (map_viewport(): window 1 in the dual view, ui.md 4.4.2); 0 in test fakes.
+    [[nodiscard]] virtual int pick_window() const { return 0; }
     // Right edge of map window `window`'s screen part (DS:0x0EA4 + 2w): the canvas width for window 0, the dual-view
     // split for window 1, window 2's panel edge with three views (#187). The windows 20-22 sit left of that panel's
     // 48-pixel column.

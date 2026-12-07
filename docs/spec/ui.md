@@ -657,6 +657,12 @@ the main loop stores it in `DS:0x0DBA`.
 
 `wait_any_event` (`2965:006d`) and `wait_release` (`2965:00fd`) wrap this for modal boxes.
 
+**Keys of the remake** (outside Classic only; the original has none of them): in an open map tool **R** / **Shift+R**
+step the variant (16.1, #115), **E** / **Q** move the view level one up / down (16.11, #198), a held **Ctrl** is the
+remove mode (16.8, #120), a held **Shift** builds over (#78); everywhere F1 (diagnostics overlay) and F11 (fullscreen).
+PgUp / PgDn stay the original's diagonal cursor steps (item 4) and, with Right Shift, map scrolling (item 5); Shift +
+letter stays ignored (item 2, except Shift+R).
+
 ### 4.3 Routing on the map screen (`main_loop` tick, image 0x18E0) *(code)*
 
 Normal play, press mode, right click = Esc. Table choice by cursor position: y < 16 → top bar (`DS:0x2A8A`);
@@ -793,7 +799,7 @@ The handler starts with X0 = `DS:0x0EA4 + 2w` − 48 (the panel's right column) 
 |---|---|---|
 | 0x96 | A4.FMT 20 (240 × 48) at (X0 − 240, 320), boxes relative | The box 1000 + zoom − 1 is marked (`1822:1326`, boxes 0…1). Poll (press mode): 1000 NORMAL / 1001 BREIT sets the zoom `DS:0x0ECA + 2w` = event − 999, marks it and **closes at once**; Esc (also a right click) closes unchanged. After the close (`1822:11fe`), a changed zoom moves the marker (`3df6:1e36`, `2844:05be`, `3df6:1092`) and redraws through `1e19:0104` with 0x35. |
 | 0x97 | A4.FMT 21 (224 × 48) at (X0 − 224, 320), boxes relative | Marks 1000 + `DS:0x0ECE + 2w` (all boxes). 1000 (▲) sets 0, 1001 (▼) sets 1, 1002 (turn icon) toggles; then the window is closed, the map drawn anew (value 1: the 180-degree picture `1177:0ea6`, 0: `1e19:0104` with 0x35), the window drawn again at the same place and the value marked. Esc closes it; if the value is 1 it is set to 0 and the normal view drawn (maps.md *180° view*). |
-| 0x98 | A4.FMT 22 (96 × 176) at (X0 − 96, 272), **absolute** boxes (origin 0, 0) | `1177:2650`: the record's `P` 9 widget draws the level column (below), the indicator `1177:103a` the current level. Every row event 0x22C…0x23B sets D = `DS:0x0ED4 + 2w` = 0x23B − event and redraws the indicator only; Esc closes the window and, if D changed, redraws through `1e19:0104` with 0x35. During tools 1 / 6 the reversal marks are redrawn (`32b4:0a76`). |
+| 0x98 | A4.FMT 22 (96 × 176) at (X0 − 96, 272), **absolute** boxes (origin 0, 0) | `1177:2650`: the record's `P` 9 widget draws the level column (below), the indicator `1177:103a` the current level. Every row event 0x22C…0x23B sets D = `DS:0x0ED4 + 2w` = 0x23B − event and redraws the indicator only; Esc closes the window and, if D changed, redraws through `1e19:0104` with 0x35. During tools 1 / 6 the reversal marks are redrawn (`32b4:0a76`). The window is the original's **only** way to set D: no key changes it, also not inside the window or a tool (*verified 2026-12-07, headless, Berlin, vanilla: PgUp, PgDn, Q, E, −, =, [, ], Home, End, F1…F4 and the arrows leave `DS:0x0ED4` alone; a row click sets it, also while the station tool is open*). Remake: Modern's Q / E in the map tools (16.11). |
 | 0x99 | the CODES picture (below) | `4c42:0574` |
 | 0x9A / 0x9B | — | dual view on / off (4.4.2) |
 | 0x9C | A4.FMT 27 (352 × 40) at (152, 208) | only without a tool (`DS:0x0E8E` = −1): SCHNELLGANG (below) |
@@ -2400,6 +2406,42 @@ label EIGENE KARTENPORTALE / OWN MAP-EDGE PORTALS, off by default) in a Modern r
 Code: `src/app/src/tools/track_tools.cpp` (`offer_portal`, `portal_removal`, `on_resume`), `src/render/src/map_view.cpp`.
 Tests: `tests/sim/player_portal_test.cpp` `[portal]`, `tests/render/map_view_test.cpp` `[portal]`,
 `tests/app/tools/track_tools_test.cpp` `[portal]`.
+
+### 16.11 Remake: level keys Q / E in the map tools (issue #198, Modern only) *(remake; decided by Claude for the owner's request 2026-12-07)*
+
+**The original** *(code; verified headless 2026-12-07, Berlin, vanilla)*: no tool window has a level selector. Every
+map tool works on the view level D of the map window (`DS:0x0ED4 + 2w`, 0…15 = L−3…L12), which only the EBENE window
+22 sets (4.4.1, right panel button 0x98; it can be opened while a tool runs). The tools search downwards from
+min(D, 11): the track tools start on the highest track, terrain or `DB` sprite of the cell (the tunnel tool on the
+tunnel view's level, so D ≤ 2), the station tool on the highest track piece at the cell anchor + c (transport.md
+3.8.2, 3.8.4b). A station therefore always needs track: on open land the status code is −1 and the click does
+nothing for every type (also the elevated / underground types 4…7) and every D.
+
+**Keys.** With a map tool open (track, road, tunnel, bridge, monorail, station, bus stop, buildings, land, demolish,
+vehicle placement; `MapToolWindow`), **E** moves D of the map window the tools pick in (`WindowContext::pick_window`:
+window 1 in the dual view) one level **up**, **Q** one level **down**, clamped to 0…15 like the window's rows (no
+wrap; at a limit nothing happens). The value is the one the EBENE window sets, so the window shows it, city growth
+sees it (`SetViewLevel`) and saves keep it. At once: the map window is drawn again at the new level (the tool window
+keeps its pixels instead of being drawn over its saved background), a drag line or land rectangle in progress is
+dropped (its start level is fixed, like a mode change), then the cursor cell is drawn again: outline, price, ghost.
+While a mouse button is down the keys do nothing. Why Q / E: they are plain letters that the original returns as
+poll codes 0x71 / 0x65 and nothing uses (no hit id, no dispatch entry, verified above); **PgUp / PgDn are taken**
+by the original's diagonal cursor steps (4.2 item 4) and Right Shift scrolling (4.2 item 5), so they stay as they
+are. Classic (`modern_ui()` false) ignores both keys.
+
+**Stations without track.** Not added in Modern either. The keys make choosing among stacked tracks fast (lower D
+under an elevated line to put the station on the track below it), and the extra station rails (transport.md 3.8.4d)
+still lays the rails where the rail drag would start, i.e. on the ground of open land. A station at a chosen level in
+free air or inside the terrain would need rails the original cannot lay there: its rail drag starts only on existing
+track, terrain or a `DB` sprite (3.8.2), elevated track comes only from slopes and underground track only from the
+tunnel tool. That needs a new construction rule (start level, supports, the elevated price factor, the shaft) that
+cannot be checked against the original, and it breaks 3.8.4d's promise that the result is what the original builds
+from the same start. Underground stations stay possible as in the original: Q down to the tunnel level, tunnel tool,
+then the station tool (type 4…7) on that track.
+
+Code: `src/app/src/tools/tool_session.cpp` (`step_level`, `on_level`), `track_tools.cpp` / `land_tool.cpp`
+(`on_level`). Tests: `tests/app/tools/station_tools_test.cpp`, `track_tools_test.cpp`, `building_tools_test.cpp`
+`[level]`.
 
 ## 17. System-menu windows in `A4.FMT` look **[new 2026-12-05]**
 
