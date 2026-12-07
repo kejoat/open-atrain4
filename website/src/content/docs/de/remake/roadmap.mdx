@@ -1,32 +1,64 @@
 ---
 title: Fahrplan
-description: Die Meilensteine von OpenA4 vom Importer bis zur Version 1.0, was fertig ist, was gerade entsteht und was später kommt.
+description: Was OpenA4 heute kann, was für Version 1.0 noch fertig wird und was später kommen könnte.
 sidebar:
   order: 3
 ---
 
-Jeder Meilenstein hat eine Abschlussprüfung gegen das Originalspiel: pixelgleiche Bilder, taktgleiche
-Simulationsläufe oder bytegleiche Dateien ([so wird das Remake geprüft](/open-atrain4/de/remake/verification/)). Stand
-Dezember 2026:
+Der Termin für **Version 1.0 steht noch nicht fest**. Sie kommt, wenn die letzten Abgleiche mit dem Original bestanden
+sind und der Projekteigentümer sein Okay gibt. Jeder Meilenstein hat eine Abschlussprüfung gegen das Originalspiel:
+pixelgleiche Bilder, taktgleiche Simulationsläufe oder bytegleiche Dateien
+([so wird das Remake geprüft](/open-atrain4/de/remake/verification/)). Stand Dezember 2026.
 
-| # | Meilenstein | Stand |
-| --- | --- | --- |
-| M0 | Projektgerüst, automatische Builds und Tests, Logging und Absturzberichte, Importer für CD, Abbild und Ordner | fertig |
-| M1 | Vergleichswerkzeuge: Original Takt für Takt laufen lassen, Speicherabzüge, Originalroutinen im Emulator ausführen | fertig |
-| M2 | Asset-Viewer: Bilder, Paletten, Schriften, Sprites, Texte, Klänge; pixelgenau gegen das Original | fertig |
-| M3 | Kartenansicht: Karte laden, isometrisch zeichnen, Kamera, Breitbild, Minikarte | fertig: 3 Karten × 5 Ansichten, jedes Pixel gleich wie im Original |
-| M4 | Uhr, Tempo, Bilanz, Steuern, Bank und Kredite, Fenster, Meldungen, Regeloptionen | fertig |
-| M5 | Speichern und Laden im Originalformat | fertig: alle Karten bytegleich im Rundlauf; Remake-Spielstände laden im Original |
-| M6 | Verkehr: Gleise, Straßen, Bahnhöfe, Züge, Busse, Fahrpläne, Fahrgäste und Fracht | fertig: 30 Tage auf 7 Karten gleich wie im Original |
-| M7 | Stadtwachstum, Grundstücke, Filialen, Börse, Nachrichten, Sieg und Niederlage | fertig; Feinschliff hin zu 400 gleichen Tagen |
-| — | die Fenster, Leisten, Bauwerkzeuge und der Ton des Spiels | in Arbeit |
-| M8 | Mod-System: Daten-Mods, Lua-Skripte, Mod-Manager | in Arbeit: Mod-Manager und Mods in Spielständen funktionieren |
-| M9 | Karteneditor | entworfen, erste Teile in Arbeit |
-| M10 | Vollständiger Ton und Videos, Installer für Windows und Linux, Feinschliff: **Version 1.0** | geplant |
+## Fertig
 
-Die Analyse des Originals war der Engpass: Es hat rund 1.000 Funktionen. Die großen Blöcke (Fahrzeugbewegung,
-Nachfrage, Stadtwachstum, die isometrische Zeichenreihenfolge) sind inzwischen als Verhaltensbeschreibungen
-festgehalten, und das Remake entsteht Routine für Routine daraus, jede mit einem Vergleichstest.
+- **Kernspiel:** Kartenansicht im Breitbild, Uhr und Tempo, Bilanz, Steuern, Bank und Kredite, Gleise, Straßen,
+  Bahnhöfe, Züge und Busse mit Fahrplänen, Fahrgäste und Fracht, Stadtwachstum, Filialen, Börse, Nachrichten, Gewinnen
+  und Verlieren. Simulationsläufe stimmen auf vielen Karten Tag für Tag mit dem Original überein.
+- **Spielstände:** Deine Original-Spielstände laden, und Remake-Spielstände laden im Original.
+- **Zwei Spielweisen:** Klassisch (das Original, wie es war) und Modern (Komfort-Extras, alle schaltbar und im
+  klassischen Modus aus).
+- **Modern-Komfort:** Bauwerkzeuge mit Vorschau, Entfernen per Rechtsklick und Strg, automatisches Bahnhofsgleis,
+  Gebäude drehen mit R, Zoom per Mausrad, geteilter Bildschirm, bessere Menüs, Bilder der ganzen Karte speichern,
+  Endlosspiel ohne Bankrott, höhere Geldgrenzen.
+- **Regeln und Optionen:** Seiten Optionen, Patches und Spielregeln in Spielersprache, zuschaltbare Fehlerkorrekturen,
+  Startkapital statt Kassenuntergrenze, selbst gebaute Portale am Kartenrand.
+- **Karteneditor:** einfacher Modus als Standard, Expertenmodus für technische Werkzeuge, benannte Auswahlen statt
+  roher Zahlen.
+- **Mods:** Mod-Verwaltung, Datenmods und Lua-Skripte, Mods in Spielständen gespeichert.
+- **Installer und Releases:** Einrichtungsassistent, der deine eigenen Spieldaten einliest, Menüsprachen Englisch und
+  Deutsch, automatische Builds und ein Release-Ablauf.
+- **Dokumentation:** dieses Wiki, die Spielfakten gegen den Code geprüft.
 
-Details: [Remake-Plan](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
-[Entscheidungen](https://github.com/kejoat/open-atrain4/tree/main/docs/decisions) (englisch).
+## In Arbeit für 1.0
+
+Der [Meilenstein 1.0](https://github.com/kejoat/open-atrain4/milestone/1) bündelt die offene Arbeit:
+
+- **Letzte Abgleiche:** Wiederholung der Prüfung der klassischen Fenster, lange Simulationsläufe auf allen 12 Karten
+  über 5 Jahre und gespielte Abläufe im Vergleich zum Original.
+- **Bauwerkzeuge:** nur Objekte der passenden Art entfernen, Überbauen nur mit Zusatztaste, Hotkeys für Ebenen und
+  einige Regelfragen (Tunnel, Brücken, 2x2-Gebäude), die gegen das Original geprüft werden.
+- **Feinschliff Modern:** Tastenhilfe auf F1, Tasten neu belegen, Mausrad und Schieberegler, Kartenränder auf breiten
+  Bildschirmen, Fensterlayouts, ausgegraute Elemente, mehr Stufen für den Vorlauf.
+- **Regeln und Optionen:** klarere Regelnamen, eine Mogel-Gruppe, Grafikoptionen als Auswahllisten, Start allein mit
+  der englischen Ausgabe.
+- **Karteneditor und Szenarien:** Spielerportale, Szenarioseiten mit Bildern der ganzen Karte.
+- **Spieltests und Doku:** Agenten spielen das Spiel und prüfen Geld, Anzeigen und Wirkungen; Spezifikationen und Wiki
+  werden aufgefrischt.
+
+## Nach 1.0 (Meilenstein 1.1)
+
+- **Neu gezeichnete Grafik (Idee):** originalgetreue hochauflösende Neuzeichnungen der Spielgrafik als optionale
+  Einstellung in Modern. Noch nichts entschieden; die Bilder entstünden Schritt für Schritt zusammen mit dem
+  Eigentümer.
+
+## Noch nicht eingeplant
+
+- **GPU-Darstellung:** Paletten-Umsetzung, Umfärbung von HD-Grafik und optionale Filter, der Prozessorweg bleibt als
+  Ausweichlösung ([#25](https://github.com/kejoat/open-atrain4/issues/25)).
+- **Code-Signierung** des Windows-Installers über ein kostenloses Open-Source-Programm
+  ([#11](https://github.com/kejoat/open-atrain4/issues/11)).
+
+Alles Offene steht als [GitHub-Issues](https://github.com/kejoat/open-atrain4/issues). Hintergrund:
+[Remake-Plan](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
+[Entscheidungsdokumente](https://github.com/kejoat/open-atrain4/tree/main/docs/decisions).

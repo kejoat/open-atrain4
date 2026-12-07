@@ -1,31 +1,60 @@
 ---
 title: Roadmap
-description: The milestones of OpenA4 from the importer to version 1.0, what is done, what is being built, and what comes later.
+description: What OpenA4 can do today, what is being finished for version 1.0, and what may come later.
 sidebar:
   order: 3
 ---
 
-Each milestone has an exit test against the original game: pixel-identical pictures, tick-identical simulation runs or
-byte-identical files ([how the remake is checked](/open-atrain4/remake/verification/)). State of December 2026:
+The release date of **version 1.0 has not been set yet**. It comes when the remaining parity checks pass and the
+project owner gives the go-ahead. Every milestone has an exit test against the original game: pixel-identical pictures,
+tick-identical simulation runs or byte-identical files ([how the remake is checked](/open-atrain4/remake/verification/)).
+State of December 2026.
 
-| # | Milestone | State |
-| --- | --- | --- |
-| M0 | project skeleton, automated builds and tests, logging and crash reports, importer for CD, image and folder | done |
-| M1 | comparison tooling: run the original tick by tick, memory snapshots, run original routines in an emulator | done |
-| M2 | asset viewer: pictures, palettes, fonts, sprites, texts, sounds; pixel-exact against the original | done |
-| M3 | map view: load a map, isometric drawing, camera, widescreen, minimap | done: 3 maps × 5 views, every pixel identical to the original |
-| M4 | clock, speed, balance sheet, taxes, bank and loans, windows, messages, rule options | done |
-| M5 | save and load in the original format | done: all maps round-trip byte for byte; remake saves load in the original |
-| M6 | transport: rails, roads, stations, trains, buses, timetables, passengers and freight | done: 30 days on 7 maps identical to the original |
-| M7 | town growth, land, subsidiaries, stock market, news, winning and losing | done; fine-tuning toward 400 identical days |
-| — | the game's windows, panels, building tools and sound | in progress |
-| M8 | mod system: data mods, Lua scripts, mod manager | in progress: mod manager and mods in saves work |
-| M9 | map editor | designed, first parts in progress |
-| M10 | sound and video completeness, installers for Windows and Linux, polish: **version 1.0** | planned |
+## Done
 
-Reverse engineering was the bottleneck: the original has about 1,000 functions. The big blocks (vehicle movement,
-demand, town growth, the isometric drawing order) are now written down as behaviour specifications, and the remake is
-built routine by routine from them, each with a comparison test.
+- **Core game:** map view in widescreen, clock and speed, balance sheet, taxes, bank and loans, rails, roads, stations,
+  trains and buses with timetables, passengers and freight, town growth, subsidiaries, stock market, news, winning and
+  losing. Simulation runs match the original day by day on many maps.
+- **Saves:** your original saves load, and remake saves load in the original.
+- **Two ways to play:** Classic (the original as it was) and Modern (comfort extras, all switchable and off in Classic).
+- **Modern comfort:** build tools with ghost preview, right-click and Ctrl removal, automatic station track, rotating
+  buildings with R, mouse wheel zoom, split screen, better menus, saving full-map pictures, endless play without
+  bankruptcy, higher money limits.
+- **Rules and options:** Optionen, Patches and Spielregeln pages in player words, fixes you can switch on, a start
+  capital instead of a cash floor, player-built map-edge portals.
+- **Map editor:** simple mode by default, expert mode for technical tools, named choices instead of raw numbers.
+- **Mods:** mod manager, data mods and Lua scripts, mods stored in saves.
+- **Installer and releases:** setup wizard that imports your own game data, English and German menu languages,
+  automated builds and a release process.
+- **Documentation:** this wiki, with the game facts checked against the code.
 
-Details: [remake plan](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
+## In progress for 1.0
+
+The [1.0 milestone](https://github.com/kejoat/open-atrain4/milestone/1) groups the open work:
+
+- **Final parity checks:** a repeat of the Classic window audit, long simulation runs on all 12 maps over 5 years, and
+  scripted play sequences compared with the original.
+- **Build tools:** removing only objects of the matching kind, build-over only with a modifier key, hotkeys for levels,
+  and a few rule questions (tunnels, bridges, 2x2 buildings) checked against the original.
+- **Modern polish:** hotkey help on F1, key rebinding, mouse wheel and slider behaviour, the map edges on wide screens,
+  window layouts, greyed-out elements, more speed steps for fast-forward.
+- **Rules and options:** clearer rule names, a cheats group, graphics options as drop-down lists, running from the
+  English edition alone.
+- **Map editor and scenarios:** player portals, scenario pages with full-map pictures.
+- **Play-tests and docs:** agents play the game and check money, displays and effects; specs and wiki are refreshed.
+
+## After 1.0 (milestone 1.1)
+
+- **Remastered graphics (idea):** faithful high-resolution redraws of the game art as an optional Modern setting.
+  Nothing is decided yet, and the art would be made step by step together with the owner.
+
+## Not scheduled yet
+
+- **GPU presentation:** palette lookup, recolouring of HD art and optional filters, with the CPU path kept as fallback
+  ([#25](https://github.com/kejoat/open-atrain4/issues/25)).
+- **Code signing** of the Windows installer through a free open source programme
+  ([#11](https://github.com/kejoat/open-atrain4/issues/11)).
+
+Everything open is tracked as [GitHub issues](https://github.com/kejoat/open-atrain4/issues). Background:
+[remake plan](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
 [decision records](https://github.com/kejoat/open-atrain4/tree/main/docs/decisions).
