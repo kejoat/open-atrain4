@@ -66,6 +66,14 @@ struct BuildingWorld : sim::test::BuildWorld {
         }
         c.tables.set_u8(ct::kDsFootprints + (0xBA - 0xA8), 0x22);  // airport: 2 x 2 here (the cursor shows 4 cells)
         c.tables.set_u16(ct::kDsPieces, 0xBA);
+        // The amusement park 0xAA (tool 11 / 0): 2 x 2, every cell the id; the cursor size table moves its cursor in
+        // steps of 2 (ui.md 16.3): tool 10 has 2 pairs, tool 11's first pair is (2, 2).
+        c.tables.set_u8(ct::kDsFootprints + (0xAA - 0xA8), 0x22);
+        c.tables.set_u16(ct::kDsPieces + 2 * 4, 0xBA);  // the airport's piece list now starts after 0xAA's four
+        c.tables.set_u16(ct::kDsToolSizeCounts, 2);
+        c.tables.set_u16(ct::kDsToolSizeCounts + 2, 4);
+        c.tables.set_u16(ct::kDsToolSizes + 8, 2);
+        c.tables.set_u16(ct::kDsToolSizes + 10, 2);
         c.tables.set_u8(ct::kDsTowers + 9 * 2, 6);  // tower 0x98: height limit 6
         c.tables.set_u16(0x0EB2 + 2 * 0x98, 4);     // its storeys word
         c.tables.set_u16(0x3E68 + 2 * 7, 0xFFFF);
@@ -125,8 +133,17 @@ formats::FmtWindow airport_window() {  // 52
          rec('D', {6, 9, 99, 20}, "FLUGHAFEN"), rec('I', {6, 33, 99, 72, 517, 0, 6})});
 }
 
+formats::FmtWindow leisure_window() {  // 41: four pictures (only the first is clicked here)
+    std::vector<formats::FmtRecord> r{rec('C', {6, 300, 99, 20}, "BAUEN"), rec('C', {6, 320, 99, 20}, "ENTFERNEN"),
+                                      rec('D', {6, 340, 99, 20}, ""), rec('D', {6, 9, 99, 20}, "VERGNUEGUNG")};
+    for (int i = 0; i < 4; ++i) {
+        r.push_back(rec('I', {6, 32 + 66 * i, 99, 64, 250 + i, 0, 1}));
+    }
+    return win(41, 112, 370, std::move(r));
+}
+
 formats::A4Fmt tool_fmt() {
-    return make_fmt(100, {hotel_window(), office_window(), land_window(), airport_window()});
+    return make_fmt(100, {leisure_window(), hotel_window(), office_window(), land_window(), airport_window()});
 }
 
 // The ghost's test painter: every cell's flat diamond at level 3 in a colour of its sprites and MA byte (a catalogue
@@ -764,7 +781,82 @@ int digit_cells(std::int32_t value) {
 constexpr std::uint8_t kRefusedInk = app::tools::kGhostRefusedInk;
 const sim::transport::Cell kTown{38, 50};
 
+// The map part of the screen right of the tool windows.
+std::vector<std::uint8_t> map_pixels(const ToolContext& ctx) {
+    std::vector<std::uint8_t> out;
+    for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+        for (std::int32_t x = 128; x < kView.x + kView.w; ++x) {
+            out.push_back(ctx.at(x, y));
+        }
+    }
+    return out;
+}
+
 }  // namespace
+
+// Issues #118 / #139: a building whose cells all hold its id is drawn piece by map position (maps.md), so the original
+// moves the tool's cursor in steps of the building's size (1e54:0818, ui.md 16.3). Every mouse cell of a 2 x 2 block
+// shows the same outline and ghost, the click builds there, and the building is the ghost's picture.
+TEST_CASE("building tools: a 2 x 2 park moves in steps of its size; the ghost is the built park (#118, #139)",
+          "[app][tools][g2c][ghost][snap]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    REQUIRE(ctx.open("tool_leisure"));
+    ctx.click({16 + 6 + 50, 16 + 300 + 10});  // BAUEN
+    ctx.world.pile(44, 40);
+    // Screen cell (40, 36) = map cell (40, 42) at level 3: u = 58, v = -22, both even. Its block (v rounds toward
+    // zero): map cells (40, 41), (40, 43), (41, 42).
+    const std::array<sim::transport::Cell, 4> block{{{40, 42}, {40, 41}, {40, 43}, {41, 42}}};
+    std::vector<std::uint8_t> first;
+    for (const sim::transport::Cell c : block) {
+        INFO(c.x << ", " << c.y);
+        ctx.move({300, 40});
+        ctx.move(cell_point(c));
+        REQUIRE(ctx.last.result.ok());
+        REQUIRE(ctx.last.has_picture());
+        const std::vector<std::uint8_t> now = map_pixels(ctx);
+        if (first.empty()) {
+            first = now;
+            CHECK(map_changed(ctx) > 60);
+        } else {
+            CHECK(now == first);
+        }
+    }
+    // The next cell along direction 5 leaves the block: the cursor moves on by the whole building.
+    ctx.move(cell_point({40, 44}));
+    CHECK(map_pixels(ctx) != first);
+
+    // A click on another cell of the block builds at the block's cell, and the building is the ghost's picture.
+    ctx.move(cell_point({41, 42}));
+    const app::MapPreview ghost = ctx.last;
+    const world::MapData before = app::network_map_data(ctx.world.net, ctx.av, "test");
+    ctx.click(cell_point({41, 42}));
+    REQUIRE_FALSE(ctx.issued.empty());
+    const auto* place = std::get_if<cmd::BuildingPlace>(&ctx.issued.back());
+    REQUIRE(place != nullptr);
+    CHECK(place->tool == 11);
+    CHECK(place->x == 40);
+    CHECK(place->ys == 36);
+    CHECK(ctx.messages.empty());
+    for (const sim::transport::Cell c : std::array<sim::transport::Cell, 4>{{{40, 42}, {40, 43}, {39, 43}, {40, 44}}}) {
+        CHECK(ctx.world.sprite(c.x, c.y) == 0xAA);
+    }
+    app::MapPreview built;
+    app::render_preview(built, before, app::network_map_data(ctx.world.net, ctx.av, "test"), *ctx.map_viewport(),
+                        ctx.map_magnifier(), kView, paint_cells);
+    REQUIRE(built.has_picture());
+    const render::Rect both = render::intersect(built.area, ghost.area);
+    CHECK(both == ghost.area);  // the built picture covers the whole ghost
+    int differ = 0;
+    for (std::int32_t y = both.y; y < both.y + both.h; ++y) {
+        for (std::int32_t x = both.x; x < both.x + both.w; ++x) {
+            const render::Point g{x - ghost.area.x, y - ghost.area.y};
+            const render::Point b{x - built.area.x, y - built.area.y};
+            differ += ghost.after.at(g) != built.after.at(b) ? 1 : 0;
+        }
+    }
+    CHECK(differ == 0);
+}
 
 TEST_CASE("building tools: the ghost is the building at its footprint, red on a town building's site (#78)",
           "[app][tools][g2c][ghost]") {

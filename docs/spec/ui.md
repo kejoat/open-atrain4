@@ -1663,7 +1663,21 @@ During a map tool the cursor is a **footprint outline** on the map, drawn by `to
   tool 8 (bus stop): 1 × 1 with the same shape + 0x100;
 - buildings 10…23: the footprint from the size table (`DS:0x3B8E`, per tool and variant); tool 14 variants 2 / 3
   (ski slope, marina) shapes 0x18 / 0x78;
-- tools 0, 5, 18 and 3 pass an extra (1, 1) pair *(meaning open)*.
+- the second pair is the **cursor snap** (below): a copy of (h, w), forced to (1, 1) for tool 0, 3, 5, 10, 18, 22,
+  23, tool 11 variant 3, tool 14 variants 2…4 and tool 15 variants 0…3.
+
+**Cursor snap** *(code; verified 2026-12-07, headless DOSBox, Berlin, VERGNÜGUNG 2 × 2: the XOR outline stays on one
+cell for every mouse cell of a 2 × 2 block)* **[new 2026-12-07, #118 / #139]**: `tool_cursor_draw` (`1e54:0818`, args
+w, h, su, sv, shape) turns the mouse screen cell (x, ys) (absolute, `1e19:0856` adds the camera) into diagonal
+coordinates u = x + ys − ys/2, v = ys − u (`1e54:063a`, the coordinates of the map view's multi-cell pieces, maps.md),
+rounds u down to a multiple of su and v to a multiple of sv (`idiv`, so negative v rounds toward zero), converts back
+(`1e54:0660`: ys = u + v, x = u − (ys − ys/2)) and stores that cell in `6a1a:76D4` / `76CE`; the hover, the outline, the
+building tool's validation and its click all use it. With the size table's pair (first, second) of the tool and variant,
+su = second and sv = first; for the class-0 buildings (every cell the id, drawn piece by position) that is (rows, cells)
+of their footprint (transport.md 3.8.5a), so a building always starts on its first piece and is drawn whole. The remake
+snaps in the building tool window and in the map editor's building brush (`sim::city::cursor_snap` / `snap_cursor`);
+without the snap the pieces came out cyclically shifted, the ghost changed from cell to cell and gaps showed the black
+background (#118, #139).
 
 A drag tool keeps the start cell while the button is held and the handler extends the line (transport.md 3.8.2). The
 tool window's `E` box shows the price; the station tool's status line shows its validation code (transport.md 3.8.4b).

@@ -316,7 +316,12 @@ std::vector<BuildingChoice> building_choices(const ct::City& city) {
             for (int variant = 0; variant < 16; ++variant) {
                 const ct::BuildingKind k = ct::building_kind(city, tool, variant, group);
                 if (k.cls != ct::BuildingClass::none) {
-                    out.push_back({.tool = tool, .variant = variant, .group = group, .id = k.id, .cls = k.cls});
+                    out.push_back({.tool = tool,
+                                   .variant = variant,
+                                   .group = group,
+                                   .id = k.id,
+                                   .cls = k.cls,
+                                   .snap = ct::cursor_snap(city, tool, variant)});
                 }
             }
         }
@@ -341,15 +346,17 @@ std::vector<Command> paint_commands(const Brush& b, const tr::MapLayers& map, in
                 out.emplace_back(SetCropStage{.x = x, .y = y, .stage = b.crop});
             }
             break;
-        case Brush::Kind::building:
+        case Brush::Kind::building: {
+            const tr::Cell at = ct::snap_cursor(x, y - 2 * l, b.building.snap);
             out.emplace_back(SimCommand{sim::cmd::BuildingPlace{.tool = b.building.tool,
                                                                 .variant = b.building.variant,
                                                                 .group = b.building.group,
                                                                 .storeys = b.storeys,
-                                                                .x = x,
-                                                                .ys = y - 2 * l,
+                                                                .x = at.x,
+                                                                .ys = at.y,
                                                                 .view_level = l}});
             break;
+        }
         case Brush::Kind::factory:
             out.emplace_back(PlaceFactory{.x = x, .y = y, .large = b.large ? 1 : 0});
             break;

@@ -92,13 +92,15 @@ enum class SpriteVariant : std::uint8_t { none, scatter, coordinate, crop, multi
 [[nodiscard]] std::string_view variant_name(SpriteVariant v) noexcept;
 
 // A building the game's tools build (tool / variant / group, transport.md 3.8.5a): painted with building_place in
-// free mode, so multi-cell buildings get their whole footprint and subsidiaries their table entry.
+// free mode, so multi-cell buildings get their whole footprint and subsidiaries their table entry. The clicked cell is
+// snapped like the game tool's cursor (`snap`, ui.md 16.3), so buildings drawn piece by position come out whole.
 struct BuildingChoice {
     std::int32_t tool = 10;
     std::int32_t variant = 0;
     std::int32_t group = 0;
     std::int32_t id = -1;
     sim::city::BuildingClass cls = sim::city::BuildingClass::none;
+    sim::city::CursorSnap snap{};
 };
 [[nodiscard]] std::vector<BuildingChoice> building_choices(const sim::city::City& city);
 

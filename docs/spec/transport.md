@@ -827,7 +827,10 @@ in direction 3; the pieces are read in this order. Ids below 0xA8 (the ski slope
 classes 4, 5, 6. It is set only once the build-mode level test passed (L ≥ 0) and, in remove mode, only by classes
 4…6: the remove click of the other classes uses the area left by the last build-mode validation (state, not saved).
 
-**3.8.5b Validation.** Cursor screen cell (x, ys), view level as in 3.8.2. The level L:
+**3.8.5b Validation.** Cursor screen cell (x, ys), view level as in 3.8.2. The cursor cell is the mouse cell snapped
+to the tool's size (ui.md 16.3, `1e54:0818`): the class-0 buildings move in steps of their footprint, so their anchor
+always holds the first piece of the map view's position rule (maps.md); every other class keeps the mouse cell. The
+level L:
 
 - build mode: water classes 4…6 the ground pick of 3.8.2 (`1f6e:075a`) kept only if its occupancy is 0x81 (water)
   (`1f6e:0852`); all other classes the ground pick kept for the occupancies of the drag start (`1f6e:07e8`), so a

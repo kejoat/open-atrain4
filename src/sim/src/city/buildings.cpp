@@ -981,6 +981,42 @@ BuildingKind building_kind(const City& city, int tool, int variant, int group) {
     }
 }
 
+CursorSnap cursor_snap(const City& city, int tool, int variant) {
+    // 2142:0345..0487: these tools and variants pass (1, 1) whatever their size.
+    const bool keep = tool == 10 || tool == 18 || tool == kAirportTool || tool == kPortTool ||
+                      (tool == 11 && variant == 3) || (tool == 14 && variant >= 2 && variant <= 4) ||
+                      (tool == 15 && variant >= 0 && variant <= 3);
+    if (keep || tool < 10 || tool > 17 || variant < 0) {
+        return {};
+    }
+    // 2142:027c: the pairs of the tools before this one, then the variant's pair.
+    int index = 0;
+    for (int k = 10; k < tool; ++k) {
+        index += 2 * city.tables.u16(kDsToolSizeCounts + 2 * static_cast<std::uint32_t>(k - 10));
+    }
+    if (variant >= city.tables.u16(kDsToolSizeCounts + 2 * static_cast<std::uint32_t>(tool - 10))) {
+        return {};  // past the tool's pairs (building_kind refuses such variants too)
+    }
+    index += 2 * variant;
+    const int first = city.tables.u16(kDsToolSizes + 2 * static_cast<std::uint32_t>(index));
+    const int second = city.tables.u16(kDsToolSizes + 2 * static_cast<std::uint32_t>(index + 1));
+    // A zero size would divide by zero in the original; only tables without the EXE's values have one.
+    return {.u = std::max(second, 1), .v = std::max(first, 1)};
+}
+
+transport::Cell snap_cursor(int x, int ys, CursorSnap snap) noexcept {
+    if (snap.u <= 1 && snap.v <= 1) {
+        return {.x = x, .y = ys};
+    }
+    // 1e54:0818 via 1e54:063a / 0660; C++ division truncates toward zero like idiv.
+    int u = x + ys - ys / 2;
+    int v = ys - u;
+    u = u / std::max(snap.u, 1) * std::max(snap.u, 1);
+    v = v / std::max(snap.v, 1) * std::max(snap.v, 1);
+    const int sy = u + v;
+    return {.x = u - (sy - sy / 2), .y = sy};
+}
+
 BuildingResult building_tool(City& city, GameState& state, const BuildingRequest& req, bool free, bool apply) {
     BuildingResult out;
     const BuildingKind kind = building_kind(city, req.tool, req.variant, req.group);

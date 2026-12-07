@@ -28,7 +28,9 @@ inline constexpr std::array<DsRange, 13> kCityDsRanges{{
     {.begin = 0x355C, .end = 0x372C},  // multi-cell building pieces 0x355C and footprints 0x3714 (3.2, maps.md)
     {.begin = 0x385C, .end = 0x395C},  // city-block weight per sprite (1.9)
     {.begin = 0x3990, .end = 0x39D8},  // growth types T 0x3990 (8) and probabilities P 0x3998 (8 x 8) (1.4)
-    {.begin = 0x3C5A, .end = 0x3DC4},  // water project templates 0x3C5A / 0x3CDA, materials per price word 0x3D22
+    // Cursor sizes of tools 10..17 0x3B8E / 0x3B9E (ui.md 16.3), water project templates 0x3C5A / 0x3CDA,
+    // materials per price word 0x3D22.
+    {.begin = 0x3B8E, .end = 0x3DC4},
     {.begin = 0x3E02, .end = 0x3E2C},  // per category: value byte 0x3E02 + 2c, margin percent 0x3E03 + 2c (3.4)
     {.begin = 0x3E2C,
      .end = 0x3E78},  // shore sprites 0x3E2C, ski directions / sprites 0x3E48 / 0x3E58, tower dirs 0x3E68
@@ -46,6 +48,8 @@ inline constexpr std::uint32_t kDsTrackKind = 0x1D32;
 inline constexpr std::uint32_t kDsPieces = 0x355C;
 inline constexpr std::uint32_t kDsFootprints = 0x3714;
 inline constexpr std::uint32_t kDsBlockWeights = 0x385C;
+inline constexpr std::uint32_t kDsToolSizeCounts = 0x3B8E;  // variants of tools 10..17 in the cursor size table
+inline constexpr std::uint32_t kDsToolSizes = 0x3B9E;       // two words per tool 10..17 and variant (ui.md 16.3)
 inline constexpr std::uint32_t kDsGrowthTypes = 0x3990;
 inline constexpr std::uint32_t kDsGrowthProb = 0x3998;
 inline constexpr std::uint32_t kDsCategoryValue = 0x3E02;

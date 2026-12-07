@@ -81,6 +81,23 @@ struct BuildingKind {
     BuildingClass cls = BuildingClass::none;
 };
 [[nodiscard]] BuildingKind building_kind(const City& city, int tool, int variant, int group);
+
+// The cursor cell of the map tools (1e54:0818 with the sizes of 2142:01a8; ui.md 16.3, transport.md 3.8.5a): the
+// screen cell under the mouse in diagonal coordinates u = x + ys - ys / 2, v = ys - u (the coordinates the map view
+// picks multi-cell pieces by, maps.md), u rounded to a multiple of `u` and v to a multiple of `v` (C division, toward
+// zero), then back to (x, ys). Every hover, click and outline of the tool uses this cell, so a building whose cells all
+// hold its id (class 0, drawn piece by map position) always starts on its first piece.
+struct CursorSnap {
+    int u = 1;
+    int v = 1;
+    bool operator==(const CursorSnap&) const = default;
+};
+// The snap of a tool and variant: tools 10..17 the size table DS:0x3B8E / 0x3B9E (u = the second word, v = the
+// first), except the classes whose cells hold their pieces or a single sprite (tool 10, 11 / 3, 14 / 2..4, 15 / 0..3)
+// and tools 18, 22, 23 (and every other tool), which keep the mouse cell ({1, 1}).
+[[nodiscard]] CursorSnap cursor_snap(const City& city, int tool, int variant);
+// The snapped screen cell: .x = x, .y = ys.
+[[nodiscard]] transport::Cell snap_cursor(int x, int ys, CursorSnap snap) noexcept;
 // Storeys word of tower id 0x96..0xA6 (DS:0x0EB2 + 2 id): the fixed height of the landmarks 0x96 / 0x97 (tool 16)
 // and the start value of tool 18; 0 outside that range or without the EXE tables.
 [[nodiscard]] int tower_table_storeys(const City& city, int id);

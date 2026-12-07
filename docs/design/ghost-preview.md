@@ -11,6 +11,8 @@ decision 2026-12-05: post-1.0 extras may be built now).
 - **Refused**: the same object **tinted red**, without any text on hover: as in the original, the reason is the
   message box a click shows (issue #77). When the object cannot even be computed (blocked ground), the footprint cells
   are tinted red instead.
+- **Multi-cell buildings** (#118, #139): the ghost stands on the original's cursor cell, which moves in steps of the
+  building's size ([`../spec/ui.md`](../spec/ui.md) 16.3), so it is the whole building the click puts there.
 - **Building tools on an occupied site** (#78; hotel, office, leisure, landmarks, factories, airport, …, over a town
   building, a landmark, a station): the building's own sprite at its real footprint, **red**, drawn as if the site were
   clear. Before #78 only the cursor cell was tinted red, because the free run refuses an occupied site just like the

@@ -168,7 +168,9 @@ tower roof, which therefore uses the flag of the last storey: a roof one level a
     w, high nibble h; only 15 means 16, 0 stays 0 – it occurs only for ids that are not mode 2, which would divide by
     zero); with `y' = y − 2 × level`, `p = x + y' − y'/2`, `q = y' − p`, then `p = (p + 1000w) % w`, `q = (q + 1000h) % h`;
     the sprite is the word at `DS:0x355C + 2 × (Σ_{i<k} w_i h_i + w × q + p)`. The footprints of all 24 ids sum to 220,
-    exactly the 220 words `DS:0x355C`–`0x3713` *(data)*.
+    exactly the 220 words `DS:0x355C`–`0x3713` *(data)*. So a building whose cells all hold its id is whole only when
+    its anchor has p = q = 0; the building tools snap their cursor to that (ui.md 16.3) **[new 2026-12-07]**. The
+    piece-built ids (factories, the airport, tool-15 objects) hold their pieces in the cells and are mode 0.
   - Coordinates **[answer to M3.4]**: the variants use the coordinates the view loop passes in (`DS:0x645A`/`0x6460`,
     set at the start of `152e:057c`) and the current level (`DS:0x644E`), i.e. the **view** coordinates, not the
     mirrored map coordinates. In the 180° view the pattern therefore changes; scatter kind 6 even reads `MR` at the

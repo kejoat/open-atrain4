@@ -1274,3 +1274,77 @@ TEST_CASE("demolish plan: buildings, refusals and the own-buildings scope", "[si
     CHECK(ground.result.message_a == 0x14);
     CHECK(ground.result.message_b == 0x28);
 }
+
+// Issue #118 / #139: the building tools' cursor cell (1e54:0818, ui.md 16.3). Synthetic size table: the original's
+// shape (8 counts, then two words per variant), with the sizes of tools 11 and 14 of the German build.
+TEST_CASE("building tools snap the cursor cell to the building's size (1e54:0818)", "[sim][city][buildings][snap]") {
+    BuildingWorld w;
+    static constexpr std::array<int, 8> kSizeCounts{2, 4, 9, 6, 6, 8, 3, 9};
+    std::uint32_t at = ct::kDsToolSizes;
+    for (int k = 0; k < 8; ++k) {
+        w.c.tables.set_u16(ct::kDsToolSizeCounts + 2 * static_cast<std::uint32_t>(k),
+                           static_cast<std::uint16_t>(kSizeCounts[static_cast<std::size_t>(k)]));
+        for (int v = 0; v < kSizeCounts[static_cast<std::size_t>(k)]; ++v, at += 4) {
+            const int tool = 10 + k;
+            // first word (v snap) / second word (u snap): tool 14 V0 (4, 2), V5 (4, 4), the rest (2, 2) or (1, 1)
+            int first = tool == 11 || tool == 15 || (tool == 16 && v == 2) ? 2 : 1;
+            int second = first;
+            if (tool == 14) {
+                first = v == 0 || v >= 4 ? 4 : 2;
+                second = v == 1 || v >= 4 ? 4 : 2;
+            }
+            if (tool == 10) {
+                first = 3;
+                second = 2 + v;
+            }
+            w.c.tables.set_u16(at, static_cast<std::uint16_t>(first));
+            w.c.tables.set_u16(at + 2, static_cast<std::uint16_t>(second));
+        }
+    }
+    using S = ct::CursorSnap;
+    CHECK(ct::cursor_snap(w.c, 11, 0) == S{.u = 2, .v = 2});
+    CHECK(ct::cursor_snap(w.c, 11, 1) == S{.u = 2, .v = 2});
+    CHECK(ct::cursor_snap(w.c, 14, 0) == S{.u = 2, .v = 4});  // 0xAE: 2 rows (u) of 4 cells (v)
+    CHECK(ct::cursor_snap(w.c, 14, 1) == S{.u = 4, .v = 2});
+    CHECK(ct::cursor_snap(w.c, 14, 5) == S{.u = 4, .v = 4});
+    CHECK(ct::cursor_snap(w.c, 16, 2) == S{.u = 2, .v = 2});
+    CHECK(ct::cursor_snap(w.c, 15, 6) == S{.u = 2, .v = 2});
+    // Kept on the mouse cell (2142:0345..0487): pieces written per cell, water, ski slopes, towers, airport, port.
+    for (const auto& [tool, variant] : std::array<std::pair<int, int>, 11>{
+             {{10, 0}, {10, 1}, {11, 3}, {14, 2}, {14, 3}, {14, 4}, {15, 0}, {15, 3}, {18, 0}, {22, 0}, {23, 0}}}) {
+        INFO(tool << " / " << variant);
+        CHECK(ct::cursor_snap(w.c, tool, variant) == S{});
+    }
+    CHECK(ct::cursor_snap(w.c, 12, 0) == S{});
+    CHECK(ct::cursor_snap(w.c, 11, 9) == S{});  // past the tool's pairs
+    CHECK(ct::cursor_snap(w.c, 3, 0) == S{});
+
+    // Verified in the original (headless DOSBox, Berlin, VERGNUEGUNG 2 x 2): the XOR outline stood on screen cells
+    // (13, 10), (14, 12), (15, 14) for every mouse cell of their 2 x 2 blocks; u = x + ys - ys / 2 and v = ys - u are
+    // even there. Negative v is rounded toward zero, like idiv.
+    const auto snap = [](int x, int ys) {
+        const tr::Cell c = ct::snap_cursor(x, ys, {.u = 2, .v = 2});
+        return std::pair{c.x, c.y};
+    };
+    CHECK(snap(14, 12) == std::pair{14, 12});
+    CHECK(snap(15, 12) == std::pair{14, 12});  // u 21 -> 20, v -9 -> -8
+    CHECK(snap(14, 13) == std::pair{14, 12});  // u 21, v -8
+    CHECK(snap(14, 11) == std::pair{14, 12});  // u 20, v -9 -> -8
+    CHECK(snap(13, 10) == std::pair{13, 10});
+    CHECK(snap(15, 14) == std::pair{15, 14});
+    for (int ys = 0; ys < 60; ++ys) {
+        for (int x = 0; x < 40; ++x) {
+            const auto [sx, sy] = snap(x, ys);
+            const int u = sx + sy - sy / 2;
+            const int v = sy - u;
+            CHECK(u % 2 == 0);
+            CHECK(v % 2 == 0);
+        }
+    }
+    const tr::Cell big = ct::snap_cursor(21, 40, {.u = 2, .v = 4});  // u 41 -> 40, v -1 -> 0
+    CHECK(big.x == 20);
+    CHECK(big.y == 40);
+    const tr::Cell same = ct::snap_cursor(21, 40, {});
+    CHECK(same.x == 21);
+    CHECK(same.y == 40);
+}

@@ -213,7 +213,7 @@ constexpr std::array<WindowRange, 13> kCityWindows{{
     {0x355C, 0x372C},  // building pieces, footprints
     {0x385C, 0x395C},  // block weights
     {0x3990, 0x39D8},  // growth types and probabilities
-    {0x3C5A, 0x3DC4},  // water project templates, building materials
+    {0x3B8E, 0x3DC4},  // building tool cursor sizes, water project templates, building materials
     {0x3E02, 0x3E2C},  // category value / margin percent
     {0x3E2C, 0x3E78},  // shore sprites, ski slope and tower directions
     {0x5420, 0x57C8},  // news tables

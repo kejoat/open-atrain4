@@ -232,7 +232,7 @@ protected:
     void on_window_drawn(WindowContext& /*ctx*/) override { rows_group_ = -1; }
 
     void on_press(WindowContext& ctx, ScreenCell cell) override {
-        build(ctx, command(ctx, cell));
+        build(ctx, command(ctx, snapped(ctx, cell)));
         on_cursor(ctx, cursor_cell());
     }
 
@@ -242,6 +242,7 @@ protected:
             show_price_or_dash(ctx, std::nullopt);
             return;
         }
+        cell = snapped(ctx, *cell);
         const std::vector<ScreenCell> cells = footprint_cells(ctx.city_model(), tool(), variant(), group(), *cell);
         show_outline(ctx, cells);
         const sim::cmd::Command cmd = command(ctx, *cell);
@@ -286,6 +287,17 @@ private:
             pictures->draw(ctx.desktop().canvas(), &kRowKeys.at(static_cast<std::size_t>(entry)),
                            ui::kGridPictureBase + 60 + entry, word(shift_ds), word(shift_ds + 2), cells, box);
         }
+    }
+
+    // The original's cursor cell (1e54:0818): multi-cell buildings drawn piece by map position move in steps of their
+    // size, so the ghost and the building always show the whole picture (#118, #139).
+    [[nodiscard]] ScreenCell snapped(WindowContext& ctx, ScreenCell cell) const {
+        const ct::City* city = ctx.city_model();
+        if (city == nullptr) {
+            return cell;
+        }
+        const sim::transport::Cell c = ct::snap_cursor(cell.x, cell.ys, ct::cursor_snap(*city, tool(), variant()));
+        return {.x = c.x, .ys = c.y};
     }
 
     [[nodiscard]] std::int32_t variant() const noexcept { return variant_count(tool()) > 0 ? variant_of(tool()) : 0; }
