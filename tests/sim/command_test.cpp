@@ -82,6 +82,7 @@ std::vector<Command> samples() {
         BuildingDemolish{.x = 12, .ys = -3, .view_level = 9},
         PortalBuild{.x = 127, .y = 51, .level = 4, .remove = 1},
         FreightStop{.slot = 29, .stop = 59, .load = 0, .unload = 1},
+        BuildingReserve{.tool = 13, .variant = 1, .group = 0, .storeys = 0, .x = 20, .ys = 5, .view_level = 7},
 
         make_set_rule("tweak.higher_loan_limit.percent", 150)};
 }

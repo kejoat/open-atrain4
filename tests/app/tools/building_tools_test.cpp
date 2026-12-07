@@ -193,6 +193,8 @@ public:
     }
     [[nodiscard]] const sim::city::City* city_model() override { return &world.c; }
     [[nodiscard]] bool build_over_held() override { return build_over; }
+    [[nodiscard]] bool reserve_held() override { return reserve; }
+    bool reserve = false;  // the Optionen extra "reserve buildings" is on and Alt is held (#230)
     [[nodiscard]] bool remove_key_held() override { return ctrl; }
     bool ctrl = false;  // Modern with Ctrl held (#120)
     [[nodiscard]] bool hover_removal() override { return hover; }
@@ -554,6 +556,40 @@ TEST_CASE("building tools: with the build-over extra and Shift a click issues bu
     CHECK(ctx.world.c.state.build_over_used);
 
     // Remove mode ignores the extra.
+    ctx.click(kRemove);
+    ctx.click(cell_point({40, 40}));
+    CHECK(std::holds_alternative<cmd::BuildingRemove>(ctx.issued.back()));
+}
+
+TEST_CASE("building tools: with the reserve extra and Alt a click issues building_reserve (#230)",
+          "[app][tools][g2c][reserve]") {
+    ToolContext ctx;
+    open_hotel(ctx);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(40, 40, 3, 1));  // own land
+    ctx.reserve = true;
+    ctx.move(cell_point({41, 40}));
+    ctx.move(cell_point({40, 40}));
+    const std::int64_t cash = ctx.world.state.cash;
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* reserve = std::get_if<cmd::BuildingReserve>(&ctx.issued.back());
+    REQUIRE(reserve != nullptr);
+    CHECK(reserve->tool == 12);
+    CHECK(reserve->x == 40);
+    CHECK(ctx.world.state.cash == cash);
+    CHECK(ctx.world.sprite(40, 40) == 1);
+    REQUIRE(ctx.world.c.state.reservations.size() == 1);
+    // Alt released: the same click builds the reserved site for real, and the reservation is gone.
+    ctx.reserve = false;
+    ctx.world.pile(42, 40);
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(std::holds_alternative<cmd::BuildingPlace>(ctx.issued.back()));
+    CHECK(ctx.world.sprite(40, 40) == 0xF0);
+    CHECK(ctx.world.c.state.reservations.empty());
+    CHECK(ctx.world.state.cash < cash);
+    // Remove mode ignores the extra.
+    ctx.reserve = true;
     ctx.click(kRemove);
     ctx.click(cell_point({40, 40}));
     CHECK(std::holds_alternative<cmd::BuildingRemove>(ctx.issued.back()));

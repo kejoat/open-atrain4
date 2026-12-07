@@ -192,6 +192,29 @@ struct ReplaceResult {
 // at least one building was replaced.
 ReplaceResult building_replace(City& city, GameState& state, const BuildingRequest& req);
 
+// --- remake extra: reserve buildings (transport.md 3.8.5i, issue #230; Modern only) ---
+
+// Status codes of the extra (BuildingResult::code), all with message (0x14, 0x39).
+inline constexpr int kReservedSite = -33;     // the area meets another reservation (or the click's own twin)
+inline constexpr int kReserveNotOwned = -34;  // a cell of the area is not the player's own land (sprite 1)
+inline constexpr int kReserveClass = -35;     // ski slopes, water projects and ports cannot be reserved
+
+// Whether map cell (x, y) belongs to a reserved site: material piles are not put there and no other building tool
+// builds there (the town never grows on own land, 3.8.5i).
+[[nodiscard]] bool reserved(const City& city, int x, int y);
+// The reservation whose footprint holds the cursor's screen cell (x, ys) (the map cell at its level is (x, ys + 2 L)),
+// its index in CityState::reservations or -1.
+[[nodiscard]] int find_reservation(const City& city, int x, int ys);
+// Removes the reservation under the cursor cell; false if there is none. Free, books nothing.
+bool unreserve_at(City& city, int x, int ys);
+// The reserve click: the validation of building_tool on copies (level pick, area, every refusal of a free click), then
+// every cell must be own land and free of other reservations. With `apply` the reservation is added to
+// CityState::reservations. Costs nothing: nothing is booked, no material is taken, the map stays as it is.
+BuildingResult reserve_building(City& city, GameState& state, const BuildingRequest& req, bool apply);
+// Display only: builds every reservation on `city` (a copy of the model with a copy of the network) as the free click
+// would, so the map picture shows them; the reservations themselves are kept.
+void sketch_reservations(City& city, GameState& state);
+
 // --- remake extra P2, ghost preview (docs/design/ghost-preview.md; issue #78) ---
 
 // The building a click would put up if its site were clear: the red ghost of a building tool the game refuses for its

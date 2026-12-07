@@ -24,6 +24,7 @@
 #include "oa4/render/map_palette.hpp"
 #include "oa4/render/satellite.hpp"
 #include "oa4/sim/bank.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/commands/execute.hpp"
@@ -222,6 +223,9 @@ public:
     }
     [[nodiscard]] bool full_edge_hits() const override { return !app_.settings_.extras.classic_canvas; }
     [[nodiscard]] bool build_over_held() override { return app_.settings_.extras.build_over && app_.shift_held_; }
+    [[nodiscard]] bool reserve_held() override {
+        return app_.settings_.extras.reserve_buildings && !app_.settings_.extras.classic_canvas && app_.alt_held_;
+    }
     // A fix of the game's rules since #100 (fix.ui.boerse_refresh; vanilla rules in Classic).
     [[nodiscard]] bool boerse_refresh() override { return app_.session_ && app_.session_->rules().fix.boerse_refresh; }
     [[nodiscard]] bool demolish_tool() override { return !app_.settings_.extras.classic_canvas; }
@@ -344,6 +348,23 @@ public:
                            painter->draw(fb, map, view);
                        });
         return p;
+    }
+    std::optional<MapPreview> reservation_preview(render::Rect clip) override {
+        const sim::city::City* model = city_model();
+        const sim::GameState* state = game_state();
+        if (model == nullptr || state == nullptr || model->state.reservations.empty()) {
+            return std::nullopt;
+        }
+        return preview_network(
+            [model, state](sim::transport::Network& net) {
+                // Copies: every reserved building is built as the free click would (display only, transport.md 3.8.5i).
+                sim::city::City city = *model;
+                city.net = &net;
+                city.rng = nullptr;
+                sim::GameState copy = *state;
+                sim::city::sketch_reservations(city, copy);
+            },
+            clip);
     }
     bool super_project_map() override { return app_.settings_.extras.project_map; }
     bool super_project_build_over() override { return app_.settings_.extras.sp_build_over; }

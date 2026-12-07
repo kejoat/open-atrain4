@@ -2774,7 +2774,8 @@ bankruptcy and no takeover, VOLLE AKTIENMENGEN moved to WIRTSCHAFT; only the pag
 below its switch while that is on. STRECKEN (ramps, station with rails, own portals, easier tunnels, S-Bahn on any platform) and GEBÄUDE (demolish
 the town, build over, project builds over, project on map, unlimited catalogue) also hold the five
 **rule-changing remake extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, BAHNHOF MIT GLEISEN (#116),
-ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF KARTE. They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
+ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF KARTE (and, in the SPIELABLAUF group, GEBÄUDE RESERVIEREN, #230,
+transport.md 3.8.5i). They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
 (never greyed there, #148); a Classic run lists none.
 
 **Look** *(issue #103, owner decisions 2026-12-07: variant B, badge in the heading bar; code

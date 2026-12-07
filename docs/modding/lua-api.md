@@ -66,7 +66,7 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `vehicle_reverse` | `slot` (0) |
 | `schedule_set` | `slot` (0), `stop` (0), `departure` (14), `pm` (0), `turn` (0) |
 | `schedule_months` | `slot` (0), `mask` (0) |
-| `track_drag` | `tool` (0), `remove` (0), `x` (0), `ys` (0), `view_level` (3), `tunnel_level` (0), `dir` (-1), `steps` (0) |
+| `track_drag` | `tool` (0), `remove` (0), `x` (0), `ys` (0), `view_level` (3), `tunnel_level` (0), `dir` (-1), `steps` (0), `connect` (0) |
 | `station_tool` | `bus` (0), `type` (0), `remove` (0), `x` (0), `ys` (0), `view_level` (3), `rails` (0) |
 | `station_stage` | `station` (0), `expand` (1), `view_level` (3) |
 | `land_buy` | `x0` (0), `ys0` (0), `x1` (0), `ys1` (0), `view_level` (3) |
@@ -99,6 +99,7 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `building_demolish` | `x` (0), `ys` (0), `view_level` (3) |
 | `portal_build` | `x` (0), `y` (0), `level` (3), `remove` (0) |
 | `freight_stop` | `slot` (0), `stop` (0), `load` (1), `unload` (1) |
+| `building_reserve` | `tool` (10), `variant` (0), `group` (0), `storeys` (0), `x` (0), `ys` (0), `view_level` (3) |
 
 ## Hooks
 

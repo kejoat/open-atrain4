@@ -178,6 +178,9 @@ protected:
     // free run gives a picture. Does nothing while the option is off (vanilla).
     void show_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,
                     const std::vector<ScreenCell>& footprint);
+    // Remake extra (transport.md 3.8.5i): the reserved building sites drawn faint under the outline and the cursor
+    // ghost, while a tool window is open. Drawn again after every command (build); nothing without reservations.
+    void show_reservations(WindowContext& ctx);
     // The demolish tool (#81): a removal that goes through is shown green (GhostStyle::remove_ok) instead of amber.
     void set_green_removal(bool on) noexcept { green_removal_ = on; }
     // 1822:1362: entries first..last of the window's hit table, the one with id `selected` green (0x0B -> 0xCB, text
@@ -257,7 +260,7 @@ private:
     std::int32_t price_x_ = 0x6C;  // 454e:22f8: last cell of the price field
     std::int32_t price_dy_ = 2;
     std::optional<ScreenCell> cursor_{};
-    bool build_over_ = false;   // WindowContext::build_over_held() at the last on_cursor
+    bool build_over_ = false;   // WindowContext::build_over_held() or reserve_held() at the last on_cursor
     bool remove_held_ = false;  // Ctrl held in a tool that allows it (#120)
     bool ctrl_seen_ = false;    // Ctrl state last passed to on_ctrl
     bool refresh_ = false;      // an event was handled: the cursor cell is drawn again at the next poll
@@ -268,6 +271,7 @@ private:
     std::vector<render::Point> outline_;
     std::vector<render::Point> lines_;
     GhostOverlay ghost_;
+    GhostOverlay reserved_;  // the reservations, below ghost_
 };
 
 }  // namespace oa4::app::tools

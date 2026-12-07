@@ -197,7 +197,8 @@ Step MapToolWindow::open(WindowContext& ctx) {
     on_window_drawn(ctx);
     draw_state(ctx);
     cursor_ = cell_at(ctx, ctx.desktop().input().position());
-    build_over_ = ctx.build_over_held();
+    build_over_ = ctx.build_over_held() || ctx.reserve_held();
+    show_reservations(ctx);
     update_cursor(ctx, cursor_);
     return Step::keep;
 }
@@ -268,7 +269,7 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
         OA4_LOG_DEBUG("app", "tool {}: Ctrl {}: {} mode", tool_, held ? "held" : "released",
                       remove_mode() ? "remove" : "build");
         cursor_ = cell;
-        build_over_ = ctx.build_over_held();
+        build_over_ = ctx.build_over_held() || ctx.reserve_held();
         draw_state(ctx);
         on_mode(ctx);  // the tools' on_mode draws the cursor cell again
         if (cell && (hover_ || hover_removal_applies(ctx))) {
@@ -282,7 +283,7 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
     }
     // Pressing or releasing Shift with the build-over extra on changes the command under a resting mouse (#78). After
     // an event the cell is drawn again once the button is up (the hover removal may apply to what was just built).
-    const bool over = ctx.build_over_held();
+    const bool over = ctx.build_over_held() || ctx.reserve_held();
     if (cell != cursor_ || over != build_over_ || (refresh_ && !pressed_ && !in.left_down())) {
         const bool moved = cell != cursor_ || over != build_over_;
         cursor_ = cell;
@@ -450,6 +451,8 @@ void MapToolWindow::show_removal_price(WindowContext& ctx, std::optional<std::in
 
 void MapToolWindow::close(WindowContext& ctx) {
     hide_outline(ctx);
+    reserved_.lift_picture(ctx);
+    reserved_.set(std::nullopt);
     if (!hint_.empty()) {
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
@@ -977,6 +980,29 @@ void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& comm
     xor_lines(ctx);
 }
 
+void MapToolWindow::show_reservations(WindowContext& ctx) {
+    const render::Rect view = map_view_rect(ctx);
+    std::optional<MapPreview> picture = ctx.reservation_preview(view);
+    if (!picture && !reserved_.plan()) {
+        return;  // none before, none now
+    }
+    const ui::CursorPause pause(ctx.desktop());
+    xor_outline(ctx);
+    xor_lines(ctx);
+    ghost_.lift_picture(ctx);
+    reserved_.lift_picture(ctx);
+    std::optional<GhostPlan> plan;
+    if (picture) {
+        plan = GhostPlan{
+            .preview = std::move(*picture), .style = GhostStyle::place_faint, .clip = view, .exclude = window_rect_};
+    }
+    reserved_.set(std::move(plan));
+    reserved_.paint_picture(ctx);
+    ghost_.paint_picture(ctx);  // the cursor ghost goes on top again (its saved pixels now include the reservations)
+    xor_outline(ctx);
+    xor_lines(ctx);
+}
+
 void MapToolWindow::mark_buttons(WindowContext& ctx, std::uint16_t selected, std::size_t first, std::size_t last) {
     if (hit_tables().empty()) {
         return;
@@ -1045,9 +1071,12 @@ sim::cmd::Result MapToolWindow::build(WindowContext& ctx, const sim::cmd::Comman
     }
     if (r.ok()) {
         hide_outline(ctx);  // the tool draws its outline again on the new picture
+        reserved_.lift_picture(ctx);
+        reserved_.set(std::nullopt);
         for (const render::Rect& area : pick_rects(ctx)) {
             ctx.paint_map(area);
         }
+        show_reservations(ctx);
     }
     return r;
 }

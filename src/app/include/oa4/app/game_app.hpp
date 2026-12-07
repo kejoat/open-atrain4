@@ -227,7 +227,8 @@ public:
     void set_shift_held(bool held) noexcept { shift_held_ = held; }
     // A Ctrl key is held (Modern: the build tools work in remove mode while it is, #120).
     void set_ctrl_held(bool held) noexcept { ctrl_held_ = held; }
-    // An Alt key is held (Modern: the wheel over the map steps the view level instead of zooming, #210).
+    // An Alt key is held (Modern: the wheel over the map steps the view level instead of zooming, #210; the
+    // building tools' reserve extra reads it at the click and the ghost, #230).
     void set_alt_held(bool held) noexcept { alt_held_ = held; }
     void drag_begin(render::Point canvas);
     void drag_move(render::Point canvas);

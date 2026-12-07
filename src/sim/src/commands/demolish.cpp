@@ -240,6 +240,19 @@ DemolishPlan plan_demolish(const transport::Network& net, const city::City* city
                            int view_level, DemolishScope scope, const CommandCheck& check) {
     DemolishPlan out;
     const BuildingDemolish building_cmd{.x = x, .ys = ys, .view_level = view_level};
+    // A reserved site (remake extra, transport.md 3.8.5i) is removed first, for nothing.
+    if (city != nullptr) {
+        if (const int r = city::find_reservation(*city, x, ys); r >= 0) {
+            const city::Reservation& res = city->state.reservations[static_cast<std::size_t>(r)];
+            out.kind = DemolishKind::building;
+            out.level = res.level;
+            out.cells = res.cells;
+            out.own = true;
+            out.command = building_cmd;
+            out.result = check(building_cmd);
+            return out;
+        }
+    }
     std::optional<city::DemolishResult> building;
     if (city != nullptr && city->net != nullptr) {
         building = city::demolish_target(*city, state, x, ys, view_level);

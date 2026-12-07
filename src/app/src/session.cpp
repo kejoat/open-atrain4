@@ -258,6 +258,91 @@ sim::city::BasePriceSource base_inputs(const sim::city::BasePriceSource* bases) 
     return {};
 }
 
+// Reserved building sites in the sidecar's "reservations" (transport.md 3.8.5i, issue #230): one object per site with
+// the request that builds it, its level and its footprint cells as [x, y] pairs.
+save::Json reservations_to_json(const sim::city::CityState& state) {
+    save::Json list = save::Json::array();
+    for (const sim::city::Reservation& r : state.reservations) {
+        save::Json o = save::Json::object();
+        o.set("tool", save::Json::number(r.tool));
+        o.set("variant", save::Json::number(r.variant));
+        o.set("group", save::Json::number(r.group));
+        o.set("storeys", save::Json::number(r.storeys));
+        o.set("x", save::Json::number(r.x));
+        o.set("ys", save::Json::number(r.ys));
+        o.set("view_level", save::Json::number(r.view_level));
+        o.set("level", save::Json::number(r.level));
+        save::Json cells = save::Json::array();
+        for (const tr::Cell c : r.cells) {
+            save::Json pair = save::Json::array();
+            pair.push_back(save::Json::number(c.x));
+            pair.push_back(save::Json::number(c.y));
+            cells.push_back(std::move(pair));
+        }
+        o.set("cells", std::move(cells));
+        list.push_back(std::move(o));
+    }
+    return list;
+}
+
+// Reads them back; an entry that is not a valid site (fields missing, cells off the map) is dropped with a warning.
+void reservations_from_json(const save::Json& list, sim::city::CityState& state) {
+    state.reservations.clear();
+    if (!list.is_array()) {
+        OA4_LOG_WARN("app", "sidecar 'reservations' is not a list; ignored");
+        return;
+    }
+    const auto number = [](const save::Json& o, std::string_view key, std::int64_t lo,
+                           std::int64_t hi) -> std::optional<std::int32_t> {
+        const save::Json* v = o.find(key);
+        if (v == nullptr || v->kind() != save::Json::Kind::number) {
+            return std::nullopt;
+        }
+        const std::int64_t n = v->as_int(lo - 1);
+        return n >= lo && n <= hi ? std::optional<std::int32_t>{static_cast<std::int32_t>(n)} : std::nullopt;
+    };
+    for (const save::Json& o : list.items()) {
+        sim::city::Reservation r;
+        const auto tool = o.is_object() ? number(o, "tool", 10, 23) : std::nullopt;
+        const auto variant = o.is_object() ? number(o, "variant", 0, 31) : std::nullopt;
+        const auto group = o.is_object() ? number(o, "group", 0, 2) : std::nullopt;
+        const auto storeys = o.is_object() ? number(o, "storeys", 0, 16) : std::nullopt;
+        const auto x = o.is_object() ? number(o, "x", 0, 127) : std::nullopt;
+        const auto ys = o.is_object() ? number(o, "ys", -30, 127) : std::nullopt;
+        const auto view = o.is_object() ? number(o, "view_level", 0, 15) : std::nullopt;
+        const auto level = o.is_object() ? number(o, "level", 0, 15) : std::nullopt;
+        const save::Json* cells = o.is_object() ? o.find("cells") : nullptr;
+        bool ok = tool && variant && group && storeys && x && ys && view && level && cells != nullptr &&
+                  cells->is_array() && !cells->items().empty();
+        if (ok) {
+            r = {.tool = *tool,
+                 .variant = *variant,
+                 .group = *group,
+                 .storeys = *storeys,
+                 .x = *x,
+                 .ys = *ys,
+                 .view_level = *view,
+                 .level = *level};
+            for (const save::Json& p : cells->items()) {
+                const bool pair = p.is_array() && p.items().size() == 2;
+                const std::int64_t cx = pair ? p.items()[0].as_int(-1) : -1;
+                const std::int64_t cy = pair ? p.items()[1].as_int(-1) : -1;
+                if (cx < 0 || cx > 127 || cy < 0 || cy > 127) {
+                    ok = false;
+                    break;
+                }
+                r.cells.push_back({.x = static_cast<int>(cx), .y = static_cast<int>(cy)});
+            }
+        }
+        if (ok) {
+            state.reservations.push_back(std::move(r));
+        } else {
+            OA4_LOG_WARN("app", "sidecar 'reservations': an entry is not a valid site; dropped");
+        }
+    }
+    state.reservations_used = !state.reservations.empty();
+}
+
 }  // namespace
 
 SlotInfo read_slot_info(const fs::path& folder) {
@@ -517,6 +602,11 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
         if (s->net_ && tables != nullptr) {
             s->setup_city(*tables, s->av_, bases, rng);
             load_news_tables(s->set_, *s->city_, s->net_.get());
+            if (const auto& sc = s->set_.sidecar_opt()) {
+                if (const save::Json* list = sc->unknown.find("reservations"); list != nullptr) {
+                    reservations_from_json(*list, s->city_->state);
+                }
+            }
         }
         s->set_.read_network(s->av_.state);
         save::apply_load_rules(s->av_, s->load_hooks(), true, s->world(), game_rules);
@@ -737,8 +827,18 @@ void GameSession::sync_set() {
     if (city_ && city_->state.demolish_used) {
         list_extra("demolish");
     }
-    if (city_ && city_->state.demolish_town_used) {
-        list_extra("demolish_town");  // #191: a town house, field or building nobody owns demolished
+    if (city_) {
+        // Reserved building sites (#230): the original knows nothing of them, so the sidecar holds them and the game
+        // counts as remake-only once one was made.
+        if (!city_->state.reservations.empty() || sc.unknown.find("reservations") != nullptr) {
+            sc.unknown.set("reservations", reservations_to_json(city_->state));
+        }
+        if (city_->state.reservations_used || !city_->state.reservations.empty()) {
+            list_extra("reservations");
+        }
+        if (city_->state.demolish_town_used) {
+            list_extra("demolish_town");  // #191: a town house, field or building nobody owns demolished
+        }
     }
     if (net_ && net_->player_portals_used) {
         list_extra("player_portals");  // #133: a portal built or removed by the player

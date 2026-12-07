@@ -713,6 +713,50 @@ TEST_CASE("session: demolishing the town marks the save remake-only", "[app][ses
     CHECK(app::read_slot_info(root / "SAV01").remake_only);
 }
 
+TEST_CASE("session: reservations are saved in the sidecar and mark the save remake-only", "[app][session][reserve]") {
+    const fs::path root = temp_dir("session-reserve");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = synthetic_model_tables();
+    auto s = app::GameSession::new_game(map, 1, &tables);
+    REQUIRE(s->city() != nullptr);
+    REQUIRE(s->save(root / "SAV01").ok());
+    CHECK(remake_extras(root / "SAV01").empty());
+    CHECK_FALSE(app::read_slot_info(root / "SAV01").remake_only);
+    sim::city::CityState& state = city_state(*s);
+    state.reservations = {{.tool = 12,
+                           .variant = 3,
+                           .group = 0,
+                           .storeys = 0,
+                           .x = 40,
+                           .ys = 34,
+                           .view_level = 15,
+                           .level = 3,
+                           .cells = {{40, 40}}},
+                          {.tool = 16,
+                           .variant = 2,
+                           .group = 0,
+                           .storeys = 0,
+                           .x = 60,
+                           .ys = 20,
+                           .view_level = 9,
+                           .level = 4,
+                           .cells = {{60, 28}, {61, 28}, {60, 29}, {61, 29}}}};
+    state.reservations_used = true;
+    REQUIRE(s->save(root / "SAV02").ok());
+    CHECK(remake_extras(root / "SAV02") == std::vector<std::string>{"reservations"});
+    CHECK(app::read_slot_info(root / "SAV02").remake_only);
+    auto loaded = app::GameSession::load(root / "SAV02", &tables);
+    REQUIRE(loaded->city() != nullptr);
+    CHECK(loaded->city()->state.reservations == state.reservations);
+    CHECK(loaded->city()->state.reservations_used);
+    // The sites go away and the game is saved again: the key keeps the (now empty) list and the marking stays.
+    city_state(*loaded).reservations.clear();
+    REQUIRE(loaded->save(root / "SAV03").ok());
+    CHECK(remake_extras(root / "SAV03") == std::vector<std::string>{"reservations"});
+    auto again = app::GameSession::load(root / "SAV03", &tables);
+    CHECK(again->city()->state.reservations.empty());
+}
+
 // Issue #199: S-Bahn track on a station track other than platform 5 marks the save remake-only; the mark survives a
 // load.
 TEST_CASE("session: S-Bahn on any platform marks the save remake-only", "[app][session][monorail]") {
@@ -2550,7 +2594,8 @@ TEST_CASE("Spielregeln: MOGELN / CHEATS is the last group, the page lists the sa
     sim::RuleOptions opts;
     std::set<std::string> expected{std::string{app::kPresetEndless},     std::string{app::kExtraAutoConnect},
                                    std::string{app::kExtraStationRails}, std::string{app::kExtraProjectMap},
-                                   std::string{app::kExtraBuildOver},    std::string{app::kExtraSpBuildOver}};
+                                   std::string{app::kExtraBuildOver},    std::string{app::kExtraSpBuildOver},
+                                   std::string{app::kExtraReserve}};
     for (const sim::OptionInfo& o : sim::option_catalogue()) {
         if (o.id.starts_with("tweak.")) {
             expected.insert(std::string{o.id});

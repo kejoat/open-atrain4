@@ -39,8 +39,8 @@ std::string env(const char* name) {
 constexpr std::size_t kLegacyFixAllMin = 30;
 
 // The rule-changing extras ("rule_extras"; before #101 inside "extras").
-constexpr std::array<std::string_view, 5> kRuleExtraKeys{"auto_connect", "station_rails", "project_map", "build_over",
-                                                         "sp_build_over"};
+constexpr std::array<std::string_view, 6> kRuleExtraKeys{"auto_connect", "station_rails", "project_map",
+                                                         "build_over",   "sp_build_over", "reserve_buildings"};
 
 // "mods": {"enabled": ["id", ...], "defaults": {"id": {"setting": value}}}; wrong types are skipped with a warning.
 ModChoices read_mod_choices(const save::Json& j) {
@@ -322,6 +322,7 @@ Settings load_settings(const fs::path& file, bool& found) {
             s.extras.project_map = get_bool(*rx, "project_map", false);
             s.extras.build_over = get_bool(*rx, "build_over", false);
             s.extras.sp_build_over = get_bool(*rx, "sp_build_over", false);
+            s.extras.reserve_buildings = get_bool(*rx, "reserve_buildings", false);
         }
         if (const save::Json* r = j.find("rules"); r != nullptr && r->is_object()) {
             if (r->find("tweak.cash_floor") != nullptr || r->find("tweak.cash_floor.amount") != nullptr) {
@@ -497,6 +498,7 @@ void apply_classic_run(Settings& s) {
     // The rule-changing extras are tweaks too; the stored values come back in keep_stored_classic_choice.
     s.extras.build_over = false;
     s.extras.sp_build_over = false;
+    s.extras.reserve_buildings = false;
     s.extras.auto_connect = false;
     s.extras.station_rails = false;
     s.extras.project_map = false;
@@ -512,6 +514,7 @@ void keep_stored_classic_choice(Settings& to_store, const Settings& stored) {
     keep_stored_classic_choice(to_store.extras, stored.extras);
     to_store.extras.build_over = stored.extras.build_over;
     to_store.extras.sp_build_over = stored.extras.sp_build_over;
+    to_store.extras.reserve_buildings = stored.extras.reserve_buildings;
     to_store.extras.auto_connect = stored.extras.auto_connect;
     to_store.extras.station_rails = stored.extras.station_rails;
     to_store.extras.project_map = stored.extras.project_map;
@@ -564,6 +567,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     rx.set("project_map", save::Json::boolean(s.extras.project_map));
     rx.set("build_over", save::Json::boolean(s.extras.build_over));
     rx.set("sp_build_over", save::Json::boolean(s.extras.sp_build_over));
+    rx.set("reserve_buildings", save::Json::boolean(s.extras.reserve_buildings));
     j.set("rule_extras", std::move(rx));
     // Options by id: a switch that is on as true, the number of a tweak that is on (like the save sidecar).
     save::Json r = save::Json::object();

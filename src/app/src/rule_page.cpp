@@ -99,6 +99,7 @@ constexpr std::array kLabels{
     Label{kExtraProjectMap, "Projekt auf Karte", "Project on map"},
     Label{kExtraBuildOver, "Überbauen (Shift)", "Build over (Shift)"},
     Label{kExtraSpBuildOver, "Projekt überbauen", "Project builds over"},
+    Label{kExtraReserve, "Gebäude reservieren", "Reserve buildings"},
     Label{"tweak.player_portals", "Eigene Kartenportale", "Own map-edge portals"},
     Label{"tweak.player_portals.amount", "Grundgebühr", "Base fee"},
     Label{"tweak.player_portals.class.amount", "Je Stadtgrößenstufe", "Per city size class"},
@@ -135,7 +136,7 @@ constexpr std::array kTweakGroups{
     TweakGroup{"Gebäude",
                "Buildings",
                {"tweak.demolish_town", kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
-                "tweak.unlimited_catalogue", "tweak.free_building_placement"}},
+                "tweak.unlimited_catalogue", "tweak.free_building_placement", kExtraReserve}},
     TweakGroup{"Spielende", "Game end", {kPresetEndless, "tweak.no_win", "tweak.no_year_limit"}},
     TweakGroup{"Spielablauf", "Game", {"tweak.freight_stop_control", "tweak.real_time_rng"}},
     TweakGroup{"Mogeln",
@@ -160,6 +161,9 @@ bool* extra_flag(Extras& e, std::string_view id) noexcept {
     }
     if (id == kExtraSpBuildOver) {
         return &e.sp_build_over;
+    }
+    if (id == kExtraReserve) {
+        return &e.reserve_buildings;
     }
     return nullptr;
 }
@@ -631,6 +635,19 @@ constexpr std::array kDetails{
            "TWEAK: The project buys such buildings and removes them at ACCEPT. Protected objects still block.\n"
            "COST: The buy-out price, as for build over, adds to the project total; a panel below the project window "
            "shows both. A game in which it buys something is marked remake-only."},
+    Detail{
+        kExtraReserve,
+        "ORIGINAL: Ein Gebäude lässt sich nur sofort bauen und bezahlen. Material, das eine Fabrik ablädt, landet "
+        "auf jedem freien eigenen Feld.\n"
+        "ÄNDERUNG: Mit gehaltener Alt-Taste setzt das Gebäudewerkzeug auf eigenem Land nur einen "
+        "Platzhalter (Geisterbild). Er kostet nichts, hält das Feld frei von Materialhaufen und anderen Bauten und "
+        "wird mit einem normalen Klick gebaut und bezahlt. ABREISSEN oder Strg + Entfernen nimmt ihn weg. Ein Spiel "
+        "mit Platzhaltern gilt als Remake-Spiel.",
+        "ORIGINAL: A building can only be built, and paid for, at once. Material that a factory unloads lands on "
+        "every free field you own.\n"
+        "TWEAK: With Alt held the building tool only puts a placeholder (a ghost) on land you own. It costs nothing, "
+        "keeps the field free of material piles and other buildings, and a normal click builds and pays it. "
+        "DEMOLISH or Ctrl + remove takes it away. A game with placeholders is marked remake-only."},
     Detail{"tweak.player_portals",
            "ORIGINAL: Nur die Karte selbst hat Verbindungen nach außen. Oft gibt es nur ein eingleisiges Portal, und "
            "Züge, die gleichzeitig hinaus- und hereinfahren, behindern sich.\n"
@@ -1081,8 +1098,8 @@ void RulePage::set_all(bool on) {
         }
     }
     if (extras_ != nullptr) {  // "All off" / "All on" on the tweaks page: the remake extras too
-        for (const std::string_view id :
-             {kExtraAutoConnect, kExtraStationRails, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
+        for (const std::string_view id : {kExtraAutoConnect, kExtraStationRails, kExtraProjectMap, kExtraBuildOver,
+                                          kExtraSpBuildOver, kExtraReserve}) {
             *extra_flag(*extras_, id) = on;
         }
     }

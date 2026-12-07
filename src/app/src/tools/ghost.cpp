@@ -27,6 +27,8 @@ std::optional<MapPreview> building_sketch_preview(WindowContext& ctx, const sim:
         req = request(*place);
     } else if (const auto* over = std::get_if<sim::cmd::BuildingReplace>(&command)) {
         req = request(*over);
+    } else if (const auto* reserve = std::get_if<sim::cmd::BuildingReserve>(&command)) {
+        req = request(*reserve);
     }
     const sim::city::City* model = ctx.city_model();
     const sim::GameState* state = ctx.game_state();
@@ -63,6 +65,18 @@ std::optional<GhostPlan> plan_ghost(WindowContext& ctx, const sim::cmd::Command&
     }
     GhostPlan plan;
     plan.clip = clip;
+    if (std::holds_alternative<sim::cmd::BuildingReserve>(command)) {
+        // A reservation changes no map cell: the building as the free click would draw it, faint (red when refused).
+        std::optional<MapPreview> s = building_sketch_preview(ctx, command, clip);
+        plan.style = p->result.ok() ? GhostStyle::place_faint : GhostStyle::place_refused;
+        if (s) {
+            plan.preview = std::move(*s);
+        } else {
+            std::erase_if(footprint, [&clip](render::Point pt) { return !clip.contains(pt); });
+            plan.tint = std::move(footprint);
+        }
+        return plan;
+    }
     if (p->result.ok()) {
         plan.style = remove ? GhostStyle::remove : GhostStyle::place;
         plan.preview = std::move(*p);

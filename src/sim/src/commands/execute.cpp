@@ -708,6 +708,9 @@ Result run(const BuildingRemove& c, const Target& t, bool free) {
     if (!building_args(c.tool, c.group, c.x, c.ys, c.view_level)) {
         return refuse(Reason::invalid_argument);
     }
+    if (!free && city::unreserve_at(*t.city, c.x, c.ys)) {
+        return {};  // a reservation under the cursor goes first (3.8.5i): free, nothing built, nothing to pay
+    }
     return run_building({.tool = c.tool,
                          .variant = c.variant,
                          .group = c.group,
@@ -774,9 +777,32 @@ Result run(const Demolish& c, const Target& t, bool free) {
     return run_building(req, t, free);
 }
 
+Result run(const BuildingReserve& c, const Target& t, bool free) {
+    // The map editor places with its own tools; the extra belongs to the game.
+    if (free || !building_args(c.tool, c.group, c.x, c.ys, c.view_level) || c.storeys < 0 || c.storeys > 16) {
+        return refuse(Reason::invalid_argument);
+    }
+    const city::BuildingRequest req{.tool = c.tool,
+                                    .variant = c.variant,
+                                    .group = c.group,
+                                    .storeys = c.storeys,
+                                    .remove = false,
+                                    .x = c.x,
+                                    .ys = c.ys,
+                                    .view_level = c.view_level};
+    if (city::building_kind(*t.city, c.tool, c.variant, c.group).cls == city::BuildingClass::none) {
+        return refuse(Reason::invalid_argument);
+    }
+    const city::BuildingResult r = city::reserve_building(*t.city, *t.state, req, true);
+    return from_building(r, *t.city, *t.state, true);
+}
+
 Result run(const BuildingDemolish& c, const Target& t, bool free) {
     if (c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127 || c.view_level < 0 || c.view_level > 15) {
         return refuse(Reason::invalid_argument);
+    }
+    if (!free && city::unreserve_at(*t.city, c.x, c.ys)) {
+        return {};  // the demolish tool takes a reservation away for nothing (3.8.5i)
     }
     const city::DemolishResult r = city::building_demolish(*t.city, *t.state, c.x, c.ys, c.view_level, free);
     if (r.target == city::DemolishTarget::own) {
@@ -1304,9 +1330,9 @@ template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||
     std::is_same_v<T, BuildingPlace> || std::is_same_v<T, BuildingRemove> || std::is_same_v<T, Demolish> ||
-    std::is_same_v<T, BuildingReplace> || std::is_same_v<T, BuildingDemolish> || std::is_same_v<T, LandBuy> ||
-    std::is_same_v<T, LandSell> || std::is_same_v<T, SubsidiaryMarketOpen> || std::is_same_v<T, GrowthOpen> ||
-    std::is_same_v<T, SubsidiaryBuy> || std::is_same_v<T, SubsidiarySell>;
+    std::is_same_v<T, BuildingReplace> || std::is_same_v<T, BuildingDemolish> || std::is_same_v<T, BuildingReserve> ||
+    std::is_same_v<T, LandBuy> || std::is_same_v<T, LandSell> || std::is_same_v<T, SubsidiaryMarketOpen> ||
+    std::is_same_v<T, GrowthOpen> || std::is_same_v<T, SubsidiaryBuy> || std::is_same_v<T, SubsidiarySell>;
 template <class T>
 constexpr bool kNeedsControls = std::is_same_v<T, SetSpeed> || std::is_same_v<T, SetPause>;
 

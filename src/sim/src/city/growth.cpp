@@ -6,6 +6,7 @@
 #include "../transport/build_detail.hpp"
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/land.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/mod_hooks.hpp"
@@ -53,6 +54,9 @@ std::optional<Candidate> candidate(City& c, GameState& s, int x0, int y0, int d)
     x += rr(c, s, 8, 12) - 10;
     if (c.net->rules.fix.jitter_range_check && !MapLayers::inside(x, y)) {
         return std::nullopt;
+    }
+    if (reserved(c, x, y)) {
+        return std::nullopt;  // a reserved site (3.8.5i): the town leaves it alone (own land is not built on anyway)
     }
     return Candidate{.x = x, .y = y};
 }

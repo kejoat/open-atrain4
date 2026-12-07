@@ -370,6 +370,15 @@ private:
                                             .view_level = level};
         }
         const std::int32_t floors = tool() == kTowerTool ? storeys(ctx, variant_of(tool())) : 0;
+        if (ctx.reserve_held()) {  // remake extra (transport.md 3.8.5i): a reservation instead of the building
+            return sim::cmd::BuildingReserve{.tool = tool(),
+                                             .variant = variant(),
+                                             .group = group(),
+                                             .storeys = floors,
+                                             .x = cell.x,
+                                             .ys = cell.ys,
+                                             .view_level = level};
+        }
         if (ctx.build_over_held()) {  // remake extra (transport.md 3.8.5g): may replace buildings of others
             return sim::cmd::BuildingReplace{.tool = tool(),
                                              .variant = variant(),

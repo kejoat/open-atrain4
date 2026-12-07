@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/transport/movement.hpp"
 
 namespace oa4::sim::city::detail {
@@ -131,6 +132,9 @@ int material_cell(City& city, int x, int y, int level, int amount, bool take, st
         return 0;
     }
     amount = std::min(amount, 4);
+    if (!take && reserved(city, x, y)) {
+        return 0;  // a reserved site (transport.md 3.8.5i) gets no material pile
+    }
     const std::array<int, 2> levels =
         level < 3 ? std::array<int, 2>{level, level + 1} : std::array<int, 2>{map.ground_level(x, y), 2};
     for (const int lv : levels) {

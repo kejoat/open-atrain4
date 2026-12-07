@@ -14,6 +14,7 @@
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/rng.hpp"
 #include "oa4/sim/rules.hpp"
+#include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/sim/world.hpp"
 
@@ -125,6 +126,22 @@ struct Counters {
     std::uint64_t news = 0;
 };
 
+// Remake extra "reserve buildings" (transport.md 3.8.5i, issue #230): a building ghost on land the player owns. Nothing
+// is on the map; the record holds the request that would build it and the map cells it covers. Not in the original's
+// files (OPENA4.JSON "reservations").
+struct Reservation {
+    std::int32_t tool = 10;
+    std::int32_t variant = 0;
+    std::int32_t group = 0;
+    std::int32_t storeys = 0;
+    std::int32_t x = 0;  // the click's screen cell and view level (what building_tool needs to build it)
+    std::int32_t ys = 0;
+    std::int32_t view_level = 3;
+    std::int32_t level = 3;                // the level the building would stand on
+    std::vector<transport::Cell> cells{};  // map cells of the footprint (tower: with its extra cells)
+    bool operator==(const Reservation&) const = default;
+};
+
 struct CityState {
     std::int16_t growth_index = 0;    // DS:0x398E (not saved)
     std::int16_t block_index = 0;     // DS:0x395C (not saved)
@@ -151,6 +168,10 @@ struct CityState {
     // The Modern demolish tool removed a town house, a field or a building nobody owns under the rule switch
     // tweak.demolish_town (transport.md 3.8.5h item 2a, issue #191; same marking, "demolish_town").
     bool demolish_town_used = false;
+    // Reserved building sites (see Reservation); empty in the original and in every game that never used the extra.
+    std::vector<Reservation> reservations{};
+    // The extra was used in this game (also after the last reservation went): marks the save remake-only.
+    bool reservations_used = false;
 };
 
 // Inputs of the stock base prices (4.2). Vanilla reads the 36 words at DS:0x1F26: the far pointer to the BASE.DAT

@@ -636,13 +636,39 @@ struct SetRule {
 };
 [[nodiscard]] SetRule make_set_rule(std::string_view id, std::int32_t value) noexcept;
 
+// Remake extra "reserve buildings" (transport.md 3.8.5i, issue #230; Optionen GEBÄUDE RESERVIEREN, the building tool
+// with Alt held): the ghost of a building on land the player owns. Same fields as building_place; costs nothing and
+// builds nothing; the site is blocked for material piles and the other building tools until a normal click builds it
+// (building_place on the same site) or a removal (building_remove, building_demolish) takes the reservation away. A
+// game that used it is marked remake-only.
+struct BuildingReserve {
+    static constexpr std::string_view kName = "building_reserve";
+    std::int32_t tool = 10;
+    std::int32_t variant = 0;
+    std::int32_t group = 0;
+    std::int32_t storeys = 0;
+    std::int32_t x = 0;  // cursor screen cell; the map cell at level L is (x, ys + 2L)
+    std::int32_t ys = 0;
+    std::int32_t view_level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("tool", s.tool);
+        f("variant", s.variant);
+        f("group", s.group);
+        f("storeys", s.storeys);
+        f("x", s.x);
+        f("ys", s.ys);
+        f("view_level", s.view_level);
+    }
+};
+
 using Command = std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove,
                              VehicleReverse, ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy,
                              LandSell, Demolish, SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward,
                              SetViewLevel, TrackSlope, BuildingPlace, BuildingRemove, ReportOpen, SubsidiaryMarketOpen,
                              GrowthOpen, SubsidiaryBuy, SubsidiarySell, SuperProjectStart, SetName, StockOpen,
                              StockClose, ScheduleStop, VehicleRename, StationRename, BuildingReplace, SuperProjectPick,
-                             SuperProjectOpen, BuildingDemolish, PortalBuild, SetRule, FreightStop>;
+                             SuperProjectOpen, BuildingDemolish, PortalBuild, SetRule, FreightStop, BuildingReserve>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals; set_rule shows its option's id ("option=tweak.no_tax").

@@ -56,6 +56,7 @@ inline constexpr std::string_view kExtraStationRails = "extra.station_rails";  /
 inline constexpr std::string_view kExtraProjectMap = "extra.project_map";
 inline constexpr std::string_view kExtraBuildOver = "extra.build_over";
 inline constexpr std::string_view kExtraSpBuildOver = "extra.sp_build_over";
+inline constexpr std::string_view kExtraReserve = "extra.reserve_buildings";  // #230
 // The "Endlosspiel" preset row of the tweaks page (#58): ON switches the four game-end tweaks on, OFF switches them
 // off; it shows ON only while all four are on (sim::endless_game).
 inline constexpr std::string_view kPresetEndless = "preset.endless";

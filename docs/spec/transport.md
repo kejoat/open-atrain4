@@ -1429,6 +1429,60 @@ review (2026-12-06):* the own path keeps the original's rules exactly (it is the
 build-over price for one building; multi-cell town buildings with a market category go whole since P1b (issue #22,
 2026-12-07), the others stay refused (as for build over) unless `tweak.demolish_town` is on (item 2a, #191).
 
+#### 3.8.5i Remake extra: reserve buildings (issue #230, Modern only) *(remake; design decided by Claude for the owner's request 2026-12-07, pending owner review)*
+
+Optionen / Spielregeln, group SPIELABLAUF (the BAU group has no row left): **GEBÄUDE RESERVIEREN / RESERVE BUILDINGS**
+(`openA4.json` `rule_extras.reserve_buildings`, off by default; a Classic run ignores it). With it on, a building tool in
+build mode clicked with **Alt** held puts a *reservation* (a ghost) on the site instead of building. The keymap (#211)
+needs the binding ALT + CLICK, "reserve a building", Modern extras group; no key there uses Alt + click yet.
+
+**The command** `building_reserve {tool, variant, group, storeys, x, ys, view_level}` (the fields of `building_place`;
+a journal command, replayed like every other; refused in the map editor's free mode). It is validated as the free click
+of the same request (`building_tool(free, apply = false)` on copies: level pick, area, every refusal of 3.8.5b incl.
+tower height), and then:
+
+- **Own land only:** every cell of the area (3.8.5a; a tower with its extra cells) must hold sprite 1 on the building's
+  level, else -34 (message (0x14, 0x39)). Open land, houses, other buildings and track refuse by the free click's own
+  codes first.
+- **No overlap:** an area that meets another reservation (the same level) refuses with -33 (message (0x14, 0x39));
+  so does reserving the same site twice.
+- **Tools:** the land classes 0, 1, 2 and 7 (single and multi-cell buildings, towers, piece-built factories, the airport)
+  only; ski slopes, water projects and ports refuse with -35.
+- **Cost:** nothing. No booking, no material, no subsidiary, not one map byte changes: the reservation exists only in
+  `CityState::reservations` (the request, the level, the footprint cells).
+
+**What a reservation does.**
+
+- *Material piles:* no unit is deposited on a reserved cell (`material_cell` in deposit mode returns 0; taking from piles
+  is unchanged). Ships, factories and every other deposit use that one routine.
+- *Other building:* every building tool click whose area meets a reservation refuses with -33 (message (0x14, 0x39)),
+  unless it is the very site: same tool, variant and group, same anchor cell and level. That click builds the building
+  as usual (price, materials, booking, subsidiary), and on success the reservation is dropped. If it is refused (cash,
+  materials) the reservation stays. `building_replace` (build over) goes through the same routine.
+- *Town growth:* the town never builds on own land (growth acts on sprites 0, 0xB3, 0xBC, 0xBD and the big-building
+  stages, never on 1), and a reserved cell is own land, so growth already leaves it alone. As a guard, a growth
+  candidate cell that is reserved is skipped (after its random draws, so the draw sequence does not change).
+- *Track and stations:* the track tools are not blocked (a reservation is a promise for a building, not a map object); a
+  later building click then refuses by the free click's usual codes (track on the cell).
+
+**Removal.** Free, nothing booked: the building tool in ENTFERNEN mode or with Ctrl held (`building_remove`), and the
+demolish tool (`building_demolish`; `plan_demolish` offers it first at the reserved cell, outline = the footprint) take
+the reservation under the cursor away instead of acting on the map. The map editor has no reservations.
+
+**Look.** The reserved sites are drawn as the free click's picture of the building at a quarter strength
+(`GhostStyle::place_faint`, like the faint hover of #80), under the tool outline, while any map tool window is open
+(`reservation_preview`: the map as it would be with all reservations built, `sketch_reservations` on copies, then the
+ghost diff). The click's own ghost with Alt held is the same picture, red when refused.
+
+**Saving.** `OPENA4.JSON` key `"reservations"`: a list of `{tool, variant, group, storeys, x, ys, view_level, level,
+cells: [[x, y], ...]}`, one per site (an entry that is not valid on load is dropped with a warning); the key is written
+when a reservation exists or the file had it. The original knows nothing of them (nothing in AV.DAT or the map layers
+changes), so a loaded vanilla game never misreads a save, but the reservations are lost there and the game differs from
+the original's course: a game in which one was made is **remake-only** (`"remake_extras": ["reservations"]`,
+`CityState::reservations_used`, which stays set after the last reservation went). Tests: `tests/sim/city_buildings_test.cpp`
+`[reserve]` (place, refusals, material and building block, multi-cell, removal, replay), `tests/app/app_test.cpp`
+(sidecar), `tests/app/tools/building_tools_test.cpp` (Alt click).
+
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 
 ### 4.1 AT record (64 bytes) *(code; corrects saves.md 5)*

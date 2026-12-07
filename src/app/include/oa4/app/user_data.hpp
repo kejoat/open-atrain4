@@ -75,6 +75,10 @@ struct Extras {
     // Station rails (transport.md 3.8.4d, issue #116): a train station placed where its five straight rails are missing
     // lays them first, with the rail tool's rules and price, as one change. Off = the original.
     bool station_rails = false;
+    // Reserve buildings (transport.md 3.8.5i, issue #230): a building tool clicked with Alt held puts a ghost of the
+    // building on own land instead of building it (free; blocks material piles and the other building tools there). A
+    // game in which a reservation was made is marked remake-only. Off = the original.
+    bool reserve_buildings = false;
     // P2 ghost preview (docs/design/ghost-preview.md): the tools show the object semi-transparent at the cursor (red
     // when refused, with the reason) and highlight what a removal takes away. Display only. On by default; a Classic
     // run (the vanilla reference, chosen per launch) turns it off.

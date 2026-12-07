@@ -973,6 +973,10 @@ Message building_message(int code) noexcept {
             return {.a = 0x23, .b = 0x76};
         case -20:
             return {.a = 0x14, .b = 0x77};
+        case kReservedSite:
+        case kReserveNotOwned:
+        case kReserveClass:
+            return {.a = 0x14, .b = 0x39};
         default:
             return {};
     }
@@ -1084,6 +1088,44 @@ transport::Cell tool_cursor(const City& city, int tool, int variant, bool remove
     return cells.empty() ? snapped : transport::Cell{.x = cells.front().x, .y = cells.front().y - 2 * l};
 }
 
+namespace {
+
+// The area cells the building of `kind` covers from c (the cells cell_free tests, plus the extra tower cells).
+std::vector<Cell> area_cells(const City& city, const BuildingKind& kind, Cell c) {
+    std::vector<Cell> cells;
+    if (kind.cls == BuildingClass::footprint || kind.cls == BuildingClass::pieces) {
+        const auto [r, n] = footprint_byte(city, kind.id - 0xA8);
+        walk_area(city, c, r, n, [&](Cell p, int /*i*/) { cells.push_back(p); });
+    } else {
+        cells.push_back(c);
+    }
+    if (kind.cls == BuildingClass::tower) {
+        for (const Cell t : tower_cells(city, kind.id, c)) {
+            cells.push_back(t);
+        }
+    }
+    return cells;
+}
+
+// Reservations (transport.md 3.8.5i): the index of the reservation whose cells (on the same level) overlap `cells`, -1
+// for none. `exact`: set when that reservation is the very site the request builds (tool, variant, group, anchor).
+int overlapping_reservation(const City& city, const std::vector<Cell>& cells, int level) {
+    const auto& list = city.state.reservations;
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        if (list[i].level != level) {
+            continue;
+        }
+        for (const Cell c : list[i].cells) {
+            if (std::ranges::any_of(cells, [c](Cell q) { return q == c; })) {
+                return static_cast<int>(i);
+            }
+        }
+    }
+    return -1;
+}
+
+}  // namespace
+
 BuildingResult building_tool(City& city, GameState& state, const BuildingRequest& req, bool free, bool apply) {
     BuildingResult out;
     const BuildingKind kind = building_kind(city, req.tool, req.variant, req.group);
@@ -1132,6 +1174,22 @@ BuildingResult building_tool(City& city, GameState& state, const BuildingRequest
                       out.x, out.y, out.level, out.code);
         return out;
     }
+    // Remake extra (3.8.5i): a reserved site is not built on by anything but its own click.
+    int claimed = -1;
+    if (!req.remove && !water && !city.state.reservations.empty()) {
+        const int hit = overlapping_reservation(city, area_cells(city, kind, {.x = out.x, .y = out.y}), out.level);
+        if (hit >= 0) {
+            const Reservation& r = city.state.reservations[static_cast<std::size_t>(hit)];
+            if (r.tool == req.tool && r.variant == req.variant && r.group == req.group && r.level == out.level &&
+                std::ranges::any_of(r.cells, [&](Cell c) { return c.x == out.x && c.y == out.y; })) {
+                claimed = hit;
+            } else {
+                out.code = kReservedSite;
+                out.message = building_message(out.code);
+                return out;
+            }
+        }
+    }
     out.valid = true;
     // 3.8.5c: price and materials.
     const int index = city.net->tables.tool_price_index(req.tool, price_variant(req));
@@ -1161,6 +1219,9 @@ BuildingResult building_tool(City& city, GameState& state, const BuildingRequest
         return out;
     }
     click(city, state, req, free, out, w, h);
+    if (claimed >= 0 && out.ok()) {
+        city.state.reservations.erase(city.state.reservations.begin() + claimed);  // the building stands now
+    }
     OA4_LOG_DEBUG("city", "building tool {} variant {} {} id {:#04x} at ({}, {}) L{}: code {}, booked {}, news {}",
                   req.tool, req.variant, req.remove ? "remove" : "build", out.id, out.x, out.y, out.level, out.code,
                   out.booked, out.news.size());
@@ -1318,23 +1379,6 @@ std::int32_t removal_price(const City& city, Cell c, int level) {
         word = static_cast<std::int16_t>(tower_scale(city, r, word));
     }
     return 2 * word * 1000;
-}
-
-// The area cells the building of `kind` covers from c (the cells cell_free tests, plus the extra tower cells).
-std::vector<Cell> area_cells(const City& city, const BuildingKind& kind, Cell c) {
-    std::vector<Cell> cells;
-    if (kind.cls == BuildingClass::footprint || kind.cls == BuildingClass::pieces) {
-        const auto [r, n] = footprint_byte(city, kind.id - 0xA8);
-        walk_area(city, c, r, n, [&](Cell p, int /*i*/) { cells.push_back(p); });
-    } else {
-        cells.push_back(c);
-    }
-    if (kind.cls == BuildingClass::tower) {
-        for (const Cell t : tower_cells(city, kind.id, c)) {
-            cells.push_back(t);
-        }
-    }
-    return cells;
 }
 
 // Why the extra must not replace the building s at c (level): the player's own (kReplaceOwn), or a track piece on its
@@ -2110,6 +2154,115 @@ LandOverview land_overview(const City& city) {
     // One routine in the original (1177:3630) for both windows: the counts of the Filialen LAND panel.
     const std::array<std::int32_t, 4> n = land_counts(city);
     return {.own = n[0], .open = n[1], .hills = n[2], .farmland = n[3]};
+}
+
+// --- remake extra: reserve buildings (transport.md 3.8.5i; issue #230) ---
+
+bool reserved(const City& city, int x, int y) {
+    const auto& list = city.state.reservations;
+    return std::ranges::any_of(list, [&](const Reservation& r) {
+        return std::ranges::any_of(r.cells, [&](Cell c) { return c.x == x && c.y == y; });
+    });
+}
+
+int find_reservation(const City& city, int x, int ys) {
+    const auto& list = city.state.reservations;
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        const int y = ys + 2 * list[i].level;
+        if (std::ranges::any_of(list[i].cells, [&](Cell c) { return c.x == x && c.y == y; })) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+bool unreserve_at(City& city, int x, int ys) {
+    const int i = find_reservation(city, x, ys);
+    if (i < 0) {
+        return false;
+    }
+    OA4_LOG_INFO("city", "reservation of tool {} variant {} at ({}, {}) L{} removed",
+                 city.state.reservations[static_cast<std::size_t>(i)].tool,
+                 city.state.reservations[static_cast<std::size_t>(i)].variant, x, ys,
+                 city.state.reservations[static_cast<std::size_t>(i)].level);
+    city.state.reservations.erase(city.state.reservations.begin() + i);
+    return true;
+}
+
+BuildingResult reserve_building(City& city, GameState& state, const BuildingRequest& req, bool apply) {
+    BuildingResult out;
+    const BuildingKind kind = building_kind(city, req.tool, req.variant, req.group);
+    out.id = kind.id;
+    out.cls = kind.cls;
+    const auto refuse = [&out](int code) {
+        out.code = code;
+        out.message = building_message(code);
+        return out;
+    };
+    if (kind.cls == BuildingClass::none) {
+        return refuse(kWrongBuilding);
+    }
+    if (req.remove || (kind.cls != BuildingClass::footprint && kind.cls != BuildingClass::single &&
+                       kind.cls != BuildingClass::tower && kind.cls != BuildingClass::pieces)) {
+        return refuse(kReserveClass);  // ski slopes, water projects and ports are not reserved
+    }
+    // The validation of the real click on copies: the same level pick, area and refusals, no cash, nothing built.
+    City probe = city;
+    GameState scratch = state;
+    BuildingResult checked = building_tool(probe, scratch, req, true, false);
+    if (!checked.valid) {
+        return checked;
+    }
+    out = checked;
+    const std::vector<Cell> cells = area_cells(city, kind, {.x = out.x, .y = out.y});
+    if (overlapping_reservation(city, cells, out.level) >= 0) {
+        return refuse(kReservedSite);
+    }
+    for (const Cell c : cells) {
+        if (!MapLayers::inside(c.x, c.y) || sprite(city, c, out.level) != kOwnLand) {
+            return refuse(kReserveNotOwned);
+        }
+    }
+    out.build = 0;
+    out.land = 0;
+    out.materials = 0;
+    out.booked = 0;
+    if (apply) {
+        city.state.reservations.push_back({.tool = req.tool,
+                                           .variant = req.variant,
+                                           .group = req.group,
+                                           .storeys = req.storeys,
+                                           .x = req.x,
+                                           .ys = req.ys,
+                                           .view_level = req.view_level,
+                                           .level = out.level,
+                                           .cells = cells});
+        city.state.reservations_used = true;
+        OA4_LOG_INFO("city", "reserved tool {} variant {} id {:#04x} at ({}, {}) L{}: {} cells", req.tool, req.variant,
+                     out.id, out.x, out.y, out.level, cells.size());
+    }
+    return out;
+}
+
+void sketch_reservations(City& city, GameState& state) {
+    const std::vector<Reservation> list = city.state.reservations;
+    city.state.reservations.clear();  // each one is validated and built as if it stood alone
+    for (const Reservation& r : list) {
+        const BuildingRequest req{.tool = r.tool,
+                                  .variant = r.variant,
+                                  .group = r.group,
+                                  .storeys = r.storeys,
+                                  .remove = false,
+                                  .x = r.x,
+                                  .ys = r.ys,
+                                  .view_level = r.view_level};
+        const BuildingResult b = building_tool(city, state, req, true, true);
+        if (!b.ok()) {
+            OA4_LOG_DEBUG("city", "reservation sketch of tool {} at ({}, {}) refused with {}", r.tool, r.x, r.ys,
+                          b.code);
+        }
+    }
+    city.state.reservations = list;
 }
 
 }  // namespace oa4::sim::city

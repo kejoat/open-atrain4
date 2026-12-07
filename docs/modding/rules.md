@@ -74,7 +74,10 @@ simulation, the transport / city rules and the money limits at once; the effecti
 counts as changed since its last save, whose `OPENA4.JSON` then stores the new options. The next new game's choice
 (`"rules"` in `openA4.json`) is not touched. `openA4-cli sim run --modern` replays a journal with `set_rule` commands
 (without it the run is Classic and refuses them). The rule-changing remake extras are app settings and switch in a
-running game as before. No option of the general Optionen window changes the simulation (they are display, sound and
+running game as before. Of them GEBÄUDE RESERVIEREN (`rule_extras.reserve_buildings`, #230, transport.md 3.8.5i) is
+the only one whose effect lives in the simulation: its command `building_reserve` is a journal command and a reservation
+(kept in `OPENA4.JSON` `"reservations"`, no cost) blocks material piles and other building on its cells, so a game that
+made one is remake-only; the switch itself only decides whether the tools issue the command. No option of the general Optionen window changes the simulation (they are display, sound and
 input settings), so none of them has this problem.
 
 Quirks that are not options, and why:
