@@ -59,6 +59,7 @@
 #include "oa4/render/edge_fill.hpp"
 #include "oa4/render/focus_view.hpp"
 #include "oa4/render/map_view.hpp"
+#include "oa4/render/pointer_overlay.hpp"
 #include "oa4/render/scaling.hpp"
 #include "oa4/ui/tile_picture.hpp"
 #include "oa4/world/exe_tables.hpp"
@@ -687,7 +688,9 @@ public:
                                                                               .in_window = mouse_inside_,
                                                                               .over_overlay = window.ui_wants_mouse(),
                                                                               .relative = window.relative_mouse()}));
+            begin_pointer_overlay(window);
             if (!convert_frame(rgba)) {
+                end_pointer_overlay();
                 return kExitError;
             }
             // With HD layers: one opaque window picture, drawn again and uploaded only where it changed (the
@@ -723,6 +726,7 @@ public:
             } else {
                 window.present(rgba, where_);
             }
+            end_pointer_overlay();
             if (opts_.bench_frames != 0) {
                 const auto end = std::chrono::steady_clock::now();
                 const oa4::app::GameApp::FrameTimes& t = app_.frame_times();
@@ -873,6 +877,42 @@ private:
         return oa4::render::clamp_to_logical(where_, oa4::render::window_to_logical(where_, px));
     }
 
+    // Modern title: the pointer image reaches beyond the canvas, so the window draws it (also over the bars) and the
+    // canvas cursor leaves this frame's picture. Returns whether the canvas cursor was taken off (give it back with
+    // end_pointer_overlay after presenting).
+    bool begin_pointer_overlay(oa4::platform::Window& window) {
+        pointer_overlay_ = false;
+        const oa4::formats::Palette* palette = find_palette(app_.palette_layers().screen);
+        if (app_.free_title_pointer() && mouse_inside_ && raw_pointer_ && palette != nullptr && where_.scale >= 1 &&
+            !where_.smooth && oa4::render::pointer_leaves_canvas(where_, *raw_pointer_)) {
+            if (pointer_sprite_.bytes.empty() || pointer_scale_ != where_.scale || pointer_palette_ != *palette) {
+                const oa4::ui::CursorImage& image = app_.cursor_image();
+                pointer_sprite_ = oa4::render::pointer_sprite(image.mask, image.colour, *palette, where_.scale);
+                pointer_palette_ = *palette;
+                pointer_scale_ = where_.scale;
+                ++pointer_generation_;
+            }
+            window.set_pointer_overlay(&pointer_sprite_, pointer_generation_,
+                                       oa4::render::pointer_window_pos(where_, *raw_pointer_));
+            if (oa4::ui::Desktop* desk = app_.desktop(); desk != nullptr && desk->cursor().visible()) {
+                desk->hide_cursor();
+                pointer_overlay_ = true;
+            }
+        } else {
+            window.set_pointer_overlay(nullptr, pointer_generation_, {});
+        }
+        return pointer_overlay_;
+    }
+
+    void end_pointer_overlay() {
+        if (pointer_overlay_) {
+            if (oa4::ui::Desktop* desk = app_.desktop()) {
+                desk->show_cursor();
+            }
+            pointer_overlay_ = false;
+        }
+    }
+
     void handle(const oa4::platform::Event& event, oa4::platform::Window& window) {
         using namespace oa4::platform;
         if (std::holds_alternative<QuitEvent>(event)) {
@@ -882,6 +922,8 @@ private:
             handle_key(*key, window);
         } else if (const auto* m = std::get_if<MouseMotionEvent>(&event)) {
             mouse_inside_ = true;
+            raw_pointer_ = oa4::render::window_to_logical(
+                where_, {static_cast<std::int32_t>(std::floor(m->x)), static_cast<std::int32_t>(std::floor(m->y))});
             const Point p = to_canvas(m->x, m->y);
             app_.input().mouse_move(p);
             app_.drag_move(p);
@@ -1013,6 +1055,13 @@ private:
     oa4::render::Rgba32Image focus_rgba_;                        // that part, enlarged by focus_.prescale
     oa4::render::EdgeFill edge_fill_;                            // title edge fill of the bars
     const oa4::render::Rgba32Image* edge_fill_shown_ = nullptr;  // this frame's fill, null = black bars
+    // The game pointer drawn by the window where the canvas cursor cannot go (#150).
+    std::optional<oa4::render::Point> raw_pointer_;  // canvas point of the last mouse move, not clamped
+    oa4::render::Rgba32Image pointer_sprite_;
+    oa4::formats::Palette pointer_palette_;
+    std::int32_t pointer_scale_ = 0;
+    std::uint64_t pointer_generation_ = 0;
+    bool pointer_overlay_ = false;  // this frame the window draws the pointer and the canvas cursor is taken off
     bool running_ = true;
     bool overlay_ = false;
     bool mouse_inside_ = false;

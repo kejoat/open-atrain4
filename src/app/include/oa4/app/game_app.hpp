@@ -173,6 +173,13 @@ public:
     // 640x480.
     [[nodiscard]] const formats::IndexedImage* edge_fill_picture();
     [[nodiscard]] bool on_title_screen() const noexcept { return screen_ == Screen::title; }
+    // Modern only (#150): the title's game pointer may leave the 4:3 canvas and move over the whole window (the window
+    // draws it there, render/pointer_overlay.hpp); the input router keeps its clamped position, hit areas stay. The
+    // Classic extra keeps the pointer in the 640x480 picture, and no pointer is drawn while a video plays.
+    [[nodiscard]] bool free_title_pointer() const noexcept {
+        return screen_ == Screen::title && !settings_.extras.classic_canvas && video_ == nullptr;
+    }
+    [[nodiscard]] const ui::CursorImage& cursor_image() const noexcept { return res_.cursor; }
     // Sets the canvas size (at least 640x480). The first call shows the title screen; a change rebuilds the screen
     // (open menus and windows are closed).
     void set_canvas(render::Size size);

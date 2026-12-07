@@ -77,8 +77,16 @@ struct Window::Impl {
     render::Size backdrop_size{};
     std::uint64_t backdrop_uploaded = 0;
     bool backdrop_valid = false;  // backdrop_texture holds backdrop_uploaded
-    bool imgui = false;           // context + both backends ready
-    bool imgui_context = false;   // partial set-up, for cleanup after a failed init
+    // Game pointer over the canvas (set_pointer_overlay): small texture, uploaded when the generation changes.
+    const render::Rgba32Image* pointer = nullptr;
+    std::uint64_t pointer_generation = 0;
+    std::uint64_t pointer_uploaded = 0;
+    render::Point pointer_pos{};
+    SDL_Texture* pointer_texture = nullptr;
+    render::Size pointer_size{};
+    bool pointer_valid = false;
+    bool imgui = false;          // context + both backends ready
+    bool imgui_context = false;  // partial set-up, for cleanup after a failed init
     bool imgui_platform = false;
     bool imgui_renderer = false;
     ImGuiStyle base_style{};  // unscaled, for set_ui_scale
@@ -112,6 +120,10 @@ struct Window::Impl {
         if (backdrop_texture != nullptr) {
             SDL_DestroyTexture(backdrop_texture);
             backdrop_texture = nullptr;
+        }
+        if (pointer_texture != nullptr) {
+            SDL_DestroyTexture(pointer_texture);
+            pointer_texture = nullptr;
         }
         if (renderer != nullptr) {
             SDL_DestroyRenderer(renderer);
@@ -206,6 +218,46 @@ struct Window::Impl {
             }
         }
         return true;
+    }
+
+    // Draws the pointer sprite (alpha blended) at its window position; a sprite with a wrong byte count is skipped.
+    void draw_pointer() {
+        if (pointer == nullptr || pointer->size.w <= 0 || pointer->size.h <= 0 ||
+            pointer->bytes.size() != pointer->pitch() * static_cast<std::size_t>(pointer->size.h)) {
+            return;
+        }
+        if (pointer_texture == nullptr || pointer_size != pointer->size) {
+            if (pointer_texture != nullptr) {
+                SDL_DestroyTexture(pointer_texture);
+            }
+            pointer_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+                                                pointer->size.w, pointer->size.h);
+            pointer_valid = false;
+            if (pointer_texture == nullptr) {
+                detail::warn_sdl_error("SDL_CreateTexture",
+                                       std::format("pointer {}x{}", pointer->size.w, pointer->size.h));
+                return;
+            }
+            pointer_size = pointer->size;
+            if (!SDL_SetTextureBlendMode(pointer_texture, SDL_BLENDMODE_BLEND) ||
+                !SDL_SetTextureScaleMode(pointer_texture, SDL_SCALEMODE_NEAREST)) {
+                detail::warn_sdl_error("SDL_SetTexture*Mode", "pointer");
+            }
+        }
+        if (!pointer_valid || pointer_uploaded != pointer_generation) {
+            if (!SDL_UpdateTexture(pointer_texture, nullptr, pointer->bytes.data(),
+                                   static_cast<int>(pointer->pitch()))) {
+                detail::warn_sdl_error("SDL_UpdateTexture", "pointer");
+                return;
+            }
+            pointer_uploaded = pointer_generation;
+            pointer_valid = true;
+        }
+        const SDL_FRect dst{static_cast<float>(pointer_pos.x), static_cast<float>(pointer_pos.y),
+                            static_cast<float>(pointer->size.w), static_cast<float>(pointer->size.h)};
+        if (!SDL_RenderTexture(renderer, pointer_texture, nullptr, &dst)) {
+            detail::warn_sdl_error("SDL_RenderTexture", "pointer");
+        }
     }
 
     [[nodiscard]] float density() const {
@@ -491,6 +543,17 @@ void Window::set_backdrop(const render::Rgba32Image* image, std::uint64_t genera
     impl_->backdrop_generation = generation;
 }
 
+void Window::set_pointer_overlay(const render::Rgba32Image* sprite, std::uint64_t generation, render::Point top_left) {
+    if (sprite == nullptr && impl_->pointer_texture != nullptr) {
+        SDL_DestroyTexture(impl_->pointer_texture);
+        impl_->pointer_texture = nullptr;
+        impl_->pointer_valid = false;
+    }
+    impl_->pointer = sprite;
+    impl_->pointer_generation = generation;
+    impl_->pointer_pos = top_left;
+}
+
 void Window::grab_next_frame(std::function<void(const render::Rgba32Image&)> sink) {
     impl_->grab = std::move(sink);
 }
@@ -548,6 +611,7 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
                                                                     where.dest.w, where.dest.h));
         }
     }
+    impl_->draw_pointer();
     if (impl_->imgui_frame) {
         ImGui::Render();
         // ImGui works in points; the renderer in pixels.
