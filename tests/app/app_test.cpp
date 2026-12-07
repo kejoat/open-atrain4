@@ -1399,6 +1399,80 @@ TEST_CASE("news events: the newspaper with its palette and NEWS.VOC, then the se
     CHECK_FALSE(a.message_open());
 }
 
+// Issue #121: after a news picture on a widescreen canvas the message box showed as a black rectangle, and closing it
+// (left or right click) left a black bar in the right panel. Pixel test against a run that shows the same message
+// without a picture (the picture file missing: the message alone, show_next_message): while the box is up and after
+// it closed, both canvases must be identical (pointer hidden in both). A tool window stays open meanwhile (its marks
+// on the map must come back too); the Classic canvas is checked as well.
+TEST_CASE("news picture on a widescreen canvas: afterwards the screen is exactly as without it, left or right close",
+          "[app][news][pixels]") {
+    for (const auto& [canvas, close] :
+         {std::pair{render::Size{960, 540}, ui::Button::left}, std::pair{render::Size{960, 540}, ui::Button::right},
+          std::pair{render::Size{640, 480}, ui::Button::right}}) {
+        CAPTURE(canvas.w, close == ui::Button::left ? "left" : "right");
+        Fixture fx_a("news-pixels-a");
+        Fixture fx_b("news-pixels-b");
+        secretary_texts(fx_a);
+        secretary_texts(fx_b);
+        fx_a.pics.add("NEWS0009.256", 640, 480, 77);  // run b has no picture: only the message
+        app::Settings settings;
+        settings.messages = true;
+        app::GameApp a(fx_a.resources(), fx_a.config(), settings);
+        app::GameApp b(fx_b.resources(), fx_b.config(), settings);
+        for (app::GameApp* g : {&a, &b}) {
+            g->set_canvas(canvas);
+            // The canvas is cleared once: the synthetic map screen leaves parts of it undrawn, and the first game's
+            // intro picture would stay there differently in the two runs. The second game has no intro.
+            REQUIRE(g->new_game(0));
+            for (int i = 0; i < 20 && g->modal_open(); ++i) {
+                click(*g, {300, 200});
+            }
+            g->framebuffer().fill(0);
+            REQUIRE(g->new_game(0));
+            g->frame(0);
+            for (int i = 0; i < 20 && g->modal_open(); ++i) {
+                click(*g, {300, 200});
+            }
+            REQUIRE_FALSE(g->modal_open());
+            g->open_game_window("tool_port");  // a tool window stays open under the news (owner's report)
+            g->frame(0);
+            g->handle_events({{sim::EventKind::news, 9, 0}});
+            g->frame(0);
+        }
+        const auto open_windows = a.game_windows();
+        CHECK(std::ranges::find(open_windows, std::string_view{"tool_port"}) != open_windows.end());
+        CHECK(a.game_windows() == b.game_windows());
+        REQUIRE(a.picture_open());
+        CHECK(a.framebuffer().at({canvas.w / 2, canvas.h / 2}) == 77);
+        click(a, {300, 200});  // answers the wait
+        a.frame(0);            // buttons up: the picture goes, the message comes
+        REQUIRE_FALSE(a.picture_open());
+        REQUIRE(a.message_open());
+        REQUIRE(b.message_open());
+        for (app::GameApp* g : {&a, &b}) {
+            g->input().mouse_move({300, 200});
+            g->frame(0);
+            g->frame(0);
+            g->desktop()->hide_cursor();
+        }
+        render::Point first{};
+        int n = canvas_differences(a.framebuffer(), b.framebuffer(), {}, first);
+        INFO("message open: " << n << " pixels differ, first at " << first.x << "," << first.y);
+        CHECK(n == 0);
+        for (app::GameApp* g : {&a, &b}) {
+            g->desktop()->show_cursor();
+            click(*g, {300, 200}, close);
+            g->frame(0);
+            g->desktop()->hide_cursor();
+        }
+        CHECK_FALSE(a.message_open());
+        CHECK(a.modal_open() == b.modal_open());
+        n = canvas_differences(a.framebuffer(), b.framebuffer(), {}, first);
+        INFO("message closed: " << n << " pixels differ, first at " << first.x << "," << first.y);
+        CHECK(n == 0);
+    }
+}
+
 TEST_CASE("news animation: RE_<n>.256 with RE_<n>.FLC over PLTJ.COL bank 3, unless news 3 or videos off",
           "[app][news][flic]") {
     using namespace formats::test;
@@ -1580,7 +1654,7 @@ TEST_CASE("first new game on a widescreen canvas: the greeting's picture covers 
         const auto layers = a.palette_layers();
         REQUIRE_FALSE(layers.window_areas.empty());
         CHECK(layers.window_areas.front() == render::Rect{0, 0, 960, 540});  // no dimmed map outside
-        // The newspaper (not under a message) and then the map screen again: outside is redrawn by the map screen.
+        // The newspaper (not under a message) and then the map screen again: outside is the map screen as it was.
         bool newspaper = false;
         for (int i = 0; i < 20 && a.modal_open(); ++i) {
             if (a.picture_open() && a.framebuffer().at({480, 100}) == 56) {
@@ -1595,7 +1669,7 @@ TEST_CASE("first new game on a widescreen canvas: the greeting's picture covers 
         REQUIRE_FALSE(a.modal_open());
         CHECK(a.palette_layers().window_areas.empty());
         if (edge) {
-            CHECK(a.framebuffer().at({0, 0}) != 20);  // the map screen's own pixels, not the fill
+            CHECK(a.framebuffer().at({880, 200}) != 20);  // the map screen's own pixels, not the fill
         }
     }
 }

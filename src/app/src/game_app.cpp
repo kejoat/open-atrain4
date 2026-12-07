@@ -1984,7 +1984,17 @@ void GameApp::cover_outside(const formats::IndexedImage& image, const PaletteCho
         }
     }
     const formats::IndexedImage* fill = intro && settings_.extras.title_edge_fill ? &image : nullptr;
+    outside_saved_ = canvas;
+    outside_area_ = area;
+    outside_saved_tags_.clear();
+    if (hd_on_ && layers_.size() == canvas.size()) {
+        outside_saved_tags_.assign(layers_.tags().begin(), layers_.tags().end());
+    }
     intro_outside_ = render::fill_canvas_outside(fill, canvas, area, kTitleEdgeBand, black);
+    if (!intro_outside_) {
+        outside_saved_ = {};
+        outside_saved_tags_ = {};
+    }
     if (intro_outside_ && hd_on_) {
         // The fill bypasses the canvas primitives, so the tags still name the map and the panel pictures: untag the
         // four strips around the picture, else their HD art would show wherever a fill pixel equals what they drew.
@@ -2035,11 +2045,13 @@ bool GameApp::update_picture_show(std::int64_t elapsed_us) {
             flow_.update(*desk_);
         } else {
             close_picture_show();
+            redraw_after_picture();
         }
         return true;
     }
     if (picture_show_.update(*desk_, elapsed_us)) {
         close_picture_show();
+        redraw_after_picture();
         if (picture_message_) {
             flow_.show_message(*desk_, *picture_message_);  // news_event step 5, over the map screen again
             picture_message_.reset();
@@ -2050,16 +2062,67 @@ bool GameApp::update_picture_show(std::int64_t elapsed_us) {
 
 void GameApp::close_picture_show() {
     voice_aborted_ = picture_show_.voice_aborted();
-    picture_show_.close(*desk_);
+    {
+        // Both restores with the pointer off: one drawn over the cover or the picture would put their pixels back
+        // when it moves next.
+        const ui::CursorPause pause(*desk_);
+        if (std::exchange(intro_outside_, false) && !restore_outside()) {
+            full_redraw_ = true;  // the map screen outside the picture's area was overwritten
+        }
+        picture_show_.close(*desk_);
+    }
     palette_override_ = picture_saved_override_;
     picture_saved_override_.reset();
     picture_under_message_ = false;
-    if (std::exchange(intro_outside_, false)) {
-        full_redraw_ = true;  // the map screen outside the picture's area was overwritten
-    }
     if (picture_music_) {
         audio_->restore_music();  // 2767:0bb9
         picture_music_ = false;
+    }
+}
+
+bool GameApp::restore_outside() {
+    const render::Framebuffer8 saved = std::exchange(outside_saved_, {});
+    const std::vector<std::uint16_t> tags = std::exchange(outside_saved_tags_, {});
+    if (saved.size() != canvas_.size() || saved.size().w <= 0) {
+        OA4_LOG_DEBUG("app", "picture: canvas {}x{} changed since the cover ({}x{}); the map screen is drawn anew",
+                      canvas_.width(), canvas_.height(), saved.width(), saved.height());
+        return false;
+    }
+    const render::Rect a = outside_area_;
+    const bool with_tags = hd_on_ && layers_.size() == canvas_.size() && tags.size() == saved.pixels().size();
+    for (std::int32_t y = 0; y < canvas_.height(); ++y) {
+        const std::span<const std::uint8_t> from = saved.row(y);
+        const std::span<std::uint8_t> to = canvas_.row(y);
+        const bool inside = y >= a.y && y < a.y + a.h;
+        const auto copy = [&](std::int32_t x0, std::int32_t x1) {
+            if (x1 <= x0) {
+                return;
+            }
+            std::copy(from.begin() + x0, from.begin() + x1, to.begin() + x0);
+            if (with_tags) {
+                const auto first = tags.begin() + static_cast<std::ptrdiff_t>(y) * canvas_.width() + x0;
+                std::copy(first, first + (x1 - x0), layers_.row_from(x0, y).begin());
+            }
+        };
+        if (inside) {
+            copy(0, std::clamp(a.x, 0, canvas_.width()));
+            copy(std::clamp(a.x + a.w, 0, canvas_.width()), canvas_.width());
+        } else {
+            copy(0, canvas_.width());
+        }
+    }
+    if (with_tags) {
+        layers_.mark_dirty({0, 0, canvas_.width(), canvas_.height()});
+    }
+    return true;
+}
+
+void GameApp::redraw_after_picture() {
+    // A wider canvas: the cover outside the picture's area has to go before anything opens over the map screen again.
+    // Deferred to the next frame, the redraw painted over the message box of news step 5, whose saved background was
+    // the black cover: the box showed black and closing it left a black bar (#121).
+    if (full_redraw_ && screen_ == Screen::map && desk_) {
+        draw_full_map_screen();
     }
 }
 

@@ -359,6 +359,11 @@ private:
     // animation without frames (logged).
     ui::PictureShow::Animation news_animation_options(const std::string& file);
     void close_picture_show();
+    // Puts the canvas outside the picture's area back as cover_outside found it; false when the canvas changed size
+    // meanwhile (then the map screen is drawn anew).
+    bool restore_outside();
+    // After a picture show closed on the map screen: a full redraw it asked for, at once (#121).
+    void redraw_after_picture();
     // Widescreen: a full-screen picture (intro: title edge rules; news: black) outside its area (see intro_outside_).
     void cover_outside(const formats::IndexedImage& image, const PaletteChoice& palette, bool intro);
     // News event n: its picture show and the secretary's message (city-and-market.md 6.8). `remap` = the portrait
@@ -580,6 +585,11 @@ private:
     // Widescreen: the intro and news pictures cover the whole screen in the original, so the canvas outside their
     // 640x480 area shows the title edge rules (intro) or black (news) and the picture's palette, not the dimmed map.
     bool intro_outside_ = false;
+    // The canvas (and HD layer tags) as it was before that cover, put back outside the picture's area when the show
+    // closes (#121): the map screen, open windows and tool marks return exactly as they were.
+    render::Framebuffer8 outside_saved_;
+    std::vector<std::uint16_t> outside_saved_tags_;
+    render::Rect outside_area_{};
     // DS:0x255A after the program start: the first new game shows the intro and news 0x38; until then a loaded game
     // runs without the 1 April annual report (economy.md 12, 7).
     bool intro_pending_ = true;

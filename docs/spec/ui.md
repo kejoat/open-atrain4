@@ -455,8 +455,12 @@ all: title, fade to black, then the map screen is built in front of the player (
 drawn row by row, the bottom bar last). **Remake, widescreen:** while the intro or a news picture is up, the whole canvas
 uses the picture's palette and the area outside the centred 640 × 480 picture shows, for the intro, the title edge fill
 (`render::fill_canvas_outside`, same mapping as the window bars of 5 at the canvas's pixel size; black with *Titelrand
-füllen* off) and, for news pictures, black (their own edges are black); the map screen is redrawn when the picture
-closes. Classic (canvas = 640 × 480) is unchanged.
+füllen* off) and, for news pictures, black (their own edges are black). The canvas outside the picture is saved before
+it is covered and put back (pixels and HD layer tags) when the picture closes, before the secretary's message box of
+step 5 opens, so the map screen, open windows (a tool window and its marks on the map) and the box come back exactly as
+they were (issue #121: a deferred redraw painted over the box, which showed black and left a black bar when closed;
+pixel test against a run that shows the message without a picture, closed by a left and a right click). Classic
+(canvas = 640 × 480) is unchanged.
 
 ### 3.2 Animated news (`2767:08ae` video path, `2767:03b6`) **[new 2026-12-06]** *(code; verified in DOSBox: order, two waits, Esc, timing at four cycle settings, pixel-exact last frames of `RE_006`, `RE_013` (FLI, sound off) and `RE_132` (270 × 200))*
 
