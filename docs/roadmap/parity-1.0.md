@@ -81,7 +81,7 @@ player sees or gets:
 |---|---|---|---|
 | Project train after the player removes a tunnel part of a Super Project line | super-projects.md 11 | the project train | **Blocker** as part of B14 (#221) |
 | Signedness of window 75's rows | ui.md 12 | wrong sign of very large values | closed (#225): unsigned rows, unsigned totals of 74, 75, 77 (oracle) |
-| BAULAND counts also feed the Filialen LAND numbers | city-and-market.md 2 | display (both windows already use `land_counts`) | Should (#225) |
+| BAULAND counts also feed the Filialen LAND numbers | city-and-market.md 2 | display (both windows already use `land_counts`) | closed (#225): window 79 calls `1177:3630` (oracle) |
 | Music triggers other than the season change (B6) | ui.md 18.2 | which track plays | Should (#201) |
 | A click on a tower row's figure steps its storeys (office tool) | ui.md 16 | build UI only | Accepted (matches captures) |
 | `DIALH` / `DIALF` = male / female voice texts | texts.md | wrong voice set | Accepted (both files load) |

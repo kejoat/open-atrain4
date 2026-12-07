@@ -424,8 +424,9 @@ directly.
 - Buying and selling land is the land tool 19 ([`transport.md`](transport.md) 3.8.5f): a rectangle of cells at the
   start cell's level, priced 2·`land_price(x, y, 1, 1)` per counted cell, ×5/4; it books into cash and the land assets
   `DS:0x1180` directly. The YOURS/OPEN counters of the real-estate window (`3c1f`) are not described.
-- **BAULAND counts EIGEN / OFFEN / HÜGEL / AGRAR** (`land_overview` `1177:3630`, window 49 and, *hypothesis*, the
-  Filialen LAND numbers) *(code; start values verified: oracle + capture)*: **EIGEN is not "land owned"**. The routine
+- **BAULAND counts EIGEN / OFFEN / HÜGEL / AGRAR** (`land_overview` `1177:3630`, window 49 and the Filialen LAND
+  numbers: window 79's hook calls it at `5388:0cd9` with `DS:0x1628` and prints the four words, **verified: oracle,
+  #225**) *(code; start values verified: oracle + capture)*: **EIGEN is not "land owned"**. The routine
   scans the 128 x 128 cells row by row and puts each in one category: corners not all equal = HÜGEL; a track/road piece
   at the ground level (`1f6e:0536` ≠ 0xFF), sprite 0x01 (own land) or 0x05 = EIGEN; sprite 0xB3 = AGRAR; sprite 0x00,
   0x04, 0xB8 or 0xE0…0xF8 with sprite mod 8 > 5 = OFFEN; **any other cell (houses 0xBC / 0xBD, towers, business
