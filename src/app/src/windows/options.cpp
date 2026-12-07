@@ -40,7 +40,7 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
-constexpr int kExtraSections = 17;  // the last two (build over, super-project build over) change rules
+constexpr int kExtraSections = 18;  // build over and super-project build over change rules; the last: better menus
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 // The last row of the content holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
 // settings_changed() hands them to the sound board and saves): a caption, then a - button, the value and a + button,
@@ -394,8 +394,11 @@ private:
             case 15:
                 x.build_over = left;
                 break;
-            default:
+            case 16:
                 x.sp_build_over = left;
+                break;
+            default:
+                x.better_menus = left;
                 break;
         }
     }
@@ -446,6 +449,7 @@ private:
             {Text::news_animations, s.news_videos, Text::on, Text::off},
             {Text::build_over, e.build_over, Text::on, Text::off},
             {Text::sp_build_over, e.sp_build_over, Text::on, Text::off},
+            {Text::better_menus, e.better_menus, Text::on, Text::off},
         }};
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
         // Volumes: caption, then - / value / + in one row (the value is a bar, not a button).

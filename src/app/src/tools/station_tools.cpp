@@ -45,6 +45,17 @@ public:
     explicit StationToolWindow(const WindowEntry& entry) : MapToolWindow(entry) { set_price_box_y(kPriceBoxY); }
 
 protected:
+    [[nodiscard]] bool placeable() const noexcept override { return true; }
+
+    // #115: R / Shift+R step through the four orientations (the icons).
+    bool cycle_variant(WindowContext& ctx, int dir) override {
+        type_of(bus()) = (type_of(bus()) + dir + kTypes) % kTypes;
+        OA4_LOG_DEBUG("app", "station tool {}: type {} by key", tool(), type_of(bus()));
+        draw_state(ctx);
+        on_cursor(ctx, cursor_cell());
+        return true;
+    }
+
     void draw_state(WindowContext& ctx) override {
         mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
         mark_buttons(ctx, static_cast<std::uint16_t>(kFirstIcon + type_of(bus())), kFirstIconEntry,
@@ -115,17 +126,17 @@ private:
     }
 
     // The price field; nullopt = a refused position: the field with a dash in its last cell (capture tools/04).
-    static void draw_price(WindowContext& ctx, std::optional<std::int32_t> price) {
+    void draw_price(WindowContext& ctx, std::optional<std::int32_t> price) const {
         ui::Desktop& desk = ctx.desktop();
         const formats::BitmapFont* font = desk.resources().fonts.asc16l;
         if (font == nullptr) {
             return;
         }
         const ui::CursorPause pause(desk);
-        ui::draw_number(desk.canvas(), *font, price.value_or(0), kPriceX, kPriceY, kPriceWidth,
+        ui::draw_number(desk.canvas(), *font, price.value_or(0), kPriceX + dx(), kPriceY, kPriceWidth,
                         ui::number_format::box_signed);
         if (!price) {
-            desk.canvas().glyph_inverse(*font, static_cast<std::uint8_t>('-'), kPriceX, kPriceY,
+            desk.canvas().glyph_inverse(*font, static_cast<std::uint8_t>('-'), kPriceX + dx(), kPriceY,
                                         ui::kNumberBoxBackground, 14, ui::kNumberBoxForeground);
         }
     }

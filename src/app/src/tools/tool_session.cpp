@@ -118,12 +118,46 @@ std::uint8_t& tool_mode(int k) noexcept {
     return modes[static_cast<std::size_t>(std::clamp(k, 0, kToolCount - 1))];
 }
 
+std::int32_t better_menus_x(std::int32_t menu_right, std::int32_t width, std::int32_t height, render::Size screen,
+                            const render::Rect& view) noexcept {
+    const std::int32_t x = menu_right + kMenuGap;
+    if (x <= kToolWindowAt.x || x + width > screen.w || kToolWindowAt.y + height > screen.h ||
+        x + width + kMinMapWidth > view.x + view.w) {
+        return kToolWindowAt.x;
+    }
+    return x;
+}
+
+render::Size MapToolWindow::window_size(WindowContext& ctx) const {
+    const formats::A4Fmt* fmt = ctx.desktop().resources().fmt;
+    if (fmt == nullptr) {
+        return {};
+    }
+    try {
+        const formats::FmtWindow& w = fmt->window(static_cast<std::size_t>(window_id_));
+        return {static_cast<std::int32_t>(w.width), static_cast<std::int32_t>(w.height)};
+    } catch (const std::exception& e) {
+        OA4_LOG_WARN("app", "tool {}: window {} has no size ({})", tool_, window_id_, e.what());
+        return {};
+    }
+}
+
 MapToolWindow::MapToolWindow(const WindowEntry& entry) noexcept
     : tool_(static_cast<int>(entry.event) - 0x100), window_id_(static_cast<std::uint32_t>(entry.fmt_id)) {}
 
 Step MapToolWindow::open(WindowContext& ctx) {
     OA4_LOG_SCOPE("MapToolWindow::open", "tool={} window={}", tool_, window_id_);
-    // Window k + 30 at (16, 16) with absolute hit boxes (16.1 step 3): the hit offset stays (0, 0).
+    // Window k + 30 at (16, 16) with absolute hit boxes (16.1 step 3): the hit offset stays (0, 0). With better menus
+    // (#114) a window that can move opens right of the left menu, when it fits there.
+    dx_ = 0;
+    if (placeable() && ctx.better_menus()) {
+        const render::Size size = window_size(ctx);
+        dx_ = better_menus_x(ctx.menu_right(), size.w, size.h, ctx.desktop().canvas().framebuffer().size(),
+                             ctx.map_view_rect()) -
+              kToolWindowAt.x;
+        OA4_LOG_DEBUG("app", "tool {}: better menus: menu edge {}, window {} x {} -> dx {}", tool_, ctx.menu_right(),
+                      size.w, size.h, dx_);
+    }
     try {
         window_rect_ = draw_window(ctx).rect;
     } catch (const std::exception& e) {
@@ -149,6 +183,13 @@ Step MapToolWindow::open(WindowContext& ctx) {
 }
 
 Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
+    if ((code == 'r' || code == 'R') && ctx.modern_ui()) {
+        // #115: R / Shift+R cycle the variants (no key of the original; the ghost follows at once).
+        if (!pressed_ && !button_held_ && cycle_variant(ctx, code == 'R' ? -1 : 1)) {
+            OA4_LOG_DEBUG("app", "tool {}: variant cycled {}", tool_, code == 'R' ? -1 : 1);
+        }
+        return Step::keep;
+    }
     if (code == kMapEvent) {
         if (pressed_) {
             return Step::keep;  // held mode repeats the event while the button is down
@@ -653,8 +694,8 @@ void MapToolWindow::show_price(WindowContext& ctx, std::int32_t value, std::int3
         return;
     }
     const ui::CursorPause pause(ctx.desktop());
-    ui::draw_number(ctx.desktop().canvas(), *font, value, price_x_, kToolWindowAt.y + price_box_y_ + price_dy_, width,
-                    ui::number_format::box);
+    ui::draw_number(ctx.desktop().canvas(), *font, value, price_x_ + dx_, kToolWindowAt.y + price_box_y_ + price_dy_,
+                    width, ui::number_format::box);
 }
 
 void MapToolWindow::show_price_dash(WindowContext& ctx) {
@@ -662,7 +703,7 @@ void MapToolWindow::show_price_dash(WindowContext& ctx) {
     if (font == nullptr || price_box_y_ < 0) {
         return;
     }
-    constexpr std::int32_t kDashCell = 0x68;
+    const std::int32_t kDashCell = 0x68 + dx_;
     constexpr std::int32_t kDashCells = 10;
     ui::Desktop& desk = ctx.desktop();
     const ui::CursorPause pause(desk);

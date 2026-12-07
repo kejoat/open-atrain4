@@ -62,7 +62,7 @@ void BuildToolWindow::show_price_or_dash(WindowContext& ctx, std::optional<std::
     // 11 cells of the number field: blank, the last one a dash (454e:22f8 area, hypothesis for the glyph).
     for (std::int32_t i = 0; i < 11; ++i) {
         ctx.desktop().canvas().glyph_inverse(*font, static_cast<std::uint8_t>(i == 0 ? '-' : ' '),
-                                             kPriceLastCell - 8 * i, kToolWindowAt.y + price_y_ + cell_dy_,
+                                             kPriceLastCell + dx() - 8 * i, kToolWindowAt.y + price_y_ + cell_dy_,
                                              ui::kNumberBoxBackground, 14, ui::kNumberBoxForeground);
     }
 }
@@ -162,6 +162,21 @@ public:
     explicit BuildingToolWindow(const WindowEntry& entry) : BuildToolWindow(entry) {}
 
 protected:
+    [[nodiscard]] bool placeable() const noexcept override { return true; }
+
+    // #115: R / Shift+R step through the tool's variants (the icons; the office tower's rows).
+    bool cycle_variant(WindowContext& ctx, int dir) override {
+        const int count = variant_count(tool());
+        if (count <= 1) {
+            return false;
+        }
+        variant_of(tool()) = (variant_of(tool()) + dir + count) % count;
+        OA4_LOG_DEBUG("app", "building tool {}: variant {} by key", tool(), variant_of(tool()));
+        draw_state(ctx);
+        on_cursor(ctx, cursor_cell());
+        return true;
+    }
+
     void draw_state(WindowContext& ctx) override {
         locate_price_box(ctx);
         // Hook 1822:0d9a (2282:1618, 2282:166e): mode buttons, the variant icon / storey rows, the group buttons.
@@ -265,7 +280,7 @@ private:
                 ui::builtin_picture_cells(60 + entry, [&](std::size_t i) {
                     return world::dgroup_u8(win, 0x0215 + static_cast<std::uint32_t>(i)).value_or(0);
                 });
-            const render::Rect box{kToolWindowAt.x + word(box_ds), kToolWindowAt.y + word(box_ds + 2), word(box_ds + 4),
+            const render::Rect box{origin().x + word(box_ds), origin().y + word(box_ds + 2), word(box_ds + 4),
                                    word(box_ds + 6)};
             pictures->draw(ctx.desktop().canvas(), &kRowKeys.at(static_cast<std::size_t>(entry)),
                            ui::kGridPictureBase + 60 + entry, word(shift_ds), word(shift_ds + 2), cells, box);
@@ -314,11 +329,11 @@ private:
         ui::Canvas& canvas = ctx.desktop().canvas();
         const auto field = [&](std::int32_t value, std::int32_t y) {
             const std::string cells = ui::number_cells(value, 2, ui::number_format::count);
-            canvas.glyph_inverse(*font, '`', 0x70, y, ui::colour::grey, 14, ui::colour::black);
+            canvas.glyph_inverse(*font, '`', 0x70 + dx(), y, ui::colour::grey, 14, ui::colour::black);
             for (std::int32_t i = 0; i < std::max<std::int32_t>(2, static_cast<std::int32_t>(cells.size())); ++i) {
                 const auto at = static_cast<std::size_t>(i);
                 const char ch = at < cells.size() ? cells[cells.size() - 1 - at] : ' ';
-                canvas.glyph_inverse(*font, static_cast<std::uint8_t>(ch), 0x68 - 8 * i, y, ui::colour::grey, 14,
+                canvas.glyph_inverse(*font, static_cast<std::uint8_t>(ch), 0x68 + dx() - 8 * i, y, ui::colour::grey, 14,
                                      ui::colour::black);
             }
         };

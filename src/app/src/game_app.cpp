@@ -221,6 +221,24 @@ public:
     [[nodiscard]] bool boerse_refresh() override { return app_.settings_.extras.boerse_refresh; }
     [[nodiscard]] bool demolish_tool() override { return !app_.settings_.extras.classic_canvas; }
     [[nodiscard]] bool modern_rules() override { return !app_.settings_.extras.classic_canvas; }
+    [[nodiscard]] bool better_menus() override {
+        return app_.settings_.extras.better_menus && !app_.settings_.extras.classic_canvas &&
+               app_.screen_ == Screen::map;
+    }
+    [[nodiscard]] bool modern_ui() override { return !app_.settings_.extras.classic_canvas; }
+    [[nodiscard]] std::int32_t menu_right() override { return app_.left_menu_right(); }
+    void menu_tables(std::vector<const ui::HitTable*>& out) override {
+        app_.left_menu_hits_ =
+            ui::left_panel_hits(app_.layout_, app_.settings_.quick_menu, app_.settings_.extras.full_system_button,
+                                !app_.settings_.extras.classic_canvas);
+        out.push_back(&app_.left_menu_hits_);
+    }
+    void menu_click(std::uint16_t code) override {
+        app_.note_left_panel_event(code);
+        if (!app_.game_windows_.offer(*this, code)) {
+            app_.dispatch(code);
+        }
+    }
     std::optional<render::MapViewport> map_viewport() override {
         if (app_.screen_ != Screen::map) {
             return std::nullopt;
@@ -3042,6 +3060,24 @@ void GameApp::note_left_panel_event(std::uint16_t c) {
     if (!settings_.quick_menu && (c == code::build || c == code::project)) {
         lower_project_ = c == code::project;
     }
+}
+
+std::int32_t GameApp::left_menu_right() const {
+    std::int32_t right = ui::kLeftPanelWidth;
+    if (!desk_ || settings_.quick_menu || desk_->resources().pictures == nullptr) {
+        return right;
+    }
+    const std::array<std::pair<std::string_view, const char*>, 3> menus{
+        {{"submenu_trains", "MENUC1B.256"}, {"submenu_build", "MENUC3B.256"}, {"submenu_project", "MENUC4B.256"}}};
+    for (const auto& [window, picture] : menus) {
+        if (!game_windows_.contains(window)) {
+            continue;
+        }
+        if (const formats::IndexedImage* image = desk_->resources().pictures->picture(picture)) {
+            right = std::max(right, static_cast<std::int32_t>(image->width));
+        }
+    }
+    return right;
 }
 
 void GameApp::apply_quick_menu() {

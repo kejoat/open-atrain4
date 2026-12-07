@@ -166,6 +166,9 @@ PollResult InputRouter::poll(const PollArgs& args) {
         } else if (plain && k.key == Key::backspace) {
             result.code = event::backspace;
             return result;
+        } else if (k.key == Key::character && k.ch == 'r' && (k.shift_left || k.shift_right) && !k.ctrl && !k.alt) {
+            result.code = 'R';  // Shift+R: the tools' variant key backwards (#115); text input upper-cases anyway
+            return result;
         } else if (plain && k.key == Key::character) {
             const auto c = static_cast<std::uint8_t>(k.ch);
             if (c >= 0x20 && c <= 0x7A) {

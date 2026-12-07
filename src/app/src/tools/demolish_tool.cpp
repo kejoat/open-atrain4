@@ -49,8 +49,10 @@ protected:
                                         .records = {record('D', {6, 9, 99, 20}, text(Text::demolish, ctx.language())),
                                                     record('D', {6, kPriceY, 99, 20}, "")}};
         set_price_box(kPriceY);
-        return draw_fmt(ctx, window, kToolWindowAt);
+        return draw_fmt(ctx, window, origin());
     }
+    [[nodiscard]] bool placeable() const noexcept override { return true; }
+    [[nodiscard]] render::Size window_size(WindowContext& /*ctx*/) const override { return {kWidth, kHeight}; }
 
     void draw_state(WindowContext& ctx) override { show_price_or_dash(ctx, std::nullopt); }
 

@@ -98,6 +98,8 @@ public:
     }
 
 protected:
+    [[nodiscard]] bool placeable() const noexcept override { return true; }
+
     void draw_state(WindowContext& ctx) override {
         // Hook 454e:21c2: mode buttons, variant icons, the slope price.
         mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);

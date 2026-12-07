@@ -28,6 +28,9 @@
 #include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/transport/tables.hpp"
+#include "oa4/ui/input.hpp"
+#include "oa4/ui/map_frame.hpp"
+#include "oa4/ui/map_layout.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
@@ -156,8 +159,8 @@ void paint_cells(render::Framebuffer8& fb, const world::MapData& map, const rend
 
 class ToolContext final : public app::WindowContext {
 public:
-    ToolContext()
-        : l16(make_font(16, "", "0123456789,-")), f8(make_font(8, "")), fmt(tool_fmt()), fb({640, 480}, kMapFill) {
+    explicit ToolContext(render::Size canvas = {640, 480})
+        : l16(make_font(16, "", "0123456789,-")), f8(make_font(8, "")), fmt(tool_fmt()), fb(canvas, kMapFill) {
         ui::UiResources res{.fmt = &fmt, .fonts = {&l16, &l16, &f8, &f8}};
         desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
         desk->hide_cursor();
@@ -174,6 +177,19 @@ public:
     [[nodiscard]] const sim::city::City* city_model() override { return &world.c; }
     [[nodiscard]] bool build_over_held() override { return build_over; }
     bool build_over = false;  // the Optionen extra is on and Shift is held
+    // Better menus (#114): the menu's right edge and one menu cell (a hit box over the left strip, event 0x82).
+    [[nodiscard]] bool better_menus() override { return better; }
+    [[nodiscard]] bool modern_ui() override { return modern; }
+    [[nodiscard]] std::int32_t menu_right() override { return better ? kMenuEdge : 0; }
+    void menu_tables(std::vector<const ui::HitTable*>& out) override { out.push_back(&menu_table); }
+    void menu_click(std::uint16_t code) override { menu_clicks.push_back(code); }
+    static constexpr std::int32_t kMenuEdge = 124;
+    [[nodiscard]] render::Rect map_view_rect() const override { return view; }
+    render::Rect view{32, 16, 448, 432};
+    bool better = false;
+    bool modern = false;
+    ui::HitTable menu_table{ui::make_box(ui::kHitAbsolute, 0x82, 2, 232, 15, 335), ui::HitEntry{}};
+    std::vector<std::uint16_t> menu_clicks;
     cmd::Result check(const cmd::Command& c) override {
         ++checks;
         return cmd::validate(c, target());
@@ -955,4 +971,130 @@ TEST_CASE("demolish tool: the ghost shows what goes in green, a refusal in red",
     CHECK(ink_at_cell(ctx, kGround, kRefusedInk) > 20);
     CHECK(ink_at_cell(ctx, kGround, kOkInk) == 0);
     CHECK(ctx.world.sprite(40, 40) == 0xF0);  // only previews
+}
+
+// --- better menus (#114) and the variant key (#115) ---
+
+namespace {
+
+// The canvases of the three ratios and the Classic 640 x 480 map view's layout on them (ui/map_layout.hpp).
+struct Ratio {
+    const char* name;
+    render::Size canvas;
+};
+constexpr std::array<Ratio, 3> kRatios{{{"4:3", {640, 480}}, {"16:9", {854, 480}}, {"21:9", {1120, 480}}}};
+// Sizes of the windows that may move: the building tools' (112 wide), the tallest and the shortest.
+constexpr std::array<render::Size, 5> kPlaceableSizes{{{112, 276}, {112, 412}, {112, 180}, {112, 62}, {124, 300}}};
+
+}  // namespace
+
+TEST_CASE("better menus: every window x ratio is on screen, clear of the menu and leaves the map its width",
+          "[app][tools][menus][114]") {
+    for (const Ratio& r : kRatios) {
+        const ui::MapScreenLayout layout = ui::compute_map_screen_layout(r.canvas, 3);
+        // The menu: the three toggles and the widest sub-menu (cells to x 122, picture ~124), or the quick strip.
+        const std::int32_t menu_right = ToolContext::kMenuEdge;
+        std::int32_t cells_right = 0;
+        for (const bool quick : {false, true}) {
+            for (const ui::HitEntry& e : ui::left_panel_hits(layout, quick, true, true)) {
+                if (e.kind != ui::kHitEnd) {
+                    cells_right = std::max(cells_right, e.kind >= ui::kHitGridMin ? e.x0 + e.cell_w : e.x2 + 1);
+                }
+            }
+        }
+        for (const render::Size& size : kPlaceableSizes) {
+            INFO(r.name << " window " << size.w << " x " << size.h);
+            const std::int32_t x = app::tools::better_menus_x(menu_right, size.w, size.h, r.canvas, layout.map_view);
+            // On screen in any case.
+            CHECK(x + size.w <= r.canvas.w);
+            CHECK(app::tools::kToolWindowAt.y + size.h <= r.canvas.h);
+            if (x != app::tools::kToolWindowAt.x) {
+                CHECK(x >= menu_right);      // beside the menu, not over it
+                CHECK(x > cells_right - 1);  // no menu hit area is covered
+                CHECK(layout.map_view.x + layout.map_view.w - (x + size.w) >= app::tools::kMinMapWidth);
+            } else {
+                // Fallback: the original position.
+                CHECK(app::tools::better_menus_x(menu_right, 5000, size.h, r.canvas, layout.map_view) == x);
+            }
+        }
+        // The window's own width decides the fallback: one that is too wide stays at the original position.
+        CHECK(app::tools::better_menus_x(menu_right, r.canvas.w, 100, r.canvas, layout.map_view) ==
+              app::tools::kToolWindowAt.x);
+        CHECK(app::tools::better_menus_x(menu_right, 112, 600, r.canvas, layout.map_view) ==
+              app::tools::kToolWindowAt.x);
+        // The ordinary building tool window fits beside the menu on every ratio.
+        CHECK(app::tools::better_menus_x(menu_right, 112, 412, r.canvas, layout.map_view) == menu_right + 4);
+    }
+}
+
+TEST_CASE("better menus: a tool window opens beside the menu and the menu stays clickable",
+          "[app][tools][menus][114]") {
+    ToolContext ctx;
+    ctx.better = true;
+    REQUIRE(ctx.open("tool_hotel"));
+    const std::int32_t dx = ToolContext::kMenuEdge + 4 - 16;
+    // The buttons, marks and the price box moved with the window.
+    ctx.click({kBuild.x + dx, kBuild.y});
+    CHECK(ctx.at(kBuild.x + dx - 40, kBuild.y) == kGreen);
+    ctx.click({icon(2).x + dx, icon(2).y});
+    CHECK(ctx.at(icon(2).x + dx, icon(2).y) == kGreen);
+    CHECK(ctx.at(icon(0).x + dx, icon(0).y) == kGrey);
+    ctx.move({300 + dx, 40});
+    CHECK(ctx.at(111 + dx, kPriceRow) == kInk);  // the dash of the empty price box
+    // Nothing of the old place is drawn on: the menu strip's pixels keep the map colour (the test canvas has no menu).
+    CHECK(ctx.at(30, 100) == kMapFill);
+    // A click on a menu cell closes the window and hands the click to the menu.
+    ctx.click({8, 300});
+    CHECK(ctx.manager.empty());
+    REQUIRE(ctx.menu_clicks.size() == 1);
+    CHECK(ctx.menu_clicks.front() == 0x82);
+    CHECK(ctx.at(icon(2).x + dx, icon(2).y) == kMapFill);  // the window is gone
+}
+
+TEST_CASE("better menus: off, the window stays at (16, 16) and the menu is not polled", "[app][tools][menus][114]") {
+    ToolContext ctx;
+    REQUIRE(ctx.open("tool_hotel"));
+    ctx.click(kBuild);
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
+    ctx.click({8, 300});  // lies under the window at x 16.. only partly; x 8 is outside it
+    CHECK_FALSE(ctx.manager.empty());
+    CHECK(ctx.menu_clicks.empty());
+}
+
+TEST_CASE("better menus: a window that does not fit beside the menu keeps the original position",
+          "[app][tools][menus][114]") {
+    ToolContext ctx;
+    ctx.view = {32, 16, 232, 432};  // so narrow that the map would keep < kMinMapWidth right of the window
+    ctx.better = true;
+    REQUIRE(ctx.open("tool_hotel"));
+    ctx.click(kBuild);
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
+    ctx.click({8, 300});  // no pass-through at the original position
+    CHECK_FALSE(ctx.manager.empty());
+    CHECK(ctx.menu_clicks.empty());
+}
+
+TEST_CASE("variant key: R and Shift+R cycle the variants of the building tool, the marks follow",
+          "[app][tools][variant][115]") {
+    ToolContext ctx;
+    ctx.modern = true;
+    REQUIRE(ctx.open("tool_hotel"));
+    ctx.click(icon(0));
+    const auto key = [&](bool shift) {
+        ctx.desk->input().key(ui::KeyInput{.key = ui::Key::character, .ch = 'r', .shift_left = shift});
+        ctx.run();
+    };
+    key(false);
+    CHECK(ctx.at(icon(1).x, icon(1).y) == kGreen);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGrey);
+    key(true);
+    key(true);  // back to 0, then around to the last of the nine
+    CHECK(ctx.at(icon(8).x, icon(8).y) == kGreen);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGrey);
+    key(false);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGreen);
+    // Classic canvas: the key does nothing.
+    ctx.modern = false;
+    key(false);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGreen);
 }

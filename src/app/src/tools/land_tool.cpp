@@ -69,6 +69,8 @@ public:
     explicit LandToolWindow(const WindowEntry& entry) : BuildToolWindow(entry) { set_cell_dy(2); }
 
 protected:
+    [[nodiscard]] bool placeable() const noexcept override { return true; }
+
     void draw_state(WindowContext& ctx) override {
         locate_price_box(ctx);
         mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
@@ -189,7 +191,7 @@ private:
         const ui::CursorPause pause(ctx.desktop());
         const std::array<int, 4> counts{o.own, o.open, o.hills, o.farmland};
         for (std::size_t i = 0; i < counts.size(); ++i) {
-            ui::draw_number(ctx.desktop().canvas(), *font, counts[i], kCountX,
+            ui::draw_number(ctx.desktop().canvas(), *font, counts[i], kCountX + dx(),
                             kCountY + 19 * static_cast<std::int32_t>(i), kCountWidth, ui::number_format::count);
         }
     }

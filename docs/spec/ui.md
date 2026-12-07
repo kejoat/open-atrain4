@@ -1608,6 +1608,19 @@ Event 0x100 + k (k = 0…26, from the sub-menus of section 9) runs one tool sess
    the right-panel handler `3df6:13c4` keeps running (scrolling with the pad works during a tool).
 6. The tool's handler (table `2142:064a`, transport.md 3.8.1) gets the event: 0x3E8 / 0x3E9 set the mode byte
    `DS:0x1002 + k` (0 build / place, 1 remove), other ids are the tool's own buttons, 0xA0 is a map click.
+**Remake, Modern only (issues #114, #115)**: *BETTER MENUS* (Optionen, `Extras::better_menus`, `WindowContext::better_menus()`):
+a tool window that can move (the track, station / bus stop, building, land and demolish tools, windows of 112 x 62..412)
+is drawn at x = right edge of the open left menu + 4 instead of 16 (`MapToolWindow::open`, `better_menus_x`): the
+edge is the widest open sub-menu picture (MENUC1B / C3B / C4B), else the 32-px panel or SYMBOLLEISTE strip. Every
+absolute coordinate of those windows follows the shift (`dx()`). It falls back to the original position (16, 16)
+when the window would leave the screen or the map view would keep less than 160 px right of it; the vehicle,
+schedule and super-project windows (wide, many literal coordinates) always stay at (16, 16). A window beside the
+menu polls the menu's cells with its own boxes (`GameWindow::passes_menu_clicks`, `WindowManager::update`): a click
+on a menu entry closes the tool window and acts like a click on the map screen (`WindowContext::menu_click`), so a
+sub-menu toggle or another tool opens at once. At the original position the menu is covered and not polled. The map
+pick area stays right of the window (16.1 step 1), so nothing changes for the drag-line rules. *Variant key*: R /
+Shift+R (code 'r' / 'R' of the poll; free in the original) step the selection of the open building, station and bus
+stop tool through its icons (forward / backward, wrapping); the green mark moves and the ghost updates at once.
 7. Esc (0x1B, also a right click) ends the session: cursor erased, tools 1 / 6 apply the reversal marks (`42b4:07e2`),
    window k + 30 closed (`1822:11fe`), the right panel redrawn (`3df6:04ee`), event cleared.
 
@@ -2078,7 +2091,7 @@ session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
 of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
-the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: seventeen on/off
+the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: eighteen on/off
 sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language,
 smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS
 (P3; slopes open a blocking end piece, transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the
@@ -2091,7 +2104,8 @@ screen stays as if the player had skipped the video; Classic plays them whatever
 ENTERING.MUX is the last video of the start list, so the switch covers it), NACHRICHTENFILME / NEWS ANIMATIONS (the
 original's `/NV` as a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays
 them) and last the two rule-changing options ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and
-PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12; both off by default). The last row of the content
+PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12; both off by default); the last section is BESSERE MENÜS /
+BETTER MENUS (16.1, issue #114; on by default, off with the Classic canvas). The last row of the content
 (y 209 + 37 x rows = 542) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
 VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+`; it scrolls with the rest. The content is 408 x
 (volume row + 33 + 11) = 586 rows. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10; keys

@@ -157,6 +157,20 @@ public:
     [[nodiscard]] virtual bool demolish_tool() { return false; }
     // A Modern run (not Classic): the remake's own construction rules and their explanations (#134, #141, #142).
     [[nodiscard]] virtual bool modern_rules() { return false; }
+    // Better menus (#114, Modern only; off in test fakes): the Optionen row BESSERE MENÜS is on. Tool windows open
+    // beside the open left menu, and the menu stays clickable while a tool window is open.
+    [[nodiscard]] virtual bool better_menus() { return false; }
+    // Modern canvas (not Classic): the remake's keyboard extras of the tools (R cycles the variants, #115).
+    [[nodiscard]] virtual bool modern_ui() { return false; }
+    // Right edge (canvas x) of the left menu as drawn now: the open sub-menus' pictures, else the panel or the
+    // SYMBOLLEISTE strip. 0 in test fakes (no menu).
+    [[nodiscard]] virtual std::int32_t menu_right() { return 0; }
+    // Appends the hit tables of the left menu's own strip (the three toggles, or the SYMBOLLEISTE cells); the open
+    // sub-menus' tables come from the window manager.
+    virtual void menu_tables(std::vector<const ui::HitTable*>& /*out*/) {}
+    // A click on a left menu entry while a tool window was open (that window is closed already): handled like a click
+    // on the map screen (toggle a sub-menu, open the tool).
+    virtual void menu_click(std::uint16_t /*code*/) {}
     // The executable's tables (satellite colours of the Spielinfo maps); null without them.
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
     // The screen palette as shown now (the file and bank of the date and hour, or a window's own); null without game
@@ -301,6 +315,9 @@ public:
     [[nodiscard]] virtual bool captures_escape() const noexcept { return false; }
     // Poll mode: true = report on press (dialogs), false = report while held (map tools, ui.md 16.1).
     [[nodiscard]] virtual bool report_on_press() const noexcept { return true; }
+    // Better menus (#114): the left menu's cells are polled together with this window's own boxes, and a click on one
+    // closes the window and acts on the menu. Only a window that stands clear of the menu (beside it) may say so.
+    [[nodiscard]] virtual bool passes_menu_clicks() const noexcept { return false; }
     // The window leaves the map view less room while it is open (ui.md 12-14).
     [[nodiscard]] virtual bool shrinks_map_view() const noexcept { return false; }
     // Rows the window takes off the bottom of the map view (6a1a:4B24 = 448 - rows; the Umsatz bar: 32 / 96 / 144 by

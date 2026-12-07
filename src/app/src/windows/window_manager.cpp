@@ -140,11 +140,30 @@ void WindowManager::update(WindowContext& ctx) {
     for (const ui::HitTable& t : window->hit_tables()) {
         tables.push_back(&t);
     }
+    // Better menus (#114): the left menu stays live under a tool window that stands beside it.
+    std::vector<const ui::HitTable*> menu;
+    if (window->passes_menu_clicks() && ctx.better_menus()) {
+        collect_menu_tables(menu);
+        ctx.menu_tables(menu);
+        tables.insert(tables.end(), menu.begin(), menu.end());
+    }
     const render::Point offset = window->hit_offset();
     const ui::PollResult r = ctx.desktop().poll(
         {.dx = offset.x, .dy = offset.y, .report_on_press = window->report_on_press(), .tables = tables});
     if (r.code == 0) {
         return;
+    }
+    if (!menu.empty() && !wait_release && r.code != ui::event::escape) {
+        const bool own =
+            std::ranges::any_of(window->hit_tables(), [&](const ui::HitTable& t) { return table_reports(t, r.code); });
+        const bool menu_cell =
+            std::ranges::any_of(menu, [&](const ui::HitTable* t) { return table_reports(*t, r.code); });
+        if (!own && menu_cell) {
+            OA4_LOG_DEBUG("app", "window '{}': menu click {:#x} closes it", open_[top - 1].entry->name, r.code);
+            close_at(ctx, top - 1);
+            ctx.menu_click(r.code);
+            return;
+        }
     }
     if (wait_release && r.code != ui::event::escape) {
         return;  // held-mode entries would otherwise report the opening click (a tool picture under the cursor)
@@ -180,6 +199,16 @@ bool WindowManager::wheel(WindowContext& ctx, int notches, render::Point at) {
 void WindowManager::collect_tables(std::vector<const ui::HitTable*>& out) const {
     for (const Open& o : open_) {
         if (!o.window->modal()) {
+            for (const ui::HitTable& t : o.window->hit_tables()) {
+                out.push_back(&t);
+            }
+        }
+    }
+}
+
+void WindowManager::collect_menu_tables(std::vector<const ui::HitTable*>& out) const {
+    for (const Open& o : open_) {
+        if (!o.window->modal() && o.entry->trigger == Trigger::left_panel) {
             for (const ui::HitTable& t : o.window->hit_tables()) {
                 out.push_back(&t);
             }

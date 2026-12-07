@@ -20,6 +20,16 @@
 namespace oa4::app::tools {
 
 inline constexpr render::Point kToolWindowAt{16, 16};
+// Better menus (#114): a window shifted beside the open left menu keeps this gap to it, and the map view keeps at least
+// this much width right of it; otherwise the window stays at the original position.
+inline constexpr std::int32_t kMenuGap = 4;
+inline constexpr std::int32_t kMinMapWidth = 160;
+
+// Where better menus put a tool window of `width` x `height` (>= kToolWindowAt.x, never left of it): the x right of
+// the menu (`menu_right`, canvas x of its right edge), or kToolWindowAt.x when it does not fit on the screen with
+// kMinMapWidth of the map view (`view`) left right of it. Pure, for the layout test.
+[[nodiscard]] std::int32_t better_menus_x(std::int32_t menu_right, std::int32_t width, std::int32_t height,
+                                          render::Size screen, const render::Rect& view) noexcept;
 inline constexpr std::uint16_t kMapEvent = 0xA0;
 inline constexpr std::uint16_t kBuildButton = 0x3E8;   // 1000: VERLEGEN / BAUEN / EINRICHTEN
 inline constexpr std::uint16_t kRemoveButton = 0x3E9;  // 1001: ENTFERNEN
@@ -66,13 +76,25 @@ public:
     void on_poll(WindowContext& ctx) final;
     void close(WindowContext& ctx) override;
     [[nodiscard]] bool report_on_press() const noexcept override { return false; }  // held: map tools (16.1 step 4)
+    // #114: a window shifted beside the menu leaves it clickable.
+    [[nodiscard]] bool passes_menu_clicks() const noexcept override { return dx_ > 0; }
 
     [[nodiscard]] int tool() const noexcept { return tool_; }
     [[nodiscard]] bool remove_mode() const noexcept { return tool_mode(tool_) == 1; }
 
 protected:
-    // Draws the tool window at kToolWindowAt (16, 16): A4.FMT window k + 30; the remake's own tools build theirs.
-    virtual ui::DrawnWindow draw_window(WindowContext& ctx) { return draw_fmt(ctx, window_id_, kToolWindowAt); }
+    // Draws the tool window at origin() (16 + dx, 16): A4.FMT window k + 30; the remake's own tools build theirs.
+    virtual ui::DrawnWindow draw_window(WindowContext& ctx) { return draw_fmt(ctx, window_id_, origin()); }
+    // #114: true for a window whose absolute coordinates all follow dx(); only those may open beside the menu.
+    [[nodiscard]] virtual bool placeable() const noexcept { return false; }
+    // Size of the window before it is drawn (the A4.FMT window's; the remake's own windows override); 0 x 0 unknown.
+    [[nodiscard]] virtual render::Size window_size(WindowContext& ctx) const;
+    // The window's top-left corner and its shift against kToolWindowAt (0 unless opened beside the menu).
+    [[nodiscard]] render::Point origin() const noexcept { return {kToolWindowAt.x + dx_, kToolWindowAt.y}; }
+    [[nodiscard]] std::int32_t dx() const noexcept { return dx_; }
+    // #115 (Modern): R / Shift+R (dir +1 / -1) cycles the variants of the selected item; false = this tool has none.
+    // The tool redraws its marks and the ghost itself.
+    virtual bool cycle_variant(WindowContext& /*ctx*/, int /*dir*/) { return false; }
     // The tool window was just drawn (open), before its first draw_state.
     virtual void on_window_drawn(WindowContext& /*ctx*/) {}
     // The window hook (2.8): marks and price of the tool's current state.
@@ -159,6 +181,7 @@ private:
     int tool_;
     std::uint32_t window_id_;
     render::Rect window_rect_{};
+    std::int32_t dx_ = 0;  // shift of the window beside the left menu (#114)
     std::int32_t price_box_y_ = -1;
     std::int32_t price_x_ = 0x6C;  // 454e:22f8: last cell of the price field
     std::int32_t price_dy_ = 2;

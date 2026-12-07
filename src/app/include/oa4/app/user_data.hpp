@@ -97,6 +97,9 @@ struct Extras {
     // Börse (ui.md 15.1, issue #49): after a buy the offered quantity and WERT / GEBÜHR are redrawn at once, instead
     // of only after choosing another share and back as in the original. Same default rules as above.
     bool boerse_refresh = true;
+    // Better menus (issue #114, Modern only): tool windows open beside the open left menu instead of over it, and the
+    // menu stays clickable while a tool window is open (a click on another entry switches at once). Same default rules.
+    bool better_menus = true;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

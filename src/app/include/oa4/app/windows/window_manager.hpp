@@ -33,6 +33,8 @@ public:
 
     // Non-modal windows: their hit tables, polled with the map screen's (offset 0) ...
     void collect_tables(std::vector<const ui::HitTable*>& out) const;
+    // The tables of the open left sub-menus (non-modal windows opened by the left panel, #114).
+    void collect_menu_tables(std::vector<const ui::HitTable*>& out) const;
     // ... and a code of that poll: true when a non-modal window's table reports it (then it got the event).
     bool offer(WindowContext& ctx, std::uint16_t code);
     // Refresh of every open window.

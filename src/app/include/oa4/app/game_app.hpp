@@ -444,6 +444,8 @@ private:
     void apply_quick_menu();
     // A left-panel event reached the map screen (0x82 / 0x83 set DS:0x0EEE, command_button_dispatch 1177:0580).
     void note_left_panel_event(std::uint16_t code);
+    // Right edge of the left menu as drawn (open sub-menu pictures, else the panel / SYMBOLLEISTE strip, #114).
+    [[nodiscard]] std::int32_t left_menu_right() const;
     // Comfort option Extras::right_click_closes_menu: Esc / a right click on the map screen closes the left sub-menu
     // opened last (issue #34).
     void close_last_submenu();
@@ -590,6 +592,7 @@ private:
     TickPacer pacer_;
     ui::MapScreenLayout layout_{};
     std::vector<ui::HitTable> map_hits_;
+    ui::HitTable left_menu_hits_;  // the left panel's cells while a tool window is open (menu_tables, #114)
     render::Camera camera_{};
     ui::MapScroller scroller_;
     ui::MapZoom zoom_level_{};        // wheel zoom (remake extra): half, full, 2x, 3x; not saved
