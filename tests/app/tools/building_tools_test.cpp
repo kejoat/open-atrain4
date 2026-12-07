@@ -1504,3 +1504,19 @@ TEST_CASE("demolish tool: a 2 x 2 town park goes whole from any cell, outlined a
     }
     CHECK(ctx.world.c.state.demolish_used);
 }
+
+TEST_CASE("building tools: without a modifier an own building is never marked or changed (#197)",
+          "[app][tools][g2c][hover][ghost]") {
+    ToolContext ctx;
+    ctx.hover = true;
+    ctx.ghost = true;
+    own_hotel(ctx);
+    open_hotel(ctx);
+    // No Ctrl, no Shift: the normal placement preview with the build mode's refusal, no removal price.
+    ctx.move(cell_point({40, 40}));
+    CHECK_FALSE(ctx.last.result.ok());
+    CHECK(price_ink_columns(ctx, kPriceRow) == 1);
+    ctx.click(cell_point({40, 40}));  // the refused build click changes nothing
+    CHECK(ctx.world.sprite(40, 40) == 0xF0);
+    CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_hotel"});
+}
