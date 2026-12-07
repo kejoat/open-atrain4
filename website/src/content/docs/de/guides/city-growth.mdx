@@ -127,8 +127,12 @@ Industrie oder Landwirtschaft.
 - **Leg Straßen um das Bahnhofsviertel.** Sie heben die Bodenklasse und damit die Größe dessen, was gebaut wird.
 - **Halte ebenen, freien Boden bei Bahnhöfen frei.** Gleise, Straßen auf dem Feld selbst und Hänge blockieren dort das
   Wachstum.
-- **Verlass die Untergrundansicht vor dem Zeitraffer.** Solange die Karte die Untergrundansicht zeigt, gelten Felder
-  an der Oberfläche als belegt und das Wachstum dort scheitert (eine Eigenheit des Originals).
+- **Verlass die Untergrundansicht vor dem Zeitraffer.** Solange die Karte eine der drei Untergrundebenen zeigt, gilt
+  die leere Luft über jedem Feld an der Oberfläche als belegt: kein Bahnhof und keine Haltestelle auf Bodenhöhe oder
+  darüber baut etwas; der Verfall läuft normal weiter, unterirdische Bahnhöfe graben weiter Passagen und bauen. Die
+  normale Ansicht und die Schnittansichten ab Bodenhöhe sind unbedenklich. Eine Eigenheit des Originals
+  <Status kind="verified" /> (zwei 120-Tage-Läufe desselben Berlin-Spiels unterschieden sich in 701 Feldern), in
+  Klassisch und Modern beibehalten; der Patch „Wachstum ohne Ansicht" schaltet sie ab.
 - **Verlassene Bahnhöfe verfallen langsam.** Ein Ort ohne Verkehr baut weiter, bis sein Potenzial unter 100 liegt,
   ruht dann bis zu etwa 100 Tage und verfällt danach um ein Feld pro Tag. Reiß ihn rechtzeitig ab oder bind ihn wieder
   an.
@@ -146,8 +150,8 @@ herumliegen.
 - **„Wohngebäude und Spenden lassen die Stadt wachsen“** (Handbuch): Der Wachstumsmotor sind nur Bahnhöfe, Fahrgäste
   und Material. Gebäude wirken über die Viertelwerte (Fahrgastaufkommen, Umsatz); einen anderen Weg haben wir nicht
   gefunden.
-- **Wachstum hängt von der Ansicht ab** (siehe Tipps): eine echte Eigenheit des Originals, die unser Remake im
-  Originalmodus beibehält.
+- **Wachstum hängt von der Ansicht ab** (siehe Tipps): eine echte Eigenheit des Originals, die unser Remake beibehält,
+  solange der Patch „Wachstum ohne Ansicht" aus ist.
 - **Am Kartenrand** kann die Suche Felder außerhalb der Karte treffen; dort wird nichts gebaut, die 50 Punkte sind
   trotzdem weg.
 

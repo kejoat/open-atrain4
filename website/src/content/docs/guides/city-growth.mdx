@@ -120,8 +120,12 @@ industry or farming town.
   stations.
 - **Lay roads around the station area.** They raise the land class and with it the size of what gets built.
 - **Keep flat, free ground near stations.** Track, roads on the cell itself, and slopes all block growth there.
-- **Leave the underground view before fast-forwarding.** While the map shows the underground view, surface cells count
-  as occupied and surface growth fails (a quirk of the original).
+- **Leave the underground view before fast-forwarding.** While the map shows one of the three underground levels, the
+  empty air above every surface cell counts as occupied, so no station or bus stop at ground level or above builds
+  anything; decline goes on as usual, and underground stations still dig passages and build. The normal view and the
+  cut views of the ground level and above are all fine. A quirk of the original <Status kind="verified" /> (two
+  120-day runs of the same Berlin game differed in 701 cells), kept in Classic and Modern; the patch "Growth ignores
+  view" switches it off.
 - **Abandoned stations rot slowly.** A site that loses its traffic keeps building until its potential is below 100,
   idles for up to about 100 days, then declines one cell per day. Remove or reconnect it in time.
 
@@ -136,8 +140,8 @@ there are bricks lying around.
   growth code. A large station seems to help only through the extra passengers it can handle. <Status kind="hypothesis" />
 - **"Residences and donations make the city grow"** (manual): the growth engine is only stations, passengers and
   material. Buildings act through the district scores (demand, turnover); we found no other path.
-- **Growth depends on the view mode** (see the tips): a real quirk of the original, kept in our remake's vanilla
-  mode.
+- **Growth depends on the view mode** (see the tips): a real quirk of the original, kept in our remake unless the
+  patch "Growth ignores view" is on.
 - **Near the map edge** the search can look at cells outside the map; nothing is built there, but the 50 points are
   still spent.
 

@@ -203,6 +203,44 @@ TEST_CASE("growth step: bare lot -> small houses with one material unit", "[sim]
     CHECK(f.rng.state() == rep.state());
 }
 
+TEST_CASE("underground view: surface sites stop growing, decline goes on (#233, quirk 1.11.6)", "[sim][city]") {
+    // The original (Unicorn, Berlin, 12 surface stations with G = 500): growth steps in the normal view (15) and the
+    // cut view of level 3, none with the view on level 2 or 0 - loop C's clearance test finds the empty level above
+    // the ground "occupied". Decline does not test the clearance.
+    const auto grows = [](int view, bool fix) {
+        CityFixture f;
+        f.set_prob(10);  // every round accepts: choose_type gives a type on the first round
+        f.c.view_level = view;
+        f.c.net->rules.fix.growth_view_independent = fix;
+        for (int y = 52; y < 78; ++y) {  // material everywhere near the site
+            for (int x = 58; x < 71; x += 3) {
+                f.pile(x, y, 4);
+            }
+        }
+        for (int visit = 0; visit < 20; ++visit) {
+            f.station(0, 64, 64, 3, 500);
+            town_growth_site(f.c, f.state, 0);
+        }
+        return f.c.state.counters.growth_steps;
+    };
+    CHECK(grows(15, false) > 0);
+    CHECK(grows(3, false) > 0);
+    CHECK(grows(2, false) == 0);
+    CHECK(grows(0, false) == 0);
+    CHECK(grows(2, true) > 0);  // fix.city.growth_view_independent
+    const auto declines = [](int view) {
+        CityFixture f;
+        f.c.view_level = view;
+        for (int visit = 0; visit < 20; ++visit) {
+            f.station(0, 64, 64, 3, 0);
+            town_growth_site(f.c, f.state, 0);
+        }
+        return f.c.state.counters.declines;
+    };
+    CHECK(declines(2) == declines(15));
+    CHECK(declines(2) > 0);
+}
+
 TEST_CASE("growth step: no material unit within 16 rings -> next try", "[sim][city]") {
     CityFixture f;
     f.set_prob(0);

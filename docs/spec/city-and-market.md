@@ -328,8 +328,16 @@ category search has no effect. 4. 0xF8 business buildings and growth-type entry 
 +2 never appear. 5. `material_check` tests 1 unit but consumes the full cost. 6. `cell_free` (`2142:079e`) returns 0 for
 an empty sprite when the **current map window shows the underground view**: deepest level `DS:0x0ED4 + w2` < 3, with
 `w2` = the active window's byte offset `5c31:0326` (not `DS:0x0326`) — town growth then depends on the view mode
-**(verified: 300 cells; 270 empty-sprite cells free at level 15, all of them refused at level 2)**. 7. City size/population sums start at 1 hourly but 0
-at load.
+**(verified: 300 cells; 270 empty-sprite cells free at level 15, all of them refused at level 2)**. Consequence
+(issue #233) **(verified: oracle)**: loop C's clearance test (1.3 growth step 1) meets the empty level L + 1 above
+every surface candidate, so **while the active window shows an underground level (0…2) no surface site (station or
+bus stop at level ≥ 3) makes a growth step at all**; decline, loop A and loop B (underground sites, no clearance
+test) are unaffected. The normal view (15) and the cut views of levels 3…11 behave alike. Oracle: 12 Berlin surface
+stations, 6 visits each with G = 500 — growth steps with the view on 15 and 3, none on 2 and 0; two 120-day runs of
+the same Berlin new game (lock-step harness of section 11) with the view held on 15 and on 2 draw differently from
+20 April on and differ in 701 cells after 120 days. The remake keeps the quirk in Classic and Modern (the app sends
+the active window's level with `set_view_level`); `fix.city.growth_view_independent` ("Wachstum ohne Ansicht")
+removes it. 7. City size/population sums start at 1 hourly but 0 at load.
 
 ### 1.12 Cell setter and off-map reads (answers for the C++ port, 2026-12-05)
 
@@ -1064,7 +1072,7 @@ Oracle: done 2026-12-04 for sections 1.2–1.7, 1.9, 1.11.6, 2, 3.2–3.3, 4.2�
 In-game (DOSBox, when the Sandbox is free):
 1. Watch a station's G (`+4/+5`) rise with traffic and the cells around it change every ~25 h; set G = 0 and watch decline.
 2. Tower storeys appear only with material piles (track sprites 0xFB–0xFE) within 32 cells.
-3. Growth with the map in underground view vs. normal view (quirk 1.11.6).
+3. ~~Growth with the map in underground view vs. normal view (quirk 1.11.6).~~ Done with the oracle (#233, 1.11.6).
 4. Summer: no random news from the pool; one-candidate case fires event 1.
 5. Buy > 50 % of a company: news 8; set `D728` above half of A-IV's shares: takeover at the next Monday.
 6. Sell shares: report fees jump by 35 % of the sale value.
