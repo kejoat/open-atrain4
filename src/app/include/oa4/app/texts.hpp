@@ -124,7 +124,6 @@ enum class Text : std::uint8_t {
     ghost_refused,       // P2: reason box when the refusal has no message of the original
     title_edge_fill,     // Optionen caption: the title picture's edges fill the bars (render/edge_fill.hpp)
     one_click_messages,  // Optionen caption: a message box closes on the first click
-    full_system_button,  // Optionen caption: System button, left panels and icons react up to the screen edge
     right_click_menu,    // Optionen caption: a right click closes the open left sub-menu
     news_animations,     // Optionen caption: the news show their RE_<n>.FLC animation (off = the original's /NV)
     demolish,            // the remake's demolish tool (#81): tool window title

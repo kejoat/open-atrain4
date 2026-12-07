@@ -151,7 +151,7 @@ public:
     // Fix fix.ui.boerse_refresh of the game's rules (issues #49, #100): the Börse redraws its trade part after a buy.
     // Off in test fakes.
     [[nodiscard]] virtual bool boerse_refresh() { return false; }
-    // Comfort option "full edge hit areas": the left panels' boxes reach down to x 0 (ui.md 1).
+    // The full edge hit areas (ui.md 1, always outside Classic since #99): the left panels' boxes reach down to x 0.
     [[nodiscard]] virtual bool full_edge_hits() const { return false; }
     // Modern (not the Classic canvas): the remake's demolish tool has its row in the BAUEN sub-menu and its cell in
     // the quick panel (#81). Off in test fakes.

@@ -252,12 +252,16 @@ Settings load_settings(const fs::path& file, bool& found) {
             s.extras.ghost_preview = get_bool(*e, "ghost_preview", true);
             s.extras.title_edge_fill = get_bool(*e, "title_edge_fill", true);
             s.extras.one_click_messages = get_bool(*e, "one_click_messages", true);
-            s.extras.full_system_button = get_bool(*e, "full_system_button", true);
+            if (e->find("full_system_button") != nullptr) {  // not written again, so this happens once
+                OA4_LOG_INFO("app",
+                             "settings: \"full_system_button\" is no longer a setting (full edge areas are always "
+                             "on outside Classic, #99); ignored");
+            }
             s.extras.right_click_closes_menu = get_bool(*e, "right_click_closes_menu", true);
             s.extras.better_menus = get_bool(*e, "better_menus", true);
             if (stored_classic) {
                 s.extras.ghost_preview = s.extras.title_edge_fill = s.extras.one_click_messages = true;
-                s.extras.full_system_button = s.extras.right_click_closes_menu = s.extras.better_menus = true;
+                s.extras.right_click_closes_menu = s.extras.better_menus = true;
                 OA4_LOG_INFO("app",
                              "settings: the Classic choice stored by an older version is dropped (Classic is "
                              "chosen per launch now); the remake presets are back");
@@ -402,7 +406,6 @@ void apply_classic_run(Extras& e) noexcept {
     e.ghost_preview = false;
     e.title_edge_fill = false;
     e.one_click_messages = false;
-    e.full_system_button = false;
     e.right_click_closes_menu = false;  // sub-menus stay open on a right click
     e.better_menus = false;             // tool windows open over the menu, which is not clickable meanwhile
 }
@@ -412,7 +415,6 @@ void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept
     to_store.ghost_preview = stored.ghost_preview;
     to_store.title_edge_fill = stored.title_edge_fill;
     to_store.one_click_messages = stored.one_click_messages;
-    to_store.full_system_button = stored.full_system_button;
     to_store.right_click_closes_menu = stored.right_click_closes_menu;
     to_store.better_menus = stored.better_menus;
 }
@@ -473,7 +475,6 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("ghost_preview", save::Json::boolean(s.extras.ghost_preview));
     e.set("title_edge_fill", save::Json::boolean(s.extras.title_edge_fill));
     e.set("one_click_messages", save::Json::boolean(s.extras.one_click_messages));
-    e.set("full_system_button", save::Json::boolean(s.extras.full_system_button));
     e.set("right_click_closes_menu", save::Json::boolean(s.extras.right_click_closes_menu));
     e.set("better_menus", save::Json::boolean(s.extras.better_menus));
     e.set("magnify", save::Json::number(s.extras.max_magnify));

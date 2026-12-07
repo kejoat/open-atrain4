@@ -127,7 +127,6 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"HIER NICHT MÖGLICH.", "NOT POSSIBLE HERE."},
     {"TITELRAND FÜLLEN", "FILL TITLE EDGES"},
     {"NACHRICHT 1 KLICK", "ONE CLICK MESSAGES"},
-    {"RANDZONEN GANZ", "FULL EDGE AREAS"},
     {"RECHTSKLICK MENÜ ZU", "R-CLICK CLOSES MENU"},
     {"NACHRICHTENFILME", "NEWS ANIMATIONS"},
     {"ABREISSEN", "DEMOLISH"},

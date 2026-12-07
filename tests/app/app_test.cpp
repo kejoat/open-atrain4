@@ -2598,13 +2598,12 @@ TEST_CASE("hover highlight of a bottom-bar/top-bar button is stable while the ga
     }
 }
 
-TEST_CASE("System button: the original's hit box in Classic, the whole picture with the comfort option",
-          "[app][ui][system]") {
+TEST_CASE("System button: the original's hit box in Classic, the whole picture in Modern (#99)", "[app][ui][system]") {
     Fixture fx;
     for (const bool full : {true, false}) {
         CAPTURE(full);
         app::Settings s;
-        s.extras.full_system_button = full;
+        s.extras.classic_canvas = !full;  // the full areas are Modern's, no option (#99)
         app::GameApp a(fx.resources(), fx.config(), s);
         start_map_game(a);
         const std::int32_t x = kMenuX800;  // MENUSYS1 of the 800-wide map screen, hit box x + 2 .. x + 141, y 4..12
@@ -2638,13 +2637,12 @@ TEST_CASE("System button: the original's hit box in Classic, the whole picture w
     }
 }
 
-TEST_CASE("Left edge: x 0 opens the left panels with the comfort option, not without it or in Classic",
-          "[app][ui][edge]") {
+TEST_CASE("Left edge: x 0 opens the left panels in Modern, not in Classic (#99)", "[app][ui][edge]") {
     Fixture fx;
     for (const bool full : {true, false}) {
         CAPTURE(full);
         app::Settings s;
-        s.extras.full_system_button = full;
+        s.extras.classic_canvas = !full;
         app::GameApp a(fx.resources(), fx.config(), s);
         start_map_game(a);
         click(a, {0, 100});                                  // ZUEGE & BUSSE strip, first pixel column
@@ -2693,7 +2691,6 @@ enum OptSection : int {
     kOptGhost,
     kOptTitleFill,
     kOptOneClick,
-    kOptFullEdge,
     kOptRightClick,
     kOptVideos,
     kOptNews,
@@ -2796,7 +2793,6 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     a.frame(0);
     CHECK(chosen(kOptTitleFill, true, end));                            // title edge fill on (default)
     CHECK(chosen(kOptOneClick, true, end));                             // one-click messages on (default)
-    CHECK(chosen(kOptFullEdge, true, end));                             // full edge areas on (default)
     CHECK(chosen(kOptRightClick, true, end));                           // right click closes the sub-menu on
     CHECK(chosen(kOptVideos, true, end));                               // VIDEOS on (default)
     CHECK(chosen(kOptNews, true, end));                                 // news animations on (default)
@@ -2816,8 +2812,6 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.settings().extras.title_edge_fill);
     click(a, at(kOptOneClick, false, end));
     CHECK_FALSE(a.settings().extras.one_click_messages);
-    click(a, at(kOptFullEdge, false, end));
-    CHECK_FALSE(a.settings().extras.full_system_button);
     click(a, at(kOptRightClick, false, end));
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
     CHECK(a.settings().mux_videos);
@@ -3463,7 +3457,6 @@ TEST_CASE("Classic for one run (--classic): settings written during it keep the 
     CHECK_FALSE(s.extras.ghost_preview);
     CHECK_FALSE(s.extras.title_edge_fill);
     CHECK_FALSE(s.extras.one_click_messages);
-    CHECK_FALSE(s.extras.full_system_button);
     app::GameApp a(fx.resources(), config, s);
     a.set_canvas({640, 480});
     click(a, menu_item(3));  // Optionen
@@ -3479,7 +3472,6 @@ TEST_CASE("Classic for one run (--classic): settings written during it keep the 
     CHECK(stored.extras.ghost_preview);
     CHECK(stored.extras.title_edge_fill);
     CHECK(stored.extras.one_click_messages);
-    CHECK(stored.extras.full_system_button);
 }
 
 TEST_CASE("mod errors: the app names a mod that cannot start and one that is suspended (D5)", "[app][mods][ui]") {
@@ -3761,7 +3753,6 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     const fs::path dir = temp_dir("comfort_settings");
     bool found = false;
     CHECK(app::Settings{}.extras.one_click_messages);
-    CHECK(app::Settings{}.extras.full_system_button);
     CHECK(app::Settings{}.extras.right_click_closes_menu);
     app::Settings s;
     s.extras.one_click_messages = false;
@@ -3769,7 +3760,7 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     s.extras.one_click_messages = true;
-    s.extras.full_system_button = false;
+    s.extras.right_click_closes_menu = true;
     REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     const auto read = [&](const char* json) {
@@ -3778,15 +3769,21 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
             out << json;
         }
         const app::Extras e = app::load_settings(dir / "old.json", found).extras;
-        return std::pair{e.one_click_messages, e.full_system_button};
+        return std::pair{e.one_click_messages, e.right_click_closes_menu};
     };
     CHECK(read(R"({"extras":{}})") == std::pair{true, true});
     // A Classic choice of an older version is dropped: the presets are the remake's again (issue #47).
     CHECK(read(R"({"extras":{"classic_canvas":true}})") == std::pair{true, true});
     CHECK(app::load_settings(dir / "old.json", found).extras.right_click_closes_menu);
-    CHECK(read(R"({"extras":{"classic_canvas":true,"one_click_messages":false,"full_system_button":false}})") ==
+    CHECK(read(R"({"extras":{"classic_canvas":true,"one_click_messages":false,"right_click_closes_menu":false}})") ==
           std::pair{true, true});
     CHECK_FALSE(read(R"({"extras":{"one_click_messages":false}})").first);
+    // The full edge areas are no setting since #99: a stored value is ignored (logged) and not written again.
+    CHECK(read(R"({"extras":{"full_system_button":false}})") == std::pair{true, true});
+    REQUIRE(app::save_settings(dir / "new.json", app::load_settings(dir / "old.json", found), nullptr));
+    std::ifstream in(dir / "new.json");
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    CHECK(text.find("full_system_button") == std::string::npos);
 }
 
 TEST_CASE("settings: the stock exchange refresh moved from the extras to the fix fix.ui.boerse_refresh (#100)",

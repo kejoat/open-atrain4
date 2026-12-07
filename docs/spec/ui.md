@@ -54,11 +54,10 @@ Colours are palette indices. Their look in `PLTI.COL` / `PLT1.COL` bank 3 *(data
   used to clip the sales bar). Each half is redrawn only when its state changed (cache `DS:0x0EF8…0x0F00`).
 - **System button hit box** *(data + verified headless 2026-12-06)*: `DS:0x2A8A` = kind 1, id 0x88, 250, 4, 389, 12
   (read live); clicks at mouse y 1–3 or 13–15 and at x 248–249 / 390–391 do nothing, so the top rows of the screen
-  never open the System menu (the mouse driver's y never goes below 1). **Remake comfort option** RANDZONEN GANZ /
-  FULL EDGE AREAS (Optionen, `Extras::full_system_button`, formerly "full System button"; on by default, off with
-  the Classic canvas): a second box with the same id covers the whole picture 248–391 × 0–15 (on a wide map screen
-  relative to the centred button) without a highlight of its own, so the original box keeps its hover look. The same
-  option extends the left boxes to the first pixel column: the toggle strips 0x80/0x82/0x83 (original x 2–15, here
+  never open the System menu (the mouse driver's y never goes below 1). **Remake (Modern only; until #99 the Optionen
+  comfort option RANDZONEN GANZ / FULL EDGE AREAS, whose stored key `full_system_button` is now ignored with a log
+  line; Classic keeps the original's boxes)**: a second box with the same id covers the whole picture 248–391 × 0–15 (on a wide map screen
+  relative to the centred button) without a highlight of its own, so the original box keeps its hover look. Modern also extends the left boxes to the first pixel column: the toggle strips 0x80/0x82/0x83 (original x 2–15, here
   0–15, also those of the open sub-menus); the tool bar MENUQK grid (x0 1) already reacts at x 0 in the original's
   hit logic, so it needs nothing. The panels are anchored at x 0 on every canvas, so this holds on widescreen too *(decided by Claude for the owner's
   requests 2026-12-06, issue 83)*.
@@ -2190,18 +2189,18 @@ session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
 of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
-the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: thirteen on/off
+the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: twelve on/off
 sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language,
 smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
 picture's edges in the bars, section 5, on by default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
-RANDZONEN GANZ / FULL EDGE AREAS (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
+RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
 video, every other NETMUX clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title
 screen stays as if the player had skipped the video; Classic plays them whatever is stored; the city-entry clip
 ENTERING.MUX is the last video of the start list, so the switch covers it), NACHRICHTENFILME / NEWS ANIMATIONS (the
 original's `/NV` as a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays
 them). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN)
-are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is a fix on the Patches page since #100; the last section is BESSERE MENÜS / BETTER MENUS (16.1,
-issue #114; on by default, off with the Classic canvas). The last row of the content
+are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is a fix on the Patches page since #100; the full edge areas (section 1) are always on in Modern since #99; the last section is BESSERE MENÜS / BETTER MENUS (16.1, issue #114; on by default,
+off with the Classic canvas). The last row of the content
 (y 209 + 37 x rows = 542) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
 VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+`; it scrolls with the rest. The content is 408 x
 (volume row + 33 + 11) = 586 rows. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10; keys
@@ -2222,7 +2221,7 @@ zoom 1) there is no scroll column and the window is 408 wide. **There is no Clas
 is chosen per launch and always identical to the original")*: Classic is KLASSISCH on the title (restarts with
 vanilla rules, no mods) or `--classic`; a running Modern session cannot switch to it mid-game (that would keep its rules
 and mods), it ends through Beenden > HAUPTMENÜ first. A Classic run turns the build preview, the title edge fill and the
-three comfort options (one-click messages, full edge areas, right click closes the sub-menu) off and shows
+comfort options (one-click messages, right click closes the sub-menu) and the full edge areas off and shows
 the original's 408 x 200 window alone; a stored setting without their keys reads them as not Classic.
 Spielinfo (section 8.1) in a Classic run also shows window 5 alone: the "modified rules" strip with PATCHES /
 SPIELREGELN is remake-only and hidden (`GameInfoWindow::classic`, from `Settings::extras.classic_canvas`).

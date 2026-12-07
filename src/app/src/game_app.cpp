@@ -216,7 +216,7 @@ public:
     [[nodiscard]] const sim::city::City* city_model() override {
         return app_.session_ ? app_.session_->simulation().city() : nullptr;
     }
-    [[nodiscard]] bool full_edge_hits() const override { return app_.settings_.extras.full_system_button; }
+    [[nodiscard]] bool full_edge_hits() const override { return !app_.settings_.extras.classic_canvas; }
     [[nodiscard]] bool build_over_held() override { return app_.settings_.extras.build_over && app_.shift_held_; }
     // A fix of the game's rules since #100 (fix.ui.boerse_refresh; vanilla rules in Classic).
     [[nodiscard]] bool boerse_refresh() override { return app_.session_ && app_.session_->rules().fix.boerse_refresh; }
@@ -1232,11 +1232,11 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     using ui::make_box;
     const auto abs = ui::kHitAbsolute;
     std::vector<ui::HitTable> t;
-    // Top bar (DS:0x2A8A): the System button, hit box 250..389 x 4..12 (verified headless 2026-12-06). Comfort option
-    // (Optionen, off in Classic): the rest of its picture MENUSYS1 (144 x 16 from y 0) reacts too, without a highlight
-    // of its own, so the original box keeps its look.
+    // Top bar (DS:0x2A8A): the System button, hit box 250..389 x 4..12 (verified headless 2026-12-06). Modern (#99,
+    // before an Optionen comfort option; never in Classic): the rest of its picture MENUSYS1 (144 x 16 from y 0) reacts
+    // too, without a highlight of its own, so the original box keeps its look.
     ui::HitTable top{make_box(abs, code::system, layout_.system.x + 2, 4, layout_.system.x + 141, 12, kHoverInvert)};
-    if (settings_.extras.full_system_button) {
+    if (!settings_.extras.classic_canvas) {
         top.push_back(make_box(abs, code::system, layout_.system.x, 0, layout_.system.x + 143, 15));
     }
     top.push_back(ui::HitEntry{});
@@ -1254,7 +1254,7 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     t.push_back(std::move(bottom));
     // Left panel: DS:0x3102, or DS:0x3140 for the MENUQK icon cells with SYMBOLLEISTE EIN (main loop 4.3).
     const render::Rect mv = layout_.map_view;
-    t.push_back(ui::left_panel_hits(layout_, settings_.quick_menu, settings_.extras.full_system_button,
+    t.push_back(ui::left_panel_hits(layout_, settings_.quick_menu, !settings_.extras.classic_canvas,
                                     !settings_.extras.classic_canvas));
     // Right panels (DS:0x2B30, in dual mode DS:0x2DEE too).
     t.push_back(panel_hit_table(0, panel_geometry(0)));

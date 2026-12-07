@@ -81,12 +81,10 @@ struct Extras {
     // (render/edge_fill.hpp) instead of black. Display only. Like the ghost preview: on by default, off in a
     // Classic run.
     bool title_edge_fill = true;
-    // Comfort options (owner request 2026-12-06), like the ghost preview on by default, off in a Classic run: a
-    // message box closes on the first click, also
-    // while its voice plays (ui.md 3), and the map screen's System button reacts on its whole picture, up to the top
-    // edge, instead of the original's hit box 250..389 x 4..12 (ui.md 1).
+    // Comfort option (owner request 2026-12-06), like the ghost preview on by default, off in a Classic run: a message
+    // box closes on the first click, also while its voice plays (ui.md 3). (The full edge hit areas of the System
+    // button and the left strips, ui.md 1, are no option since #99: always on outside Classic.)
     bool one_click_messages = true;
-    bool full_system_button = true;
     // Comfort option (issue #34), same default rule: a right click (or Esc) on the map screen closes the open left
     // sub-menu, the last opened first; the original keeps it open until its own button is clicked (ui.md 9).
     bool right_click_closes_menu = true;
