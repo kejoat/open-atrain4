@@ -1768,7 +1768,10 @@ bottom edge to rows 126 and 127; a full redraw never draws row 127 (maps.md, `15
 single-cell repaint (`152e:1444`) does, so the original shows a plane on row 127 (and the cells it left there) until
 the next full redraw. The remake redraws whole frames and follows the full-redraw rule: a plane on row 127 is not
 shown (*verified*: headless DOSBox, a Wien plane at (101, 127), level 6: its top 2 pixel rows at the bottom of the
-view are the only difference).
+view are the only difference). **Decision (#68, 2026-12-07): not emulated, in Classic and Modern alike.** The
+artefact is at most those 2 pixel rows, only while the view is scrolled to the map's bottom edge, only with a plane
+at row 127, and only until the next full redraw; no plane or other sprite is ever recognisable there, so it is not
+visible in practice (closed as not reproducible).
 
 **Approach test** (`4fa9:051a`): blocked if the lane behind H (direction 3) or ahead of it (direction 7) is blocked.
 Lane (`4fa9:056e`): from H at level g, 6 steps skipped, then up to 13 cells, each one step further and one level
