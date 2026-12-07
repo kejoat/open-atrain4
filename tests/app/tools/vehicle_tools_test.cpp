@@ -351,3 +351,29 @@ TEST_CASE("vehicle placement: Modern preselects the first unplaced vehicle (#214
     }
     app::tools::selections() = {};
 }
+
+TEST_CASE("vehicle placement: Modern Ctrl + click removes the vehicle, a plain click places it (#215)",
+          "[app][tools][g3][modern]") {
+    for (const bool modern : {true, false}) {
+        G3Context ctx;
+        ctx.modern = modern;
+        setup_line(ctx.world);
+        open_placement(ctx, "tool_train_placement", 2);
+        const tr::Cell click = ctx.world.step(kStart, 5, 5);
+        ctx.click(cell_point(click));  // plain click: places
+        REQUIRE(ctx.world.net.vehicles[2].on_map());
+        const tr::Car car = ctx.world.net.vehicles[2].cars[1];
+        ctx.ctrl = true;
+        ctx.move(cell_point({car.x, car.y}));
+        ctx.click(cell_point({car.x, car.y}));
+        if (modern) {
+            REQUIRE(ctx.issued.size() == 2);
+            CHECK(cmd::to_string(ctx.issued[1]) ==
+                  cmd::to_string(cmd::VehicleRemove{.x = car.x, .y = car.y, .level = 3, .bus_tool = 0, .selected = 2}));
+            CHECK_FALSE(ctx.world.net.vehicles[2].on_map());
+        } else {
+            CHECK(ctx.issued.size() == 1);  // Classic: the click only marks the car for reversal
+            CHECK(ctx.world.net.vehicles[2].on_map());
+        }
+    }
+}

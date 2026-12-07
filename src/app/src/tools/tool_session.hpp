@@ -121,6 +121,9 @@ protected:
     virtual void draw_state(WindowContext& ctx) = 0;
     // A button of the tool window other than the two mode buttons (ids 1002...).
     virtual void on_button(WindowContext& ctx, std::uint16_t id) = 0;
+    // Ctrl went down or up (Modern, WindowContext::remove_key_held) in a tool that does not use ctrl_removes; the
+    // cursor cell is `cell` (#215: the vehicle placement's remove marker).
+    virtual void on_ctrl(WindowContext& /*ctx*/, bool /*held*/, std::optional<ScreenCell> /*cell*/) {}
     // The mode changed (button 0x3E8 / 0x3E9); draw_state runs afterwards.
     virtual void on_mode(WindowContext& /*ctx*/) {}
     // The left button went down over the map (once per press) at `cell`.
@@ -243,6 +246,7 @@ private:
     std::optional<ScreenCell> cursor_{};
     bool build_over_ = false;   // WindowContext::build_over_held() at the last on_cursor
     bool remove_held_ = false;  // Ctrl held in a tool that allows it (#120)
+    bool ctrl_seen_ = false;    // Ctrl state last passed to on_ctrl
     bool refresh_ = false;      // an event was handled: the cursor cell is drawn again at the next poll
     std::optional<sim::cmd::DemolishPlan> hover_{};  // the own building highlighted for removal (#117)
     bool green_removal_ = false;                     // set_green_removal

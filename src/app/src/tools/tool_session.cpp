@@ -288,6 +288,10 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
         }
         refresh_ = true;
     }
+    if (const bool held = !ctrl_removes() && ctx.remove_key_held(); held != ctrl_seen_) {
+        ctrl_seen_ = held;
+        on_ctrl(ctx, held, cell);
+    }
     // Pressing or releasing Shift with the build-over extra on changes the command under a resting mouse (#78). After
     // an event the cell is drawn again once the button is up (the hover removal may apply to what was just built).
     const bool over = ctx.build_over_held();

@@ -187,6 +187,53 @@ protected:
     void on_ctrl(WindowContext& ctx, bool /*held*/, std::optional<ScreenCell> cell) override { on_cursor(ctx, cell); }
 
 private:
+    // Cells of the vehicle under `cell` while Ctrl is held (Modern, #215); empty otherwise.
+    [[nodiscard]] std::vector<ScreenCell> ctrl_removal_cells(WindowContext& ctx, ScreenCell cell) const {
+        std::vector<ScreenCell> out;
+        const net::Network* n = ctx.network();
+        if (n == nullptr || !ctx.remove_key_held()) {
+            return out;
+        }
+        const std::optional<MapClick> at = click_cell(*n, cell);
+        if (!at) {
+            return out;
+        }
+        const unsigned first = bus_ ? net::kFirstBusSlot : 0U;
+        const unsigned last = bus_ ? net::kFirstProjectSlot : net::kFirstBusSlot;
+        for (unsigned s = first; s < last; ++s) {
+            const net::Vehicle& v = n->vehicles[s];
+            if (v.model == 0 || !v.on_map()) {
+                continue;
+            }
+            const bool hit = std::any_of(v.cars.begin(), v.cars.begin() + v.n(), [&](const net::Car& c) {
+                return c.x == at->x && c.y == at->y && static_cast<std::int32_t>(c.level & 0x0FU) == at->level;
+            });
+            if (hit) {
+                for (unsigned j = 0; j < v.n(); ++j) {
+                    out.push_back({v.cars[j].x, v.cars[j].y - 2 * static_cast<std::int32_t>(v.cars[j].level & 0x0FU)});
+                }
+                break;
+            }
+        }
+        return out;
+    }
+
+    // The green remove marker of #196 over the vehicle's cars.
+    void show_removal_marker(WindowContext& ctx, ScreenCell cell, const std::vector<ScreenCell>& cars) {
+        show_outline(ctx, cars);
+        if (const net::Network* n = ctx.network()) {
+            if (const std::optional<MapClick> at = click_cell(*n, cell)) {
+                set_green_removal(true);
+                show_ghost(
+                    ctx,
+                    cmd::VehicleRemove{
+                        .x = at->x, .y = at->y, .level = at->level, .bus_tool = bus_ ? 1 : 0, .selected = selected()},
+                    true, cars);
+                set_green_removal(false);
+            }
+        }
+    }
+
     [[nodiscard]] int& selected() noexcept { return bus_ ? selections().place_bus : selections().place_train; }
 
     // 42b4:080a: a click on a car of the selected vehicle that is already on the map toggles its reversal mark.
