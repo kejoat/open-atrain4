@@ -9,6 +9,7 @@
 
 #include "oa4/app/windows/options_layout.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/ui/disabled.hpp"
 #include "oa4/ui/title_flow.hpp"
 #include "windows/system_widgets.hpp"
 
@@ -538,7 +539,13 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
     }
     for (std::size_t i = 0; i < rows_.size(); ++i) {
         if (rows_[i].locked && !items_[i].heading) {
-            grey_out(off, {items_[i].x, items_[i].y, items_[i].w, 0}, rows_[i].kind == RowKind::number);
+            const Item& it = items_[i];
+            if (palette_ != nullptr) {
+                // Modern (#209): the normal look at kDisabledOpacity over the window interior.
+                ui::dim_disabled(off, {it.x, it.y, it.w, kBarH + 2 + kButtonH}, ui::colour::light_grey, *palette_);
+            } else {
+                grey_out(off, {it.x, it.y, it.w, 0}, rows_[i].kind == RowKind::number);
+            }
         }
     }
     // The pinned rule (#177): its heading bar filled light blue (not the yellow hover) for as long as it stays pinned.

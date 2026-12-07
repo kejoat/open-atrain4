@@ -3251,7 +3251,13 @@ ModalWindow GameApp::rules_window() {
     at.y = settings_page_y(at.y, desk_->canvas().framebuffer().height(), size.h);  // above the bottom bar (#158)
     w.rect = {at.x, at.y, size.w, size.h};
     w.caption = t(rules_page_->mode() == RuleMode::fixes ? Text::bug_fixes : Text::gameplay_tweaks);
-    w.draw_all = [this](render::Point origin) { return rules_window_->draw(*desk_, desk_->window_defaults, origin); };
+    w.draw_all = [this](render::Point origin) {
+        // Modern: locked rules at 30 % opacity (#209); Classic keeps the dark grey look.
+        const PaletteChoice pc = palette();
+        const bool modern = !settings_.extras.classic_canvas && res_.palettes;
+        rules_window_->set_palette(modern ? res_.palettes(pc.file, pc.bank) : nullptr);
+        return rules_window_->draw(*desk_, desk_->window_defaults, origin);
+    };
     const auto act = [](RuleWindow::Action a) {
         if (a == RuleWindow::Action::close) {
             return WindowAction::close;

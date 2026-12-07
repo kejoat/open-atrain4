@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "oa4/app/rule_page.hpp"
+#include "oa4/formats/palette.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/ui/desktop.hpp"
 #include "oa4/ui/fmt_window.hpp"
@@ -72,6 +73,10 @@ public:
     render::Size fit(render::Size canvas);
     // Draws the whole window at `at` (its size from the last fit()) and returns its hit table.
     ui::HitTable draw(ui::Desktop& desk, const ui::FmtDrawOptions& options, render::Point at);
+
+    // The screen palette: with it locked rules are drawn at ui::kDisabledOpacity over the interior (Modern, #209);
+    // null (Classic, no palette known): the dark grey look of #168. Must outlive the draw calls.
+    void set_palette(const formats::Palette* palette) noexcept { palette_ = palette; }
 
     Action click(std::int32_t id);
     // The hit id under the mouse (0 = none): the legend follows the rule under it.
@@ -129,6 +134,7 @@ private:
     int pinned_ = -1;
     int selected_ = -1;
     render::Framebuffer8 content_;
+    const formats::Palette* palette_ = nullptr;
 };
 
 }  // namespace oa4::app

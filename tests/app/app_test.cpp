@@ -4,6 +4,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -56,6 +57,7 @@
 #include "oa4/sim/rules.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/tables.hpp"
+#include "oa4/ui/disabled.hpp"
 #include "oa4/ui/map_layout.hpp"
 #include "oa4/ui/map_scroll.hpp"
 #include "oa4/ui/message.hpp"
@@ -2943,6 +2945,46 @@ TEST_CASE("rule pages in a running game: locked rules are dimmed, take no clicks
     CHECK_FALSE(it->locked);
     page.activate(*it);
     CHECK(opts.tweak.start_capital);
+}
+
+TEST_CASE("Modern locked rules are drawn at 30 % opacity over the interior, Classic keeps the grey look (#209)",
+          "[app][rules][ui][pixels]") {
+    // A ramp palette: entry i = (i, i, i), so a blend's expected index is its rounded value.
+    const formats::Palette ramp = formats::greyscale_palette();
+    const auto run = [&](bool classic) {  // the Classic page has no tweaks entry: its old grey look is the test above
+        Fixture fx;
+        app::AppResources res = fx.resources();
+        res.palettes = [&ramp](const std::string& /*file*/, int /*bank*/) { return &ramp; };
+        app::Settings settings;
+        settings.extras.classic_canvas = classic;
+        app::GameApp a(res, fx.config(), settings);
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.press(ui::system_menu::gameplay_tweaks);
+        REQUIRE(a.window_name() == "rules");
+        a.input().mouse_move({620, 470});
+        a.frame(0);
+        show_rule(a, "tweak.start_capital");
+        const render::Rect win = a.window_rect();
+        const app::RuleWindow::RowBoxes start = a.rule_window()->row_boxes(rule_row(a, "tweak.start_capital"));
+        const auto px = [&](render::Rect r, std::int32_t dx, std::int32_t dy) {
+            return a.framebuffer().at({win.x + r.x + dx, win.y + r.y + dy});
+        };
+        const auto expect = [&](std::uint8_t ink) {
+            return static_cast<int>(
+                std::lround(ui::kDisabledOpacity * ink + (1.0 - ui::kDisabledOpacity) * ui::colour::light_grey));
+        };
+        if (classic) {
+            CHECK(px(start.heading, 20, 1) == ui::colour::white);  // the dark grey look keeps the bar white
+            CHECK(px(start.left, 0, 0) == ui::colour::grey);
+        } else {
+            // The white bar and the grey EIN button are the normal look at 30 % over the interior.
+            CHECK(std::abs(px(start.heading, 20, 1) - expect(ui::colour::white)) <= 1);
+            CHECK(std::abs(px(start.left, 0, 0) - expect(ui::colour::grey)) <= 1);
+            CHECK(std::abs(px(start.right, 0, 0) - expect(0xCB)) <= 1);
+        }
+    };
+    run(false);
 }
 
 TEST_CASE("rule pages: Enter commits a value field and leaves it, Esc restores it (#104)", "[app][rules][ui]") {
