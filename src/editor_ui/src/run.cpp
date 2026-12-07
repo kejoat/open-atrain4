@@ -2,15 +2,21 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <variant>
 
 #include "oa4/core/log.hpp"
+#include "oa4/editor_ui/script.hpp"
 #include "oa4/editor_ui/ui_scale.hpp"
 #include "oa4/formats/png.hpp"
 #include "oa4/platform/events.hpp"
@@ -47,6 +53,27 @@ bool write_png(const std::filesystem::path& path, const render::Rgba32Image& img
     return true;
 }
 
+// Script host of the loop (#242): frames to wait and the screenshots to take after the next frame.
+class LoopHost final : public ScriptHost {
+public:
+    explicit LoopHost(bool can_grab_window) : can_grab_window_(can_grab_window) {}
+    void wait_frames(std::uint64_t n) override { wait_ += n; }
+    bool shot(const std::filesystem::path& file, bool window) override {
+        if (window && !can_grab_window_) {
+            return false;
+        }
+        (window ? window_shot_ : map_shot_) = file;
+        wait_ += 1;  // the picture is written after the frame that shows the steps so far
+        return true;
+    }
+    std::uint64_t wait_ = 0;
+    std::filesystem::path map_shot_{};
+    std::filesystem::path window_shot_{};
+
+private:
+    bool can_grab_window_;
+};
+
 }  // namespace
 
 std::vector<std::pair<std::string, std::string>> crash_info() {
@@ -74,11 +101,45 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
         OA4_LOG_WARN("editor.ui", "--window-shot {} needs --frames: no window picture is written",
                      log::path_str(o.window_shot));
     }
+    std::optional<Script> script;
+    if (!o.script.empty()) {
+        std::ifstream in(o.script, std::ios::binary);
+        if (!in) {
+            OA4_LOG_ERROR("editor.script", "script {} cannot be read", log::path_str(o.script));
+            return 1;
+        }
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        std::string error;
+        script = parse_script(text, error);
+        if (!script) {
+            OA4_LOG_ERROR("editor.script", "script {}: {}", log::path_str(o.script), error);
+            return 1;
+        }
+        OA4_LOG_INFO("editor.script", "script {}: {} steps", log::path_str(o.script), script->steps.size());
+    }
+    LoopHost host(true);
+    std::size_t next_step = 0;
+    int result = 0;
+
     platform::FramePacer pacer(o.headless ? 0 : o.fps);
     render::Rgba32Image rgba;
     std::uint64_t frame = 0;
     bool running = true;
     while (running && !shell.quit_requested()) {
+        // Script steps run between frames, until one asks to wait (frames, shot) or the script ends.
+        while (script && host.wait_ == 0 && next_step < script->steps.size() && result == 0) {
+            const ScriptStep& step = script->steps[next_step++];
+            OA4_LOG_DEBUG("editor.script", "line {}: {}", step.line, step.json.dump(false));
+            if (const std::string why = run_script_step(shell, host, step); !why.empty()) {
+                OA4_LOG_ERROR("editor.script", "{}:{}: {} -> {}", log::path_str(o.script), step.line,
+                              step.json.dump(false), why);
+                result = 1;
+            }
+        }
+        if (result != 0 || (script && host.wait_ == 0 && next_step >= script->steps.size())) {
+            OA4_LOG_INFO("editor.script", "script ends ({} of {} steps)", next_step, script->steps.size());
+            break;
+        }
         while (auto e = window.poll_event()) {
             if (std::holds_alternative<platform::QuitEvent>(*e)) {
                 running = false;
@@ -113,7 +174,20 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
             window.grab_next_frame(
                 [path = o.window_shot](const render::Rgba32Image& img) { write_png(path, img, "window"); });
         }
+        if (!host.map_shot_.empty()) {
+            if (!write_png(host.map_shot_, rgba, "map picture")) {
+                result = 1;
+            }
+            host.map_shot_.clear();
+        }
+        if (!host.window_shot_.empty()) {
+            window.grab_next_frame([path = std::move(host.window_shot_)](const render::Rgba32Image& img) {
+                write_png(path, img, "window");
+            });
+            host.window_shot_.clear();
+        }
         window.present(rgba, where);
+        host.wait_ -= std::min<std::uint64_t>(host.wait_, 1);
         shell.autosave_tick(std::chrono::steady_clock::now());
         ++frame;
         if (o.frames != 0 && frame >= o.frames) {
@@ -125,7 +199,6 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
     if (o.closed_by_user != nullptr) {
         *o.closed_by_user = running && shell.to_title();
     }
-    int result = 0;
     if (!o.shot.empty()) {
         render::to_rgba32(shell.framebuffer(), resources.palette, rgba);
         if (!write_png(o.shot, rgba, "map picture")) {

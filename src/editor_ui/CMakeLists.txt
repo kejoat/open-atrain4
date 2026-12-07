@@ -13,6 +13,7 @@ openA4_add_module(editor_ui
         src/plain.cpp
         src/preview.cpp
         src/run.cpp
+        src/script.cpp
         src/shell.cpp
         src/texts.cpp
         src/tools.cpp

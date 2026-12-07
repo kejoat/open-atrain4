@@ -174,6 +174,30 @@ More commands: `set_scenario_profile` (`slot` 1 to 10), `set_loan` (`slot`, `amo
 the game's tables (needed to build what the game builds). If a line is refused nothing is saved unless you add
 `--keep-going`. A complete example script is `tests/acceptance/m913/neustadt.jsonl` in the source tree.
 
+### Driving the editor window from a script (play-tests, screenshots)
+
+`openA4 --editor [folder] --headless --editor-script steps.jsonl` runs the real editor shell (panels, tools, choice
+lists) without a mouse, e.g. for screenshot series at several scales. It is a second script format next to the one
+above: one JSON object per line, `#` comments, and the run ends with the script (`--frames N` stays an upper limit).
+A line with `"cmd"` is an editor command in the journal's format and is one undo step; a line with `"do"` is a step:
+
+```
+{"do": "tool", "name": "ground"}              # select height ground building town rail road station demolish vehicle super_project scenario
+{"do": "brush", "size": 3}                    # also: level (null = ground), mode (expert), lang (de/en), scale (UI percent, 0 = auto)
+{"do": "pick", "list": "ground", "index": 2}  # a tile of a picture list; lists: ground stage building(+group) town station stop slope piece project direction
+{"do": "click", "x": 20, "y": 20}             # the current tool at a cell ("remove": true = right button)
+{"do": "drag", "x": 20, "y": 20, "x2": 26, "y2": 20}
+{"do": "panel", "name": "history"}            # tools inspector catalogue validation history
+{"do": "frames", "n": 3}                      # let the UI settle before a picture
+{"do": "shot", "file": "a.png"}               # the map picture after the next frame; "window": true = the whole window
+{"do": "expect", "tool": "ground", "dirty": true, "status": "text"}   # fail the script when it differs
+{"do": "undo"}   {"do": "redo"}   {"do": "save_as", "folder": "out"}
+```
+
+A refused click fails its step (`"allow_refusal": true` goes on); the first failure stops the run with exit code 1 and
+a log line `file:line: step -> reason`. The window size and so the aspect ratio is the run's `--window 2560x1080`; the
+panel scale (DPI) is a `scale` step or `--ui-scale`. End a script with `frames` before the last `shot`.
+
 ## 8. The catalogue and its limits
 
 | Limit | Value |

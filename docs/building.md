@@ -330,6 +330,17 @@ size with `--window 1600x900`). `--editor-mode simple|expert` starts this run in
 modes can be checked headless, e.g. `openA4 --editor MAP01 --data <folder> --headless --frames 30 --editor-mode expert
 --window-shot expert.png`. `--press` is a game option and is refused with `--editor`.
 
+Editor scripts (#242): `--editor-script <file>` drives the editor without a mouse, for tests, play-tests and
+screenshot series: JSON lines like the editor journal (`{"cmd": ...}` = an editor command, one undo step; `{"do": ...}` =
+a step: tool, brush, level, mode, lang, scale, pick (a tile of a picture list by index), click, drag, panel, frames, shot,
+expect, undo, redo, save_as). Steps run between frames; the run ends with the script (`--frames` is an upper limit), the
+first failing step stops it with exit code 1 and `file:line: step -> reason` in the log. Example:
+`openA4 --editor --headless --window 1600x900 --editor-script s.jsonl` with `{"do":"tool","name":"ground"}`,
+`{"do":"pick","list":"ground","index":1}`, `{"do":"drag","x":20,"y":20,"x2":26,"y2":20}`, `{"do":"frames","n":3}`,
+`{"do":"shot","file":"a.png","window":true}`. Aspect = `--window WxH`, DPI = a `scale` step or `--ui-scale`. All steps:
+`src/editor_ui/include/oa4/editor_ui/script.hpp` and [modding/map-editor.md](modding/map-editor.md) section 7; tests
+`tests/editor_ui/script_test.cpp`.
+
 The map editor is a mode of `openA4` (owner decision E1); it also starts from the title screen: System menu →
 **Karteneditor / Map editor**. `folder` is a `MAPnn`/`SAVnn` folder; without it the editor starts with a new blank map.
 With `--data` the map is drawn by the game's renderer on your own data, exactly like the game (pixel-identical: the

@@ -17,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -223,6 +224,9 @@ public:
     [[nodiscard]] std::string pointer_reason() const;
     // The Select tool's "what is here?" for `cell` in words (#71 item 16).
     [[nodiscard]] std::string cell_text(render::Point cell) const;
+    // Brings a panel to the front of its tab group on the next frame: tools, inspector, catalogue, validation or
+    // history (script and test hook). False for another name.
+    bool focus_panel(std::string_view panel);
     void set_markers(std::vector<Marker> markers);
     void apply(const Shortcut& s);
 
@@ -318,7 +322,8 @@ private:
     std::unique_ptr<ThumbnailCache> thumbs_;
     std::optional<EditorGhost>
         ghost_;  // #65: what a click would build, in the map picture  // pictures of the tool panels' choices (#67)
-    bool focus_catalogue_ = false;  // the ground tool was chosen: bring the catalogue panel forward
+    const char* focus_panel_ = nullptr;  // ImGui id of the panel focus_panel() brings forward
+    bool focus_catalogue_ = false;       // the ground tool was chosen: bring the catalogue panel forward
     render::MapViewState view_state_{};
     render::Framebuffer8 canvas_;
     MapView view_;

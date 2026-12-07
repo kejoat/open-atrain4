@@ -18,6 +18,9 @@ namespace oa4::editor_ui {
 struct RunOptions {
     std::filesystem::path open{};     // map/save folder to open; empty = a new blank map
     std::filesystem::path save_as{};  // after the last frame: Save as into this folder (smoke tests)
+    // #242: steps of script.hpp, run before the frames they ask for; the run ends with the script (or at `frames`);
+    // a failing step ends it with exit code 1.
+    std::filesystem::path script{};
     // Screenshots (openA4 --shot / --window-shot, issue #171): the last frame's map picture (the editor's 8-bit canvas
     // through its palette) and the whole window as shown, panels included (only with `frames`: it is read back while
     // the last frame is presented).

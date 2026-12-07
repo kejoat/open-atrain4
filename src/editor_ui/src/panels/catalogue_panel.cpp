@@ -105,6 +105,38 @@ void CataloguePanel::set_ground_surface(ed::Surface s, std::int32_t stage) noexc
     raw_ground_ = false;
 }
 
+bool CataloguePanel::pick_ground(int index, bool stage, Lang lang) {
+    const std::vector<Choice> list = stage ? forest_stage_choices(lang) : ground_choices(lang, stage_);
+    if (index < 0 || static_cast<std::size_t>(index) >= list.size()) {
+        return false;
+    }
+    const std::int32_t value = list[static_cast<std::size_t>(index)].value;
+    if (stage) {
+        set_ground_surface(ed::Surface::forest, value);
+    } else {
+        set_ground_surface(static_cast<ed::Surface>(value), stage_);
+    }
+    OA4_LOG_DEBUG("editor.ui", "ground {}: {} (stage {})", stage ? "stage" : "type", ed::surface_name(surface_),
+                  stage_);
+    return true;
+}
+
+bool CataloguePanel::pick_building(const std::vector<ChoiceGroup>& groups, int group, int index) {
+    using K = ed::Brush::Kind;
+    if (group < 0 || static_cast<std::size_t>(group) >= groups.size() || index < 0 ||
+        static_cast<std::size_t>(index) >= groups[static_cast<std::size_t>(group)].choices.size()) {
+        return false;
+    }
+    const Choice& c = groups[static_cast<std::size_t>(group)].choices[static_cast<std::size_t>(index)];
+    const std::int32_t storeys = building_.storeys;
+    building_ = c.brush;
+    building_.storeys = c.brush.kind == K::tower ? std::max(storeys, c.brush.storeys) : storeys;
+    building_group_ = group;
+    building_index_ = index;
+    OA4_LOG_DEBUG("editor.ui", "building picker: {} ({})", c.name, c.hint);
+    return true;
+}
+
 void CataloguePanel::draw_ground(const ed::Document& doc, Lang lang, ThumbnailCache* thumbs, bool expert) {
     std::vector<Choice> types = ground_choices(lang, stage_);
     std::vector<Choice> stages = forest_stage_choices(lang);
@@ -114,13 +146,12 @@ void CataloguePanel::draw_ground(const ed::Document& doc, Lang lang, ThumbnailCa
     }
     const int selected = raw_ground_ && expert ? -1 : find_choice(types, static_cast<std::int32_t>(surface_));
     if (const int i = picture_list("ground", types, selected, thumbs); i >= 0) {
-        set_ground_surface(static_cast<ed::Surface>(types[static_cast<std::size_t>(i)].value), stage_);
-        OA4_LOG_DEBUG("editor.ui", "ground type: {}", ed::surface_name(surface_));
+        pick_ground(i, false, lang);
     }
     if (surface_ == ed::Surface::forest && !(raw_ground_ && expert)) {
         ImGui::TextUnformatted(txt(lang, "Growth stage", "Wachstumsstufe"));
         if (const int i = picture_list("stages", stages, stage_, thumbs); i >= 0) {
-            set_ground_surface(ed::Surface::forest, stages[static_cast<std::size_t>(i)].value);
+            pick_ground(i, true, lang);
         }
     }
     if (raw_ground_ && expert) {
@@ -299,13 +330,7 @@ void CataloguePanel::draw_buildings(const ed::Document& doc, Lang lang, ed::Stri
         }
         const int selected = building_group_ == static_cast<int>(g) ? building_index_ : -1;
         if (const int i = picture_list(std::format("g{}", g).c_str(), group.choices, selected, thumbs); i >= 0) {
-            const Choice& c = group.choices[static_cast<std::size_t>(i)];
-            const std::int32_t storeys = building_.storeys;
-            building_ = c.brush;
-            building_.storeys = c.brush.kind == K::tower ? std::max(storeys, c.brush.storeys) : storeys;
-            building_group_ = static_cast<int>(g);
-            building_index_ = i;
-            OA4_LOG_DEBUG("editor.ui", "building picker: {} ({})", c.name, c.hint);
+            pick_building(groups, static_cast<int>(g), i);
         }
     }
 }

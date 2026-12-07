@@ -15,6 +15,7 @@
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/ground.hpp"
 #include "oa4/editor/transport_tools.hpp"
+#include "oa4/editor_ui/choices.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/editor_ui/tools.hpp"
 #include "oa4/render/map_view.hpp"
@@ -51,6 +52,11 @@ public:
     [[nodiscard]] editor::Surface ground_surface() const noexcept { return surface_; }
     [[nodiscard]] std::int32_t forest_stage() const noexcept { return stage_; }
     void set_ground_surface(editor::Surface s, std::int32_t stage = 3) noexcept;
+    // What a click on entry `index` of the ground type list (`stage`: the forest stage list) does; also the hook of
+    // the editor scripts (script.hpp). False when the index is outside the list.
+    bool pick_ground(int index, bool stage, Lang lang);
+    // The same for entry `index` of group `group` of building_groups().
+    bool pick_building(const std::vector<ChoiceGroup>& groups, int group, int index);
     // Expert mode: paint the raw catalogue stack (set by choosing a stack or a raw pick) instead of the ground type.
     [[nodiscard]] bool raw_ground() const noexcept { return raw_ground_; }
     void set_raw_ground(bool on) noexcept { raw_ground_ = on; }

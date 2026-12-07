@@ -174,6 +174,21 @@ Weitere Befehle: `set_scenario_profile` (`slot` 1 bis 10), `set_loan` (`slot`, `
 die Tabellen des Spiels benutzen. Wird eine Zeile abgelehnt, wird nichts gespeichert (außer mit `--keep-going`).
 Vollständiges Beispiel: `tests/acceptance/m913/neustadt.jsonl` im Quellbaum.
 
+### Das Editorfenster per Skript steuern (Spieltests, Screenshots)
+
+`openA4 --editor [Ordner] --headless --editor-script schritte.jsonl` führt den echten Editor (Panels, Werkzeuge,
+Auswahllisten) ohne Maus aus, z. B. für Screenshot-Serien bei verschiedenen Skalierungen. Das ist ein zweites
+Skriptformat neben dem obigen: ein JSON-Objekt je Zeile, `#` für Kommentare; der Lauf endet mit dem Skript (`--frames N`
+bleibt eine Obergrenze). Eine Zeile mit `"cmd"` ist ein Editorbefehl im Format des Journals (ein Rückgängig-Schritt),
+eine Zeile mit `"do"` ein Schritt: `tool` (`name`), `brush` (`size`), `level`, `mode` (`expert`), `lang`, `scale`
+(`percent`, 0 = automatisch), `pick` (`list` und `index` einer Kachel; Listen: ground, stage, building mit `group`,
+town, station, stop, slope, piece, project, direction), `click` (`x`, `y`, `remove`), `drag` (`x`, `y`, `x2`, `y2`),
+`panel` (tools, inspector, catalogue, validation, history), `frames` (`n`), `shot` (`file`, `window`: ganzes Fenster),
+`expect` (`tool`, `brush`, `dirty`, `status`), `undo`, `redo`, `save_as` (`folder`). Eine abgelehnte Aktion lässt den
+Schritt scheitern (`"allow_refusal": true` macht weiter); der erste Fehler beendet den Lauf mit Exitcode 1 und einer
+Logzeile `Datei:Zeile: Schritt -> Grund`. Das Seitenverhältnis ist die Fenstergröße des Laufs (`--window 2560x1080`), die
+Panel-Skalierung ein `scale`-Schritt oder `--ui-scale`. Vor dem letzten `shot` ein `frames` einfügen.
+
 ## 8. Katalog und Grenzen
 
 | Grenze | Wert |

@@ -134,6 +134,16 @@ std::optional<editor::Surface> TowerTool::town_surface() const noexcept {
     }
 }
 
+void TowerTool::choose(std::int32_t v) {
+    settings_.town = v == kTownHouses || v == kTownApartments ? v : 0;
+    if (settings_.town == 0) {
+        settings_.sprite = v;
+    }
+    if (editor::tower_category(static_cast<std::uint8_t>(settings_.sprite)) < 0) {
+        settings_.protect = false;  // no subsidiary category
+    }
+}
+
 void TowerTool::ui_panel(Lang lang, const std::vector<TowerPart>& parts, ThumbnailCache* thumbs, bool expert) {
     ImGui::TextUnformatted(pick(kSprite, lang));
     std::vector<Choice> choices = town_choices(lang, expert, settings_.target + 1);
@@ -142,14 +152,7 @@ void TowerTool::ui_panel(Lang lang, const std::vector<TowerPart>& parts, Thumbna
     }
     const int selected = find_choice(choices, settings_.town != 0 ? settings_.town : settings_.sprite);
     if (const int i = picture_list("towers", choices, selected, thumbs); i >= 0) {
-        const std::int32_t v = choices[static_cast<std::size_t>(i)].value;
-        settings_.town = v == kTownHouses || v == kTownApartments ? v : 0;
-        if (settings_.town == 0) {
-            settings_.sprite = v;
-        }
-        if (editor::tower_category(static_cast<std::uint8_t>(settings_.sprite)) < 0) {
-            settings_.protect = false;  // no subsidiary category
-        }
+        choose(choices[static_cast<std::size_t>(i)].value);
     }
     if (settings_.town != 0) {
         ImGui::TextWrapped("%s", pick(kHouseHint, lang));

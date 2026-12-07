@@ -60,6 +60,10 @@ public:
     // The town houses or apartment blocks the brush paints, nullopt while a high-rise is chosen.
     [[nodiscard]] std::optional<editor::Surface> town_surface() const noexcept;
 
+    // Chooses a town choice (choices.hpp town_choices value: kTownHouses, kTownApartments or a high-rise sprite);
+    // what a click on its picture does, also the hook of the editor scripts.
+    void choose(std::int32_t value);
+
     // The settings panel (ImGui; call inside a window): the town's buildings as pictures, the storeys of a high-rise
     // and, in `expert` mode, the MA byte and the storey preview `parts` (preview_tower of the current settings).
     void ui_panel(Lang lang, const std::vector<TowerPart>& parts, ThumbnailCache* thumbs = nullptr, bool expert = true);

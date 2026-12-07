@@ -179,7 +179,9 @@ void print_usage(std::FILE* stream) {
         "                      the map is drawn with built-in preview graphics\n"
         "  --save-as <folder>  editor: after --frames, save the map into this folder (smoke tests)\n"
         "  --ui-scale <p>      editor: panel scale of this run, auto or 75..250 percent (not stored)\n"
-        "  --editor-mode <m>   editor: simple or expert mode for this run (not stored)\n");
+        "  --editor-mode <m>   editor: simple or expert mode for this run (not stored)\n"
+        "  --editor-script <f> editor: run a script of editor steps (JSON lines, docs/building.md); with --headless\n"
+        "                      the run ends when the script does (--frames is an upper limit)\n");
 }
 
 struct Options {
@@ -193,6 +195,7 @@ struct Options {
     bool editor = false;
     fs::path editor_folder;
     fs::path save_as;
+    fs::path editor_script;             // --editor-script: steps of the editor driven without a mouse (#242)
     std::optional<int> ui_scale;        // editor panel scale of this run (percent, 0 = auto); overrides the setting
     std::optional<bool> editor_expert;  // --editor-mode: expert (true) or simple mode for this run
     fs::path user_dir;
@@ -297,6 +300,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                 error = "--editor-mode needs simple or expert, got '" + v + "'";
             }
             o.editor_expert = v == "expert";
+        } else if (take_option("--editor-script", args, i, v, error)) {
+            o.editor_script = fs::path{v};
         } else if (take_option("--save-as", args, i, v, error)) {
             o.save_as = fs::path{v};
         } else if (take_option("--data", args, i, v, error)) {
@@ -406,8 +411,9 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
     if (o.bench_frames != 0 && o.frames == 0) {
         o.frames = o.bench_frames;
     }
-    if ((!o.save_as.empty() || o.editor_expert.has_value()) && !o.editor) {
-        print(stderr, "openA4: --save-as and --editor-mode are editor options (use them with --editor)\n");
+    if ((!o.save_as.empty() || o.editor_expert.has_value() || !o.editor_script.empty()) && !o.editor) {
+        print(stderr,
+              "openA4: --save-as, --editor-mode and --editor-script are editor options (use them with --editor)\n");
         return kExitUsage;
     }
     if (o.editor && (!o.press.empty() || !o.press_window.empty())) {
@@ -1287,6 +1293,7 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
     return oa4::editor_ui::run_editor(window, res, config,
                                       {.open = o.editor_folder,
                                        .save_as = o.save_as,
+                                       .script = o.editor_script,
                                        .shot = o.shot,
                                        .window_shot = o.window_shot,
                                        .frames = o.frames,

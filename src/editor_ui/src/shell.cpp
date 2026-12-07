@@ -1294,6 +1294,10 @@ void EditorShell::frame(const render::Presentation& where) {
     }
     ui_menu();
     ui_dockspace();
+    if (focus_panel_ != nullptr) {
+        ImGui::SetWindowFocus(focus_panel_);
+        focus_panel_ = nullptr;
+    }
     ui_tools();
     ui_inspector();
     ui_catalogue();
@@ -1304,6 +1308,21 @@ void EditorShell::frame(const render::Presentation& where) {
     ui_map_input(where);
     render_map();
     ui_overlays(where);
+}
+
+bool EditorShell::focus_panel(std::string_view panel) {
+    const std::array<std::pair<std::string_view, const char*>, 5> panels{{{"tools", kToolsId},
+                                                                          {"inspector", kInspectorId},
+                                                                          {"catalogue", kCatalogueId},
+                                                                          {"validation", kValidationId},
+                                                                          {"history", kHistoryId}}};
+    for (const auto& [name, id] : panels) {
+        if (name == panel) {
+            focus_panel_ = id;
+            return true;
+        }
+    }
+    return false;
 }
 
 void EditorShell::ui_dockspace() {
