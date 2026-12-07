@@ -173,33 +173,121 @@ TEST_CASE("S-Bahn any platform: REDUCE and removal keep the S-Bahn track; EXPAND
         const Cell mono = row_cell(w, 2, 2);
         CHECK(w.piece(mono.x, mono.y, kLevel) == kMonoStraight);
     }
-    SECTION("platform 5 on a REDUCE: plain rail as the original unless the switch is on") {
-        for (const bool tweak : {false, true}) {
-            CAPTURE(tweak);
+    SECTION("platform 5 on a REDUCE: plain rail in Classic (the original, #203), kept in Modern") {
+        for (const bool modern : {false, true}) {
+            CAPTURE(modern);
             BuildWorld w;
             build_station(w);
-            set_mode(w, true, tweak);
+            set_mode(w, modern, false);
             REQUIRE(track_drag(w.net, w.state, mono_drag(row_cell(w, 7, 0), 3, 4), false, true).ok());
             REQUIRE(apply_station_stage(w.net, w.state, 0, false, kLevel).ok());
             const Cell c = row_cell(w, 7, 2);
-            CHECK(w.piece(c.x, c.y, kLevel) == (tweak ? kMonoStraight : 0x43));
+            CHECK(w.piece(c.x, c.y, kLevel) == (modern ? kMonoStraight : 0x43));
         }
     }
-    SECTION("EXPAND onto S-Bahn track in row 5: only with the switch") {
-        for (const bool tweak : {false, true}) {
-            CAPTURE(tweak);
+    SECTION("EXPAND onto S-Bahn track in row 5: refused in Classic, accepted in Modern (#203)") {
+        for (const bool modern : {false, true}) {
+            CAPTURE(modern);
             BuildWorld w;
             build_station(w, 1);
-            set_mode(w, true, tweak);
+            set_mode(w, modern, false);
             for (int j = 0; j < 5; ++j) {
                 const Cell c = row_cell(w, 5, j);
                 REQUIRE(w.net.map.set_track_sprite(c.x, c.y, kLevel, kMonoStraight));
             }
             const ActionResult r = apply_station_stage(w.net, w.state, 0, true, kLevel);
-            CHECK(r.ok() == tweak);
+            CHECK(r.ok() == modern);
             const Cell c = row_cell(w, 5, 2);
             CHECK(w.piece(c.x, c.y, kLevel) == kMonoStraight);
         }
+    }
+}
+
+// --- #203: the original turns a station's S-Bahn track into plain rail when the station goes and refuses a station on
+// S-Bahn track (verified: oracle, Unicorn on the original's 3c1f routines); Modern keeps the line and allows it ---
+
+TEST_CASE("S-Bahn and station removal: Classic leaves plain rail, Modern keeps the S-Bahn track (#203)",
+          "[transport][monorail]") {
+    for (const bool modern : {false, true}) {
+        CAPTURE(modern);
+        BuildWorld w;
+        build_station(w);
+        set_mode(w, modern, false);
+        // The line along platform 5 and two cells past the station's end, as the oracle run.
+        REQUIRE(track_drag(w.net, w.state, mono_drag(row_cell(w, 7, 0), 3, 6), false, true).ok());
+        const Cell past = w.step(row_cell(w, 7, 4), 3, 1);
+        REQUIRE(w.piece(past.x, past.y, kLevel) == kMonoStraight);
+        const StationRequest rm{.bus = false,
+                                .type = kType,
+                                .remove = true,
+                                .x = kCursor.x,
+                                .ys = kCursor.y - 2 * kLevel,
+                                .view_level = kLevel};
+        REQUIRE(station_tool(w.net, w.state, rm, false, true).ok());
+        CHECK_FALSE(w.net.stations.active(0));
+        for (int j = 0; j < 5; ++j) {
+            CAPTURE(j);
+            const Cell s = row_cell(w, 7, j);
+            CHECK(w.piece(s.x, s.y, kLevel) == (modern ? kMonoStraight : 0x43));
+            const Cell r1 = row_cell(w, 1, j);
+            CHECK(w.piece(r1.x, r1.y, kLevel) == 0x43);  // rail track: plain rail in both (quirk 24)
+        }
+        CHECK(w.piece(past.x, past.y, kLevel) == kMonoStraight);
+        CHECK_FALSE(w.net.monorail_station_track_used);
+    }
+}
+
+TEST_CASE("S-Bahn and station building: Classic refuses -4, Modern builds onto a straight S-Bahn line (#203)",
+          "[transport][monorail]") {
+    for (const bool modern : {false, true}) {
+        CAPTURE(modern);
+        BuildWorld w;
+        set_mode(w, modern, false);
+        w.state.cash = 100'000'000;
+        Cell t = w.step(kCursor, 1);
+        for (int i = 0; i < 5; ++i) {
+            REQUIRE(w.net.map.set_track_sprite(t.x, t.y, kLevel, kMonoStraight));
+            t = w.step(t, 3);
+        }
+        const StationRequest build{.bus = false,
+                                   .type = kType,
+                                   .remove = false,
+                                   .x = kCursor.x,
+                                   .ys = kCursor.y - 2 * kLevel,
+                                   .view_level = kLevel};
+        const auto before = w.snapshot();
+        const StationResult r = station_tool(w.net, w.state, build, false, true);
+        if (!modern) {
+            CHECK(r.code == -4);  // the original (oracle): no station on S-Bahn track
+            CHECK(w.snapshot() == before);
+            continue;
+        }
+        REQUIRE(r.ok());
+        CHECK(r.on_monorail);
+        CHECK(w.net.stations.active(0));
+        CHECK(w.net.stations.byte(0, kStationTrack) == 0x01);
+        for (int j = 0; j < 5; ++j) {
+            const Cell c = row_cell(w, 1, j);
+            CHECK(w.piece(c.x, c.y, kLevel) == kMonoStraight);  // platform 1 is S-Bahn track
+        }
+        CHECK(w.sprite(kCursor.x, kCursor.y, kLevel) != kNoSprite);  // the building row stands
+        CHECK(w.net.monorail_station_track_used);                    // remake-only save
+        // It expands like any station, the S-Bahn row stays.
+        REQUIRE(apply_station_stage(w.net, w.state, 0, true, kLevel).ok());
+        REQUIRE(apply_station_stage(w.net, w.state, 0, true, kLevel).ok());
+        const Cell mid = row_cell(w, 1, 2);
+        CHECK(w.piece(mid.x, mid.y, kLevel) == kMonoStraight);
+        const Cell r2 = row_cell(w, 2, 2);
+        CHECK(w.net.tables.track_kind(w.piece(r2.x, r2.y, kLevel)) == kKindStation2);
+        // Half rail, half S-Bahn is no straight track row: -5.
+        BuildWorld m;
+        set_mode(m, true, false);
+        Cell u = m.step(kCursor, 1);
+        for (int i = 0; i < 5; ++i) {
+            REQUIRE(m.net.map.set_track_sprite(u.x, u.y, kLevel, i < 2 ? kMonoStraight : 0x43));
+            u = m.step(u, 3);
+        }
+        CHECK(station_tool(m.net, m.state, build, false, false).code == -5);
     }
 }
 

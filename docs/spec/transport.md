@@ -313,14 +313,12 @@ a monorail on any track row stops and earns there.
 with the switch on and `RuleOptions::modern_construction`, the start check accepts every track row (platform 1…5) of a
 station, still with the level ≥ 4 and free-air rule (so only elevated stations); a drag **along the rows** (d & 3 =
 a & 3) turns the station track of rows 1…5 it passes into the S-Bahn straight of the row's axis (0x80 / 0x81 → 0x61,
-0x82 / 0x83 → 0x63); a drag across the station still leaves those rows alone (row 7 as the original). The EXPAND check
-then accepts the S-Bahn straight in every new track row. In a Modern run the rebuild leaves S-Bahn cells of every track
-row alone when it stamps kept rows (Classic: row 7 only; a Classic game never has S-Bahn track in rows 1…5, and this
-keeps a line through a later EXPAND / REDUCE also after the switch went off), and while the switch is on also when a
-row is removed (REDUCE, station removal). Consequences for the player: trains can no longer use a converted track (a
-train standing on a cell keeps that cell, the drag skips it as any drag does); converting row 1 cuts the station's own
-rail line. A game in which a station track 0…3 was converted is saved with `"remake_extras": ["monorail_station_track"]`
-(remake-only: the original's rebuild would turn the track back). Refused starts on open land say Text
+0x82 / 0x83 → 0x63); a drag across the station still leaves those rows alone (row 7 as the original). The station
+code keeps such a line in every Modern run (3.8.4a, *S-Bahn track in a station*, #203), also after the switch went
+off. Consequences for the player: trains can no longer use a converted track (a train standing on a cell keeps that
+cell, the drag skips it as any drag does); converting row 1 cuts the station's own rail line. A game with S-Bahn track
+in a station track 0…3 is saved with `"remake_extras": ["monorail_station_track"]` (remake-only: the original's
+rebuild would turn the track back). Refused starts on open land say Text
 `monorail_start_any` ("S-Bahn nur ab einem Bahnsteig eines Hochbahnhofs ab Ebene 4 oder an ihrer Strecke").
 
 **Direction and end cell** (`454e:2120`, UI): the direction d is the screen direction from the start to the cursor
@@ -778,6 +776,18 @@ track row i = `DS:0x484A[T]` (0x82 ×5 for orientations 0, 3, 0x80 ×5 for 1, 2)
    bit 1), then rows 2…7 in order: mask bit set → the row is removed (platform template for rows 3, 6, else track
    template); else by its field: 0 → stop (no further rows), 1 → track row (row 7: cells holding monorail are left
    alone), 3 → platform row, 2 → skipped.
+
+**S-Bahn track in a station** (issue #203) *(code; verified: oracle 2026-12-07, Unicorn on the Seattle snapshot: a
+stage-4 type-4 station at level 5 with an S-Bahn line along row 7 and two cells past its end)*: the original's REDUCE
+(stage 4 → 3) and the station's removal stamp the removed track rows with the removal template, so the S-Bahn track of
+row 7 becomes plain rail 0x41 / 0x43 like the station track (the line past the end stays S-Bahn): the S-Bahn line is
+cut there and a monorail on it is stuck. The station tool refuses a track row of S-Bahn straights with −4 (the S-Bahn
+check word `DS:0x47DA[o]` after it is never reached). The remake's Classic does the same. **Modern**
+(`RuleOptions::modern_construction`, no switch): the rebuild leaves S-Bahn cells alone in every track row, building and
+removing, so a line through a station survives EXPAND, REDUCE and the removal; the EXPAND check accepts the S-Bahn
+straight in every new track row (Classic: row 7); and the station tool accepts a track row of five S-Bahn straights
+along a (a mix of rail and S-Bahn: −5): the station is built with S-Bahn track as platform 1, where a monorail stops
+and earns (4.6). Such a game is saved remake-only like #199's (`"monorail_station_track"`).
 
 **Row stamping** `3c1f:14f4`: for cell j = 0…4 a flag f: f = 1 for the **entrance cell** j = `DS:0x485A[T]`·F − 1
 (j = 1 for orientations 0, 3, j = 3 for 1, 2; F = 1 for rows 0…3 if P has row 3 (stage 3 or 4), for rows 4…6 if

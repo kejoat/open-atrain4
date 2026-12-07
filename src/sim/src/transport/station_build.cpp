@@ -201,18 +201,20 @@ void stamp_cell(Network& net, Cell cell, int level, std::uint8_t s, int f, bool 
 }
 
 // Whether stamping track row r leaves its S-Bahn (monorail) cells alone. The original: row 7 when building (3.8.4a
-// step 2). Modern (#199): every track row when building, since tweak.monorail_any_platform lets S-Bahn track into rows
-// 1..5 (a Classic game never has it there; this keeps it through a later EXPAND / REDUCE, also after the switch went
-// off); while the switch is on also when the row is removed (REDUCE, removal), where the original turns row 7's S-Bahn
-// track into plain rail.
+// step 2); a removed row's S-Bahn track becomes plain rail (verified: oracle, #203). Modern (#199, #203): every track
+// row, building and removing, so an S-Bahn line through a station survives EXPAND, REDUCE and the station's removal
+// (a Classic game never has S-Bahn track in rows 1..5).
 bool keep_monorail(const Network& net, int r, bool remove) noexcept {
     if (r < 1 || r % 3 == 0) {
         return false;  // building and platform rows hold no track
     }
-    if (!remove) {
-        return r == 7 || net.rules.modern_construction;
-    }
-    return net.rules.modern_construction && (r != 7 || monorail_any_platform_on(net.rules));
+    return net.rules.modern_construction || (r == 7 && !remove);
+}
+
+// Whether a track row of a station may hold the S-Bahn straight before it is built (EXPAND, the new station's row 1):
+// the original allows it in row 7 only; Modern (#203) in every track row.
+bool monorail_row_ok(const Network& net, int r) noexcept {
+    return r == 7 || net.rules.modern_construction;
 }
 
 // Row stamping 3c1f:14f4 with template `tpl`; `p` is the platform word after the stage.
@@ -276,9 +278,8 @@ int rebuild(Network& net, std::size_t st, unsigned mask, int view_level) {
                 for (int j = 0; j < 5; ++j) {
                     const Cell c = row_cell(net, g, r, j);
                     const std::uint8_t t = net.map.track_sprite(c.x, c.y, g.level);
-                    // Row 7 also accepts the S-Bahn straight; with #199's switch every track row does.
-                    const bool mono_ok = r == 7 || monorail_any_platform_on(net.rules);
-                    if (t != kNoSprite && t != straight && !(mono_ok && t == mono)) {
+                    // Row 7 also accepts the S-Bahn straight; Modern every track row (#203).
+                    if (t != kNoSprite && t != straight && !(monorail_row_ok(net, r) && t == mono)) {
                         result = -1;
                     }
                 }
@@ -577,6 +578,7 @@ StationResult station_click(Network& net, GameState& state, const StationRequest
         const auto straight = net.tables.u16(word_at(kStraight, o));  // 6a1a:5D56 = 0 for the station tool
         const auto mono = net.tables.u16(word_at(kMonoStraight, o));
         const int n = req.bus ? 1 : 5;
+        int monos = 0;  // Modern (#203): cells of the track row that hold the S-Bahn straight
         if ((req.bus || type < 4) && level > g) {
             out.code = -2;
         } else if (type < 4 && level < g) {
@@ -595,12 +597,18 @@ StationResult station_click(Network& net, GameState& state, const StationRequest
                 if (k != kKindRoad) {
                     out.code = -4;
                 }
+            } else if (k == kKindMonorail && piece == mono && net.rules.modern_construction) {
+                ++monos;  // Modern (#203): a station onto a straight S-Bahn line
             } else if (k <= 0 || k == kKindMonorail) {
                 out.code = -4;
             } else if (piece != straight && piece != mono) {
                 out.code = -5;
             }
         }
+        if (out.code == 0 && monos != 0 && monos != n) {
+            out.code = -5;  // half rail, half S-Bahn: no straight track row
+        }
+        out.on_monorail = monos == n;
         for (int i = 0; out.code == 0 && i < n; ++i) {
             const Cell b = step(net, cursor, a, i);
             if (net.tables.track_kind(net.map.track_sprite(b.x, b.y, level)) != 0 ||
@@ -653,6 +661,9 @@ StationResult station_click(Network& net, GameState& state, const StationRequest
                           anchor.y, level, out.record);
         } else if (!req.bus) {
             out.stage = station_stage(net, static_cast<std::size_t>(out.record), 0, req.view_level);
+            if (out.on_monorail) {
+                net.monorail_station_track_used = true;  // #203: S-Bahn track in platform 1 (remake-only)
+            }
         } else {
             set_db(net, anchor.x, anchor.y, level, net.tables.u8(kStopSprite + static_cast<std::uint32_t>(type)));
             shaft(net, anchor.x, anchor.y, level, false);

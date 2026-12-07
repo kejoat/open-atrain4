@@ -222,11 +222,12 @@ struct StationResult {
     int level = -1;
     int anchor_x = 0;
     int anchor_y = 0;
-    int record = -1;          // AS / SB index built or removed
-    std::int32_t price = 0;   // 5c31:D730: tool price x 1000 / 4 (/5 removing)
-    std::int32_t land = 0;    // 5c31:1AE0: land_price / 4 (building)
-    std::int32_t booked = 0;  // booked before anything is built (quirk 23)
-    int stage = 0;            // station: result of the stage call (not checked by the original)
+    int record = -1;           // AS / SB index built or removed
+    std::int32_t price = 0;    // 5c31:D730: tool price x 1000 / 4 (/5 removing)
+    std::int32_t land = 0;     // 5c31:1AE0: land_price / 4 (building)
+    std::int32_t booked = 0;   // booked before anything is built (quirk 23)
+    int stage = 0;             // station: result of the stage call (not checked by the original)
+    bool on_monorail = false;  // Modern (#203): the track row is a straight S-Bahn line (platform 1 stays S-Bahn track)
     // Station rails (3.8.4d): cells the drag laid and what it booked (included in `booked`).
     int rails_built = 0;
     std::int32_t rails_cost = 0;

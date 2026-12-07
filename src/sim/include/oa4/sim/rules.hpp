@@ -148,9 +148,10 @@ struct RuleOptions {
     // and city through Network::rules) reaches its call points without another parameter.
     ModHooks* hooks = nullptr;
     // The Modern run's construction rules (the remake's own, not the original's): a station EXPAND refuses new rows
-    // over water or off the map (transport.md 3.8.4a, #141) and Super Project pillars give way to the port ships'
-    // lanes (super-projects.md 13, #142). Not an option: the game sets it for every Modern run (off in Classic, the
-    // editor, the CLI and the oracle tools); not compared, not saved, not part of the rules hash.
+    // over water or off the map (transport.md 3.8.4a, #141), Super Project pillars give way to the port ships' lanes
+    // (super-projects.md 13, #142), and stations keep and accept S-Bahn track (transport.md 3.8.4a, #203). Not an
+    // option: the game sets it for every Modern run (off in Classic, the editor, the CLI and the oracle tools); not
+    // compared, not saved, not part of the rules hash.
     bool modern_construction = false;
 
     // True when every switch is off (parameters of tweaks that are off do not count).
