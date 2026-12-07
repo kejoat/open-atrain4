@@ -372,12 +372,15 @@ site-search dialog {
 		color: #d9534f;
 		text-decoration: none;
 	}
+	.b3-tools {
+		gap: 0.25rem;
+	}
 	.b3-mast {
 		grid-template-rows: 1fr;
 	}
 	.b3-top {
 		grid-template-columns: auto 1fr;
-		padding-inline: 1rem 0;
+		padding-inline: 1rem 0.5rem;
 	}
 	.b3-date,
 	.b3-sections,
@@ -388,7 +391,7 @@ site-search dialog {
 		text-align: start;
 	}
 	.b3-logo b {
-		font-size: 1.4rem;
+		font-size: 1.25rem;
 	}
 	.b3-logo small {
 		letter-spacing: 0.2em;
