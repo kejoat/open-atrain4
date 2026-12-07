@@ -33,9 +33,36 @@ constexpr std::int32_t kWidth = 408;
 constexpr std::int32_t kOriginalHeight = 200;
 constexpr std::uint16_t kMenuItem = 0xA3;
 
+// The volumes (issue #97; Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands them to
+// the sound board and saves), outside Classic only: right below the MUSIK choices and as wide as the MUSIK block, each
+// a heading bar like the others and a slider like Spieltakt's (window 10, ui.md 17): a - and a + arrow, between them 51
+// cells of 3 x 17 rows, 4 apart, cell c = volume 2 c, the chosen one black (0xCC at 0 = off), ticks below. A click or a
+// drag sets a cell, the arrows step one cell, the wheel over a slider one cell per notch; the keys - / + (music) and
+// , / . (effects) step 10.
+constexpr std::int32_t kVolumeX = 8;
+constexpr std::int32_t kVolumeW = 256;     // the MUSIK block (its bar 8..263)
+constexpr std::int32_t kVolumeY = 193;     // below OHNE (153 + 36 rows)
+constexpr std::int32_t kVolumePitch = 41;  // bar 13 + 2 + cells 17 + 2 + ticks 3 + 4
+constexpr std::int32_t kArrowW = 24;
+constexpr int kCells = 51;
+constexpr std::int32_t kCellX = kVolumeX + kArrowW + 3;
+constexpr std::int32_t kCellW = 3;
+constexpr std::int32_t kCellPitch = 4;
+constexpr std::int32_t kCellH = 17;
+constexpr std::uint8_t kCellFill = 0x0B;
+constexpr std::uint8_t kKnob = 0xBB;
+constexpr std::uint8_t kKnobOff = 0xCC;  // like Spieltakt's stopped cell
+constexpr int kVolumeSections = 2;
+constexpr int kKeyStep = 10;
+constexpr int kCellStep = 100 / (kCells - 1);
+// Grid kinds: ids = kind + 246 + cell (ui/hit.hpp), so music 0x100 + c, effects 0x133 + c.
+constexpr std::int32_t kMusicGrid = 10;
+constexpr std::int32_t kEffectsGrid = kMusicGrid + kCells;
+constexpr std::uint16_t kMusicCells = kMusicGrid + 246;
+constexpr std::uint16_t kEffectsCells = kEffectsGrid + 246;
 // The remake's sections below a rule: rows of two columns, 37 apart (bar 13 + 2 + buttons 18 + 4).
-constexpr std::int32_t kRuleY = 200;
-constexpr std::int32_t kExtrasY = 209;
+constexpr std::int32_t kRuleY = kVolumeY + kVolumePitch * kVolumeSections + 4;
+constexpr std::int32_t kExtrasY = kRuleY + 9;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
@@ -61,17 +88,9 @@ constexpr std::array kSections{
     Section::mux_videos,     Section::news_animations,  Section::better_menus};
 constexpr int kExtraSections = static_cast<int>(kSections.size());
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
-// The last row of the content holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
-// settings_changed() hands them to the sound board and saves): a caption, then a - button, the value and a + button,
-// in two columns of 192. Keys: - / + (music) and , / . (effects). It scrolls with the rest.
-constexpr std::int32_t kColumnW = 192;
-constexpr std::int32_t kVolumeY = kExtrasY + kExtrasPitch * kExtraRows;
 constexpr std::int32_t kExtrasBottom = 11;
-constexpr int kVolumeSections = 2;
-constexpr int kVolumeStep = 10;
-constexpr std::int32_t kStepButtonW = 56;
-constexpr std::int32_t kValueH = 18;
-constexpr std::int32_t kContentHeight = kVolumeY + 15 + kValueH + kExtrasBottom;  // 549 with 16 sections
+// The last section row's buttons end 33 rows below its bar.
+constexpr std::int32_t kContentHeight = kExtrasY + kExtrasPitch * (kExtraRows - 1) + 33 + kExtrasBottom;
 // The window outside Classic *(decided by Claude, issue #36)*: at least 364 rows (it fits below the menu row of the
 // 640 x 480 screen, y 96 + 364 = 460), taller on a taller canvas down to the bottom bar's 32 rows, at most the whole
 // content. When the content does not fit, the scroll column (the look of the list windows' column, ui.md 5.4) runs
@@ -84,8 +103,9 @@ constexpr std::int32_t kScrollMargin = 9;
 constexpr std::int32_t kScrollWidth = kWidth + 20;
 constexpr std::uint16_t kScrollUp = 1100;
 constexpr std::uint16_t kScrollDown = 1101;
-// Rows of the original's part that a scroll step stops at (its section bars at 9, 57, 105, 153 land at y 9).
-constexpr std::array<std::int32_t, 4> kOriginalStops{0, 48, 96, 144};
+// Rows of the original's part that a scroll step stops at (its section bars at 9, 57, 105, 153 land at y 9), then the
+// volumes' first bar.
+constexpr std::array<std::int32_t, 5> kOriginalStops{0, 48, 96, 144, kVolumeY - 9};
 // A stop closer than this to the end is dropped (the end itself is a stop): no tiny last step.
 constexpr std::int32_t kMinLastStep = 12;
 
@@ -102,7 +122,7 @@ constexpr std::uint16_t kMessagesOff = 1011;
 constexpr std::uint16_t kMessagesOn = 1012;
 constexpr std::uint16_t kDayNightOff = 1013;
 constexpr std::uint16_t kDayNightOn = 1014;
-// The remake's buttons: the volumes first (their records come first although they are drawn last), then the sections.
+// The remake's buttons: the volumes' arrows first (their records follow the original's), then the sections.
 constexpr std::uint16_t kVolumeFirst = 1015;                               // music -, music +, effects -, effects +
 constexpr std::uint16_t kExtraFirst = kVolumeFirst + 2 * kVolumeSections;  // section k: + 2 k (left), + 2 k + 1
 
@@ -218,7 +238,18 @@ public:
                 } else if (const int section = section_of(code); section >= 0) {
                     set_extra(s, section, (code - kExtraFirst) % 2 == 0);
                 } else if (const int delta = volume_delta(code); delta != 0) {
-                    step_volume(s, delta > 0 ? kVolumeStep : -kVolumeStep, std::abs(delta) == 1);
+                    const bool music = std::abs(delta) == 1;
+                    const int step = code >= kVolumeFirst ? kCellStep : kKeyStep;  // the arrows one cell, keys 10
+                    if (!set_volume(s, music, volume(s, music) + (delta > 0 ? step : -step))) {
+                        return Step::keep;
+                    }
+                } else if (code >= kMusicCells && code < kEffectsCells + kCells) {
+                    // A slider cell: sets the volume and starts a drag (on_poll follows the held button).
+                    const bool music = code < kEffectsCells;
+                    dragging_ = music ? 0 : 1;
+                    if (!set_volume(s, music, kCellStep * (code - (music ? kMusicCells : kEffectsCells)))) {
+                        return Step::keep;
+                    }
                 } else {
                     return Step::keep;
                 }
@@ -229,13 +260,36 @@ public:
         return Step::keep;
     }
 
-    // The wheel anywhere over the window scrolls the whole content one stop per notch (> 0 = up); in Classic and
-    // when everything fits it does nothing.
+    // A drag that started on a slider cell follows the mouse while the left button stays down.
+    void on_poll(WindowContext& ctx) override {
+        if (dragging_ < 0) {
+            return;
+        }
+        const ui::InputRouter& in = ctx.desktop().input();
+        if (!in.left_down()) {
+            dragging_ = -1;
+            return;
+        }
+        const int cell = std::clamp((in.position().x - at_.x - kCellX) / kCellPitch, 0, kCells - 1);
+        if (set_volume(sys_->settings(), dragging_ == 0, kCellStep * cell)) {
+            changed(ctx);
+        }
+    }
+    // The wheel over a volume slider steps it one cell per notch (> 0 = up = louder); anywhere else over the window it
+    // scrolls the whole content one stop per notch (in Classic and when everything fits it does nothing).
     Step on_wheel(WindowContext& ctx, int notches, render::Point at) override {
         const bool over = at.x >= at_.x && at.x < at_.x + size_.w && at.y >= at_.y && at.y < at_.y + size_.h;
-        if (notches != 0 && over) {
-            scroll(ctx, -notches);
+        if (notches == 0 || !over) {
+            return Step::keep;
         }
+        if (const int k = slider_at(at); k >= 0) {
+            Settings& s = sys_->settings();
+            if (set_volume(s, k == 0, volume(s, k == 0) + notches * kCellStep)) {
+                changed(ctx);
+            }
+            return Step::keep;
+        }
+        scroll(ctx, -notches);
         return Step::keep;
     }
 
@@ -289,8 +343,8 @@ private:
         draw(ctx);
     }
 
-    // The content rows a scroll step stops at: the original's section rows, the rule (the first remake row at y 9),
-    // each further remake row, and the end (the volume row at the bottom).
+    // The content rows a scroll step stops at: the original's section rows, the volumes, the rule (the first remake row
+    // at y 9), each further remake row, and the end (the last remake row at the bottom).
     void make_stops() {
         const std::int32_t last = std::max(0, kContentHeight - size_.h);
         std::vector<std::int32_t> candidates(kOriginalStops.begin(), kOriginalStops.end());
@@ -354,9 +408,42 @@ private:
         }
     }
 
-    static void step_volume(Settings& s, int delta, bool music) {
+    static int volume(const Settings& s, bool music) { return music ? s.music_volume : s.effects_volume; }
+
+    // Sets a volume (kept within 0..100); false when it did not change.
+    static bool set_volume(Settings& s, bool music, int value) {
         int& v = music ? s.music_volume : s.effects_volume;
-        v = std::clamp(v + delta, 0, 100);
+        const int before = v;
+        v = std::clamp(value, 0, 100);
+        return v != before;
+    }
+
+    // The slider (0 = music, 1 = effects) whose cells or ticks are at window point `p`, -1 for none (Classic: none).
+    [[nodiscard]] int slider_at(render::Point p) const {
+        if (classic_ || p.x < at_.x + kVolumeX || p.x >= at_.x + kVolumeX + kVolumeW) {
+            return -1;
+        }
+        for (int k = 0; k < kVolumeSections; ++k) {
+            const std::int32_t top = at_.y + kVolumeY + k * kVolumePitch + 15 - offset_;
+            if (p.y >= top && p.y < top + kCellH + 5) {
+                return k;
+            }
+        }
+        return -1;
+    }
+
+    // The cells and ticks of slider `k` on `canvas` (content rows), like Spieltakt's (windows/speed.cpp).
+    static void draw_slider(ui::Canvas& canvas, int k, int value) {
+        const std::int32_t y = kVolumeY + k * kVolumePitch + 15;
+        const int chosen = std::clamp(value, 0, 100) / kCellStep;
+        const std::uint8_t knob = value <= 0 ? kKnobOff : kKnob;
+        for (int i = 0; i < kCells; ++i) {
+            const std::int32_t x = kCellX + kCellPitch * i;
+            const bool on = i == chosen;
+            canvas.box(x, y, x + kCellW - 1, y + kCellH - 1, on ? knob : kCellFill);
+            const std::int32_t tick_rows = on || i % 5 == 0 ? 3 : 2;
+            canvas.box(x + 1, y + kCellH + 2, x + 1, y + kCellH + 1 + tick_rows, on ? knob : kCellFill);
+        }
     }
 
     [[nodiscard]] const formats::FmtWindow& window_() const { return layout_->windows().front(); }
@@ -401,7 +488,7 @@ private:
         }
     }
 
-    // The records: the original's window; outside Classic also a rule, the volumes and all the remake's sections
+    // The records: the original's window; outside Classic also the volumes, a rule and all the remake's sections
     // (language of the player's choice) in one window of the whole content's height.
     void build(WindowContext& ctx) {
         const formats::A4Fmt* fmt = ctx.desktop().resources().fmt;
@@ -456,26 +543,17 @@ private:
             }
             return {Text::news_animations, s.news_videos, Text::on, Text::off};
         };
-        records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
-        // Volumes: caption, then - / value / + in one row (the value is a bar, not a button).
-        const std::array<std::pair<Text, int>, kVolumeSections> volumes{
-            {{Text::music_volume, s.music_volume}, {Text::effects_volume, s.effects_volume}}};
+        // Volumes under MUSIK (#97): the bar with the caption and the - / + arrows; the cells are drawn in draw().
         for (int k = 0; k < kVolumeSections; ++k) {
-            const auto& [label, value] = volumes[static_cast<std::size_t>(k)];
-            const std::int32_t x = 8 + k * (kColumnW + 8);
-            const std::string caption = to_small_text(text(label, lang));
-            const std::string shown = value == 0 ? text(Text::off, lang) : std::to_string(value);
-            const std::int32_t mid_x = x + kStepButtonW + 1;
-            const std::int32_t mid_w = kColumnW - 2 * kStepButtonW - 2;
-            records.push_back(rec('D', {x, kVolumeY, kColumnW, 13}));
+            const std::int32_t y = kVolumeY + k * kVolumePitch;
+            const std::string caption = to_small_text(text(k == 0 ? Text::music_volume : Text::effects_volume, lang));
+            records.push_back(rec('D', {kVolumeX, y, kVolumeW, 13}));
             records.push_back(
-                rec('6', {x + std::max(4, (kColumnW - caption_width(caption)) / 2), kVolumeY + 3}, caption));
-            records.push_back(rec('B', {x, kVolumeY + 15, kStepButtonW, kValueH}, "-"));
-            records.push_back(rec('D', {mid_x, kVolumeY + 15, mid_w, kValueH}));
-            records.push_back(
-                rec('6', {mid_x + std::max(2, (mid_w - caption_width(shown)) / 2), kVolumeY + 18}, shown));
-            records.push_back(rec('B', {x + kColumnW - kStepButtonW, kVolumeY + 15, kStepButtonW, kValueH}, "+"));
+                rec('6', {kVolumeX + std::max(4, (kVolumeW - caption_width(caption)) / 2), y + 3}, caption));
+            records.push_back(rec('B', {kVolumeX, y + 15, kArrowW, kCellH}, "-"));
+            records.push_back(rec('B', {kVolumeX + kVolumeW - kArrowW, y + 15, kArrowW, kCellH}, "+"));
         }
+        records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
         // The sections in rows of two (the last row of an odd count has one).
         for (int k = 0; k < kExtraSections; ++k) {
             const ExtraSection sec = section(kSections[static_cast<std::size_t>(k)]);
@@ -534,6 +612,9 @@ private:
         for (const std::size_t index : chosen_) {
             sysui::paint_chosen(off, desk.resources().fonts, window_(), {0, 0}, index);
         }
+        const Settings& s = sys_->settings();
+        draw_slider(off, 0, s.music_volume);
+        draw_slider(off, 1, s.effects_volume);
         // The frame of the visible window (outline and corner pixels), then the content inside it.
         const formats::A4Fmt frame(
             std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kOptionsWindow,
@@ -565,6 +646,23 @@ private:
             e.y2 = std::min(e.y2, last);
             hits.push_back(e);
         }
+        // The slider cells (a press starts a drag, see on_poll); only a slider wholly in view takes clicks.
+        for (int k = 0; k < kVolumeSections; ++k) {
+            const std::int32_t gy = kVolumeY + k * kVolumePitch + 15 - offset_;
+            if (gy < first || gy + kCellH - 1 > last) {
+                continue;
+            }
+            ui::HitEntry g;
+            g.kind = k == 0 ? kMusicGrid : kEffectsGrid;
+            g.columns = kCells;
+            g.cell_w = kCellW;
+            g.gap_x = kCellPitch - kCellW;
+            g.rows = 1;
+            g.cell_h = kCellH;
+            g.x0 = kCellX;
+            g.y0 = gy;
+            hits.push_back(g);
+        }
         hits.push_back(ui::HitEntry{});
         if (scrolls_) {
             ui::add_scroll_column_hits(hits, scroll_column(), kScrollUp, kScrollDown);
@@ -587,6 +685,7 @@ private:
     render::Framebuffer8 content_;     // the whole content, drawn off screen
     std::unique_ptr<formats::A4Fmt> layout_;
     std::vector<std::size_t> chosen_;
+    int dragging_ = -1;  // the slider being dragged (0 music, 1 effects), -1 none
 };
 
 }  // namespace

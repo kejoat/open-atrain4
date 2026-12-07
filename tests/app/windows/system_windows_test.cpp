@@ -104,6 +104,12 @@ public:
     int map_redraws = 0;
 };
 
+// The remake part of Optionen (windows/options.cpp, ui.md 17): the sections from content row kExtrasY (below the
+// volumes under MUSIK, #97), 37 apart, the right column at kColumn2, each button kHalf wide.
+constexpr std::int32_t kExtrasY = 288;
+constexpr std::int32_t kColumn2 = 198;
+constexpr std::int32_t kHalf = 93;
+
 struct Rig {
     FakeContext ctx;
     app::WindowManager wm;
@@ -206,8 +212,8 @@ TEST_CASE("speed window: cells set 2 c, arrows step one cell, both clamp", "[app
 TEST_CASE("options window: original buttons keep their ids, extras follow, chosen = green", "[app][windows][system]") {
     Rig r;
     REQUIRE(r.ctx.open("options"));
-    // Without window 93 in the file the built-in copy is used; window at the original's (136, 96). The content (549
-    // rows) does not fit above the bottom bar (448), so the window is 364 rows with the scroll column: 428 wide.
+    // Without window 93 in the file the built-in copy is used; window at the original's (136, 96). The content does not
+    // fit above the bottom bar (448), so the window is 364 rows with the scroll column: 428 wide.
     const render::Point o{136, 96};
     CHECK(r.ctx.fb.at(o) == ui::colour::black);
     CHECK(r.ctx.fb.at({o.x + 427, o.y + 363}) == ui::colour::black);
@@ -229,24 +235,25 @@ TEST_CASE("options window: original buttons keep their ids, extras follow, chose
     CHECK_FALSE(r.ctx.services.settings_.messages);
     r.ctx.click({o.x + 336 + 10, o.y + 171 + 5});  // TAG/NACHT AUS
     CHECK_FALSE(r.ctx.services.settings_.day_night);
-    r.ctx.click({o.x + 8 + 20, o.y + 283 + 15 + 5});  // third remake row, left: drag scrolling, left button = ON
-    CHECK(r.ctx.services.settings_.extras.drag_scrolling);
-    r.ctx.click({o.x + 8 + 93 + 20, o.y + 283 + 15 + 5});  // right button = OFF
-    CHECK_FALSE(r.ctx.services.settings_.extras.drag_scrolling);
-    r.ctx.click({o.x + 8 + 93 + 20, o.y + 209 + 15 + 5});  // language: the second name = English
+    // The first remake row (bar at kExtrasY) is in view at the top: language, the second name = English.
+    r.ctx.click({o.x + 8 + kHalf + 20, o.y + kExtrasY + 15 + 5});
     REQUIRE(r.ctx.services.settings_.language.has_value());
     CHECK(*r.ctx.services.settings_.language == app::Language::en);
-    // The third remake row's right column is visible at the top too: BAUVORSCHAU AUS / EIN.
-    r.ctx.click({o.x + 198 + 93 + 20, o.y + 283 + 15 + 5});
-    CHECK_FALSE(r.ctx.services.settings_.extras.ghost_preview);
-    r.ctx.click({o.x + 198 + 20, o.y + 283 + 15 + 5});
-    CHECK(r.ctx.services.settings_.extras.ghost_preview);
-    // The scroll column along the full height (x 407, y 9..354): one row down = content row 48, so the original's
-    // NACHRICHT row (y 123, AUS chosen) is 48 higher.
+    // The scroll column along the full height (x 407, y 9..354): one stop down = content row 48, so the original's
+    // NACHRICHT row (y 123, AUS chosen) is 48 higher, and the third remake row is in view.
     r.ctx.click({o.x + 407 + 5, o.y + 334 + 10});
     CHECK(r.ctx.fb.at({o.x + 336 + 2, o.y + 123 - 48 + 2}) == 0xCB);
-    r.ctx.click({o.x + 407 + 5, o.y + 9 + 10});       // up again: the language row is back at y 209
-    r.ctx.click({o.x + 8 + 20, o.y + 209 + 15 + 5});  // language: the first name = Deutsch
+    const std::int32_t third = o.y + kExtrasY + 2 * 37 - 48 + 15 + 5;
+    r.ctx.click({o.x + 8 + 20, third});  // drag scrolling, left button = ON
+    CHECK(r.ctx.services.settings_.extras.drag_scrolling);
+    r.ctx.click({o.x + 8 + kHalf + 20, third});  // right button = OFF
+    CHECK_FALSE(r.ctx.services.settings_.extras.drag_scrolling);
+    r.ctx.click({o.x + kColumn2 + kHalf + 20, third});  // its right column: BAUVORSCHAU AUS / EIN
+    CHECK_FALSE(r.ctx.services.settings_.extras.ghost_preview);
+    r.ctx.click({o.x + kColumn2 + 20, third});
+    CHECK(r.ctx.services.settings_.extras.ghost_preview);
+    r.ctx.click({o.x + 407 + 5, o.y + 9 + 10});            // up again: the language row is back
+    r.ctx.click({o.x + 8 + 20, o.y + kExtrasY + 15 + 5});  // language: the first name = Deutsch
     CHECK(*r.ctx.services.settings_.language == app::Language::de);
     CHECK(r.ctx.services.changed == 14);
     r.ctx.click({o.x + 100, o.y + 5}, ui::Button::left);  // a bar: nothing
@@ -266,8 +273,7 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
     // Thumb at the top of the track (y 30..333), not at its bottom.
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 30 + 5}) == ui::colour::white);
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) != ui::colour::white);
-    // The wheel anywhere over the window scrolls it (here over the original's part); the end is content row 222:
-    // stops 0, 48, 96, 144, 200, 222.
+    // The wheel anywhere over the window scrolls it (here over the original's part, away from the volume sliders).
     r.wm.wheel(r.ctx, -1, {o.x + 300, o.y + 50});  // one stop: not at the end yet
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) != ui::colour::white);
     r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});  // kept at the end
@@ -276,8 +282,8 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
     r.wm.wheel(r.ctx, 5, {10, 10});
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) == ui::colour::white);
 
-    // At the end the content's last row is at the window's bottom: remake row r's bar at content row 209 + 37 r, the
-    // volume row last at y 320. Each section: the right button turns it off, the left one on (language: English /
+    // At the end the content's last row is at the window's bottom: remake row r's bar at content row kExtrasY + 37 r.
+    // Each section: the right button turns it off, the left one on (language: English /
     // Deutsch, wheel: SCROLLEN / ZOOM). The rule-changing extras are on the SPIELREGELN page (#101).
     const std::vector<std::function<bool()>> sections{
         [&s] { return s.language == app::Language::de; },
@@ -292,18 +298,18 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
         [&s] { return s.news_videos; },
     };
     const auto rows = static_cast<std::int32_t>((sections.size() + 1) / 2);
-    const std::int32_t end = 209 + 37 * rows + 15 + 18 + 11 - 364;  // the last scroll stop
+    const std::int32_t end = kExtrasY + 37 * (rows - 1) + 33 + 11 - 364;  // the last scroll stop
     for (std::size_t k = 0; k < sections.size(); ++k) {
         CAPTURE(k);
         const auto on = sections[k];
-        const std::int32_t x = o.x + 8 + static_cast<std::int32_t>(k % 2) * 190;
-        const std::int32_t bar = 209 + 37 * static_cast<std::int32_t>(k / 2) - end;
+        const std::int32_t x = o.x + (k % 2 == 0 ? 8 : kColumn2);
+        const std::int32_t bar = kExtrasY + 37 * static_cast<std::int32_t>(k / 2) - end;
         const bool top = bar < 9;  // above the window at the end
         if (top) {
             r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});
         }
         const std::int32_t y = (top ? o.y + bar + end : o.y + bar) + 15 + 5;
-        r.ctx.click({x + 93 + 20, y});
+        r.ctx.click({x + kHalf + 20, y});
         CHECK_FALSE(on());
         r.ctx.click({x + 20, y});
         CHECK(on());
@@ -312,17 +318,24 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
             r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});
         }
     }
-    // The volume row: - and + of music (x 8) and effects (x 208), 10 per click, clamped at 100.
-    r.ctx.click({o.x + 8 + 20, o.y + 335 + 5});
-    CHECK(s.music_volume == 90);
-    r.ctx.click({o.x + 8 + 136 + 20, o.y + 335 + 5});
-    CHECK(s.music_volume == 100);
-    r.ctx.click({o.x + 208 + 136 + 20, o.y + 335 + 5});
-    CHECK(s.effects_volume == 100);
-    r.ctx.click({o.x + 208 + 20, o.y + 335 + 5});
-    CHECK(s.effects_volume == 90);
-    // Back to the top with the wheel: the original's buttons at their places again.
-    r.wm.wheel(r.ctx, 10, {o.x + 50, o.y + 300});
+    // Back at the top: the volume sliders under MUSIK (#97), music cells at y 208, effects cells at y 249; cell c at
+    // x 35 + 4 c sets 2 c, the arrows step one cell, the wheel over a slider one cell per notch.
+    r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});
+    r.ctx.click({o.x + 35 + 4 * 10 + 1, o.y + 208 + 8});
+    CHECK(s.music_volume == 20);
+    CHECK(r.ctx.fb.at({o.x + 35 + 4 * 10 + 1, o.y + 208 + 8}) == 0xBB);  // the chosen cell black
+    CHECK(r.ctx.fb.at({o.x + 35 + 4 * 11 + 1, o.y + 208 + 8}) == 0x0B);
+    r.ctx.click({o.x + 8 + 10, o.y + 208 + 8});  // music -
+    CHECK(s.music_volume == 18);
+    r.ctx.click({o.x + 240 + 10, o.y + 208 + 8});  // music +
+    CHECK(s.music_volume == 20);
+    r.ctx.click({o.x + 35 + 1, o.y + 249 + 8});  // effects cell 0 = off
+    CHECK(s.effects_volume == 0);
+    CHECK(r.ctx.fb.at({o.x + 35 + 1, o.y + 249 + 8}) == 0xCC);
+    r.wm.wheel(r.ctx, 3, {o.x + 100, o.y + 249 + 4});  // the wheel over the effects slider: three cells up
+    CHECK(s.effects_volume == 6);
+    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 30 + 5}) ==
+          ui::colour::white);  // and the window did not scroll    // The original's buttons at their places.
     r.ctx.click({o.x + 136 + 20, o.y + 27 + 5});  // 12 ST.
     CHECK(s.hour12);
     r.ctx.click({10, 10}, ui::Button::right);
@@ -334,7 +347,7 @@ TEST_CASE("options window has no Classic row: Classic is per launch (KLASSISCH /
     Rig r;
     REQUIRE(r.ctx.open("options"));
     const render::Point o{136, 96};
-    // The old Classic row sat first in the right column of the first remake row (x 8 + 190, y 209 + 20).
+    // The old Classic row sat first in the right column of the first remake row (x 8 + 190, y 209 + 20; now empty).
     r.ctx.click({o.x + 8 + 190 + 20, o.y + 209 + 20});
     CHECK_FALSE(r.ctx.services.settings_.extras.classic_canvas);
     CHECK(r.ctx.services.settings_.extras.ghost_preview);

@@ -136,7 +136,10 @@ used). Missing files are named in an error window and in the log; nothing is eve
   off in a Classic run: a message box closes on the first click, also while its voice plays,
   [`spec/ui.md`](spec/ui.md) section 3), *News-Clips* / *News animations* (on by default like the original; AUS =
   the original's `/NV`, a Classic run leaves it alone). The rule-changing extras are on the *Spielregeln / Gameplay
-  tweaks* page (below). The two volume rows (music, effects) come last. Always on outside Classic, without a row
+  tweaks* page (below). The music and effects volumes (#97) sit right under the MUSIK choices, as wide as the MUSIK
+  block: a heading bar each and a slider like Spieltakt's (click or drag a cell, the - / + arrows step one cell, the
+  wheel over a slider one cell per notch; keys - / + music, , / . effects step 10; the first cell = off). Always on
+  outside Classic, without a row
   (#99): the **full edge areas**, i.e. the map screen's System button, the left ZÜGE/BUSSE and BAUEN/PROJEKT strips (and
   their open sub-menus) react up to the screen edge, x 0 / y 0 ([`spec/ui.md`](spec/ui.md) section 1; a stored
   `"full_system_button"` from before is ignored with a log line), and the **title edge fill** (#102): the bars

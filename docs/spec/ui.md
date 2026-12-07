@@ -2189,35 +2189,40 @@ SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT A
 session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n)` when G12 is merged. **In the
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
-of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
-the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: eleven on/off
-sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language,
-smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
-RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
-video, every other NETMUX clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title
-screen stays as if the player had skipped the video; Classic plays them whatever is stored; the city-entry clip
-ENTERING.MUX is the last video of the start list, so the switch covers it), NEWS-CLIPS / NEWS ANIMATIONS (until #98 NACHRICHTENFILME; the
-original's `/NV` as a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays
-them). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN)
-are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102) are always on in Modern; the last section is BESSERE MENÜS / BETTER MENUS (16.1, issue #114; on by default,
-off with the Classic canvas). The last row of the content
-(y 209 + 37 x rows = 542) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
-VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+`; it scrolls with the rest. The content is 408 x
-(volume row + 33 + 11) = 586 rows. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10; keys
-`-` / `+` music, `,` / `.` effects), then section k at 1019 + 2 k (left) and + 1 (right), whatever is scrolled; a new
-section appended to the list gets the next ids and simply appears at the end. **Size and place** *(decided by
-Claude)*: the window keeps x 136 and the item's y, at least **364 rows** (it fits the 640 x 480 screen below the menu
-row, y 96 + 364 = 460); on a taller canvas it grows down to the bottom bar (canvas height - 32 - y) and at most to the
-whole content; a window that would still reach below the dialog area moves up just enough to fit. When the content
-does not fit, the window is **428 wide**: the scroll column (the look of the list windows' column, 5.4: `C` arrow
-boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb of size window / content) runs at
-x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel anywhere over the window** does the same (one
-stop per notch). The steps stop at content rows 0, 48, 96, 144 (the original's section rows land at y 9), 200 + 37 r
-(remake row r at y 9) and the end (content - height, the volume row at the bottom); a stop within 12 rows of the end
-is dropped. 640 x 480: stops 0, 48, 96, 144, 200, 222; at the end the remake rows are at y 37 r - 13 and the volume row at
-y 320. The content is drawn off screen and the visible rows are copied inside the window's frame; hit boxes move with
-it and are cut to the visible rows. When everything fits (a canvas of at least y + 586 + 32 rows, e.g. 1280 x 720 at
-zoom 1) there is no scroll column and the window is 408 wide. **There is no Classic row** *(#92, owner rule "Classic
+of the program leaves the Classic canvas. Outside Classic the content continues: **the volumes under MUSIK** *(issue #97)*: right below OHNE (y 193) and as
+wide as the MUSIK block (x 8, 256 wide), two sections 41 apart, each a heading bar `D` with the centred caption
+MUSIK-LAUTSTÄRKE / EFFEKTE (MUSIC VOLUME / EFFECTS) and a slider like Spieltakt's: a `-` arrow `B` (x 8, 24 x 17), 51
+cells of 3 x 17 at x 35 + 4 c (y 208 / 249; grey 0x0B, the chosen one black 0xBB, **0xCC at volume 0** = off, like
+Spieltakt's stopped cell), ticks below at rows + 19 .. + 20 (+ 21 for every fifth cell) and a `+` arrow (x 240).
+Cell c sets volume 2 c (`Settings::music_volume` / `effects_volume` 0..100; 18.3); the cells are grids (kinds 10 and
+61, ids 0x100 + c and 0x133 + c) reported also while the button is held, so a drag sets them; the arrows (ids 1015 /
+1016 music - / +, 1017 / 1018 effects) step one cell, the **mouse wheel over a slider** one cell per notch, the keys
+`-` / `+` (music) and `,` / `.` (effects) 10. Then **a rule (y 279)** and the remake's sections, and the **whole
+content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: eleven on/off sections in rows of two
+columns of 186 (x 8 and 198), 37 apart from y 288, in this order: language, smooth / edge / wheel / drag scrolling,
+BAUVORSCHAU / BUILD PREVIEW (P2), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8), RECHTSKLICK MENÜ ZU /
+R-CLICK CLOSES MENU (section 9), VIDEOS / VIDEOS (the CD's MUX videos: intro, win / lose video, every other NETMUX
+clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title screen stays as if the
+player had skipped the video; Classic plays them whatever is stored; the city-entry clip ENTERING.MUX is the last video
+of the start list, so the switch covers it), NEWS-CLIPS / NEWS ANIMATIONS (until #98 NACHRICHTENFILME; the original's
+`/NV` as a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays them)
+and BESSERE MENÜS / BETTER MENUS (16.1, issue #114; on by default, off with the Classic canvas). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on
+the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is a fix on the Patches page since #100; the
+full edge areas (section 1, #99) and the title edge fill (section 5, #102) are always on in Modern. The content is
+408 x (last row's bar + 33 + 11) = 480 rows. Ids: section k at 1019 + 2 k (left) and + 1 (right), whatever is
+scrolled; a new section appended to the list gets the next ids and simply appears at the end. **Size and place**
+*(decided by Claude)*: the window keeps x 136 and the item's y, at least **364 rows** (it fits the 640 x 480 screen
+below the menu row, y 96 + 364 = 460); on a taller canvas it grows down to the bottom bar (canvas height - 32 - y) and
+at most to the whole content; a window that would still reach below the dialog area moves up just enough to fit. When
+the content does not fit, the window is **428 wide**: the scroll column (the look of the list windows' column, 5.4:
+`C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb of size window / content)
+runs at x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel anywhere else over the window** does
+the same (one stop per notch). The steps stop at content rows 0, 48, 96, 144 (the original's section rows land at
+y 9), 184 (the volumes), 279 + 37 r (remake row r at y 9) and the end (content - height, the last remake row at the
+bottom); a stop within 12 rows of the end is dropped. The content is drawn off screen and the visible rows are copied
+inside the window's frame; hit boxes move with it and are cut to the visible rows (a slider takes clicks only when it
+is wholly in view). When everything fits (a canvas of at least y + 480 + 32 rows) there is no scroll column and the
+window is 408 wide.**There is no Classic row** *(#92, owner rule "Classic
 is chosen per launch and always identical to the original")*: Classic is KLASSISCH on the title (restarts with
 vanilla rules, no mods) or `--classic`; a running Modern session cannot switch to it mid-game (that would keep its rules
 and mods), it ends through Beenden > HAUPTMENÜ first. A Classic run turns the build preview, the title edge fill (always on in Modern) and the

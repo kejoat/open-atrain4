@@ -2681,7 +2681,7 @@ TEST_CASE("Neues Spiel list: more than ten maps grow the window outside Classic;
 namespace {
 
 // The remake part of Optionen outside Classic (ui.md 17) on a 640 x 480 canvas: on/off sections in rows of two from
-// content row 209, 37 apart, then the volume row; scrolled to the end the window shows the content's last rows.
+// content row kOptExtrasY, 37 apart; scrolled to the end the window shows the content's last rows.
 enum OptSection : int {
     kOptLanguage,
     kOptSmooth,
@@ -2695,7 +2695,12 @@ enum OptSection : int {
     kOptNews,
     kOptCount,
 };
-constexpr std::int32_t kOptContent = 209 + 37 * ((kOptCount + 1) / 2) + 15 + 18 + 11;
+constexpr std::int32_t kOptExtrasY = 288;  // below the volume sliders under MUSIK (#97)
+constexpr std::int32_t kOptContent = kOptExtrasY + 37 * ((kOptCount + 1) / 2 - 1) + 33 + 11;
+// The volume sliders (#97): cell c at x kOptCellX + 4 c, 3 x 17.
+constexpr std::int32_t kOptCellX = 35;
+constexpr std::int32_t kOptMusicCellsY = 208;
+constexpr std::int32_t kOptEffectsCellsY = 249;
 // The content row at the window's top when scrolled to the end: the window reaches down to the bottom bar (32 rows),
 // at least 364 rows.
 constexpr std::int32_t opt_end(std::int32_t window_y) {
@@ -2704,7 +2709,7 @@ constexpr std::int32_t opt_end(std::int32_t window_y) {
 
 // Window-relative point on the left (on) or right (off) button of section k with the content scrolled by `offset`.
 render::Point opt_button(int k, bool left, std::int32_t offset) {
-    return {8 + (k % 2) * 190 + (left ? 0 : 93) + 20, 209 + 37 * (k / 2) + 15 + 5 - offset};
+    return {8 + (k % 2) * 190 + (left ? 0 : 93) + 20, kOptExtrasY + 37 * (k / 2) + 15 + 5 - offset};
 }
 
 }  // namespace
@@ -2741,8 +2746,8 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     // The rule between the original's options and the remake's.
     CHECK(fb.at({o.x + 8, o.y + 200}) == ui::colour::grey);
     CHECK(fb.at({o.x + 300, o.y + 199}) == ui::colour::light_grey);
-    // Remake sections (two columns at x 8 and 198): language Deutsch chosen = left button, smooth scrolling off =
-    // right.
+    // Remake sections below the volume sliders (two columns at x 8 and 198): language Deutsch chosen = left button,
+    // smooth scrolling off = right.
     const auto at = [&o](int k, bool left, std::int32_t offset) {
         const render::Point p = opt_button(k, left, offset);
         return render::Point{o.x + p.x, o.y + p.y};
@@ -2770,8 +2775,6 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.language() == app::Language::en);
     click(a, at(kOptSmooth, true, 0));
     CHECK(a.settings().extras.smooth_scrolling);
-    click(a, at(kOptDrag, true, 0));
-    CHECK(a.settings().extras.drag_scrolling);
 
     // The arrow at the bottom of the column moves the whole content one stop down (48 rows): the original's part
     // moves up with the remake rows (NACHRICHT AUS at y 123 - 48).
@@ -2783,8 +2786,10 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(chosen(kOptGhost, true, 48));  // BAUVORSCHAU EIN (on by default)
     click(a, at(kOptGhost, false, 48));  // BAUVORSCHAU AUS
     CHECK_FALSE(a.settings().extras.ghost_preview);
-    // The wheel anywhere over the window scrolls too (here over the original's part); at the end the last remake rows
-    // and then the volumes. The rule-changing extras are on the SPIELREGELN page (#101).
+    click(a, at(kOptDrag, true, 48));
+    CHECK(a.settings().extras.drag_scrolling);
+    // The wheel anywhere over the window scrolls too (here over the original's part); at the end the last remake rows.
+    // The rule-changing extras are on the SPIELREGELN page (#101), the volumes under MUSIK (#97).
     const std::int32_t end = opt_end(o.y);
     a.wheel(0, -2, false, {o.x + 300, o.y + 40});
     a.wheel(0, -5, false, {o.x + 300, o.y + 40});  // kept at the end
@@ -2795,14 +2800,6 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(chosen(kOptVideos, true, end));                               // VIDEOS on (default)
     CHECK(chosen(kOptNews, true, end));                                 // news animations on (default)
     CHECK(fb.at({o.x + 407 + 6, o.y + 337 - 2}) == ui::colour::white);  // the thumb at the bottom
-    // Volume row (y 320 at the end): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
-    CHECK(fb.at({o.x + 8, o.y + 324}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 9, o.y + 325}) == ui::colour::white);
-    CHECK(fb.at({o.x + 208, o.y + 324}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 339 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 339 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 57, o.y + 339}) == ui::colour::grey);  // the value bar's outline
-    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 339 + 1}) == ui::colour::white);
     click(a, at(kOptOneClick, false, end));
     CHECK_FALSE(a.settings().extras.one_click_messages);
     click(a, at(kOptRightClick, false, end));
@@ -2816,11 +2813,11 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().news_videos);
     CHECK_FALSE(a.settings().extras.build_over);  // not in Optionen any more (#101)
     CHECK_FALSE(a.settings().extras.auto_connect);
-    a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again at y 209
+    a.wheel(0, 5, false, {o.x + 300, o.y + 250});  // back to the top
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == 0xCB);  // English chosen
-    click(a, {o.x + 20, o.y + 160});  // MUSIK: OHNE is the long button below the seasons (y 153..188)
+    CHECK(chosen(kOptLanguage, false, 0));  // English chosen
+    click(a, {o.x + 20, o.y + 160});        // MUSIK: OHNE is the long button below the seasons (y 153..188)
     a.input().mouse_move({620, 470});
     a.frame(0);
     CHECK(fb.at({o.x + 8 + 2, o.y + 153 + 2}) == 0xCB);
@@ -2858,7 +2855,7 @@ public:
 
 }  // namespace
 
-TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and effects volume",
+TEST_CASE("Optionen: the volume sliders under MUSIK change, play, drag, wheel and save the volumes (#97)",
           "[app][options][audio]") {
     Fixture fx;
     GainSink sink;
@@ -2873,21 +2870,50 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
     const render::Point o{136, ui::system_menu_slot_position(2).y};
-    // The volume row is the content's last: scrolled to the end it is at y 320 (buttons at 335).
-    a.wheel(0, -10, false, {o.x + 50, o.y + 100});
-    const int row = o.y + 335 + 5;
+    const auto cell = [&o](bool music, int c) {
+        return render::Point{o.x + kOptCellX + 4 * c + 1, o.y + (music ? kOptMusicCellsY : kOptEffectsCellsY) + 8};
+    };
+    const render::Framebuffer8& fb = a.framebuffer();
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    // Under OHNE, as wide as the MUSIK block: the heading bar, then - / the cells / +; 100 = the last cell black.
+    CHECK(fb.at({o.x + 8, o.y + 193}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 9, o.y + 194}) == ui::colour::white);
+    CHECK(fb.at({o.x + 263, o.y + 193}) == ui::colour::grey);
+    CHECK(fb.at(cell(true, 50)) == ui::colour::black);
+    CHECK(fb.at(cell(true, 49)) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 2, o.y + kOptMusicCellsY + 2}) == ui::colour::grey);  // the - arrow
     CHECK(a.settings().music_volume == 100);
-    click(a, {o.x + 8 + 20, row});  // music -
+    click(a, cell(true, 45));  // a cell sets 2 c
     CHECK(a.settings().music_volume == 90);
     CHECK(sink.music() == 0.9F);
     CHECK(sink.effects() == 1.0F);
-    click(a, {o.x + 8 + 20, row});
-    click(a, {o.x + 8 + 20 + 136, row});  // music +
+    click(a, {o.x + 8 + 10, o.y + kOptMusicCellsY + 8});  // music -: one cell
+    CHECK(a.settings().music_volume == 88);
+    click(a, {o.x + 240 + 10, o.y + kOptMusicCellsY + 8});  // music +
     CHECK(a.settings().music_volume == 90);
-    click(a, {o.x + 208 + 20, row});  // effects -
-    CHECK(a.settings().effects_volume == 90);
-    CHECK(sink.effects() == 0.9F);
-    // Keys: - / + music, , / . effects; the ends clamp at 0 and 100.
+    // Drag: the cells report while the button is held.
+    a.input().mouse_move(cell(false, 40));
+    a.input().mouse_button(ui::Button::left, true);
+    a.frame(0);
+    CHECK(a.settings().effects_volume == 80);
+    a.input().mouse_move(cell(false, 30));
+    a.frame(0);
+    CHECK(a.settings().effects_volume == 60);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+    CHECK(sink.effects() == 0.6F);
+    // Cell 0 = off: the knob in the stopped colour.
+    click(a, cell(false, 0));
+    CHECK(a.settings().effects_volume == 0);
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at(cell(false, 0)) == 0xCC);
+    // The wheel over a slider steps it one cell per notch and does not scroll the window.
+    a.wheel(0, 3, false, cell(false, 20));
+    CHECK(a.settings().effects_volume == 6);
+    CHECK(fb.at({o.x + 8, o.y + 193}) == ui::colour::grey);  // still at the top
+    // Keys: - / + music, , / . effects, 10 per key; the ends clamp at 0 and 100.
     for (int i = 0; i < 12; ++i) {
         a.input().key({.key = ui::Key::character, .ch = '-'});
         a.frame(0);
@@ -2897,32 +2923,21 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     a.input().key({.key = ui::Key::character, .ch = '+'});
     a.frame(0);
     CHECK(a.settings().music_volume == 10);
+    a.input().key({.key = ui::Key::character, .ch = '.'});
+    a.frame(0);
+    CHECK(a.settings().effects_volume == 16);
     a.input().key({.key = ui::Key::character, .ch = ','});
     a.frame(0);
-    CHECK(a.settings().effects_volume == 80);
-    for (int i = 0; i < 2; ++i) {
-        a.input().key({.key = ui::Key::character, .ch = '.'});
-        a.frame(0);
-    }
-    CHECK(a.settings().effects_volume == 100);
-    // The wheel over the volume row scrolls the window (it does not turn the volume); back at the end the music +
-    // button is where it was.
-    a.wheel(0, 2, false, {o.x + 50, o.y + 330});
-    CHECK(a.settings().music_volume == 10);
-    a.wheel(0, -5, false, {o.x + 50, o.y + 330});
-    click(a, {o.x + 8 + 20 + 136, row});  // music +
-    CHECK(a.settings().music_volume == 20);
-    // The value bar shows the number, 0 shows AUS (pixels differ between two values).
+    CHECK(a.settings().effects_volume == 6);
     click(a, {300, 300}, ui::Button::right);
     CHECK_FALSE(a.window_open());
     // Saved: a new run reads the values back.
     bool found = false;
     const app::Settings stored = app::load_settings(file, found);
     CHECK(found);
-    CHECK(stored.music_volume == 20);
-    CHECK(stored.effects_volume == a.settings().effects_volume);
+    CHECK(stored.music_volume == 10);
+    CHECK(stored.effects_volume == 6);
 }
-
 TEST_CASE("Optionen: NEWS-CLIPS switches the news animations and is saved (the /NV as a setting)",
           "[app][options][news]") {
     Fixture fx;
@@ -2935,7 +2950,7 @@ TEST_CASE("Optionen: NEWS-CLIPS switches the news animations and is saved (the /
     click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
     const render::Point o{136, ui::system_menu_slot_position(2).y};
-    a.wheel(0, -5, false, {o.x + 100, o.y + 250});  // the end
+    a.wheel(0, -5, false, {o.x + 300, o.y + 250});  // the end (away from the volume sliders)
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
@@ -2977,12 +2992,12 @@ TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area 
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
     // The taller canvas has room down to the bottom bar (720 - 32): the window grows to the whole content, so it needs
-    // no scroll column and keeps the original's width; the volume row is the last.
+    // no scroll column and keeps the original's width; the last remake row's buttons end 11 rows above its bottom.
     REQUIRE(o.y + kOptContent <= 720 - 32);
     CHECK(fb.at({o.x + 407, o.y + kOptContent - 1}) == ui::colour::black);
     CHECK(fb.at({o.x + 408, o.y + 40}) != ui::colour::black);
     CHECK(fb.at({o.x + 100, o.y + kOptContent}) != ui::colour::black);
-    CHECK(fb.at({o.x + 8, o.y + kOptContent - 44}) == ui::colour::grey);  // the music volume's caption bar
+    CHECK(fb.at({o.x + 8, o.y + kOptContent - 44}) == ui::colour::grey);  // the last row's heading bar
     CHECK(fb.at({o.x + 9, o.y + kOptContent - 43}) == ui::colour::white);
 }
 
