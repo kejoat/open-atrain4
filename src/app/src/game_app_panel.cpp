@@ -492,6 +492,34 @@ void GameApp::redraw_dual_panel() {
     move_marker(0);  // window 0's rectangle changed with the split (1177:0c10)
 }
 
+bool GameApp::split_drag(std::span<const ui::HitTable* const> tables) {
+    ui::InputRouter& in = desk_->input();
+    if (split_drag_) {
+        if (!dual_ || !in.left_down()) {
+            split_drag_ = false;
+            OA4_LOG_DEBUG("app", "dual view: panel drag ended at split {}", split());
+            return false;
+        }
+        set_wide_split(in.position().x - split_grab_);
+        return true;
+    }
+    if (!dual_ || settings_.extras.classic_canvas || !in.left_pressed_pending() || !in.left_down()) {
+        return false;
+    }
+    // #127: a press on an empty part of window 1's panel column (no button, box or grid there) grabs the column.
+    const render::Point p = in.position();
+    const PanelGeometry g = panel_geometry(1);
+    const render::Rect column{g.x_sat, layout_.map_view.y, split() - g.x_sat,
+                              layout_.bottom_row.y - layout_.map_view.y};
+    if (!column.contains(p) || ui::hit_test(tables, p, {0, 0})) {
+        return false;
+    }
+    split_drag_ = true;
+    split_grab_ = p.x - g.x_sat;
+    OA4_LOG_DEBUG("app", "dual view: panel drag from x {}", p.x);
+    return true;
+}
+
 void GameApp::start_fast_forward() {
     if (fast_forward_ || !session_) {
         return;

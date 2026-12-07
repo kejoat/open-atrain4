@@ -1410,13 +1410,20 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
             end_fast_forward();
         }
     }
-    for (int i = 0; i < kPollsPerFrame && !fast_forward_ && !modal_open(); ++i) {
+    const auto map_screen_tables = [this] {
         // Non-modal windows (the Umsatz bar) first: they lie over the map view (ui.md 11).
         std::vector<const ui::HitTable*> tables;
         game_windows_.collect_tables(tables);
         for (const ui::HitTable& h : map_hits_) {
             tables.push_back(&h);
         }
+        return tables;
+    };
+    if (!fast_forward_ && !modal_open() && (dual_ || split_drag_)) {
+        static_cast<void>(split_drag(map_screen_tables()));  // Modern: drag window 1's panel column (#127)
+    }
+    for (int i = 0; i < kPollsPerFrame && !fast_forward_ && !modal_open(); ++i) {
+        const std::vector<const ui::HitTable*> tables = map_screen_tables();
         const ui::PollResult r = desk_->poll({.tables = tables});
         if (r.map_scroll) {
             map_dirty_ = scroller_.scroll_code(camera_, *r.map_scroll, bounds()) || map_dirty_;

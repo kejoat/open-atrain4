@@ -4163,3 +4163,47 @@ TEST_CASE("dual view: Classic keeps DS:0x0EA6 = 352 and moves it by 32 within 32
     a.press(app::panel::dual_off);  // window 0's lower button ends the dual view
     CHECK_FALSE(a.dual_view());
 }
+
+TEST_CASE("dual view (#127): dragging an empty part of window 1's panel column resizes both views (Modern only)",
+          "[app][dual][drag]") {
+    for (const bool classic : {false, true}) {
+        INFO("classic " << classic);
+        Fixture fx;
+        add_panel_pictures(fx);
+        app::Settings settings;
+        settings.extras.classic_canvas = classic;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        start_wide(a, classic ? render::Size{640, 480} : render::Size{1920, 1080});
+        a.press(app::panel::dual_on);
+        a.frame(0);
+        const std::int32_t before = a.dual_split();
+        const std::int32_t bar = a.framebuffer().height() - 32;
+        const render::Point grip{before - 10, bar - 4};  // below the panel's buttons and boxes
+        a.input().mouse_move(grip);
+        a.input().mouse_button(ui::Button::left, true);
+        a.frame(0);
+        a.input().mouse_move({grip.x + 200, grip.y});
+        a.frame(0);
+        a.input().mouse_button(ui::Button::left, false);
+        a.frame(0);
+        if (classic) {
+            CHECK(a.dual_split() == before);
+            continue;
+        }
+        CHECK(std::abs(a.dual_split() - (before + 200)) <= 1);
+        const std::int32_t after = a.dual_split();
+        a.input().mouse_move({grip.x + 400, grip.y});  // released: the column stays
+        a.frame(0);
+        CHECK(a.dual_split() == after);
+        // A drag far to the right stops where window 0 keeps its minimum width.
+        a.input().mouse_move({after - 10, bar - 4});
+        a.input().mouse_button(ui::Button::left, true);
+        a.frame(0);
+        a.input().mouse_move({1900, bar - 4});
+        a.frame(0);
+        a.input().mouse_button(ui::Button::left, false);
+        a.frame(0);
+        const ui::MapScreenLayout l = ui::compute_map_screen_layout({1920, 1080}, a.map_window(0).stage);
+        CHECK(l.satellite_x - a.dual_split() == app::kDualMinView);
+    }
+}
