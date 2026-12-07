@@ -783,6 +783,34 @@ void EditorShell::request(Action action) {
     run_action(action);
 }
 
+void EditorShell::request_exit() {
+    exit_stage_ = doc_ && doc_->dirty() ? ExitStage::save : ExitStage::target;
+    if (exit_stage_ == ExitStage::target && !config_.can_return_to_title) {
+        exit_to(false);
+    }
+}
+
+void EditorShell::exit_save(bool save_first) {
+    if (exit_stage_ != ExitStage::save) {
+        return;
+    }
+    if (save_first && (!save() || (doc_ && doc_->dirty()))) {
+        exit_stage_ = ExitStage::none;  // Save as dialog opened or the save failed: the player decides again
+        return;
+    }
+    exit_stage_ = ExitStage::target;
+    if (!config_.can_return_to_title) {
+        exit_to(false);
+    }
+}
+
+void EditorShell::exit_to(bool title) {
+    exit_stage_ = ExitStage::none;
+    to_title_ = title && config_.can_return_to_title;
+    quit_ = true;
+    OA4_LOG_INFO("editor.ui", "leaving the editor: {}", to_title_ ? "main menu" : "program");
+}
+
 void EditorShell::run_action(Action action) {
     switch (action) {
         case Action::undo:
@@ -1344,7 +1372,7 @@ void EditorShell::ui_menu() {
         }
         ImGui::Separator();
         if (ImGui::MenuItem(t(Str::file_quit))) {
-            quit_ = true;
+            request_exit();
         }
         ImGui::EndMenu();
     }
@@ -1709,6 +1737,36 @@ void EditorShell::ui_dialogs() {
         ImGui::SameLine();
         if (ImGui::Button(t(Str::cancel)) || !pending_) {
             pending_.reset();
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    if (exit_stage_ != ExitStage::none) {
+        ImGui::OpenPopup("###exit");
+    }
+    if (ImGui::BeginPopupModal(title(t(Str::exit_title), "###exit").c_str(), nullptr,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (exit_stage_ == ExitStage::save) {
+            ImGui::TextUnformatted(t(Str::exit_save_question));
+            if (ImGui::Button(t(Str::file_save))) {
+                exit_save(true);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(t(Str::exit_dont_save))) {
+                exit_save(false);
+            }
+        } else if (exit_stage_ == ExitStage::target) {
+            if (ImGui::Button(t(Str::exit_main_menu))) {
+                exit_to(true);
+            }
+            ImGui::SameLine();
+            if (ImGui::Button(t(Str::file_quit))) {
+                exit_to(false);
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(t(Str::cancel)) || exit_stage_ == ExitStage::none) {
+            cancel_exit();
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();

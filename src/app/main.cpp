@@ -677,8 +677,6 @@ public:
             const auto after_frame = std::chrono::steady_clock::now();
             window.set_system_cursor_visible(oa4::app::system_cursor_visible({.focused = focused_,
                                                                               .in_window = mouse_inside_,
-                                                                              .pointer = pointer_,
-                                                                              .canvas = where_.dest,
                                                                               .over_overlay = window.ui_wants_mouse(),
                                                                               .relative = window.relative_mouse()}));
             if (!convert_frame(rgba)) {
@@ -858,7 +856,6 @@ private:
             handle_key(*key, window);
         } else if (const auto* m = std::get_if<MouseMotionEvent>(&event)) {
             mouse_inside_ = true;
-            pointer_ = {static_cast<std::int32_t>(std::floor(m->x)), static_cast<std::int32_t>(std::floor(m->y))};
             const Point p = to_canvas(m->x, m->y);
             app_.input().mouse_move(p);
             app_.drag_move(p);
@@ -984,7 +981,6 @@ private:
     bool overlay_ = false;
     bool mouse_inside_ = false;
     bool focused_ = true;
-    oa4::render::Point pointer_{};  // last pointer position, window pixels
     bool shift_left_ = false;
     bool shift_right_ = false;
 };
@@ -1067,7 +1063,8 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
                 if (!oa4::app::save_settings(config_file, s, &error)) {
                     OA4_LOG_WARN("app", "editor expert mode not stored: {}", error);
                 }
-            }};
+            },
+        .can_return_to_title = closed_by_user != nullptr};
     return oa4::editor_ui::run_editor(window, res, config,
                                       {.open = o.editor_folder,
                                        .save_as = o.save_as,

@@ -73,6 +73,9 @@ struct EditorConfig {
     // panel and the inspector. Off = the simple mode for players. The app stores changes.
     bool expert = false;
     std::function<void(bool)> on_expert_changed{};
+    // #108: the editor was started from the title menu, so leaving it may return there (Hauptmenü) as well as end
+    // the program (Beenden).
+    bool can_return_to_title = false;
 };
 
 // A validation message with its cell (filled by the validator, M9.10).
@@ -237,6 +240,16 @@ public:
     // pixels (overlays and picking).
     void frame(const render::Presentation& where);
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
+    // #108: leaving the editor. request_exit() starts it: unsaved changes first ask Speichern / Nicht speichern /
+    // Abbrechen, then (when the editor came from the title) Hauptmenü / Beenden / Abbrechen. The choice sets
+    // quit_requested(); to_title() tells where to.
+    enum class ExitStage : std::uint8_t { none, save, target };
+    void request_exit();
+    void exit_save(bool save);  // answer of the save question; a failed or deferred save (Save as) ends the exit
+    void exit_to(bool title);   // answer of the target question
+    void cancel_exit() noexcept { exit_stage_ = ExitStage::none; }
+    [[nodiscard]] ExitStage exit_stage() const noexcept { return exit_stage_; }
+    [[nodiscard]] bool to_title() const noexcept { return quit_ && to_title_; }
     void autosave_tick(std::chrono::steady_clock::time_point now);
 
     [[nodiscard]] const std::string& status() const noexcept { return status_; }
@@ -363,6 +376,8 @@ private:
     std::unique_ptr<mods::OriginalFiles> originals_;  // the original-file guard (built-in edition database)
     std::string status_{};
     bool quit_ = false;
+    bool to_title_ = false;
+    ExitStage exit_stage_ = ExitStage::none;
 };
 
 }  // namespace oa4::editor_ui

@@ -299,3 +299,57 @@ TEST_CASE("shell shortcuts change the view and the working level", "[editor_ui]"
     const auto info = shell.crash_info();
     CHECK(std::ranges::any_of(info, [](const auto& kv) { return kv.first == "editor.tool"; }));
 }
+
+TEST_CASE("leaving the editor asks to save, then offers Hauptmenue or Beenden (#108)", "[editor_ui]") {
+    using Stage = editor_ui::EditorShell::ExitStage;
+    const fs::path dir = temp_dir("exit");
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.user_root = dir / "user", .autosave = false, .can_return_to_title = true});
+    shell.new_blank(3);
+
+    SECTION("an unchanged map goes straight to the target question") {
+        REQUIRE(shell.save_as(dir / "MAP03"));
+        shell.request_exit();
+        CHECK(shell.exit_stage() == Stage::target);
+        shell.cancel_exit();
+        CHECK_FALSE(shell.quit_requested());
+        shell.request_exit();
+        shell.exit_to(true);
+        CHECK(shell.quit_requested());
+        CHECK(shell.to_title());
+    }
+    SECTION("unsaved changes ask first; Nicht speichern continues, Beenden ends the program") {
+        shell.stroke_height({40, 40}, 4);
+        shell.request_exit();
+        CHECK(shell.exit_stage() == Stage::save);
+        shell.exit_save(false);
+        CHECK(shell.exit_stage() == Stage::target);
+        shell.exit_to(false);
+        CHECK(shell.quit_requested());
+        CHECK_FALSE(shell.to_title());
+    }
+    SECTION("a new map cannot be saved in place: the exit stops for Save as") {
+        shell.stroke_height({40, 40}, 4);
+        shell.request_exit();
+        shell.exit_save(true);
+        CHECK(shell.exit_stage() == Stage::none);
+        CHECK_FALSE(shell.quit_requested());
+    }
+    SECTION("saving first continues to the target question") {
+        REQUIRE(shell.save_as(dir / "MAP03"));
+        shell.stroke_height({40, 40}, 4);
+        shell.request_exit();
+        shell.exit_save(true);
+        CHECK_FALSE(shell.document()->dirty());
+        CHECK(shell.exit_stage() == Stage::target);
+    }
+    SECTION("without a title menu behind it the editor just ends") {
+        editor_ui::EditorShell alone(res, {.autosave = false});
+        alone.new_blank(1);
+        REQUIRE(alone.save_as(dir / "MAP01"));
+        alone.request_exit();
+        CHECK(alone.quit_requested());
+        CHECK_FALSE(alone.to_title());
+    }
+    fs::remove_all(dir);
+}
