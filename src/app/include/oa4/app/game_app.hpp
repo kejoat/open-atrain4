@@ -28,6 +28,7 @@
 #include "oa4/app/mod_dialog.hpp"
 #include "oa4/app/mods_page.hpp"
 #include "oa4/app/pacing.hpp"
+#include "oa4/app/picture_job.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/rule_window.hpp"
 #include "oa4/app/session.hpp"
@@ -81,6 +82,9 @@ public:
     // The renderer behind draw() (null: none). With it the HD map is recorded and only its changed tiles are drawn
     // again (render/hd_map.hpp); without it every HD map picture is drawn in full through set_hd.
     [[nodiscard]] virtual render::MapRenderer* map_renderer() noexcept { return nullptr; }
+    // Copies of what the renderer draws with, for a renderer of its own on a worker thread (BESSERE BILDER, #125);
+    // null: none (the whole-map picture is not available).
+    [[nodiscard]] virtual std::shared_ptr<const MapRenderKit> render_kit() const { return nullptr; }
 };
 
 struct AppResources {
@@ -408,6 +412,15 @@ private:
     bool panel_event(std::uint16_t code);
     // The right panel's BMP button (event 0x42, 4ccc:0324): window 29 asks for the name, the whole screen is written.
     void export_screen_bmp();
+    // BESSERE BILDER (#125): the BMP button writes the whole map in the chosen format on a worker thread; the label of
+    // the button shows the progress, a message the file when it is done.
+    void start_map_picture();
+    void poll_map_picture();
+    // The label of the BMP button in the chosen format (Modern): "BMP" / "PNG" / "JPG", or the percent while a picture
+    // is written. Drawn over the panel picture's own "BMP".
+    void draw_picture_label(bool force = false);
+    std::unique_ptr<PictureJob> picture_job_;
+    int picture_percent_ = -1;  // what the label shows now (-1 = the format)
     // Draws panel w's satellite part (unless `satellite` is false: 3df6:034e alone leaves the box empty), its
     // movement index, its vehicle grid and, with `pictures`, the MENUSAT pictures.
     void draw_panel(int window, bool pictures, bool satellite = true);

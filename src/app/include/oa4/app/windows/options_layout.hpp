@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "oa4/app/texts.hpp"
+#include "oa4/content/image_export.hpp"
 #include "oa4/formats/texts.hpp"
 #include "oa4/render/geometry.hpp"
 
@@ -13,7 +14,7 @@ namespace oa4::app {
 
 inline constexpr std::int32_t kOptionsWidth = 408;          // the original's width
 inline constexpr std::int32_t kOptionsScrollWidth = 428;    // with the scroll column at x 407
-inline constexpr std::int32_t kOptionsContentHeight = 478;  // the Modern content (last row's buttons + 11)
+inline constexpr std::int32_t kOptionsContentHeight = 515;  // the Modern content (last row's buttons + 11)
 // The volume sliders (#97) under MUSIK: bars at y kOptionsVolumeY + k * kOptionsVolumePitch, x 8, 256 wide.
 inline constexpr std::int32_t kOptionsVolumeY = 153;
 inline constexpr std::int32_t kOptionsVolumePitch = 48;
@@ -23,9 +24,11 @@ inline constexpr std::int32_t kOptionsVolumePitch = 48;
 // True when `records` have the shape of the original's window 93 (the Modern layout moves them by index).
 [[nodiscard]] bool options_records_match(const std::vector<formats::FmtRecord>& records);
 // The whole Modern content: the original's records (`original`, see options_records_match) at their new places with
-// centred captions, the volumes' bars and arrows, and the remake's sections in `language`.
-[[nodiscard]] std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> original,
-                                                                     Language language);
+// centred captions, the volumes' bars and arrows, and the remake's sections in `language`; the BILDFORMAT button
+// (#125) shows `picture_format`.
+[[nodiscard]] std::vector<formats::FmtRecord> options_modern_records(
+    std::vector<formats::FmtRecord> original, Language language,
+    content::ImageFormat picture_format = content::ImageFormat::bmp);
 // The box of the clickable record with hit id `id` (1000 + its index among the `B` records); empty when none.
 [[nodiscard]] render::Rect options_button_box(const std::vector<formats::FmtRecord>& records, std::uint16_t id);
 

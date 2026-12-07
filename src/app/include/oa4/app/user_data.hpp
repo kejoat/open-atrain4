@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "oa4/app/texts.hpp"
+#include "oa4/content/image_export.hpp"
 #include "oa4/sim/rules.hpp"
 
 namespace oa4::app {
@@ -87,6 +88,11 @@ struct Extras {
     // Better menus (issue #114, Modern only): tool windows open beside the open left menu instead of over it, and the
     // menu stays clickable while a tool window is open (a click on another entry switches at once). Same default rules.
     bool better_menus = true;
+    // Pictures (issue #125, Modern only): the file format of the right panel's BMP button (Optionen BILDFORMAT; the
+    // button shows it), and BESSERE BILDER: the button writes the whole map in true colour instead of the screen.
+    // Classic keeps the original's 8-bit BMP of the screen whatever is stored. Off by default.
+    content::ImageFormat picture_format = content::ImageFormat::bmp;
+    bool better_pictures = false;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

@@ -17,6 +17,7 @@ distributions. What each library is used for: [docs/building.md](docs/building.m
 | libFLAC, libogg | CD music as FLAC (import and playback) | BSD-3-Clause | all packages |
 | libzip | mod packages | BSD-3-Clause (text below) | all packages |
 | zlib | deflate | zlib (text below) | all packages |
+| stb (`stb_image_write.h`) | PNG and JPEG files of the BMP button | public domain / MIT (dual, the file carries both) | all packages |
 | Lua | mod scripts | MIT (text below) | all packages |
 | sol2 | Lua binding | MIT (text below) | all packages |
 | Microsoft Visual C++ runtime (`vcruntime140*.dll`, `msvcp140*.dll`) | C++ runtime, installed next to the program | Microsoft Visual Studio redistributable code | Windows |

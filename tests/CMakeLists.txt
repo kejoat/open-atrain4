@@ -4,6 +4,7 @@
 find_package(Catch2 3 CONFIG REQUIRED)
 find_package(libzip CONFIG REQUIRED)  # the mod package tests build their zip files in memory
 find_package(ZLIB REQUIRED)  # the local-only picture test reads the RGB captures of the original
+find_path(STB_INCLUDE_DIR "stb_image.h" REQUIRED)  # the picture export tests decode the JPEG they wrote (issue #125)
 include(Catch)
 
 file(GLOB_RECURSE OA4_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp")
@@ -13,6 +14,7 @@ get_property(OA4_MODULES GLOBAL PROPERTY OA4_MODULE_TARGETS)
 # imgui: the editor shell test runs ImGui frames in a bare context (no window).
 find_package(imgui CONFIG REQUIRED)
 target_link_libraries(oa4_tests PRIVATE ${OA4_MODULES} Catch2::Catch2WithMain libzip::zip imgui::imgui ZLIB::ZLIB)
+target_include_directories(oa4_tests SYSTEM PRIVATE "${STB_INCLUDE_DIR}")
 openA4_configure_target(oa4_tests)
 catch_discover_tests(oa4_tests)
 # The whole suite in one process in random order, opt-in (OPENA4_TEST_SHUFFLE=1, build.ps1 -Shuffle): finds test cases

@@ -1349,6 +1349,9 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
         art_dirty_ = false;
         art_changed();
     }
+    if (picture_job_ && screen_ == Screen::map) {
+        poll_map_picture();  // BESSERE BILDER (#125): label, message when done
+    }
     if (screen_ == Screen::title) {
         if (flow_.active() && !flow_.covered()) {
             flow_.update(*desk_);
@@ -3032,7 +3035,8 @@ void GameApp::settings_changed() {
     apply_scroll_options();
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
     update_menu_items();
-    drawn_hour_ = 0xFFFF;  // clock format may have changed
+    drawn_hour_ = 0xFFFF;      // clock format may have changed
+    draw_picture_label(true);  // the BMP button shows the picture format (#125)
     if (!config_.persist_settings) {
         return;
     }

@@ -3,6 +3,8 @@
 # FLAC) and zlib (PNG) stay private.
 find_package(FLAC CONFIG REQUIRED)
 find_package(ZLIB REQUIRED)  # PNG decoding of mod art (M8.5); already a libzip dependency
+# stb_image_write.h (public domain / MIT, header only): the PNG and JPEG files of the BMP button (issue #125)
+find_path(STB_INCLUDE_DIR "stb_image_write.h" REQUIRED)
 
 # Embed data/editions/*.tsv as byte arrays (C++20 has no #embed; long string literals hit MSVC limits).
 file(GLOB OA4_EDITION_MANIFESTS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/data/editions/*.tsv")
@@ -52,6 +54,7 @@ openA4_add_module(content
         src/source.cpp
         src/drives.cpp
         src/identify.cpp
+        src/image_export.cpp
         src/audio_hash.cpp
         src/flac.cpp
         src/importer.cpp
@@ -62,4 +65,5 @@ openA4_add_module(content
         ${CMAKE_CURRENT_BINARY_DIR}/builtin_manifests.cpp
     DEPS oa4::core oa4::formats)
 target_include_directories(oa4_content PRIVATE src)
+target_include_directories(oa4_content SYSTEM PRIVATE "${STB_INCLUDE_DIR}")
 target_link_libraries(oa4_content PRIVATE FLAC::FLAC ZLIB::ZLIB)

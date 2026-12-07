@@ -13,6 +13,7 @@
     "catch2",
     "libflac",
     "zlib",
+    "stb",
     {
       "name": "libzip",
       "default-features": false

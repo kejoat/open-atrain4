@@ -839,6 +839,28 @@ was still open. Remake (`GameApp::export_screen_bmp`): the screen is taken when 
 while the window is open) and written into the export folder of the user data; on a widescreen canvas the whole
 canvas, window 29 left of the panel column. The BMP box of window 1's panel is disabled (id 0).
 
+**Remake, Modern only (issue #125)**: two Optionen rows change the button; Classic ignores them (original 8-bit BMP,
+the label stays the picture's "BMP"):
+
+- *BILDFORMAT* (`Extras::picture_format`, openA4.json `extras.picture_format` = `bmp` / `png` / `jpg`, default BMP): one
+  button in the Optionen window that steps BMP, PNG, JPG. The BMP button of the panel shows the chosen format
+  (`GameApp::draw_picture_label`: a flat patch of the button's grey over the picture's "BMP", the label in ASC08L; also
+  redrawn with every panel redraw and when the setting changes). With BESSERE BILDER off the button does what the
+  original does (window 29, the screen) but writes `<name>.PNG` / `.JPG` (true colour from the screen palette, `oa4::content::write_picture`) instead of the
+  8-bit BMP; BMP stays the original's file.
+- *BESSERE BILDER* (`Extras::better_pictures`, `extras.better_pictures`, default off): EIN = the button writes the
+  **whole map** and opens no name window. `render::render_full_map` is the map renderer itself drawn into a
+  4144 x 1272 framebuffer (cell (0, 0) at the left margin, zoom 1, level D = 15, not rotated, mesh as the view: every
+  cell the original can draw, columns and rows 0..126), in the current screen palette, band by band (96 rows, the
+  original's partial redraw; a band-wise draw equals one draw, tests/render/full_map_test.cpp, and the Berlin view is
+  an exact part of it). With HD sprite art loaded the largest art scale whose picture stays within 64 million pixels
+  is used (3x: 12432 x 3816). The work runs on a worker thread with its own renderer (`app/picture_job.hpp`; copies of
+  the map, graphics, tables, palette and HD sprites), the game goes on; the button's label shows `NN%` until the file
+  is written, then a message box names the path. A click while one is running is ignored. The file is
+  `A4MAP-<yyyymmdd>-<hhmmss>[-n].<EXT>` in the export folder (never overwritten). PNG and JPEG (quality 92) come from
+  stb_image_write (header only, public domain), BMP is 24 bit; the formats module's own PNG writer stores
+  uncompressed and is only for small pictures.
+
 ## 5. Title and System menu
 
 *(code; title, windows 0 and 1 verified on captures)*
@@ -2218,7 +2240,9 @@ divider** follows: from y 249 the remaining options in **rows of two columns of 
 original block's right edge x 399; buttons 96 and 97 wide, 15 rows below the bar), 37 apart, in this order: NACHRICHT
 (the original's, ids 1011 / 1012), BAUVORSCHAU / BUILD PREVIEW (P2), MAUSRAD (ZOOM / SCROLLEN), NACHRICHT 1 KLICK / ONE
 CLICK MESSAGES (section 3 step 8), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BESSERE MENÜS / BETTER
-MENUS (16.1, issue #114; on by default, off with the Classic canvas), WEICHES SCROLLEN, RANDSCROLLEN,
+MENUS (16.1, issue #114; on by default, off with the Classic canvas), BESSERE BILDER / BETTER PICTURES (4.4.3,
+issue #125; off by default, off with the Classic canvas), BILDFORMAT / PICTURE FORMAT (4.4.3: one button as wide as the
+column with the chosen format, BMP / PNG / JPG, a click steps to the next), WEICHES SCROLLEN, RANDSCROLLEN,
 ZIEHEN (MITTL. TASTE), VIDEOS / VIDEOS (the CD's MUX videos: intro, win / lose video, every other NETMUX clip;
 `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title screen stays as if the player
 had skipped the video; Classic plays them whatever is stored; the city-entry clip ENTERING.MUX is the last video of the
@@ -2227,11 +2251,12 @@ a setting, 3.2: on by default, not touched by the Classic canvas because the van
 section caption is centred in its bar (#96). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE,
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is
 a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
-are always on in Modern. The content is 408 x 478 rows (the last row's buttons end 11 rows above the bottom). Ids:
+are always on in Modern. The content is 408 x 515 rows (the last row's buttons end 11 rows above the bottom). Ids:
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
-scrolling, build preview, one-click messages, right click, videos, news animations, better menus (the ids do not follow the place).
+scrolling, build preview, one-click messages, right click, videos, news animations, better menus, better pictures, picture format (the ids do not follow the
+place; the picture format has only the left button, so it must stay the last section).
 **Size** *(decided by Claude)*: the whole content when the canvas has room for it with 16 rows above and below (every
-canvas of 510 rows or more; a 640 x 480 screen scrolls); else as tall as that room and **428 wide** with the scroll column
+canvas of 547 rows or more; a screen of 480 rows scrolls); else as tall as that room and **428 wide** with the scroll column
 (the look of the list windows' column, 5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with
 the white thumb of size window / content) at x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel
 anywhere else over the window** does the same (one stop per notch: every section bar row lands at y 9, then the end; a

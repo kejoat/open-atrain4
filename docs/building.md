@@ -650,7 +650,9 @@ All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` d
 Third-party libraries come from vcpkg (`vcpkg.json`): spdlog, cpptrace, Catch2, libFLAC (BSD-3-Clause, with
 libogg; CD audio to FLAC in the importer, [`installer.md`](installer.md)), **libzip** (BSD-3-Clause, with zlib;
 reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **zlib** (zlib licence;
-also used directly by the PNG reader for mod art in `src/content`), **Lua 5.5** and **sol2** (both MIT;
+also used directly by the PNG reader for mod art in `src/content`), **stb** (`stb_image_write.h`, public domain /
+MIT, header only; the PNG and JPEG files of the BMP button in `src/content/src/image_export.cpp`, issue #125; the
+tests also use `stb_image.h` to read the JPEG back), **Lua 5.5** and **sol2** (both MIT;
 the mod script sandbox in `src/scripting`, see below), **SDL3** (zlib; window, input, audio,
 presentation; used only by `src/platform`) and **Dear ImGui** (MIT; tool UIs) with its SDL3 platform and SDL_Renderer
 backends (ADR [0015](decisions/0015-presentation-sdl-renderer.md)). On Linux, SDL3 is built with its default features (X11, Wayland,

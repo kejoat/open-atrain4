@@ -3,6 +3,7 @@
 // (ANZEIGE, 180 degrees, EBENE, CODES), the dual view and SCHNELLGANG. Written from the spec (clean room, ADR 0009).
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <memory>
@@ -12,6 +13,7 @@
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/windows/bmp_export.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/render/full_map.hpp"
 #include "oa4/render/satellite.hpp"
 #include "oa4/sim/commands/command.hpp"
 #include "oa4/world/game_tables.hpp"
@@ -178,6 +180,9 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
         draw_movement_index(desk_->canvas(), *font, window_right_edge(shown),
                             views_[static_cast<std::size_t>(shown)].step);
     }
+    if (pictures && window == 0) {
+        draw_picture_label(true);  // #125: the BMP button shows the chosen format
+    }
     if (pictures && window_ctx_) {
         // The TRAIN / BUS mark, the number grid and the info (stage >= 2) lie over the pictures.
         game_windows_.panel_redrawn(window_context(), window);
@@ -267,19 +272,125 @@ void GameApp::export_screen_bmp() {
     const std::filesystem::path dir = window_context().export_dir();
     OA4_LOG_DEBUG("app", "BMP button: window 29 at ({}, {}), picture {}x{}", at.x, at.y, picture->width(),
                   picture->height());
+    // Modern (#125): the format of Optionen BILDFORMAT; Classic always writes the original's 8-bit BMP.
+    const content::ImageFormat format =
+        settings_.extras.classic_canvas ? content::ImageFormat::bmp : settings_.extras.picture_format;
     request_bmp_export({.name = "A4",
                         .write =
-                            [picture, pal, dir](const std::string& name) {
-                                return write_bmp(dir / (bmp_file_stem(name) + ".BMP"), *picture,
-                                                 {0, 0, picture->width(), picture->height()}, pal);
+                            [picture, pal, dir, format](const std::string& name) {
+                                const std::filesystem::path file =
+                                    dir / (bmp_file_stem(name) + "." + std::string(content::format_label(format)));
+                                if (format == content::ImageFormat::bmp) {
+                                    return write_bmp(file, *picture, {0, 0, picture->width(), picture->height()}, pal);
+                                }
+                                render::Rgba32Image rgba;
+                                render::to_rgba32(*picture, pal, rgba);
+                                return content::write_picture(file, format, static_cast<std::uint32_t>(rgba.size.w),
+                                                              static_cast<std::uint32_t>(rgba.size.h), rgba.bytes);
                             },
                         .at = at});
     window_context().open_window("bmp_export");
 }
 
+void GameApp::start_map_picture() {
+    if (picture_job_) {
+        OA4_LOG_INFO("app", "map picture: one is being written already ({} %), the click is ignored",
+                     picture_job_->percent());
+        return;
+    }
+    const std::filesystem::path dir = window_context().export_dir();
+    const content::ImageFormat format = settings_.extras.picture_format;
+    const std::shared_ptr<const MapRenderKit> kit = res_.painter != nullptr ? res_.painter->render_kit() : nullptr;
+    if (!kit) {
+        OA4_LOG_WARN("app", "map picture: this build's map painter offers no renderer kit; nothing written");
+        queue_message(1000 + kAdvisor, 0, fill_text(text(Text::picture_failed, language()), {"-"}), true);
+        return;
+    }
+    const PaletteChoice pc = palette();
+    const formats::Palette* screen = res_.palettes ? res_.palettes(pc.file, pc.bank) : nullptr;
+    if (screen == nullptr) {
+        OA4_LOG_WARN("app", "map picture: no screen palette {} bank {}, the file gets a grey ramp", pc.file, pc.bank);
+    }
+    PictureInput in{.kit = kit,
+                    .map = session_->map_data(),
+                    .palette = screen != nullptr ? *screen : formats::greyscale_palette(),
+                    .hd = std::nullopt,
+                    .reference = {},
+                    .scale = 1,
+                    .format = format,
+                    .file = unique_picture_path(dir, picture_time_stamp(std::chrono::system_clock::now()), format)};
+    if (res_.art != nullptr) {
+        const std::int32_t k = render::full_map_scale(res_.art->sprite_scales());
+        if (const render::HdSpriteSet* sprites = k > 1 ? res_.art->hd_sprites(k) : nullptr) {
+            in.hd = *sprites;
+            in.scale = k;
+            in.reference = sprites->reference != nullptr ? *sprites->reference : in.palette;
+        }
+    }
+    OA4_LOG_INFO("app", "map picture: {} at {}x{}", in.file.string(), in.scale, in.hd ? "HD art" : "original art");
+    picture_job_ = std::make_unique<PictureJob>(std::move(in));
+    draw_picture_label(true);
+}
+
+void GameApp::poll_map_picture() {
+    if (!picture_job_) {
+        return;
+    }
+    if (!picture_job_->finished()) {
+        draw_picture_label();
+        return;
+    }
+    const PictureResult r = picture_job_->take();
+    picture_job_.reset();
+    draw_picture_label();
+    if (r.ok) {
+        OA4_LOG_INFO("app", "map picture written: {} ({}x{})", r.file.string(), r.width, r.height);
+        queue_message(1000 + kAdvisor, 0,
+                      fill_text(text(Text::picture_saved, language()), {to_game_text(r.file.string())}), true);
+    } else {
+        OA4_LOG_WARN("app", "map picture {} failed: {}", r.file.string(), r.error);
+        queue_message(1000 + kAdvisor, 0,
+                      fill_text(text(Text::picture_failed, language()), {to_game_text(r.file.string())}), true);
+    }
+}
+
+void GameApp::draw_picture_label(bool force) {
+    if (!desk_ || screen_ != Screen::map || settings_.extras.classic_canvas) {
+        return;
+    }
+    const int shown = picture_job_ ? picture_job_->percent() : -1;
+    if (shown == picture_percent_ && !force) {
+        return;
+    }
+    picture_percent_ = shown;
+    const formats::BitmapFont* font = desk_->resources().fonts.asc08l;
+    if (font == nullptr) {
+        return;
+    }
+    // The BMP box of window 0's panel (map_panel.cpp): column + 6..40 x 329..343, a bevelled grey button with the
+    // picture's own black "BMP". It is covered by a flat patch of the button's grey (taken from the row's middle, left
+    // of the lettering) and the label drawn over it.
+    const PanelGeometry g = panel_geometry(0);
+    const std::int32_t x0 = g.column + 6;
+    const ui::CursorPause pause(*desk_);
+    ui::Canvas& canvas = desk_->canvas();
+    const std::uint8_t ground = canvas.framebuffer().at({x0 + 3, 336});
+    canvas.box(x0 + 3, 332, x0 + 31, 340, ground);
+    const std::string label =
+        shown >= 0 ? std::to_string(shown) + "%" : std::string(content::format_label(settings_.extras.picture_format));
+    const auto width = static_cast<std::int32_t>(label.size()) * 9;
+    ui::draw_text8(canvas, *font, to_small_text(label), x0 + 3 + (29 - width) / 2, 333, ui::colour::black);
+}
+
 bool GameApp::panel_event(std::uint16_t code) {
     if (code == panel::bmp && screen_ == Screen::map && session_ && desk_) {
-        export_screen_bmp();  // window 0's BMP box only (window 1's is disabled)
+        // Window 0's BMP box only (window 1's is disabled). BESSERE BILDER: the whole map in the background; else
+        // the original's name window and the screen, in the chosen format.
+        if (settings_.extras.better_pictures && !settings_.extras.classic_canvas) {
+            start_map_picture();
+        } else {
+            export_screen_bmp();
+        }
         return true;
     }
     const std::optional<PanelAction> a = decode_panel_event(code, dual_);

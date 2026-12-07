@@ -138,6 +138,10 @@ enum class Text : std::uint8_t {
     rule_lock_saved,     //   saved_data
     rule_lock_project,   //   planned_project
     rule_lock_prices,    //   price_base
+    picture_format,      // Optionen caption (#125): file format of the BMP button
+    better_pictures,     // Optionen caption (#125): the BMP button writes the whole map in true colour
+    picture_saved,       // #125: %1 = the file's path
+    picture_failed,      // #125: %1 = the file's path
     count_,
 };
 

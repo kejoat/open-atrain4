@@ -42,20 +42,25 @@ enum class Section : std::uint8_t {
     mux_videos,
     news_animations,
     better_menus,
+    better_pictures,
+    picture_format,  // one button (BMP / PNG / JPG), so it must stay the last: the ids count the buttons (#125)
 };
 // The Börse refresh is the fix fix.ui.boerse_refresh on the Patches page (#100); the full edge areas (#99) and the
 // title edge fill (#102) are always on outside Classic.
 constexpr std::array kSections{
     Section::language,       Section::smooth_scrolling, Section::edge_scrolling,     Section::wheel,
     Section::drag_scrolling, Section::ghost_preview,    Section::one_click_messages, Section::right_click_menu,
-    Section::mux_videos,     Section::news_animations,  Section::better_menus};
+    Section::mux_videos,     Section::news_animations,  Section::better_menus,       Section::better_pictures,
+    Section::picture_format};
+static_assert(kSections.back() == Section::picture_format);
 constexpr int kExtraSections = static_cast<int>(kSections.size());
 // The rows of two below the top block, in order of use (#147, decided by Claude): cell 0 is the original's NACHRICHT,
-// then these. SPRACHE is in the right column instead. BESSERE MENÜS (#114) pairs with RECHTSKLICK MENÜ ZU.
+// then these. SPRACHE is in the right column instead. BESSERE MENÜS (#114) pairs with RECHTSKLICK MENÜ ZU, then the
+// BMP button's BESSERE BILDER and BILDFORMAT (#125) share a row.
 constexpr std::array kRestSections{
-    Section::ghost_preview,  Section::wheel,          Section::one_click_messages, Section::right_click_menu,
-    Section::better_menus,   Section::smooth_scrolling, Section::edge_scrolling,   Section::drag_scrolling,
-    Section::mux_videos,     Section::news_animations};
+    Section::ghost_preview,    Section::wheel,          Section::one_click_messages, Section::right_click_menu,
+    Section::better_menus,     Section::better_pictures, Section::picture_format,    Section::smooth_scrolling,
+    Section::edge_scrolling,   Section::drag_scrolling, Section::mux_videos,        Section::news_animations};
 
 struct SectionTexts {
     Text caption;
@@ -85,6 +90,10 @@ SectionTexts section_texts(Section k) {
             return {Text::mux_videos, Text::on, Text::off};
         case Section::better_menus:
             return {Text::better_menus, Text::on, Text::off};
+        case Section::better_pictures:
+            return {Text::better_pictures, Text::on, Text::off};
+        case Section::picture_format:
+            return {Text::picture_format, Text::on, Text::off};  // one button with the format instead (#125)
         case Section::news_animations:
             break;
     }
@@ -240,7 +249,8 @@ bool options_records_match(const std::vector<formats::FmtRecord>& records) {
     return true;
 }
 
-std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang) {
+std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang,
+                                                       content::ImageFormat picture_format) {
     if (!options_records_match(records)) {
         OA4_LOG_WARN("app", "options: window 93 of A4.FMT has another shape ({} records); the built-in copy is used",
                      records.size());
@@ -273,6 +283,15 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
     }
     for (const Section k : kSections) {
         const SectionTexts t = section_texts(k);
+        if (k == Section::picture_format) {
+            // One wide button with the chosen format; a click steps to the next one (#125).
+            const Place p = section_place(k);
+            const std::string caption = to_small_text(text(t.caption, lang));
+            records.push_back(rec('D', {p.x, p.y, p.w, kBarH}));
+            records.push_back(rec('6', {p.x + std::max(4, (p.w - caption_width(caption)) / 2), p.y + 3}, caption));
+            records.push_back(rec('B', {p.x, p.y + p.buttons, p.w, kButtonH}, std::string(content::format_label(picture_format))));
+            continue;
+        }
         // The language buttons carry the two language names; the others EIN / AUS (or ZOOM / SCROLLEN).
         const bool language = k == Section::language;
         add_section(records, section_place(k), to_small_text(text(t.caption, lang)),
@@ -657,6 +676,14 @@ private:
             case Section::better_menus:
                 x.better_menus = left;
                 break;
+            case Section::better_pictures:
+                x.better_pictures = left;
+                break;
+            case Section::picture_format:
+                // BILDFORMAT has three values: its one button steps BMP -> PNG -> JPG -> BMP (the right half of its
+                // record pair does not exist).
+                x.picture_format = content::next_format(x.picture_format);
+                break;
         }
     }
 
@@ -684,6 +711,10 @@ private:
                 return s.mux_videos;
             case Section::better_menus:
                 return e.better_menus;
+            case Section::better_pictures:
+                return e.better_pictures;
+            case Section::picture_format:
+                return true;  // its one button is always the chosen one
             case Section::news_animations:
                 break;
         }
@@ -721,7 +752,7 @@ private:
             const bool on = extra_on(s, lang, kSections[static_cast<std::size_t>(k)]);
             chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + (on ? 0 : 1)));
         }
-        set_layout(options_modern_records(std::move(records), lang), size_.w, kContentHeight);
+        set_layout(options_modern_records(std::move(records), lang, s.extras.picture_format), size_.w, kContentHeight);
     }
 
     void set_layout(std::vector<formats::FmtRecord> records, std::int32_t width, std::int32_t height) {

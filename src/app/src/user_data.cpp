@@ -263,6 +263,12 @@ Settings load_settings(const fs::path& file, bool& found) {
             }
             s.extras.right_click_closes_menu = get_bool(*e, "right_click_closes_menu", true);
             s.extras.better_menus = get_bool(*e, "better_menus", true);
+            s.extras.better_pictures = get_bool(*e, "better_pictures", false);
+            if (const save::Json* f = e->find("picture_format");
+                f != nullptr && f->kind() == save::Json::Kind::string &&
+                !content::parse_format(f->as_string(), s.extras.picture_format)) {
+                OA4_LOG_WARN("app", "settings: picture_format '{}' is not bmp, png or jpg; using bmp", f->as_string());
+            }
             if (stored_classic) {
                 s.extras.ghost_preview = s.extras.one_click_messages = true;
                 s.extras.right_click_closes_menu = s.extras.better_menus = true;
@@ -411,6 +417,8 @@ void apply_classic_run(Extras& e) noexcept {
     e.one_click_messages = false;
     e.right_click_closes_menu = false;  // sub-menus stay open on a right click
     e.better_menus = false;             // tool windows open over the menu, which is not clickable meanwhile
+    e.picture_format = content::ImageFormat::bmp;  // the BMP button writes the original's 8-bit screen BMP
+    e.better_pictures = false;
 }
 
 void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept {
@@ -419,6 +427,8 @@ void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept
     to_store.one_click_messages = stored.one_click_messages;
     to_store.right_click_closes_menu = stored.right_click_closes_menu;
     to_store.better_menus = stored.better_menus;
+    to_store.picture_format = stored.picture_format;
+    to_store.better_pictures = stored.better_pictures;
 }
 
 void apply_classic_run(Settings& s) {
@@ -478,6 +488,8 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("one_click_messages", save::Json::boolean(s.extras.one_click_messages));
     e.set("right_click_closes_menu", save::Json::boolean(s.extras.right_click_closes_menu));
     e.set("better_menus", save::Json::boolean(s.extras.better_menus));
+    e.set("better_pictures", save::Json::boolean(s.extras.better_pictures));
+    e.set("picture_format", save::Json::string(std::string{content::format_key(s.extras.picture_format)}));
     e.set("magnify", save::Json::number(s.extras.max_magnify));
     j.set("extras", std::move(e));
     save::Json rx = save::Json::object();

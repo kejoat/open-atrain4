@@ -311,6 +311,8 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
         [&s] { return s.extras.right_click_closes_menu; },
         [&s] { return s.mux_videos; },
         [&s] { return s.news_videos; },
+        [&s] { return s.extras.better_menus; },
+        [&s] { return s.extras.better_pictures; },
     };
     for (std::size_t k = 0; k < sections.size(); ++k) {
         CAPTURE(k);
@@ -323,6 +325,19 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
         const render::Rect b = opt_box(section_id(section, true));
         CHECK(r.ctx.fb.at({o.x + b.x + 2, o.y + b.y + 2 - end}) == 0xCB);  // the left button chosen
     }
+    // BILDFORMAT (#125), the last section: one wide button (no right one); a click steps BMP -> PNG -> JPG -> BMP,
+    // wherever on the button.
+    const int format = static_cast<int>(sections.size());
+    const render::Rect fb = opt_box(section_id(format, true));
+    CHECK(fb.w == 194);
+    CHECK(opt_box(section_id(format, false)).w == 0);
+    CHECK(s.extras.picture_format == content::ImageFormat::bmp);
+    r.ctx.click({o.x + fb.x + 20, o.y + fb.y + 5 - end});
+    CHECK(s.extras.picture_format == content::ImageFormat::png);
+    r.ctx.click({o.x + fb.x + 150, o.y + fb.y + 5 - end});
+    CHECK(s.extras.picture_format == content::ImageFormat::jpg);
+    r.ctx.click({o.x + fb.x + 20, o.y + fb.y + 5 - end});
+    CHECK(s.extras.picture_format == content::ImageFormat::bmp);
     // Back at the top: the volume sliders under MUSIK (#97), music cells at y 168, effects cells at y 216; cell c at
     // x 35 + 4 c sets 2 c, the arrows step one cell, the wheel over a slider one cell per notch.
     r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});

@@ -375,7 +375,11 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
 class RendererPainter final : public oa4::app::MapPainter {
 public:
     RendererPainter(const oa4::render::MapGraphics& graphics, const oa4::world::GameTables& tables)
-        : renderer_(graphics, tables) {}
+        : graphics_(&graphics), tables_(&tables), renderer_(graphics, tables) {}
+    // A copy for the worker thread of a whole-map picture (#125); the mods' sprites are in `graphics` already.
+    [[nodiscard]] std::shared_ptr<const oa4::app::MapRenderKit> render_kit() const override {
+        return std::make_shared<const oa4::app::MapRenderKit>(oa4::app::MapRenderKit{*graphics_, *tables_});
+    }
     void draw(oa4::render::Framebuffer8& fb, const oa4::world::MapData& map,
               const oa4::render::MapViewport& view) override {
         // Half size spills one terrain row below the view (the original draws the bottom bar over it afterwards).
@@ -409,6 +413,8 @@ private:
         }
     }
 
+    const oa4::render::MapGraphics* graphics_;
+    const oa4::world::GameTables* tables_;
     oa4::render::MapRenderer renderer_;
     oa4::render::MapViewState state_{};
 };

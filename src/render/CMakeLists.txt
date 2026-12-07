@@ -6,6 +6,7 @@ openA4_add_module(render
         src/edge_fill.cpp
         src/focus_view.cpp
         src/framebuffer.cpp
+        src/full_map.cpp
         src/ghost.cpp
         src/hd_canvas.cpp
         src/hd_map.cpp

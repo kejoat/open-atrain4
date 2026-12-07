@@ -34,6 +34,7 @@
 #include "oa4/app/user_data.hpp"
 #include "oa4/app/windows/map_panel.hpp"
 #include "oa4/app/windows/options_layout.hpp"
+#include "oa4/content/png_decode.hpp"
 #include "oa4/content/vfs.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
@@ -5074,5 +5075,66 @@ TEST_CASE("BMP button (#124): window 29 left of the panel column, the whole scre
         CHECK(export_open());
         click(a, {x + 75 + 3, 232 + 34 + 3});  // ABBRECHEN
         CHECK_FALSE(export_open());
+    }
+}
+
+TEST_CASE("BMP button (#125): the chosen picture format is written; Classic keeps the original's BMP", "[app][bmp]") {
+    for (const bool classic : {false, true}) {
+        for (const content::ImageFormat format : {content::ImageFormat::png, content::ImageFormat::jpg}) {
+            INFO("classic " << classic << " format " << content::format_label(format));
+            Fixture fx;
+            app::Settings settings;
+            settings.extras.picture_format = format;
+            settings.extras.better_pictures = true;  // no renderer kit in the fixture; Classic ignores it anyway
+            settings.extras.classic_canvas = classic;
+            app::GameApp a(fx.resources(), fx.config(), settings);
+            start_wide(a, {640, 480});
+            a.press(app::panel::bmp);
+            a.frame(0);
+            const std::vector<std::string_view> names = a.game_windows();
+            const bool export_open = std::ranges::find(names, std::string_view{"bmp_export"}) != names.end();
+            const fs::path dir = fx.root / "user" / "export";
+            if (!classic && settings.extras.better_pictures) {
+                // BESSERE BILDER without a renderer: nothing is written, no name window.
+                CHECK_FALSE(export_open);
+                CHECK_FALSE(fs::exists(dir / "A4.PNG"));
+                CHECK_FALSE(fs::exists(dir / "A4.JPG"));
+                continue;
+            }
+            REQUIRE(export_open);
+            click(a, {592 - 152 + 8 + 3, 232 + 34 + 3});  // BESTAETIGEN
+            CHECK(fs::exists(dir / "A4.BMP") == classic);
+            if (classic) {
+                CHECK(fs::file_size(dir / "A4.BMP") == 0x436 + 640U * 480U);
+            }
+        }
+    }
+}
+
+TEST_CASE("BMP button (#125): the screen is written as PNG or JPG when BILDFORMAT says so", "[app][bmp]") {
+    for (const content::ImageFormat format : {content::ImageFormat::png, content::ImageFormat::jpg}) {
+        INFO("format " << content::format_label(format));
+        Fixture fx;
+        app::Settings settings;
+        settings.extras.picture_format = format;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        start_wide(a, {640, 480});
+        a.press(app::panel::bmp);
+        a.frame(0);
+        click(a, {592 - 152 + 8 + 3, 232 + 34 + 3});  // BESTAETIGEN
+        const fs::path dir = fx.root / "user" / "export";
+        const fs::path file = dir / (std::string("A4.") + std::string(content::format_label(format)));
+        REQUIRE(fs::exists(file));
+        CHECK_FALSE(fs::exists(dir / "A4.BMP"));
+        std::ifstream in(file, std::ios::binary);
+        const std::vector<std::uint8_t> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        REQUIRE(raw.size() > 24);
+        if (format == content::ImageFormat::png) {
+            const content::DecodedPng png = content::decode_png(raw, "A4.PNG", {.width = 640, .height = 480});
+            CHECK(png.true_colour());
+        } else {
+            CHECK(raw[0] == 0xFF);
+            CHECK(raw[1] == 0xD8);
+        }
     }
 }
