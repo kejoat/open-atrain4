@@ -7,6 +7,7 @@
 
 #include "fake_edition.hpp"
 #include "oa4/content/flac.hpp"
+#include "oa4/core/log.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 using namespace oa4::content;
@@ -169,4 +170,102 @@ TEST_CASE("import merges a floppy edition: extra maps, CD music wins", "[content
     CHECK(r.maps[3].folder == "MAP03");
     CHECK(r.maps[3].duplicate_of == "test-cd/MAP02");  // same terrain as the CD's map
     CHECK(fs::exists(target / "editions" / "test-floppy" / "files" / "MAP01" / "AV.DAT"));
+}
+
+TEST_CASE("probe reports each source and imports nothing", "[content][import][probe]") {
+    const TempDir dir("probe-mixed");
+    const fs::path cue = write_cd_image(dir.path() / "cd");
+    write_file(dir.path() / "junk" / "x.txt", text_bytes("x"));
+    std::vector<std::string> events;
+    ImportOptions opt{.sources = {cue, dir.path() / "junk", dir.path() / "nope"}, .target = dir.path() / "data"};
+    opt.event = [&](const std::string& line) { events.push_back(line); };
+    const ProbeResult r = probe_sources(opt, fake_db());
+    INFO(r.message);
+    REQUIRE(r.status == ImportStatus::ok);
+    REQUIRE(r.sources.size() == 3);
+    CHECK(r.sources[0].edition == "test-cd");
+    CHECK(r.sources[0].medium == "cd");
+    CHECK(r.sources[0].language == "en");
+    CHECK(r.sources[0].type == "image");
+    CHECK(r.sources[0].exe_match);
+    CHECK(r.sources[0].audio);
+    CHECK(r.sources[0].usable);
+    CHECK(r.sources[1].edition.empty());  // unknown: reported, not fatal
+    CHECK(r.sources[1].error.empty());
+    CHECK(!r.sources[1].usable);
+    CHECK_THAT(r.sources[2].error, ContainsSubstring("does not exist"));
+    CHECK(!r.sources[2].usable);
+    REQUIRE(r.editions.size() == 1);
+    CHECK(r.editions[0].complete);
+    CHECK(r.editions[0].files == 14);
+    CHECK(r.editions[0].maps == 2);
+    CHECK(r.editions[0].audio_tracks == 2);
+    CHECK(!r.editions[0].audio_unavailable);
+    CHECK(r.usable_sources() == std::vector<std::string>{oa4::log::path_str(cue)});
+    CHECK(!fs::exists(dir.path() / "data"));  // a probe never writes
+    REQUIRE(events.size() == 8);              // 3 starts, 3 sources, 1 edition, the result
+    CHECK_THAT(events[0], ContainsSubstring(R"("type":"probe_start","index":0)"));
+    CHECK_THAT(events[3], ContainsSubstring(R"("type":"probe_source","index":0)"));
+    CHECK_THAT(events[3], ContainsSubstring(R"("usable":true)"));
+    CHECK_THAT(events[6], ContainsSubstring(R"("type":"probe_edition","edition":"test-cd")"));
+    CHECK_THAT(events[7], ContainsSubstring(R"("type":"result","status":"ok")"));
+    CHECK_THAT(r.to_json(false), ContainsSubstring(R"("audio_tracks":2)"));
+}
+
+TEST_CASE("probe puts an edition together from several sources like the import", "[content][import][probe]") {
+    const TempDir dir("probe-combined");
+    write_tree(dir.path() / "installed", cd_files(), "HD/");
+    const EditionDb db = fake_db();
+
+    const ProbeResult alone = probe_sources({.sources = {dir.path() / "installed"}}, db);
+    CHECK(alone.status == ImportStatus::source_problem);
+    CHECK_THAT(alone.message, ContainsSubstring("edition test-cd is incomplete: 11 needed file(s)"));
+    REQUIRE(alone.sources.size() == 1);
+    CHECK(alone.sources[0].installed_layout);
+    CHECK(!alone.sources[0].usable);
+    REQUIRE(alone.editions.size() == 1);
+    CHECK(alone.editions[0].missing_count == 11);
+    CHECK(alone.editions[0].missing.size() == 10);  // the first ten only
+
+    // The CD's files as a folder (a drive): complete, but the music cannot be read from it.
+    write_tree(dir.path() / "drive", cd_files());
+    const ProbeResult with_drive = probe_sources({.sources = {dir.path() / "installed", dir.path() / "drive"}}, db);
+    REQUIRE(with_drive.status == ImportStatus::ok);
+    CHECK(with_drive.sources[0].usable);
+    CHECK(with_drive.sources[1].usable);
+    REQUIRE(with_drive.editions.size() == 1);
+    CHECK(with_drive.editions[0].sources == std::vector<std::size_t>{0, 1});
+    CHECK(with_drive.editions[0].audio_unavailable);
+    CHECK(with_drive.editions[0].audio_tracks == 0);
+
+    // What the probe accepts, the import accepts.
+    const ImportResult imported = run_import(
+        {.sources = {dir.path() / "installed", dir.path() / "drive"}, .target = dir.path() / "data", .audio = false},
+        db);
+    CHECK(imported.status == ImportStatus::ok);
+}
+
+TEST_CASE("probe: a floppy folder, an edition known by its EXE only, no sources", "[content][import][probe]") {
+    const TempDir dir("probe-floppy");
+    write_tree(dir.path() / "floppy", floppy_files(), "", true);
+    EditionDb db = fake_db();
+    const ProbeResult floppy = probe_sources({.sources = {dir.path() / "floppy"}}, db);
+    REQUIRE(floppy.status == ImportStatus::ok);
+    REQUIRE(floppy.editions.size() == 1);
+    CHECK(floppy.sources[0].medium == "floppy");
+    CHECK(!floppy.sources[0].audio);
+    CHECK(floppy.editions[0].maps == 2);
+    CHECK(!floppy.editions[0].audio_unavailable);  // floppy music is synthesised, nothing to convert
+
+    Edition exe_only = fake_floppy_edition();
+    exe_only.exe_only = true;
+    db.add(std::move(exe_only));
+    const ProbeResult known = probe_sources({.sources = {dir.path() / "floppy"}}, db);
+    CHECK(known.status == ImportStatus::source_problem);
+    CHECK(known.sources[0].exe_only);
+    CHECK(!known.sources[0].usable);
+    CHECK(known.editions.empty());
+    CHECK_THAT(known.message, ContainsSubstring("file list has not been recorded yet"));
+
+    CHECK(probe_sources({}, db).status == ImportStatus::invalid_arguments);
 }

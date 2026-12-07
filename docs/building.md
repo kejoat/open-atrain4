@@ -840,7 +840,24 @@ into `local\tools\innosetup-7.1.1`: `/VERYSILENT /CURRENTUSER /PORTABLE=1 /DIR=<
 ```
 
 `build-installer.ps1` finds `ISCC.exe` in `-Iscc`, `$env:OPENA4_ISCC`, `local\tools\innosetup-*` (of the main working
-tree) or Program Files. The script `packaging/windows/openA4.iss` is UTF-8 with BOM (German texts).
+tree) or Program Files. The script `packaging/windows/openA4.iss` is UTF-8 with BOM (German texts); in its `[Code]`
+section no line may start with `[` (ISCC reads it as a section tag), so wrap argument lists after the opening bracket.
+
+The setup wizard imports the game data through `openA4-cli import --probe` / `--json-progress`
+([installer.md](installer.md#the-windows-setup-wizard)). To test it without a GUI and without touching
+`%APPDATA%`, install portable into a scratch folder with a made-up edition (the fixture that `ctest -R
+cli.import-probe` writes to `<build>\src\cli\import-probe`):
+
+```powershell
+$fx = 'local\build\windows-release\src\cli\import-probe'   # floppy\, editions\, junk\
+.\local\package\windows\OpenA4-<v>-setup-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER /DIR=local\tmp\setup-test `
+    /TASKS=portable /SOURCES="$fx\floppy" /EDITIONS="$fx\editions"   # exit 0, data in local\tmp\setup-test\userdata\data
+# /SOURCES="$fx\junk" ends with exit code 13; the combined log lands next to the setup exe
+```
+
+The pages themselves are checked in Windows Sandbox (never on the owner's desktop): copy the setup into
+`local\sandbox`, start `original\tools\sandbox\sandbox.ps1 start`, drive the wizard with a `run` script (UI Automation
+and SendKeys inside the sandbox, sound muted) and end with `sandbox.ps1 stop`.
 
 **Linux AppImage** (x86_64; `appimagetool` 1.9.1 and the type-2 runtime 20251108 are downloaded once into
 `local/tools/appimage` and checked against the SHA-256 hashes in the script):

@@ -165,6 +165,12 @@ if(OPENA4_BUILD_TESTS)
     set_tests_properties(cli.sim-rng-clock PROPERTIES TIMEOUT 120)
     add_test(NAME cli.sim-rng-clock-bad COMMAND openA4-cli sim run --days 1 --rng-clock bios)
     set_tests_properties(cli.sim-rng-clock-bad PROPERTIES TIMEOUT 120 WILL_FAIL TRUE)
+    # import --probe / --json-progress for the Windows setup wizard (#172), on a made-up floppy edition.
+    add_test(NAME cli.import-probe
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>"
+                     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/import-probe"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_import_probe.cmake")
+    set_tests_properties(cli.import-probe PROPERTIES TIMEOUT 180)
     # The root enables testing only after add_subdirectory(src), so src/ gets no CTestTestfile that would list this
     # folder; let the root test file include ours directly.
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES

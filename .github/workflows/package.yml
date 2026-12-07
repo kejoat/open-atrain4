@@ -92,6 +92,25 @@ jobs:
           if (-not (Test-Path (Join-Path $dir 'docs/THIRD_PARTY_NOTICES.md'))) { throw 'notices missing' }
           $u = Start-Process (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
           if ($u.ExitCode -ne 0) { throw "uninstall failed: $($u.ExitCode)" }
+      - name: Smoke test (unattended import with a made-up edition, #172)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem local/package/windows -Filter 'OpenA4-*-setup-x64.exe' | Select-Object -First 1
+          $fx = Join-Path $env:RUNNER_TEMP 'import-fixture'
+          # The CLI test writes a made-up floppy edition (floppy/, editions/, junk/) and checks --probe on it
+          $cli = Join-Path (Resolve-Path local/package/windows/stage/bin) 'openA4-cli.exe'
+          # The cmake that configured the build (Visual Studio's copy is not on PATH outside a developer shell)
+          $cmake = (Select-String -Path local/build/windows-release/CMakeCache.txt -Pattern '^CMAKE_COMMAND:INTERNAL=(.+)$').Matches[0].Groups[1].Value
+          & $cmake "-DCLI=$cli" "-DWORK_DIR=$fx" -P tests/cli/check_import_probe.cmake
+          if ($LASTEXITCODE -ne 0) { throw "check_import_probe failed ($LASTEXITCODE)" }
+          $dir = Join-Path $env:RUNNER_TEMP 'OpenA4-portable'
+          $common = '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER','/TASKS=portable',"/EDITIONS=`"$fx\editions`""
+          $p = Start-Process $setup.FullName -ArgumentList ($common + "/DIR=`"$dir`"", "/SOURCES=`"$fx\floppy`"") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "setup with /SOURCES failed: $($p.ExitCode)" }
+          if (-not (Test-Path (Join-Path $dir 'userdata/data/editions/test-floppy/files/MAP02/AV.DAT'))) { throw 'not imported' }
+          $p = Start-Process $setup.FullName -ArgumentList ($common + "/DIR=`"$dir-junk`"", "/SOURCES=`"$fx\junk`"") -Wait -PassThru
+          if ($p.ExitCode -ne 13) { throw "setup with an unknown source: exit code $($p.ExitCode), expected 13" }
+          Get-ChildItem local/package/windows -Filter 'OpenA4-setup-*.log' | ForEach-Object { Write-Host "combined log: $($_.Name)" }
       - name: Upload the installer (CI artifact)
         uses: actions/upload-artifact@v7
         with:

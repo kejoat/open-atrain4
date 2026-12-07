@@ -98,8 +98,62 @@ struct ImportResult {
 
     [[nodiscard]] std::string to_json(bool pretty = true) const;
 };
+// What probe_sources() found in one source (the setup wizard's check page).
+struct ProbeSource {
+    std::string source{};
+    std::string type{};        // "image" / "folder"; empty if the source cannot be read
+    std::string error{};       // why the source cannot be read (empty otherwise)
+    std::string edition{};     // edition id; empty if not recognised
+    std::string name{};        // edition display name
+    std::string language{};    // ISO 639-1
+    std::string medium{};      // "cd" / "floppy"
+    std::string exe_sha256{};  // build of the EXE that was found (may be empty)
+    bool exe_match = false;    // recognised by the EXE hash (false: closest match by file names/sizes)
+    bool installed_layout = false;
+    bool exe_only = false;  // build known by its EXE only (file list not recorded yet): cannot be imported
+    bool audio = false;     // an image with CD-audio tracks: the music is converted to FLAC
+    std::size_t ok = 0;
+    std::size_t missing = 0;
+    std::size_t different = 0;
+    bool usable = false;  // recognised, and its edition is complete with the other sources of the same edition
+};
+
+// One edition the sources hold, put together like the importer does it.
+struct ProbeEdition {
+    std::string id{};
+    std::string name{};
+    std::string language{};
+    std::string medium{};
+    std::vector<std::size_t> sources{};  // indices into ProbeResult::sources
+    bool complete = false;               // every needed file is present and verified in one of the sources
+    std::size_t files = 0;               // needed files
+    std::uint64_t bytes = 0;             // their total size
+    std::size_t maps = 0;                // MAPnn folders among them
+    std::size_t audio_tracks = 0;        // CD-audio tracks that will be converted (0: none or no image source)
+    bool audio_unavailable = false;      // a CD edition with music, but no image source (drives cannot be read)
+    std::vector<std::string> missing{};  // needed files missing or different in every source (first 10)
+    std::size_t missing_count = 0;
+};
+
+struct ProbeResult {
+    ImportStatus status = ImportStatus::ok;  // ok: at least one edition can be imported
+    std::string message{};
+    std::vector<ProbeSource> sources{};
+    std::vector<ProbeEdition> editions{};  // priority order
+    double seconds = 0.0;
+
+    // The sources an import should be given (every usable one, in the order given).
+    [[nodiscard]] std::vector<std::string> usable_sources() const;
+    [[nodiscard]] std::string to_json(bool pretty = true) const;
+};
 // NOLINTEND(readability-redundant-member-init)
 
 [[nodiscard]] ImportResult run_import(const ImportOptions& options, const EditionDb& db);
+
+// Identifies the sources and checks whether they can be imported, with the importer's own rules, without writing
+// anything (`target`, `audio`, `force`, `flac_level` are ignored). Unlike run_import an unknown or unreadable source
+// does not fail the whole probe: it is reported as not usable, and the status is ok when any edition is complete.
+// Events (options.event): "probe_start" per source, "probe_source" and "probe_edition" with the findings, "result".
+[[nodiscard]] ProbeResult probe_sources(const ImportOptions& options, const EditionDb& db);
 
 }  // namespace oa4::content

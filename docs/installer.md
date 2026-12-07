@@ -16,9 +16,12 @@ There are no public packages before 1.0 (ADR 0013); test builds come from manual
   title's *Klass. starten* restarts into Classic, inside Classic only closing and starting *OpenA4* again leads back. The task *Portable mode* puts
   `portable.txt` next to the game instead: saves, settings and the imported game then stay in `userdata\` in the
   program folder (choose a writable folder, e.g. on a USB stick); no uninstaller, no Start-menu entry. The setup is
-  not code-signed yet, so Windows SmartScreen may warn about an unknown publisher. Unattended:
-  `OpenA4-<version>-setup-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER [/DIR="..."] [/TASKS="portable"]`.
-  Uninstalling keeps saves, settings and the imported game (`%APPDATA%\OpenA4`).
+  not code-signed yet, so Windows SmartScreen may warn about an unknown publisher. The setup also imports the game
+  data (below, *The Windows setup wizard*). Unattended:
+  `OpenA4-<version>-setup-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER [/DIR="..."] [/TASKS="portable"]
+  [/SOURCES="D:\games\AIV.mds;C:\FLOPPY\A4"]`. Uninstalling keeps saves, settings and the imported game
+  (`%APPDATA%\OpenA4`, or `userdata\` of a portable folder): the uninstaller never deletes them and does not ask;
+  delete that folder by hand to remove them.
 - **Linux** (x86_64, glibc 2.39 or newer: Ubuntu 24.04+, Debian 13, Fedora 40+, Arch):
   `chmod +x OpenA4-<version>-x86_64.AppImage` and run it (`--classic` starts Classic; the desktop entry has an
   *OpenA4 Classic* action where the desktop shows actions). `./OpenA4-<version>-x86_64.AppImage --cli <command>` runs
@@ -27,9 +30,46 @@ There are no public packages before 1.0 (ADR 0013); test builds come from manual
 Both packages contain the programs, `LICENSE`, `COMMERCIAL.md`, `THIRD_PARTY_NOTICES.md` and the licence texts of all
 linked libraries (`licenses/`), and nothing of the original game.
 
+## The Windows setup wizard
+
+The Windows setup (Inno Setup, `packaging/windows/openA4.iss`, issue #172) is a normal windowed wizard, in English or
+German (the Windows language; the welcome page switches it by restarting setup in the other language):
+
+1. **Welcome**: what OpenA4 is, the project page, the maintainer (the project owner, kejoat), the language.
+2. **Licence** (AGPL-3.0).
+3. **Game sources**: a list with *Add folder* (an installed game or the files of the floppy version), *Add image
+   file* (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), *Add drive* (every CD/DVD drive with a disc,
+   mounted images included) and *Remove*. An empty list installs without importing (after a question; not asked when
+   `%APPDATA%\OpenA4\data` already holds an import).
+4. **Check**: `openA4-cli import --probe` runs on the list (extracted from the setup, nothing is installed yet) with a
+   progress bar, then shows per source *will be imported* or *will be skipped* with the language, CD or floppy, the
+   edition and build (recognised by the game program or closest match, installed copy, image), incomplete editions with
+   the missing files, and whether the CD music is converted. *Next* is blocked while nothing is usable; unusable
+   sources are left out of the import.
+5. **Folder** and **tasks** (desktop shortcuts, portable mode), then the **summary** (Ready page): what is imported
+   (files, size, maps, CD music to FLAC), from which sources, into which data folder, normal or portable.
+6. **Install**: after the program files, `openA4-cli import --json-progress` imports the usable sources into the data
+   folder of the chosen mode (`%APPDATA%\OpenA4\data` or `<folder>\userdata\data`) with the progress bar of the
+   install page. The finish page says what was imported (editions, map count) or why it failed; the game then
+   still offers its own import screen on the first start.
+
+**Log:** setup always writes its log (`SetupLogging`); the importer writes its own log (`--log-file`). Both go into
+one file `OpenA4-setup-<date>_<time>.log` next to the setup exe, or in `%TEMP%` when that folder is not writable; the
+finish page names it. `/LOG=<file>` additionally keeps Inno Setup's own log there.
+
+**Unattended:** `/SOURCES="<src>;<src>"` imports these sources after installing (with `/SILENT` or `/VERYSILENT`;
+in the interactive wizard it fills the list). Unlike the wizard, every source must be usable, as with
+`openA4-cli import`. Exit code 0 means installed (and imported, if sources were given); a failed import ends with
+**10 + the importer's exit code** (11 error, 12 usage, 13 source not recognised, incomplete or modified); the
+program is installed anyway and the game asks on its first start. `/EDITIONS=<folder>` passes extra edition
+manifests (`--editions`, for tests with made-up editions).
+
+In *all users* mode the import goes to the data folder of the account that runs the elevated setup, which is the
+player's own unless another administrator's credentials were entered; otherwise the game imports on its first start.
+
 ## First start: the import screen
 
-When the data folder holds no imported game, OpenA4 shows the import screen before the title screen (German or
+When the data folder holds no imported game (no setup import, or another platform), OpenA4 shows the import screen before the title screen (German or
 English, following the system language; switchable at the top):
 
 1. Add one or more sources: a detected **CD drive**, **Choose a CD image ...**, **Choose a game folder ...** (e.g. an
@@ -115,6 +155,24 @@ language (manifest `language`), e.g. the English floppy or the US CD next to the
 | `--force` | copy and convert everything again, even what is already verified |
 | `--flac-level 0-8` | FLAC compression level (default 8) |
 | `--editions <dir>` | load extra or replacement edition manifests (`*.tsv`) from a folder |
+| `--json-progress` | prints the events of `--json-log` plus `progress` lines on stdout, one JSON object per line, nothing else (the Windows setup reads them) |
+| `--probe` | only identifies and checks the sources (no `--target`, nothing written), see below |
+
+`openA4-cli import --probe --source <src> [--source ...] [--json-progress | --silent]` applies the importer's rules
+without copying: per source the edition (id, name, language, CD or floppy), whether the EXE matched, installed copy,
+the counts of ok/missing/different files, CD music, and *usable* (its edition is complete with the other sources of
+the same edition); per edition the files, size, map folders, audio tracks and the missing files. Unlike an import, an
+unknown or unreadable source does not fail the probe: the exit code is 0 when at least one edition can be imported,
+3 otherwise. The setup then imports only the usable sources.
+
+`--json-progress` lines (flat objects): `progress` (`stage` = `hash` / `copy` / `audio`, `item`, `done`, `total`,
+`percent` of the stage), the probe's `probe_start` (`index`, `source`), `probe_source` (`index`, `source`,
+`source_type`, `error`, `edition`, `name`, `language`, `medium`, `exe_sha256`, `exe_match`, `installed_layout`,
+`exe_only`, `ok`, `missing`, `different`, `audio`, `usable`) and `probe_edition` (`edition`, `name`, `language`,
+`medium`, `complete`, `files`, `bytes`, `maps`, `audio_tracks`, `audio_unavailable`, `missing`, `missing_files`),
+the import's `source`, `edition_start`, `file`, `audio`, `warning`, `edition_done`, and finally `result` (`status`,
+`message`; for an import also `available`, `primary`, `music`, `maps` = number of distinct maps). Log lines go to
+stderr.
 
 Global options (`--log-level`, `--log-file`, `--crash-dir`) go before the command, see `openA4-cli --help`.
 

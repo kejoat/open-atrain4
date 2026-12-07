@@ -16,6 +16,24 @@ import AtAGlance from '../../../../components/AtAGlance.astro';
 - Drei Schritte: **bauen**, deine Kopie einmal **importieren**, **spielen**.
 </AtAGlance>
 
+## Das Windows-Setup (ab Version 1.0)
+
+Das Windows-Setup ist ein normaler Installationsassistent auf Deutsch oder Englisch (auf der ersten Seite
+umschaltbar). Es importiert deine Kopie gleich beim Installieren:
+
+1. **Spielquellen:** das installierte Spiel oder die Dateien der Diskettenversion (*Ordner*), ein CD-Abbild
+   (*Abbild-Datei*: `.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`) oder die CD im Laufwerk (*Laufwerk*)
+   hinzufügen. Mehrere Quellen lassen sich kombinieren.
+2. **Prüfung:** das Setup prüft jede Quelle und zeigt, was es gefunden hat: deutsch oder englisch, CD oder Disketten,
+   welche Ausgabe. Unbrauchbare Quellen werden übersprungen.
+3. **Zusammenfassung:** was importiert wird (Dateien, Karten, CD-Musik als FLAC), der Ordner, normal oder portabel.
+4. **Installieren:** erst das Programm, dann der Import mit Fortschrittsbalken. Die letzte Seite sagt, ob es geklappt
+   hat; das Protokoll `OpenA4-setup-<Datum>.log` liegt neben der Setup-Datei (oder in `%TEMP%`).
+
+Beim Deinstallieren bleiben Spielstände, Einstellungen und das importierte Spiel in `%APPDATA%\OpenA4` erhalten. Hat
+das Setup nichts importiert, fragt das Spiel beim ersten Start nach deiner Kopie. Unbeaufsichtigt:
+`/VERYSILENT /SOURCES="D:\A4.cue;C:\FLOPPY\A4"`.
+
 ## 1. Bauen
 
 - **Windows:** Visual Studio Build Tools mit der C++-Arbeitslast und Git, dann `.\build.ps1` im Repository.

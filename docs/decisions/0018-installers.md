@@ -105,6 +105,27 @@ They settle open decisions 1 (Windows signing; AppImage GPG signing is not part 
 - Signing hook: the release job warns while the installer is unsigned; the repository variable
   `OPENA4_REQUIRE_SIGNING` = `true` makes it fail until the SignPath step exists. Process: [`../release.md`](../release.md).
 
+## Amendment 2026-12-07: the setup wizard imports the game (issue #172)
+
+- Status: decided by the owner (issue #172, high priority): a windowed wizard that imports the game data during
+  setup instead of on the first start.
+- **Still Inno Setup** (no MSI, no own installer program): custom pages in `[Code]` for the game sources and the check
+  result, the standard folder, task and Ready pages for options and the summary, the install page's progress bar for
+  the import. Pages, log and parameters: [`installer.md`](../installer.md#the-windows-setup-wizard).
+- **One import implementation:** the wizard runs `openA4-cli import --probe` (before installing: the CLI and its
+  runtime DLLs are extracted to `{tmp}`) and `openA4-cli import --json-progress` (after installing) and only reads
+  their line-based JSON. Detection, completeness and the import rules stay in `oa4::content` (`probe_sources` shares
+  them with `run_import`).
+- **Language:** English or German following Windows (`ShowLanguageDialog=auto`); the welcome page switches by
+  restarting setup with `/LANG=xx`, because Inno Setup cannot change the language of a running wizard.
+- **Unusable sources** are shown and skipped; *Next* is blocked only when nothing is usable. An empty source list
+  installs without importing, and the game's first-start import screen stays the fallback (other platforms, failed
+  or skipped imports).
+- **Unattended:** `/SOURCES="a;b"` (all must be usable); a failed import gives exit code 10 + the importer's code.
+- **Log:** `SetupLogging=yes`; setup log + importer logs are joined into `OpenA4-setup-<time>.log` next to the setup exe,
+  or `%TEMP%` when that folder is read-only.
+- **Uninstall** keeps saves, settings and the imported data without asking (unchanged; documented).
+
 ## Open owner decisions
 
 1. **Code signing** for the Windows installer and programs: a certificate from a CA (roughly 100-400 EUR per year,

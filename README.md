@@ -39,8 +39,9 @@ for your system:
 **2. Start it.** Version 1.0 is not code-signed, so your system shows a warning the first time. That is expected:
 
 - **Windows:** double-click the setup. If a blue "Windows protected your PC" window appears, click **More info**, then
-  **Run anyway**. Finish the installer and start *OpenA4* (Modern) or *OpenA4 Classic* (the original picture, 640x480)
-  from the Start menu or the desktop shortcuts. Classic is chosen per launch: to leave it, close the game and start
+  **Run anyway**. The setup asks for your copy of the original (folder, CD image or drive), checks it and imports it
+  while installing (step 3 then happens inside the setup). Start *OpenA4* (Modern) or *OpenA4 Classic* (the original
+  picture, 640x480) from the Start menu or the desktop shortcuts. Classic is chosen per launch: to leave it, close the game and start
   *OpenA4* again. A Classic run uses the original rules only: no fixes, no tweaks, no mods, and it leaves your
   Modern settings untouched.
 - **Linux:** make the file runnable once: right-click it, *Properties*, *Permissions*, tick *Allow executing as
@@ -49,7 +50,8 @@ for your system:
 - **macOS:** if you built it yourself, Gatekeeper may block the app; right-click it, choose **Open**, then **Open**
   again.
 
-**3. Point it at your original game.** On the first start OpenA4 shows the *import* screen:
+**3. Point it at your original game.** The Windows setup does this for you; otherwise (Linux, macOS, or when the setup
+imported nothing) OpenA4 shows the *import* screen on the first start:
 
 <p align="center"><img src="website/src/assets/screenshots/remake-import-screen.webp" alt="The OpenA4 import screen with the buttons to choose a CD image or a game folder and the Import button" width="560"></p>
 

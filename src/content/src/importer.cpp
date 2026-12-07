@@ -228,6 +228,55 @@ void write_record(const fs::path& path, const ImportRecord& r) {
     write_text_atomic(path, os.str());
 }
 
+// ---- shared rules of the import and the probe ----------------------------------------------------------------------
+
+constexpr std::size_t kNoSource = static_cast<std::size_t>(-1);
+
+// For every file of `ed` that the importer copies: the index of the first identification that holds it verified, or
+// kNoSource. The import plan and the probe both use it, so they agree on what is complete.
+std::vector<std::pair<const ManifestFile*, std::size_t>> pick_sources(const Edition& ed,
+                                                                      const std::vector<const Identification*>& ids) {
+    std::vector<std::pair<const ManifestFile*, std::size_t>> out;
+    for (const ManifestFile& f : ed.files) {
+        if (!is_imported(f.kind)) {
+            continue;
+        }
+        std::size_t from = kNoSource;
+        for (std::size_t i = 0; i < ids.size() && from == kNoSource; ++i) {
+            const auto it = std::ranges::find(ids[i]->files, &f, &FileCheck::file);
+            if (it != ids[i]->files.end() && it->status == CheckStatus::ok) {
+                from = i;
+            }
+        }
+        out.emplace_back(&f, from);
+    }
+    return out;
+}
+
+// The source the CD music is read from: an image, one recognised by its EXE preferred; kNoSource if none.
+std::size_t pick_audio_image(const std::vector<const Identification*>& ids) {
+    std::size_t image = kNoSource;
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        if (ids[i]->source->disc() != nullptr &&
+            (image == kNoSource || (ids[i]->exe_match && !ids[image]->exe_match))) {
+            image = i;
+        }
+    }
+    return image;
+}
+
+// "A, B, C and 3 more" (at most ten paths).
+std::string list_paths(const std::vector<std::string>& paths) {
+    std::string list;
+    for (std::size_t i = 0; i < paths.size() && i < 10; ++i) {
+        list += (i == 0 ? "" : ", ") + paths[i];
+    }
+    if (paths.size() > 10) {
+        list += std::format(" and {} more", paths.size() - 10);
+    }
+    return list;
+}
+
 // ---- per-run state -----------------------------------------------------------------------------------------------
 
 struct Opened {
@@ -389,37 +438,23 @@ private:
         }
         bool ok = true;
         for (EditionPlan& p : plans_) {
+            std::vector<const Identification*> ids;
+            for (const Opened* o : p.sources) {
+                ids.push_back(&o->id);
+            }
             std::vector<std::string> problems;
-            for (const ManifestFile& f : p.edition->files) {
-                if (!is_imported(f.kind)) {
-                    continue;
-                }
-                const Opened* from = nullptr;
-                for (const Opened* o : p.sources) {
-                    const auto it = std::ranges::find(o->id.files, &f, &FileCheck::file);
-                    if (it != o->id.files.end() && it->status == CheckStatus::ok) {
-                        from = o;
-                        break;
-                    }
-                }
-                if (from == nullptr) {
-                    problems.push_back(f.path);
+            for (const auto& [f, index] : pick_sources(*p.edition, ids)) {
+                if (index == kNoSource) {
+                    problems.push_back(f->path);
                 } else {
-                    p.files.emplace_back(&f, from);
+                    p.files.emplace_back(f, p.sources[index]);
                 }
             }
             if (!problems.empty()) {
-                std::string list;
-                for (std::size_t i = 0; i < problems.size() && i < 10; ++i) {
-                    list += (i == 0 ? "" : ", ") + problems[i];
-                }
-                if (problems.size() > 10) {
-                    list += std::format(" and {} more", problems.size() - 10);
-                }
                 fail(ImportStatus::source_problem,
                      std::format("edition {} is incomplete: {} needed file(s) missing or different in every source "
                                  "({})",
-                                 p.edition->id, problems.size(), list));
+                                 p.edition->id, problems.size(), list_paths(problems)));
                 ok = false;
             }
         }
@@ -524,20 +559,19 @@ private:
     }
 
     void import_audio(const EditionPlan& p, const fs::path& dir, ImportRecord& record, EditionReport& rep) {
-        const Opened* image = nullptr;
+        std::vector<const Identification*> ids;
         for (const Opened* o : p.sources) {
-            if (o->source->disc() != nullptr && (image == nullptr || (o->id.exe_match && !image->id.exe_match))) {
-                image = o;
-            }
+            ids.push_back(&o->id);
         }
-        if (image == nullptr) {
+        const std::size_t index = pick_audio_image(ids);
+        if (index == kNoSource) {
             warn(
                 std::format("{}: no CD image among the sources, so the CD music was not imported; add the CD image "
                             "(a CD drive cannot be read as audio yet)",
                             p.edition->id));
             return;
         }
-        const formats::DiscImage& disc = *image->source->disc();
+        const formats::DiscImage& disc = *p.sources[index]->source->disc();
         std::uint64_t total = 0;
         for (const formats::Track& t : disc.tracks()) {
             total += t.is_audio() ? std::uint64_t{t.length} * formats::kRawSectorSize : 0U;
@@ -762,9 +796,15 @@ private:
             return;
         }
         JsonWriter w;
+        std::string available;
+        for (const std::string& a : res_.available) {
+            available += (available.empty() ? "" : ",") + a;
+        }
+        const auto maps = std::ranges::count_if(res_.maps, [](const MapEntry& m) { return m.duplicate_of.empty(); });
         w.begin_object().key("time").value(utc_now()).key("type").value("result");
         w.key("status").value(to_string(res_.status)).key("message").value(res_.message);
-        w.key("seconds").value(res_.seconds).end_object();
+        w.key("available").value(available).key("primary").value(res_.primary).key("music").value(res_.music);
+        w.key("maps").value(static_cast<std::uint64_t>(maps)).key("seconds").value(res_.seconds).end_object();
         opt_.event(w.str());
     }
 
@@ -775,7 +815,242 @@ private:
     std::vector<EditionPlan> plans_;
 };
 
+// ---- probe (the setup wizard's check page) ------------------------------------------------------------------------
+
+class Prober {
+public:
+    Prober(const ImportOptions& options, const EditionDb& db) : opt_(options), db_(db) {}
+
+    ProbeResult run() {
+        OA4_LOG_SCOPE("Probe", "sources={}", opt_.sources.size());
+        const auto start = std::chrono::steady_clock::now();
+        if (opt_.sources.empty()) {
+            res_.status = ImportStatus::invalid_arguments;
+            res_.message = "no source given";
+        } else {
+            for (std::size_t i = 0; i < opt_.sources.size(); ++i) {
+                identify_one(i);
+            }
+            group();
+            conclude();
+        }
+        res_.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        OA4_LOG_INFO("content", "probe {}: {} ({:.1f} s)", to_string(res_.status), res_.message, res_.seconds);
+        event([&](JsonWriter& w) {
+            w.key("type").value("result").key("status").value(to_string(res_.status));
+            w.key("message").value(res_.message).key("seconds").value(res_.seconds);
+        });
+        return std::move(res_);
+    }
+
+private:
+    template <class Fill>
+    void event(Fill&& fill) const {
+        if (!opt_.event) {
+            return;
+        }
+        JsonWriter w;
+        w.begin_object().key("time").value(utc_now());
+        fill(w);
+        w.end_object();
+        opt_.event(w.str());
+    }
+
+    void identify_one(std::size_t index) {
+        const fs::path& path = opt_.sources[index];
+        ProbeSource rep{.source = log::path_str(path)};
+        event([&](JsonWriter& w) {
+            w.key("type").value("probe_start").key("index").value(std::uint64_t{index}).key("source").value(rep.source);
+        });
+        auto opened = std::make_unique<Opened>();
+        try {
+            opened->source = open_source(path);
+            rep.type = opened->source->type();
+            const IdentifyOptions idopt{.check_audio = false, .progress = opt_.progress};
+            opened->id = identify(*opened->source, db_, idopt);
+        } catch (const std::exception& e) {
+            // An unreadable source is a finding here, not a failure of the probe.
+            rep.error = e.what();
+            OA4_LOG_WARN("content", "probe: source {}: {}", rep.source, e.what());
+            res_.sources.push_back(std::move(rep));
+            opened_.push_back(nullptr);
+            return;
+        }
+        const Identification& id = opened->id;
+        rep.exe_sha256 = id.exe_sha256;
+        if (id.edition != nullptr) {
+            rep.edition = id.edition->id;
+            rep.name = id.edition->name;
+            rep.language = id.edition->language;
+            rep.medium = id.edition->medium;
+            rep.exe_match = id.exe_match;
+            rep.installed_layout = id.installed_layout;
+            rep.exe_only = id.edition->exe_only;
+            rep.ok = id.count(CheckStatus::ok);
+            rep.missing = id.count(CheckStatus::missing);
+            rep.different = id.count(CheckStatus::mismatch);
+        }
+        OA4_LOG_INFO("content", "probe: source {} ({}): edition '{}', exe match {}, {} ok, {} missing, {} different",
+                     rep.source, rep.type, rep.edition, rep.exe_match, rep.ok, rep.missing, rep.different);
+        res_.sources.push_back(std::move(rep));
+        opened_.push_back(std::move(opened));
+    }
+
+    // Puts the recognised sources together per edition, with the importer's rules (pick_sources, pick_audio_image).
+    void group() {
+        for (const Edition& ed : db_.editions()) {
+            ProbeEdition pe{.id = ed.id, .name = ed.name, .language = ed.language, .medium = ed.medium};
+            std::vector<const Identification*> ids;
+            for (std::size_t i = 0; i < opened_.size(); ++i) {
+                if (opened_[i] != nullptr && opened_[i]->id.edition == &ed && !ed.exe_only) {
+                    pe.sources.push_back(i);
+                    ids.push_back(&opened_[i]->id);
+                }
+            }
+            if (ids.empty()) {
+                continue;
+            }
+            std::set<std::string> map_folders;
+            for (const auto& [f, index] : pick_sources(ed, ids)) {
+                ++pe.files;
+                pe.bytes += f->size;
+                if (f->kind == FileKind::map) {
+                    map_folders.insert(f->path.substr(0, f->path.find('/')));
+                }
+                if (index == kNoSource) {
+                    if (pe.missing.size() < 10) {
+                        pe.missing.push_back(f->path);
+                    }
+                    ++pe.missing_count;
+                }
+            }
+            pe.maps = map_folders.size();
+            pe.complete = pe.missing_count == 0;
+            if (ed.is_cd()) {
+                const std::size_t image = pick_audio_image(ids);
+                if (image == kNoSource) {
+                    pe.audio_unavailable = true;
+                } else {
+                    const formats::DiscImage& disc = *ids[image]->source->disc();
+                    pe.audio_tracks = static_cast<std::size_t>(
+                        std::ranges::count_if(disc.tracks(), [](const formats::Track& t) { return t.is_audio(); }));
+                    res_.sources[pe.sources[image]].audio = pe.audio_tracks > 0;
+                }
+            }
+            for (const std::size_t i : pe.sources) {
+                res_.sources[i].usable = pe.complete;
+            }
+            res_.editions.push_back(std::move(pe));
+        }
+    }
+
+    void conclude() {
+        for (std::size_t i = 0; i < res_.sources.size(); ++i) {
+            const ProbeSource& s = res_.sources[i];
+            event([&](JsonWriter& w) {
+                w.key("type").value("probe_source").key("index").value(std::uint64_t{i}).key("source").value(s.source);
+                w.key("source_type").value(s.type).key("error").value(s.error).key("edition").value(s.edition);
+                w.key("name").value(s.name).key("language").value(s.language).key("medium").value(s.medium);
+                w.key("exe_sha256").value(s.exe_sha256).key("exe_match").value(s.exe_match);
+                w.key("installed_layout").value(s.installed_layout).key("exe_only").value(s.exe_only);
+                w.key("ok").value(std::uint64_t{s.ok}).key("missing").value(std::uint64_t{s.missing});
+                w.key("different").value(std::uint64_t{s.different}).key("audio").value(s.audio);
+                w.key("usable").value(s.usable);
+            });
+        }
+        std::size_t complete = 0;
+        std::string problem;
+        for (const ProbeEdition& e : res_.editions) {
+            event([&](JsonWriter& w) {
+                w.key("type").value("probe_edition").key("edition").value(e.id).key("name").value(e.name);
+                w.key("language").value(e.language).key("medium").value(e.medium).key("complete").value(e.complete);
+                w.key("files").value(std::uint64_t{e.files}).key("bytes").value(e.bytes);
+                w.key("maps").value(std::uint64_t{e.maps}).key("audio_tracks").value(std::uint64_t{e.audio_tracks});
+                w.key("audio_unavailable").value(e.audio_unavailable);
+                w.key("missing")
+                    .value(std::uint64_t{e.missing_count})
+                    .key("missing_files")
+                    .value(list_paths(e.missing));
+            });
+            if (e.complete) {
+                ++complete;
+            } else if (problem.empty()) {
+                problem = std::format(
+                    "edition {} is incomplete: {} needed file(s) missing or different in every "
+                    "source ({})",
+                    e.id, e.missing_count, list_paths(e.missing));
+            }
+        }
+        const auto usable = std::ranges::count_if(res_.sources, [](const ProbeSource& s) { return s.usable; });
+        if (complete > 0) {
+            res_.message = std::format("{} of {} source(s) usable, {} edition(s) can be imported", usable,
+                                       res_.sources.size(), complete);
+            return;
+        }
+        res_.status = ImportStatus::source_problem;
+        if (problem.empty()) {
+            const auto known = std::ranges::find_if(res_.sources, [](const ProbeSource& s) { return s.exe_only; });
+            problem = known != res_.sources.end() ? "source '" + known->source + "' is " + known->edition +
+                                                        ", whose file list has not been recorded yet"
+                                                  : "no source is a known edition";
+        }
+        res_.message = problem;
+    }
+
+    const ImportOptions& opt_;
+    const EditionDb& db_;
+    ProbeResult res_;
+    std::vector<std::unique_ptr<Opened>> opened_;  // one per source; nullptr if it could not be read
+};
+
 }  // namespace
+
+std::vector<std::string> ProbeResult::usable_sources() const {
+    std::vector<std::string> out;
+    for (const ProbeSource& s : sources) {
+        if (s.usable) {
+            out.push_back(s.source);
+        }
+    }
+    return out;
+}
+
+std::string ProbeResult::to_json(bool pretty) const {
+    JsonWriter w(pretty);
+    w.begin_object().key("status").value(to_string(status)).key("message").value(message);
+    w.key("seconds").value(seconds).key("sources").begin_array();
+    for (const ProbeSource& s : sources) {
+        w.begin_object().key("source").value(s.source).key("type").value(s.type).key("error").value(s.error);
+        w.key("edition").value(s.edition).key("name").value(s.name).key("language").value(s.language);
+        w.key("medium").value(s.medium).key("exe_sha256").value(s.exe_sha256).key("exe_match").value(s.exe_match);
+        w.key("installed_layout").value(s.installed_layout).key("exe_only").value(s.exe_only);
+        w.key("ok").value(std::uint64_t{s.ok}).key("missing").value(std::uint64_t{s.missing});
+        w.key("different").value(std::uint64_t{s.different}).key("audio").value(s.audio);
+        w.key("usable").value(s.usable).end_object();
+    }
+    w.end_array().key("editions").begin_array();
+    for (const ProbeEdition& e : editions) {
+        w.begin_object().key("id").value(e.id).key("name").value(e.name).key("language").value(e.language);
+        w.key("medium").value(e.medium).key("sources").begin_array();
+        for (const std::size_t i : e.sources) {
+            w.value(std::uint64_t{i});
+        }
+        w.end_array().key("complete").value(e.complete).key("files").value(std::uint64_t{e.files});
+        w.key("bytes").value(e.bytes).key("maps").value(std::uint64_t{e.maps});
+        w.key("audio_tracks").value(std::uint64_t{e.audio_tracks}).key("audio_unavailable").value(e.audio_unavailable);
+        w.key("missing_count").value(std::uint64_t{e.missing_count}).key("missing").begin_array();
+        for (const std::string& m : e.missing) {
+            w.value(m);
+        }
+        w.end_array().end_object();
+    }
+    w.end_array().end_object();
+    return w.str();
+}
+
+ProbeResult probe_sources(const ImportOptions& options, const EditionDb& db) {
+    return Prober(options, db).run();
+}
 
 std::string_view to_string(ImportStatus status) noexcept {
     switch (status) {

@@ -16,6 +16,23 @@ import AtAGlance from '../../../components/AtAGlance.astro';
 - Three steps: **build**, **import** your copy once, **play**.
 </AtAGlance>
 
+## The Windows setup (from version 1.0)
+
+The Windows setup is a normal installation wizard in English or German (switchable on its first page). It imports
+your copy while installing:
+
+1. **Game sources:** add the installed game or the floppy files (*Add folder*), a CD image (*Add image file*: `.iso`,
+   `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`) or the CD in a drive (*Add drive*). Several sources can be
+   combined.
+2. **Check:** the setup checks every source and shows what it found: German or English, CD or floppy, which edition.
+   Sources it cannot use are skipped.
+3. **Summary:** what will be imported (files, maps, CD music converted to FLAC), the folder, normal or portable.
+4. **Install:** the program, then the import with a progress bar. The last page says whether it worked; the setup
+   log `OpenA4-setup-<date>.log` lies next to the setup file (or in `%TEMP%`).
+
+Uninstalling keeps your saves, settings and the imported game in `%APPDATA%\OpenA4`. If the setup imported nothing,
+the game asks for your copy on its first start. Unattended: `/VERYSILENT /SOURCES="D:\A4.cue;C:\FLOPPY\A4"`.
+
 ## 1. Build
 
 - **Windows:** Visual Studio Build Tools with the C++ workload and Git, then `.\build.ps1` in the repository.

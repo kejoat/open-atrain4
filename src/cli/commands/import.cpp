@@ -1,4 +1,6 @@
 // import --source <src> [--source <src2> ...] --target <dir>: the importer of ADR 0004 (docs/installer.md).
+// import --probe --source <src> ...: only identify and check the sources (the setup wizard's check page, #172).
+// --json-progress prints one JSON object per line on stdout (events and progress) for the Windows setup.
 #include <array>
 #include <cstdio>
 #include <filesystem>
@@ -11,6 +13,7 @@
 #include "command.hpp"
 #include "edition_db.hpp"
 #include "oa4/content/importer.hpp"
+#include "oa4/content/json.hpp"
 #include "oa4/core/log.hpp"
 
 namespace {
@@ -19,8 +22,38 @@ using oa4::content::ImportStatus;
 
 constexpr std::string_view kUsage =
     "usage: import --source <cd image|drive|folder> [--source ...] --target <dir>\n"
-    "              [--silent] [--json-log <file>] [--no-audio] [--force] [--flac-level 0-8] [--editions <dir>]\n"
+    "              [--silent] [--json-log <file>] [--json-progress] [--no-audio] [--force] [--flac-level 0-8]\n"
+    "              [--editions <dir>]\n"
+    "       import --probe --source <src> [--source ...] [--silent | --json-progress] [--editions <dir>]\n"
     "exit codes: 0 ok, 1 error, 2 usage, 3 source not recognised/incomplete/modified\n";
+
+// One line on stdout, flushed at once: the setup reads the lines while the import runs.
+void print_line(const std::string& line) {
+    const std::string text = line + "\n";
+    static_cast<void>(std::fwrite(text.data(), 1, text.size(), stdout));
+    static_cast<void>(std::fflush(stdout));
+}
+
+// --json-progress: a "progress" line whenever the stage or the whole percent changes.
+class JsonProgress {
+public:
+    void operator()(std::string_view stage, std::string_view item, std::uint64_t done, std::uint64_t total) {
+        const int percent = total == 0 ? 100 : static_cast<int>(done * 100 / total);
+        if (stage == stage_ && percent == last_) {
+            return;
+        }
+        stage_ = stage;
+        last_ = percent;
+        oa4::content::JsonWriter w;
+        w.begin_object().key("type").value("progress").key("stage").value(stage).key("item").value(item);
+        w.key("done").value(done).key("total").value(total).key("percent").value(percent).end_object();
+        print_line(w.str());
+    }
+
+private:
+    std::string stage_;
+    int last_ = -1;
+};
 
 // Prints a line whenever a stage starts or advances by 5 %.
 class ProgressPrinter {
@@ -80,18 +113,47 @@ std::string summary(const oa4::content::ImportResult& r) {
     return s;
 }
 
+std::string probe_summary(const oa4::content::ProbeResult& r) {
+    std::string s;
+    for (const auto& src : r.sources) {
+        if (!src.error.empty()) {
+            s += std::format("{}: cannot be read: {}\n", src.source, src.error);
+        } else if (src.edition.empty()) {
+            s += std::format("{} ({}): not a known edition\n", src.source, src.type);
+        } else {
+            s += std::format("{} ({}): {} ({}, {}{}){}{}\n", src.source, src.type, src.edition, src.name,
+                             src.exe_match ? "recognised by the EXE" : "closest match",
+                             src.installed_layout ? ", installed copy" : "", src.audio ? ", CD music" : "",
+                             src.exe_only ? " - file list not recorded yet" : (src.usable ? "" : " - incomplete"));
+        }
+    }
+    for (const auto& e : r.editions) {
+        s += std::format(
+            "{}: {} file(s), {} MB, {} map folder(s), {} audio track(s): {}\n", e.id, e.files, e.bytes >> 20U, e.maps,
+            e.audio_tracks,
+            e.complete ? std::string{"complete"} : std::format("{} file(s) missing or different", e.missing_count));
+    }
+    s += std::format("\n{}: {} ({:.1f} s)\n", to_string(r.status), r.message, r.seconds);
+    return s;
+}
+
+int exit_code(ImportStatus status);
+
 int run(const oa4::cli::Context& ctx) {
     std::string error;
     constexpr std::array<std::string_view, 5> kValues{"--source", "--target", "--json-log", "--flac-level",
                                                       "--editions"};
-    constexpr std::array<std::string_view, 3> kFlags{"--silent", "--no-audio", "--force"};
+    constexpr std::array<std::string_view, 5> kFlags{"--silent", "--no-audio", "--force", "--probe", "--json-progress"};
     const auto args = oa4::cli::parse_args(ctx.args, kValues, kFlags, error);
-    if (!args || !args->positional.empty() || args->all("--source").empty() || !args->value("--target")) {
-        OA4_LOG_ERROR("cli", "import: {}", error.empty() ? "--source and --target are required" : error);
+    const bool probe = args && args->has("--probe");
+    if (!args || !args->positional.empty() || args->all("--source").empty() || (!probe && !args->value("--target"))) {
+        OA4_LOG_ERROR("cli", "import: {}",
+                      error.empty() ? (probe ? "--source is required" : "--source and --target are required") : error);
         static_cast<void>(std::fwrite(kUsage.data(), 1, kUsage.size(), stderr));
         return oa4::cli::kExitUsage;
     }
-    const bool silent = args->has("--silent");
+    const bool json_progress = args->has("--json-progress");
+    const bool silent = args->has("--silent") || json_progress;
     oa4::content::ImportOptions options;
     for (const auto& s : args->all("--source")) {
         options.sources.emplace_back(s);
@@ -113,18 +175,44 @@ int run(const oa4::cli::Context& ctx) {
             OA4_LOG_ERROR("cli", "import: cannot open JSON log '{}'", *log_path);
             return oa4::cli::kExitError;
         }
-        options.event = [&json_log](const std::string& line) { json_log << line << "\n" << std::flush; };
+    }
+    if (json_log.is_open() || json_progress) {
+        options.event = [&json_log, json_progress](const std::string& line) {
+            if (json_log.is_open()) {
+                json_log << line << "\n" << std::flush;
+            }
+            if (json_progress) {
+                print_line(line);
+            }
+        };
     }
     auto printer = std::make_shared<ProgressPrinter>();
-    if (!silent) {
+    auto json_printer = std::make_shared<JsonProgress>();
+    if (json_progress) {
+        options.progress = [json_printer](std::string_view stage, std::string_view item, std::uint64_t done,
+                                          std::uint64_t total) { (*json_printer)(stage, item, done, total); };
+    } else if (!silent) {
         options.progress = [printer](std::string_view stage, std::string_view item, std::uint64_t done,
                                      std::uint64_t total) { (*printer)(stage, item, done, total); };
     }
 
     const oa4::content::EditionDb db = oa4::cli::load_edition_db(*args);
+    if (probe) {
+        const oa4::content::ProbeResult result = oa4::content::probe_sources(options, db);
+        if (!json_progress) {
+            oa4::cli::out(silent ? result.to_json() + "\n" : probe_summary(result));
+        }
+        return exit_code(result.status);
+    }
     const oa4::content::ImportResult result = oa4::content::run_import(options, db);
-    oa4::cli::out(silent ? result.to_json() + "\n" : summary(result));
-    switch (result.status) {
+    if (!json_progress) {
+        oa4::cli::out(silent ? result.to_json() + "\n" : summary(result));
+    }
+    return exit_code(result.status);
+}
+
+int exit_code(ImportStatus status) {
+    switch (status) {
         case ImportStatus::ok:
             return oa4::cli::kExitOk;
         case ImportStatus::invalid_arguments:
@@ -139,7 +227,7 @@ int run(const oa4::cli::Context& ctx) {
 
 const oa4::cli::Registration kRegistration{
     {.name = "import",
-     .arguments = "--source <src> [--source ...] --target <dir> [--silent] [--json-log <file>]",
+     .arguments = "[--probe] --source <src> [--source ...] --target <dir> [--silent] [--json-progress]",
      .summary = "identify, copy and verify the original's files, CD audio to FLAC (exit 3: bad source)",
      .run = &run}};
 

@@ -1,0 +1,70 @@
+# `openA4-cli import --probe` and `--json-progress` (the Windows setup's check and install pages, #172) on a made-up
+# floppy edition: a few text files plus a manifest of their hashes, written here (no game data). Inputs: CLI, WORK_DIR.
+unset(ENV{OPENA4_LOG})
+file(REMOVE_RECURSE "${WORK_DIR}")
+set(floppy "${WORK_DIR}/floppy")
+set(manifest "format\t1\nid\ttest-floppy\nname\tTest floppy\nlanguage\ten\nmedium\tfloppy\npriority\t40\nstatus\tfull\n")
+set(files "")
+foreach(entry IN ITEMS "game|_.EXE|fake exe" "game|GAME.DAT|fake data" "map|MAP01/AV.DAT|fake map one"
+                       "map|MAP01/MA.DAT|fake grid one" "map|MAP02/AV.DAT|fake map two")
+    string(REPLACE "|" ";" fields "${entry}")
+    list(GET fields 0 kind)
+    list(GET fields 1 path)
+    list(GET fields 2 content)
+    file(WRITE "${floppy}/${path}" "${content}")
+    file(SHA256 "${floppy}/${path}" sha)
+    file(SIZE "${floppy}/${path}" size)
+    if(path STREQUAL "_.EXE")
+        string(APPEND manifest "exe\t_.EXE\nexe-size\t${size}\nexe-sha256\t${sha}\ninstall-prefix\n")
+    endif()
+    string(APPEND files "file\t${kind}\t${size}\t${sha}\t${path}\n")
+endforeach()
+file(WRITE "${WORK_DIR}/editions/test-floppy.tsv" "${manifest}${files}")
+file(WRITE "${WORK_DIR}/junk/readme.txt" "not a game")
+
+function(run_cli expect_rc)
+    execute_process(COMMAND "${CLI}" ${ARGN} OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+    if(NOT rc EQUAL expect_rc)
+        message(FATAL_ERROR "openA4-cli ${ARGN}: exit code ${rc}, expected ${expect_rc}\n${out}\n${err}")
+    endif()
+    set(out "${out}" PARENT_SCOPE)
+endfunction()
+
+function(expect pattern)
+    if(NOT out MATCHES "${pattern}")
+        message(FATAL_ERROR "output does not match '${pattern}':\n${out}")
+    endif()
+endfunction()
+
+set(editions --editions "${WORK_DIR}/editions")
+
+# Probe: the floppy is usable, the junk folder and a missing path are reported but do not fail the probe.
+run_cli(0 import --probe --json-progress --source "${floppy}" --source "${WORK_DIR}/junk"
+        --source "${WORK_DIR}/missing" ${editions})
+expect("\"type\":\"probe_start\",\"index\":0")
+expect("\"type\":\"progress\",\"stage\":\"[a-z]+\"")
+expect("\"type\":\"probe_source\",\"index\":0[^\n]*\"edition\":\"test-floppy\"[^\n]*\"medium\":\"floppy\"[^\n]*\"usable\":true")
+expect("\"type\":\"probe_source\",\"index\":1[^\n]*\"edition\":\"\"[^\n]*\"usable\":false")
+expect("\"type\":\"probe_source\",\"index\":2[^\n]*\"error\":\"[^\"]+\"")
+expect("\"type\":\"probe_edition\",\"edition\":\"test-floppy\"[^\n]*\"complete\":true[^\n]*\"maps\":2")
+expect("\"type\":\"result\",\"status\":\"ok\"")
+if(EXISTS "${WORK_DIR}/data")
+    message(FATAL_ERROR "the probe wrote a data folder")
+endif()
+
+# Nothing usable: exit code 3; --silent prints the whole result as one JSON document.
+run_cli(3 import --probe --silent --source "${WORK_DIR}/junk" ${editions})
+expect("\"status\": \"source-problem\"")
+run_cli(0 import --probe --source "${floppy}" ${editions})
+expect("test-floppy: 5 file\\(s\\)")
+run_cli(2 import --probe ${editions})
+
+# Import with JSON progress: copy events, the result with the merged map count.
+run_cli(0 import --json-progress --source "${floppy}" --target "${WORK_DIR}/data" ${editions})
+expect("\"type\":\"file\",\"edition\":\"test-floppy\",\"path\":\"GAME.DAT\"")
+expect("\"type\":\"progress\",\"stage\":\"copy\"")
+expect("\"type\":\"result\",\"status\":\"ok\"[^\n]*\"available\":\"test-floppy\"[^\n]*\"maps\":2")
+if(NOT EXISTS "${WORK_DIR}/data/editions/test-floppy/files/MAP02/AV.DAT")
+    message(FATAL_ERROR "the import did not copy MAP02/AV.DAT")
+endif()
+message(STATUS "import --probe / --json-progress: OK")
