@@ -727,3 +727,22 @@ DS:0x0F02,tool_price_words,DGROUP; 82 i16 price words of the construction tools 
 DS:0x3DC4,tool_price_counts,DGROUP; i16 number of price words per tool (group offsets of tool_price)
 DS:0x47CA,station_straights,DGROUP; word[8]: rail straights along a [o] (0x43/0x41)
 DS:0x482A,station_row_dir,DGROUP; word[8] row direction a per type T (also bytes DS:0x47C6[o]); 0x483A / 0x484A / 0x485A: platform / track template
+4fa9:00b0,plane_setup,airport plane records setup (transport.md 4.13)
+4fa9:0360,planes_tick,airport planes main-loop step 12
+4fa9:03ba,plane_step,per-plane state machine (Ghidra merged 42b4 here; use raw bytes)
+4fa9:051a,plane_approach_blocked,lane test for phase 4
+4fa9:056e,plane_lane_blocked,lane test helper
+4fa9:0696,plane_move,plane movement
+4fa9:096a,plane_draw,plane draw
+4fa9:09ce,planes_erase,erase both planes (not a Ghidra function yet)
+4fa9:0a02,plane_put_piece,piece 0xC6 put; rows y>=127 drawn 2 rows up
+4820:0382,plane_sound,empty RETF
+1e54:0818,tool_cursor_draw,XOR map cursor of a tool; snaps the cell (6a1a:76D4/76CE) to the size pair; ui.md 16.3 (alias 1e19:0bc8)
+4ccc:0040,bmp_abzug,writes A4.BMP of the 560x352 page (198198 bytes)
+33d2:05e0,vehicle_card_print,prints TCARD picture/model/type/KAPAZITAET/GRUNDTARIF for model m (1..52)
+36bd:36a2,spezial_window28,SPEZIAL month chooser window 28
+36bd:00c2,fahrplan_window23,FAHRPLAN hour chooser window 23 (with 36bd:0004)
+5c31:1AAC,plane0_record,airport plane 0 record (AV 0x192C)
+5c31:1A7C,plane1_record,airport plane 1 record (AV 0x195C)
+6a1a:76D4,tool_cursor_x,snapped tool cursor cell x
+6a1a:76CE,tool_cursor_ys,snapped tool cursor cell ys
