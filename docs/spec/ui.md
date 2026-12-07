@@ -1189,7 +1189,7 @@ pictures. Their grids (kinds of 2.4, flags 0x2000 = yellow hover):
 | `DS:0x30C2` | lower BAUEN (`MENUC3B`) | kind 20: 1 × 10 cells of 101 × 18, gap 1, at (21, 249) | 0x10A…0x113 = tools 10…19 |
 | `DS:0x30D8` | lower PROJEKT (`MENUC4B`) | kind 30: 1 × 5 cells of 101 × 18, gap 3, at (21, 249); kind 35: 1 × 2, gap 3, at (21, 376) | 0x114…0x118 = tools 20…24; 0x119, 0x11A = tools 25, 26 |
 | `DS:0x3140` | quick panel (`MENUQK`) | kinds 10 / 15 / 20 / 30: columns of 15 / 14 × 17 px cells at x 1 / 16, y 73 / 77 / 178 / 183 (5, 5, 10, 7 rows), flags 11 (inverted hover) | tools 0…4, 5…9, 10…19, 20…26 |
-| (remake) | Modern only, 16.7 | kind 37: the BAUEN sub-menu's eleventh row (21, 439) and the quick panel cell (16, 375) | 0x11B = tool 27 (ABREISSEN) |
+| (remake) | Modern only, 16.7 | kind 37: the BAUEN sub-menu's eleventh row (21, 439) and the quick panel cell (16, 309) | 0x11B = tool 27 (ABREISSEN) |
 
 Tool numbers and windows: section 16. The sub-menus stay open while a tool runs; the tool window lies over them.
 
@@ -2041,16 +2041,25 @@ of opening the object's own tool and switching to ENTFERNEN. Not in
 the original: a Classic run (`--classic`, the title's KLASSISCH) shows neither
 entry, so the vanilla screens stay pixel-identical.
 
-- **Entries.** Quick panel (SYMBOLLEISTE EIN): a cell of the right column under its PROJEKT label (the first free cell
-  of that column: right below the Schwebebahn cell the label begins, MENUQK rows 293…355), at (16, 375), 14 × 17 with
-  the column's frame (`0xF2`) and fill (`0xFC`), hit grid kind 37 → event **0x11B**. Text panels: an eleventh row
-  **ABREISSEN / DEMOLISH** in the lower BAUEN sub-menu (`MENUC3B`), one row pitch (19 px) under Grundstück: the
-  picture's tenth row and the box edge under it are copied one row down, the copy's label is replaced by the text in
-  `ASC08L` (ink `0x0A` on the button grey `0x0B`), its icon by the demolish icon; grid kind 37 at (21, 439), 101 × 18.
-  The row needs a lengthened panel (`ui::demolish_row_fits`: the canvas is taller than 480 or the centred bottom bar
-  leaves the panel's corner free, i.e. at least 704 wide); on a 640 × 480 Modern canvas only the quick panel cell
-  offers the tool. The icon (12 × 13: a crane with its wrecking ball over rubble) is the remake's own pixel art in the
-  panels' ink `0x0A`, drawn in code (`ui::draw_demolish_icon`, `src/ui/src/map_frame.cpp`), no game picture.
+- **Entries.** Quick panel (SYMBOLLEISTE EIN, #140): the right column's eighth cell, directly below the Schwebebahn
+  cell, at (16, 309) = (16, 183 + 7 × 18), 14 × 17 with the column's frame (`0xF2`) and fill (`0xFC`), hit grid kind
+  37 → event **0x11B** (the column's grid continued). The column's PROJEKT label began there: its area (MENUQK picture
+  rows 293…389, x 16…30, canvas rows 309…405 with the picture at y 16) is moved down by one cell pitch (18 px,
+  `ui::kQuickLabelShift`) into the empty rows under it, before the cell is drawn. The moved rows end at picture row
+  407, above the picture's split row 430 where wider and taller canvases lengthen the panel, so the label stays whole
+  and nothing else moves on every canvas (4:3 … 21:9; the left column with BAUEN is untouched). Text panels: an
+  eleventh row **Abreißen / Demolish** in the lower BAUEN sub-menu (`MENUC3B`), one row pitch (19 px) under
+  Grundstück: the picture's tenth row and the box edge under it are copied one row down, the copy's label is replaced
+  by the text, its icon by the demolish icon; grid kind 37 at (21, 439), 101 × 18. The original's row labels are
+  painted into the picture in a bold mixed-case lettering that no game font has (the fonts have no lower case), so the
+  remake draws the label with its own letters in that style (`ui::draw_menu_label`: 7 rows, x height 5, 2-pixel stems,
+  one pixel apart, ink `0x0A` on the button grey `0x0B`, centred, top 6 rows below the row's top like Grundstück),
+  in the original rows' casing (`Text::demolish_row`). The row needs a lengthened panel (`ui::demolish_row_fits`: the
+  canvas is taller than 480 or the centred bottom bar leaves the panel's corner free, i.e. at least 704 wide); on a
+  640 × 480 Modern canvas only the quick panel cell offers the tool. The icon (12 × 12: a demolition excavator, bucket
+  raised at the left, boom, cab with window, crawler track, in the 1-pixel line style of the column's icons) is the
+  remake's own pixel art in the panels' ink `0x0A`, drawn in code (`ui::draw_demolish_icon`,
+  `src/ui/src/map_frame.cpp`), no game picture.
 - **Window** (no `A4.FMT` record; built in code like an `A4.FMT` window, id 157): 112 × 62 at (16, 16), the title bar
   `D` (6, 9, 99, 20) with ABREISSEN / DEMOLISH and the white price box `D` (6, 33, 99, 20). No mode buttons; Esc / a
   right click ends it like every tool.

@@ -146,13 +146,128 @@ constexpr std::int32_t kButtonX0 = 22;      // label button inside (canvas x)
 constexpr std::int32_t kButtonX1 = 103;
 constexpr std::int32_t kIconBoxX0 = 105;  // icon box inside
 constexpr std::int32_t kIconBoxX1 = 121;
+constexpr std::int32_t kLabelTop = 6;  // the row labels' top below the row's top (Grundstück: rows 194..200 of 188)
 
-// The remake's own icon: a crane with its wrecking ball over rubble.
-constexpr std::array<std::string_view, 13> kDemolishIcon{
-    "#########...", "#.......#...", "#.......#...", "#......###..", "#.....#####.", "#.....#####.", "#......###..",
-    "#...........", "#.......#.#.", "#......##.##", "#.....#.#..#", "#....#..####", "############"};
+// The remake's own icon (#140): a demolition excavator seen from the side, bucket at the left, the boom rising from the
+// cab, the cab with its window on the right and the crawler track below; 1-pixel lines like the column's icons.
+constexpr std::array<std::string_view, 12> kDemolishIcon{"...###......",  //
+                                                         "..#...#.....",  //
+                                                         ".#.....#....",  //
+                                                         ".#......#...",  //
+                                                         "###......#..",  //
+                                                         "#.#....#####",  //
+                                                         ".#.....#.#.#",  //
+                                                         ".......#####",  //
+                                                         "...#########",  //
+                                                         "..#........#",  //
+                                                         "..#.#.#.#..#",  //
+                                                         "...########."};
+
+// The rows of the quick panel's right column that move with the PROJEKT label (canvas rows: the picture at y 16).
+constexpr std::int32_t kQuickLabelTop = 309;     // picture row 293: the label's area under the Schwebebahn cell
+constexpr std::int32_t kQuickLabelBottom = 405;  // picture row 389: the last row of that area the shift keeps
+constexpr std::int32_t kQuickColumnX0 = 16;      // the column's inside, without the frame at x 15 and the edge at 31
+constexpr std::int32_t kQuickColumnX1 = 30;
+
+// The remake's own letters for the BAUEN row labels (draw_menu_label): 7 rows each, '#' = ink.
+struct MenuGlyph {
+    char32_t ch;
+    std::array<std::string_view, 7> rows;
+};
+constexpr std::array<MenuGlyph, 13> kMenuGlyphs{{
+    {U'A', {"...##...", "..####..", "..#.##..", ".##..##.", ".######.", ".##..##.", "###..###"}},
+    {U'D', {"#####..", ".##.##.", ".##..##", ".##..##", ".##..##", ".##.##.", "#####.."}},
+    {U'b', {"###....", ".##....", ".#####.", ".##..##", ".##..##", ".##..##", "######."}},
+    {U'e', {"......", "......", ".####.", "##..##", "######", "##....", ".#####"}},
+    {U'h', {"###.....", ".##.....", ".#####..", ".##..##.", ".##..##.", ".##..##.", "###..###"}},
+    {U'i', {".##.", "....", "###.", ".##.", ".##.", ".##.", "####"}},
+    {U'l', {"###.", ".##.", ".##.", ".##.", ".##.", ".##.", "####"}},
+    {U'm', {"..........", "..........", "########..", ".##.##.##.", ".##.##.##.", ".##.##.##.", "###.##.###"}},
+    {U'n', {"........", "........", "###.##..", ".###.##.", ".##..##.", ".##..##.", "###..###"}},
+    {U'o', {"......", "......", ".####.", "##..##", "##..##", "##..##", ".####."}},
+    {U'r', {".......", ".......", "###.##.", ".###.##", ".##....", ".##....", "####..."}},
+    {U's', {"......", "......", ".#####", "##....", ".####.", "....##", "#####."}},
+    {U'ß', {".###..", "##.##.", "##.##.", "##.#..", "##..#.", "##.##.", "##.#.."}},
+}};
+constexpr std::int32_t kMenuSpace = 4;  // advance of a character without a glyph
+
+// The next code point of `s` from `i` (UTF-8 up to two bytes, enough for the labels; anything else is skipped as one
+// byte and counts as a space).
+char32_t next_char(std::string_view s, std::size_t& i) noexcept {
+    const auto b0 = static_cast<unsigned char>(s[i++]);
+    if (b0 < 0x80) {
+        return b0;
+    }
+    if ((b0 & 0xE0U) == 0xC0U && i < s.size()) {
+        const auto b1 = static_cast<unsigned char>(s[i++]);
+        return static_cast<char32_t>(((b0 & 0x1FU) << 6U) | (b1 & 0x3FU));
+    }
+    return U' ';
+}
+
+const MenuGlyph* menu_glyph(char32_t ch) noexcept {
+    for (const MenuGlyph& g : kMenuGlyphs) {
+        if (g.ch == ch) {
+            return &g;
+        }
+    }
+    return nullptr;
+}
+
+// Inked columns of a glyph: first and one past the last.
+std::pair<std::int32_t, std::int32_t> glyph_columns(const MenuGlyph& g) noexcept {
+    std::int32_t first = 64;
+    std::int32_t end = 0;
+    for (const std::string_view row : g.rows) {
+        for (std::size_t c = 0; c < row.size(); ++c) {
+            if (row[c] == '#') {
+                first = std::min(first, static_cast<std::int32_t>(c));
+                end = std::max(end, static_cast<std::int32_t>(c) + 1);
+            }
+        }
+    }
+    return {first, std::max(first, end)};
+}
 
 }  // namespace
+
+std::int32_t menu_label_width(std::string_view utf8) noexcept {
+    std::int32_t w = 0;
+    std::size_t i = 0;
+    while (i < utf8.size()) {
+        const MenuGlyph* g = menu_glyph(next_char(utf8, i));
+        if (g == nullptr) {
+            w += kMenuSpace;
+            continue;
+        }
+        const auto [first, end] = glyph_columns(*g);
+        w += end - first + (i < utf8.size() ? 1 : 0);
+    }
+    return w;
+}
+
+void draw_menu_label(Canvas& canvas, std::string_view utf8, std::int32_t x, std::int32_t y, std::uint8_t ink) noexcept {
+    std::size_t i = 0;
+    while (i < utf8.size()) {
+        const char32_t ch = next_char(utf8, i);
+        const MenuGlyph* g = menu_glyph(ch);
+        if (g == nullptr) {
+            OA4_LOG_TRACE("ui", "menu label: no glyph for U+{:04X}", static_cast<std::uint32_t>(ch));
+            x += kMenuSpace;
+            continue;
+        }
+        const auto [first, end] = glyph_columns(*g);
+        for (std::size_t r = 0; r < g->rows.size(); ++r) {
+            const std::string_view row = g->rows[r];
+            for (std::int32_t c = first; c < end && c < static_cast<std::int32_t>(row.size()); ++c) {
+                if (row[static_cast<std::size_t>(c)] == '#') {
+                    canvas.pixel(x + c - first, y + static_cast<std::int32_t>(r), ink);
+                }
+            }
+        }
+        x += end - first + 1;
+    }
+}
 
 bool demolish_row_fits(const MapScreenLayout& l) noexcept {
     // The copied box edge ends at kDemolishRowY + 21; the panel's own two bottom rows must stay below it.
@@ -172,14 +287,23 @@ void draw_demolish_icon(Canvas& canvas, std::int32_t x, std::int32_t y, std::uin
 }
 
 void draw_quick_demolish(Canvas& canvas) noexcept {
+    // The PROJEKT label's area one cell pitch down (bottom-up: the source and target rows overlap).
+    const render::Framebuffer8& fb = canvas.framebuffer();
+    for (std::int32_t y = kQuickLabelBottom; y >= kQuickLabelTop; --y) {
+        if (y + kQuickLabelShift >= fb.height()) {
+            continue;
+        }
+        for (std::int32_t x = kQuickColumnX0; x <= kQuickColumnX1 && x < fb.width(); ++x) {
+            canvas.pixel(x, y + kQuickLabelShift, fb.at({x, y}));
+        }
+    }
     const render::Rect& c = kQuickDemolishCell;
     canvas.box(c.x, c.y, c.x + c.w - 1, c.y + c.h - 1, kCellFill);
     canvas.outline(c.x - 1, c.y - 1, c.x + c.w, c.y + c.h, kCellFrame);
     draw_demolish_icon(canvas, c.x + 1, c.y + 2, kPanelInk);
 }
 
-void draw_demolish_row(Canvas& canvas, const formats::IndexedImage& menu, const formats::BitmapFont* font,
-                       std::string_view label) noexcept {
+void draw_demolish_row(Canvas& canvas, const formats::IndexedImage& menu, std::string_view label) noexcept {
     if (menu.width < static_cast<std::uint32_t>(kIconBoxX1 + 1) ||
         menu.height <= static_cast<std::uint32_t>(kBoxEdgeEnd)) {
         OA4_LOG_WARN("ui", "BAUEN picture is {}x{}; the demolish row is not drawn", menu.width, menu.height);
@@ -195,14 +319,9 @@ void draw_demolish_row(Canvas& canvas, const formats::IndexedImage& menu, const 
     const std::int32_t y = kDemolishRowY;
     canvas.box(kButtonX0, y + 2, kButtonX1, y + 15, kButtonFill);  // the copied label goes
     canvas.box(kIconBoxX0, y, kIconBoxX1, y + 17, kCellFill);      // and the copied icon
-    if (font != nullptr) {
-        std::int32_t w = 0;
-        for (const char ch : label) {
-            w += ch == ' ' ? 4 : 9;  // ASC08L advance (ui.md 2.3)
-        }
-        const std::int32_t x = kButtonX0 + std::max(0, (kButtonX1 - kButtonX0 + 1 - w) / 2);
-        draw_text8(canvas, *font, label, x, y + 5, kPanelInk);
-    }
+    const std::int32_t w = menu_label_width(label);
+    const std::int32_t x = kButtonX0 + std::max(0, (kButtonX1 - kButtonX0 + 1 - w) / 2);
+    draw_menu_label(canvas, label, x, y + kLabelTop, kPanelInk);
     draw_demolish_icon(canvas, kIconBoxX0 + 2, y + 2, kPanelInk);
 }
 

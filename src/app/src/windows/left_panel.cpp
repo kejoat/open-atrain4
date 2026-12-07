@@ -137,8 +137,7 @@ private:
                 if (const formats::IndexedImage* menu = desk.resources().pictures != nullptr
                                                             ? desk.resources().pictures->picture("MENUC3B.256")
                                                             : nullptr) {
-                    ui::draw_demolish_row(desk.canvas(), *menu, desk.resources().fonts.asc08l,
-                                          to_small_text(text(Text::demolish, ctx.language())));
+                    ui::draw_demolish_row(desk.canvas(), *menu, text_utf8(Text::demolish_row, ctx.language()));
                 }
             }
         }

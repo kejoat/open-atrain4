@@ -310,31 +310,59 @@ TEST_CASE("left panel: widescreen canvases lengthen the lower panel and its PROJ
     CHECK(p.px(10, 700) == 0x21);  // lengthened with the third-last row of the picture
 }
 
-TEST_CASE("left panel: Modern adds the demolish cell under the quick panel's PROJEKT label; Classic has none (#81)",
+TEST_CASE("left panel: Modern adds the demolish cell below the Schwebebahn cell, PROJEKT moves down (#140)",
+          "[app][windows][g1][demolish]") {
+    const render::Rect c = ui::kQuickDemolishCell;
+    CHECK(c.y == 183 + 7 * 18);  // the right column's eighth cell, right under the Schwebebahn cell
+    for (const render::Size size : {render::Size{640, 480}, render::Size{800, 600}, render::Size{1280, 720},
+                                    render::Size{1920, 1080}, render::Size{2560, 1080}}) {
+        Panels p;
+        p.fb.resize(size, 0x33);
+        p.desk = std::make_unique<ui::Desktop>(
+            p.fb,
+            ui::UiResources{.fmt = &p.fmt, .fonts = {&p.font, &p.font, &p.font, &p.font}, .pictures = &p.pictures},
+            test_cursor());
+        p.desk->hide_cursor();
+        const ui::MapScreenLayout l = ui::compute_map_screen_layout(size, 3);
+        // Classic: MENUQK alone, nothing reacts there.
+        ui::draw_left_panels(*p.desk, l, {.quick_panel = true});
+        p.base.clear();
+        p.base.push_back(ui::left_panel_hits(l, true));
+        CHECK(p.px(c.x + 1, c.y + 2) == 7);
+        CHECK(p.click({c.x + 7, c.y + 8}) == 0);
+        // Modern: the framed cell with the remake's icon, event 0x11B (tool 27).
+        ui::draw_left_panels(*p.desk, l, {.quick_panel = true, .demolish_tool = true});
+        p.base.clear();
+        p.base.push_back(ui::left_panel_hits(l, true, false, true));
+        CHECK(p.px(c.x - 1, c.y - 1) == 0xF2);        // the column's cell frame, shared with the Schwebebahn cell
+        CHECK(p.px(c.x - 1, c.y + c.h) == 0xF2);      // and under the new cell
+        CHECK(p.px(c.x + 4, c.y + 2) == 0x0A);        // the icon's first pixel (the bucket's top)
+        CHECK(p.px(c.x + c.w - 1, c.y + 1) == 0xFC);  // the cell's fill
+        CHECK(p.px(c.x + 1, c.y + c.h + 3) == 7);     // the moved label area below
+        CHECK(p.click({c.x + 7, c.y + 8}) == ui::kDemolishToolEvent);
+        CHECK(p.click({23, 183 + 6 * 18 + 8}) == 0x11A);  // the Schwebebahn cell is unchanged
+    }
+}
+
+TEST_CASE("left panel: the PROJEKT label moves one cell pitch down with the demolish cell (#140)",
           "[app][windows][g1][demolish]") {
     Panels p;
     p.desk->hide_cursor();
     const ui::MapScreenLayout l = ui::compute_map_screen_layout({640, 480}, 3);
-    const render::Rect c = ui::kQuickDemolishCell;
-    // Classic: MENUQK alone, nothing reacts there.
     ui::draw_left_panels(*p.desk, l, {.quick_panel = true});
-    p.base.clear();
-    p.base.push_back(ui::left_panel_hits(l, true));
-    CHECK(p.px(c.x + 1, c.y + 2) == 7);
-    CHECK(p.click({c.x + 7, c.y + 8}) == 0);
-    // Modern: the framed cell with the remake's icon, event 0x11B (tool 27).
-    ui::draw_left_panels(*p.desk, l, {.quick_panel = true, .demolish_tool = true});
-    p.base.clear();
-    p.base.push_back(ui::left_panel_hits(l, true, false, true));
-    CHECK(p.px(c.x - 1, c.y - 1) == 0xF2);        // the column's cell frame
-    CHECK(p.px(c.x + 1, c.y + 2) == 0x0A);        // the icon's first pixel
-    CHECK(p.px(c.x + c.w - 1, c.y + 1) == 0xFC);  // the cell's fill
-    CHECK(p.px(c.x + 1, c.y - 3) == 7);           // the picture above is left alone
-    CHECK(p.click({c.x + 7, c.y + 8}) == ui::kDemolishToolEvent);
-    CHECK(p.click({23, 183 + 6 * 18 + 8}) == 0x11A);  // the Schwebebahn cell is unchanged
+    // A mark where the label's first letter is (picture row 303), one in the left column, one at the label's end.
+    p.desk->canvas().pixel(20, 16 + 303, 0x55);
+    p.desk->canvas().pixel(20, 16 + 347, 0x56);
+    p.desk->canvas().pixel(6, 16 + 303, 0x57);
+    ui::draw_quick_demolish(p.desk->canvas());
+    CHECK(p.px(20, 16 + 303 + ui::kQuickLabelShift) == 0x55);
+    CHECK(p.px(20, 16 + 347 + ui::kQuickLabelShift) == 0x56);
+    CHECK(p.px(6, 16 + 303) == 0x57);  // the left column (BAUEN) stays
+    // The moved area stays inside the picture above its lengthened bottom edge (MENUQK split row 430).
+    CHECK(16 + 389 + ui::kQuickLabelShift < 16 + 430);
 }
 
-TEST_CASE("left panel: Modern adds ABREISSEN as BAUEN's last row where the panel is long enough (#81)",
+TEST_CASE("left panel: Modern adds the demolish row as BAUEN's last row where the panel is long enough (#81, #140)",
           "[app][windows][g1][demolish]") {
     Panels p;
     p.fb.resize({960, 540}, 0x33);
@@ -351,10 +379,29 @@ TEST_CASE("left panel: Modern adds ABREISSEN as BAUEN's last row where the panel
     // Modern: the row with its button, the icon box and the remake's icon; a click opens tool 27.
     p.demolish = true;
     p.open("submenu_build");
-    CHECK(p.px(30, row + 3) == 0x0B);    // the label button
-    CHECK(p.px(107, row + 2) == 0x0A);   // the icon's first pixel
-    CHECK(p.px(120, row + 16) == 0xFC);  // the icon box
-    CHECK(p.px(30, row - 3) == 0x20);    // the tenth row (Grundstück) stays
+    CHECK(p.px(30, row + 3) == 0x0B);   // the label button
+    CHECK(p.px(110, row + 2) == 0x0A);  // the icon's first pixel
+    // The label in the remake's mixed-case letters, centred like the original rows' labels, top 6 rows down.
+    const std::int32_t w = ui::menu_label_width("Abreißen");
+    CHECK(w > 50);
+    CHECK(w < 82);
+    const std::int32_t x0 = 22 + (82 - w) / 2;
+    int ink = 0;
+    for (std::int32_t y = row; y < row + 18; ++y) {
+        for (std::int32_t x = 22; x <= 103; ++x) {
+            if (p.px(x, y) == 0x0A) {
+                ++ink;
+                CHECK(x >= x0);
+                CHECK(x < x0 + w);
+                CHECK(y >= row + 6);
+                CHECK(y < row + 13);
+            }
+        }
+    }
+    CHECK(ink > 60);
+    CHECK(p.px(x0 + 3, row + 6) == 0x0A);  // the top of the A
+    CHECK(p.px(120, row + 16) == 0xFC);    // the icon box
+    CHECK(p.px(30, row - 3) == 0x20);      // the tenth row (Grundstück) stays
     CHECK(p.click({60, row + 8}) == ui::kDemolishToolEvent);
     REQUIRE_FALSE(p.opened.empty());
     CHECK(p.opened.back() == "tool_demolish");

@@ -136,6 +136,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"BÖRSE AKTUALISIEREN", "REFRESH EXCHANGE"},
     {"NACHRICHTENFILME", "NEWS ANIMATIONS"},
     {"ABREISSEN", "DEMOLISH"},
+    {"Abreißen", "Demolish"},
     {"DIE S-BAHN BEGINNT AN BAHNSTEIG 5 EINES ZWEIMAL ERWEITERTEN HOCHBAHNHOFS ODER AN IHRER STRECKE.",
      "THE MONORAIL STARTS AT PLATFORM 5 OF AN ELEVATED STATION EXPANDED TWICE, OR AT ITS OWN TRACK."},
     {"BESSERE MENÜS", "BETTER MENUS"},
@@ -160,6 +161,11 @@ std::optional<Language> parse_language(std::string_view code) noexcept {
 std::string text(Text id, Language language) {
     const Entry& e = kTexts.at(static_cast<std::size_t>(id));
     return to_game_text(language == Language::de ? e.de : e.en);
+}
+
+std::string_view text_utf8(Text id, Language language) {
+    const Entry& e = kTexts.at(static_cast<std::size_t>(id));
+    return language == Language::de ? e.de : e.en;
 }
 
 std::string to_game_text(std::string_view utf8) {

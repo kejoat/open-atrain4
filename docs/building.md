@@ -162,7 +162,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   click would be refused; in remove mode what would disappear is highlighted; in a large station's window, resting
   the mouse on VERGR / VERKL shows the platforms the stage adds or takes away. Display only.
 - **Abreißen / Demolish** (tool 27, issues #81 / #119, not in a Classic run): one tool for every object, in the
-  Symbolleiste under the right column's PROJEKT label and as the last row of the BAUEN text menu (on a 640 × 480
+  Symbolleiste directly below the Schwebebahn icon (the PROJEKT label moves down a cell) and as the last row of the BAUEN text menu (on a 640 × 480
   canvas the text menu has no room for it; the Symbolleiste cell is always there). The player's own buildings go with
   their own tool's ENTFERNEN rules and price, also when the mouse is on any cell of a factory or the airport; a town
   building (hotel, shop, house, office tower of the city) is bought out at its market value and removed, the same price

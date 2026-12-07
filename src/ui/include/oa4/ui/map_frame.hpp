@@ -51,25 +51,33 @@ void draw_left_panels(Desktop& desktop, const MapScreenLayout& layout, const Map
 // Tool 27, event 0x11B: no window of the original. Its entries are drawn by the remake over the original's pictures
 // in their own palette indices; the icon is the remake's own pixel art.
 inline constexpr std::uint16_t kDemolishToolEvent = 0x11B;
-// The quick panel cell: the right column's first free cell. Right below the Schwebebahn cell the column's PROJEKT label
-// begins (MENUQK rows 293..355); the cell sits under it (picture rows 358..376, empty), 14 x 17 like the column's
-// cells and framed like them.
-inline constexpr render::Rect kQuickDemolishCell{16, 375, 14, 17};
+// The quick panel cell (#140): the eighth cell of the right column, directly below the Schwebebahn cell (the column's
+// grid at x 16, y 183 + 18 i, 14 x 17, framed like the others). The column's PROJEKT label that began there (MENUQK
+// rows 293..389 of the picture, canvas 309..405) moves down by one cell pitch (kQuickLabelShift) into the empty rows
+// under it, so it stays whole on every canvas (the picture is drawn at y 16 and only lengthened below row 430).
+inline constexpr render::Rect kQuickDemolishCell{16, 309, 14, 17};
+inline constexpr std::int32_t kQuickLabelShift = 18;
 // The row of the lower BAUEN sub-menu (MENUC3B): an eleventh row of the grid DS:0x30C2 (101 x 18 at x 21, one pixel
 // below the tenth row). It needs a lengthened panel: see demolish_row_fits.
 inline constexpr std::int32_t kDemolishRowY = 439;
 // The lower panel is long enough for the row and the box edge under it (the canvas is taller than 480 or the bottom
 // bar leaves the panel's corner free, map_layout.hpp).
 [[nodiscard]] bool demolish_row_fits(const MapScreenLayout& layout) noexcept;
-// The icon (12 x 13) in `ink`, top-left at (x, y); only its set pixels are written.
+// The icon (12 x 12: a demolition excavator, its bucket raised over the arm) in `ink`, top-left at (x, y); only its
+// set pixels are written. The remake's own pixel art in the 1-pixel line style of the column's icons.
 void draw_demolish_icon(Canvas& canvas, std::int32_t x, std::int32_t y, std::uint8_t ink) noexcept;
-// The quick panel cell: frame, fill and icon, drawn after MENUQK.
+// The quick panel cell: the PROJEKT label moved down, then frame, fill and icon; drawn after MENUQK.
 void draw_quick_demolish(Canvas& canvas) noexcept;
+// A label of the BAUEN rows: no game font has lower case (the original's row labels are painted into MENUC3B), so the
+// remake draws its own bold mixed-case letters with the labels' metrics (7 rows, x height 5, 2-pixel stems, one pixel
+// apart). Covers the letters of "Abreißen" and "Demolish" (UTF-8); other characters advance like a space. Width in
+// pixels / drawn with its top-left at (x, y).
+[[nodiscard]] std::int32_t menu_label_width(std::string_view utf8) noexcept;
+void draw_menu_label(Canvas& canvas, std::string_view utf8, std::int32_t x, std::int32_t y, std::uint8_t ink) noexcept;
 // The BAUEN row, drawn after MENUC3B (`menu`, the picture at (0, kLowerPanelY)): its last row and the box edge under it
-// copied one row down, the copy's label replaced by `label` (game text for ASC08L, centred; nothing without `font`)
-// and its icon by the demolish icon.
-void draw_demolish_row(Canvas& canvas, const formats::IndexedImage& menu, const formats::BitmapFont* font,
-                       std::string_view label) noexcept;
+// copied one row down, the copy's label replaced by `label` (UTF-8, draw_menu_label, centred like the original rows'
+// labels, its top 6 rows below the row's top) and its icon by the demolish icon.
+void draw_demolish_row(Canvas& canvas, const formats::IndexedImage& menu, std::string_view label) noexcept;
 
 // MENURPT and its gap fill as `layout` says. Drawn again after the map view was redrawn when the view reaches under
 // the bar (widescreen, map_layout.hpp).

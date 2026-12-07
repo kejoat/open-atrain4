@@ -132,7 +132,8 @@ enum class Text : std::uint8_t {
     right_click_menu,    // Optionen caption: a right click closes the open left sub-menu
     boerse_refresh,      // Optionen caption: the Börse redraws its counts after a trade
     news_animations,     // Optionen caption: the news show their RE_<n>.FLC animation (off = the original's /NV)
-    demolish,            // the remake's demolish tool (#81): BAUEN row and tool window title
+    demolish,            // the remake's demolish tool (#81): tool window title
+    demolish_row,        // ... its BAUEN row, mixed case like the original's row labels (#140; ui::draw_menu_label)
     monorail_start,      // Modern (#134): where a monorail line may start (the original only says "not possible")
     better_menus,        // Optionen caption (#114): tool windows beside the menu, menu clickable meanwhile
     count_,
@@ -140,6 +141,8 @@ enum class Text : std::uint8_t {
 
 // The text in the game's encoding.
 [[nodiscard]] std::string text(Text id, Language language);
+// The text as written in the table (UTF-8), for the remake's own lettering (ui::draw_menu_label).
+[[nodiscard]] std::string_view text_utf8(Text id, Language language);
 
 // UTF-8 to the game's encoding: ASCII letters upper case, Ae/Oe/Ue (either case) -> 'f'/'g'/'h', sharp s -> "SS";
 // other non-ASCII characters become '?'.
