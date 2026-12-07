@@ -62,6 +62,7 @@ struct SlotInfo {
     std::uint16_t month = 0;
     std::uint16_t day = 0;
     std::uint16_t hour = 0;
+    std::uint16_t minute = 0;  // AV word 0x0E / 5, 0 above 59 (4917:0cf8, saves.md 2.5)
     std::string name;
     bool modded = false;       // OPENA4.JSON lists mods
     bool vanilla = true;       // no rule options, mods or remake extras: the original could play it

@@ -365,6 +365,7 @@ SlotInfo read_slot_info(const fs::path& folder) {
         info.month = av.state.month;
         info.day = av.state.day;
         info.hour = av.state.hour;
+        info.minute = av.state.sub_tick / 5U > 59U ? 0 : static_cast<std::uint16_t>(av.state.sub_tick / 5U);
         info.name = av.name();
     } catch (const std::exception& e) {
         OA4_LOG_WARN("app", "{}: AV.DAT cannot be decoded ({}); slot shown as empty", folder.string(), e.what());

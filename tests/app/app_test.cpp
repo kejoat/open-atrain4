@@ -434,6 +434,21 @@ TEST_CASE("session: new game, ticks, save and load without the transport model",
     CHECK(info.hour == 5);
     CHECK_FALSE(app::read_slot_info(root / "SAV02").used);
 
+    // #236: the list minute is AV word 0x0E / 5, shown as 0 above 59 (saves.md 2.5).
+    const auto patch_minute_word = [&](std::uint16_t word) {
+        std::fstream f(root / "SAV01" / "AV.DAT", std::ios::binary | std::ios::in | std::ios::out);
+        f.seekp(0x0E);
+        const char b[2] = {static_cast<char>(word & 0xFF), static_cast<char>(word >> 8)};
+        f.write(b, 2);
+    };
+    patch_minute_word(50);
+    CHECK(app::read_slot_info(root / "SAV01").minute == 10);
+    patch_minute_word(5 * 59);
+    CHECK(app::read_slot_info(root / "SAV01").minute == 59);
+    patch_minute_word(5 * 60);
+    CHECK(app::read_slot_info(root / "SAV01").minute == 0);
+    patch_minute_word(0);
+
     auto loaded = app::GameSession::load(root / "SAV01", nullptr);
     CHECK(loaded->name() == "TESTSTADT");
     CHECK(loaded->state().day == 1);

@@ -870,8 +870,8 @@ std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
                                        : std::string{"PL\t-\t-- --- -----\t--:--"};
         } else if (info.used) {
             // Manual 7.4: "MAPn Y 001 MON DD hh:mm".
-            rows[slot - 1] =
-                std::format("MAP{} Y {:03} {} {:02} {:02}:00", info.scenario, info.year, month, info.day, info.hour);
+            rows[slot - 1] = std::format("MAP{} Y {:03} {} {:02} {:02}:{:02}", info.scenario, info.year, month,
+                                         info.day, info.hour, info.minute);
         }
     }
     return rows;
