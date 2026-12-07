@@ -54,6 +54,37 @@ TEST_CASE("rail drag on flat ground: pieces, cleared land, foundations, price an
     CHECK(dc == w.net.map.dc);
 }
 
+TEST_CASE("rail over a field keeps the field sprite, removing the rail clears it (#234, 3.8.2b step 6)",
+          "[transport][build]") {
+    // The original (Unicorn, Berlin): a rail drag over four field cells (0xB3) leaves 0xB3 under the rail; removing
+    // the rail makes them own land 0x01.
+    for (const bool modern : {false, true}) {
+        CAPTURE(modern);
+        BuildWorld w;
+        w.net.rules.modern_construction = modern;
+        const Cell start{.x = 40, .y = 40};
+        Cell c = start;
+        for (int k = 0; k < 4; ++k) {
+            REQUIRE(w.net.map.set_cell_sprite(c.x, c.y, 3, 0xB3));
+            c = w.step(c, 5);
+        }
+        REQUIRE(track_drag(w.net, w.state, drag(TrackTool::rail, start, 5, 3), false, true).ok());
+        c = start;
+        for (int k = 0; k < 4; ++k) {
+            CHECK(w.piece(c.x, c.y) == 0x41);
+            CHECK(w.sprite(c.x, c.y) == 0xB3);
+            c = w.step(c, 5);
+        }
+        REQUIRE(track_drag(w.net, w.state, drag(TrackTool::rail, start, 5, 3, true), false, true).ok());
+        c = start;
+        for (int k = 0; k < 4; ++k) {
+            CHECK(w.piece(c.x, c.y) == kNoSprite);
+            CHECK(w.sprite(c.x, c.y) == 0x01);
+            c = w.step(c, 5);
+        }
+    }
+}
+
 TEST_CASE("drag without cash, in free mode and as a dry run", "[transport][build]") {
     BuildWorld w;
     w.state.cash = 1'000;

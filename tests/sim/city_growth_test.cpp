@@ -282,6 +282,37 @@ TEST_CASE("decline: the first acceptable cell is demolished, then the loop ends"
     CHECK(g.net.map.ma[tr::MapLayers::index(c3.x, c3.y)] == 0);
 }
 
+TEST_CASE("no field appears or changes under rails: loop C skips cells with track (#234)", "[sim][city]") {
+    // The original (Unicorn, Berlin station 21, 400 visits in growth and decline mode): 57 of 821 flat cells changed
+    // (bare lots became fields, fields and houses bare lots); with a rail piece on each of them, none.
+    const auto fields_after = [](bool rails, std::uint8_t ground) {
+        CityFixture f;
+        f.net.map.db[3] = ground;  // cell type 0 (every cell)
+        if (rails) {
+            for (int y = 40; y < 90; ++y) {
+                for (int x = 40; x < 90; ++x) {
+                    REQUIRE(f.net.map.set_track_sprite(x, y, 3, 0x41));
+                }
+            }
+        }
+        int changed = 0;
+        for (int visit = 0; visit < 40; ++visit) {
+            f.station(0, 64, 64, 3, 0);  // decline mode: a bare lot becomes a field, a field stays
+            town_growth_site(f.c, f.state, 0);
+        }
+        for (int y = 40; y < 90; ++y) {
+            for (int x = 40; x < 90; ++x) {
+                changed += f.sprite(x, y) != ground ? 1 : 0;
+            }
+        }
+        return changed;
+    };
+    CHECK(fields_after(false, 0x00) > 0);  // bare lots become fields
+    CHECK(fields_after(true, 0x00) == 0);  // not under rails
+    CHECK(fields_after(false, 0xBD) > 0);  // houses become bare lots
+    CHECK(fields_after(true, 0xBD) == 0);  // not under rails
+}
+
 TEST_CASE("loop A: a passage (track 0x30) under an underground station", "[sim][city]") {
     CityFixture f;
     for (std::uint16_t& w : f.net.map.mr) {

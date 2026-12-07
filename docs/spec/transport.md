@@ -566,6 +566,10 @@ first empty record, zero the last one.
 5. Levels L ≤ 2: a slope piece P (0x70…0x77) clears the `DB` sprite at L + 1 (0xFF); removing (P = 0xFF) a slope
    piece puts back soil: `DB` at L + 1 = 0 for L = 2, else 0x36.
 6. The `DB` sprite at L becomes 1 (cleared land) unless it is 0xFF or 0xB3; a 0xB3 also becomes 1 when removing.
+   So a **field stays under new track** and becomes own land when the track goes *(verified: oracle, issue #234: a
+   rail drag over four Berlin field cells left 0xB3 under the rail, removing it gave 0x01)*; town growth never changes
+   a cell with track at its ground level (city-and-market.md 1.3, loops B/C), so a field under track neither grows nor
+   declines.
    (`DB` changes go through the cell-type catalogue setter `1f6e:00aa`, saves.md 8, which differs from the track
    setter 3.6a *(code; verified: oracle, M9.1)*: the row of the cell's type with level l replaced is looked up among
    the used rows (type 0 always counts; there is **no** shortcut when level l already holds the sprite); found and it
