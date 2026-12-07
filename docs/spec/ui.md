@@ -34,6 +34,7 @@ Colours are palette indices. Their look in `PLTI.COL` / `PLT1.COL` bank 3 *(data
 | quick panel (option) | 0–31 | 16–447 | `MENUQK.256` (32×432) instead of both left panels with SYMBOLLEISTE EIN (`DS:0x0EE4` ≠ 0, section 9) |
 | map view | 32 … satellite x − 1 | 16–447 | isometric map ([`main-loop.md`](main-loop.md), M3 specs) |
 | satellite panel | x_sat–639 | 16–231 | `MENUSAT1/2/3.256` (48 / 96 / 160 × 216) by stage 1/2/3 |
+| satellite panel, medium only | right edge of the 96-wide picture | 16–231 | the vertical "COPYRIGHT 1994 BY ARTDINK" strip is part of `MENUSAT2.256` alone (stage 2); the stage 1 and 3 pictures have none and the original shows it nowhere else (checked in the pictures and the stage 1 / 2 / 3 captures); the remake draws the pictures unchanged, so it shows the strip in exactly that stage (#122) |
 | train panel | x_sat–639 | 232–447 | `MENUSATA/B/C.256` (same widths), number grid and buttons drawn on top |
 | bottom bar | 0–639 | 448–479 | `MENURPT.256` (640×32), six buttons |
 | message box | 224–591 | 336–447 | `A4.FMT` window 24, only while a message is shown (section 3) |
