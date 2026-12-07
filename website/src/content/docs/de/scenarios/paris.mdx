@@ -1,0 +1,67 @@
+---
+title: Paris
+description: "Szenario 7. Fünf Ausstellungshallen als Preis, eine große U-Bahn mit ein paar Zügen und einem Bus, und der niedrigste Konjunkturindex der Großstädte."
+sidebar:
+  order: 7
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-paris-map" eager alt="Die ganze Karte Paris: eine dichte Stadt aus Wohnhäusern und Hochhäusern, ein Fluss im Bogen von oben links durch die Mitte nach unten, zwei große Parks am linken und rechten Ende und einige Plätze." caption="Paris beim Start eines neuen Spiels: die ganze Karte" />
+
+Paris ist das Tourismus-Szenario: Seine fünf Ausstellungshallen sind der Preis. Die Stadt ist groß, die Konjunktur
+niedrig, und wie auf jeder Karte ab Moskau hält der fremde Investor mehr A-IV-Aktien als du.
+
+## Der Auftrag
+
+Hier geht es um Tourismus. Die fünf größten Ausstellungshallen erwerben und an guten Stellen weitere bauen;
+Unterkünfte, Verkehr und Restaurants dazu, damit sich die Investitionen lohnen. <Status kind="manual" />
+
+## Was die Karte mitbringt
+
+| | Paris |
+| --- | --- |
+| Bargeld | 125 Millionen DM, wie auf jeder Karte <Status kind="verified" /> |
+| Kredite | keine |
+| Deine A-IV-Aktien / fremder Investor | **2.500 / 4.000** |
+| Schiene | etwa 720 Felder, **50 Bahnhöfe, 38 davon unterirdisch** |
+| Fahrzeuge | 6 Personenzüge und 1 Bus auf der Karte (ein weiterer Zug ist gekauft, aber nicht eingesetzt) |
+| Portale am Kartenrand | 1 Schiene (oberer Rand), 5 Straße |
+| Häfen / Flughafen | 1 Hafen (ein Schiff ist unterwegs), kein Flughafen |
+| Deine Filialen | 1 Fabrik |
+| Besonderes | **5 Ausstellungshallen** (noch keine davon gehört dir), 2 Freizeitparks, ein Wahrzeichen |
+| Konjunktur | **schwach** (Phase 2, Index 90; Bankzins 6 %) |
+
+Aus der Kartendatei gezählt <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-paris-station" alt="Ein Kanal in Paris, überquert von einer weißen Brücke auf Pfeilern, eine Kirche auf einem kleinen Platz, Hallen mit blauen Dächern und Häuser an beiden Ufern." caption="Eine Brücke über den Kanal nahe einem Bahnhof" />
+<Screenshot shot="scen-paris-portal" alt="Der obere Rand der Karte Paris: eine einzelne Bahnstrecke endet in einer gelben Portalmarkierung am schwarzen Rand, darunter Häuser und Bürogebäude." caption="Das einzige Schienenportal, am oberen Rand" />
+</div>
+
+## Was besonders ist
+
+- **Die Hallen sind zu kaufen, das Ziel wird nicht geprüft.** Die fünf Ausstellungshallen des Auftrags stehen auf der
+  Karte und lassen sich auf dem [Filialmarkt](/open-atrain4/de/guides/subsidiaries/) kaufen; sie bringen ihren Umsatz,
+  aber das Spiel zählt sie nicht als Ziel. <Status kind="code" />
+- **Eine niedrige Konjunktur.** Paris beginnt bei Index 90, Fahrpreise und Filialeinnahmen sind also niedrig (die Bank
+  verleiht zu 6 %). Seine Phase ist 2 (schwach) und keine Flaute wie bei den anderen Großstädten, der Investor kauft
+  anfangs also nur wenig pro Woche
+  ([wie jede Karte beginnt](/open-atrain4/de/guides/economy/#wie-jede-karte-beginnt)). <Status kind="code" />
+- **Nur ein Schienenportal.** Fast aller Verkehr von außen kommt über die Straße; Züge bekommen ihre Fahrgäste von
+  außen durch ein einziges Portal oben.
+- Das Paris der deutschen CD unterscheidet sich von dem der US- und französischen CD (Startzustand und Teile der
+  Karte). <Status kind="code" />
+
+## Wenn du nichts tust
+
+Der Investor gewinnt: In den Läufen nach den Regeln des Originals endete Paris mit einer feindlichen Übernahme. Sichere
+zuerst deine Aktien ([Abwehr](/open-atrain4/de/guides/stock-market/#kann-ich-meine-firma-verlieren)), dann die Hallen.
+
+## Im Remake
+
+- **Klassisch** spielt Paris in den Vergleichsläufen bis zur Übernahme wie das Original, samt Schiff und einer
+  Eigenheit, bei der das Original außerhalb der Karte liest.
+- **Optionen:** *Keine Übernahme* lässt dich das Tourismus-Spiel ohne Wettlauf an der Börse spielen; *Startkapital*
+  kauft die Hallen früher.

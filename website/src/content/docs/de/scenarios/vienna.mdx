@@ -1,0 +1,68 @@
+---
+title: Wien
+description: "Szenario 5. Ein dichtes Schienennetz, der einzige Flughafen auf einer CD-Karte, Berge im Westen und ein Investor, so stark wie du."
+sidebar:
+  order: 5
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-vienna-map" eager alt="Die ganze Karte Wien: offenes grünes Land mit verstreuten Häusern und Straßen links, eine dichte Stadt aus Hochhäusern in der Mitte und ein breiter Fluss mit Inseln, der schräg durch die Stadt nach unten rechts läuft." caption="Wien beim Start eines neuen Spiels: die ganze Karte" />
+
+Wien hat das dichteste Startnetz aller CD-Karten und im Westen die Hügel des Wienerwalds. Die Gefahr liegt an der
+Börse: Der fremde Investor hält genauso viele A-IV-Aktien wie du.
+
+## Der Auftrag
+
+Wien steckt nicht in der Krise, ist aber träge. Die Berge im Westen sind reif für die Erschließung. Zuerst das zu
+verwickelte Stadtbahnnetz vereinfachen, um damit den Ausbau draußen zu bezahlen: dann Industriegebiete, Handel und
+Tourismus mit Skigebieten. <Status kind="manual" />
+
+## Was die Karte mitbringt
+
+| | Wien |
+| --- | --- |
+| Bargeld | 125 Millionen DM, wie auf jeder Karte <Status kind="verified" /> |
+| Kredite | keine |
+| Deine A-IV-Aktien / fremder Investor | **4.000 / 4.000** |
+| Schiene | etwa 830 Felder, **45 Bahnhöfe**, etwa die Hälfte eine Ebene unter der Straße |
+| Fahrzeuge | 4 Personenzüge und 1 Güterzug auf der Karte (ein fünfter Personenzug ist gekauft, aber nicht eingesetzt) |
+| Portale am Kartenrand | 14: 4 Schiene, 10 Straße; die am linken Rand liegen hoch in den Hügeln |
+| Häfen / Flughafen | 3 Häfen (ein Schiff ist unterwegs) und **ein Flughafen**, der einzige auf einer CD-Karte |
+| Deine Filialen | keine |
+| Besonderes | ein Stadion, ein Golfplatz, ein Turm und ein Wahrzeichen |
+| Gelände | die Stadt im Flachen, die Hügel im Westen zwei bis drei Ebenen höher |
+
+Aus der Kartendatei gezählt <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-vienna-station" alt="Ein großer Bahnhof in Wien am Fluss: ein langes blaugraues Bahnsteigdach über mehreren Gleisen, in der Nähe ein rundes Stadion und Bürohäuser." caption="Ein Hauptbahnhof am Fluss" />
+<Screenshot shot="scen-vienna-portal" alt="Der linke Rand der Karte Wien oben in den Hügeln: Felder und Bauernhäuser, eine Bahnstrecke und eine Straße enden in gelben Portalmarkierungen am Rand." caption="Portale am linken Rand, hoch in den Hügeln" />
+</div>
+
+## Was besonders ist
+
+- **Der Investor ist dir ebenbürtig.** Beide beginnen mit 4.000 Aktien. Ab dem ersten Herbst kauft er in jeder
+  Flautenwoche, und die wöchentliche Warnung kommt früh
+  ([kann ich meine Firma verlieren?](/open-atrain4/de/guides/stock-market/#kann-ich-meine-firma-verlieren)). A-IV-Aktien ab
+  der ersten Woche zu kaufen ist die sicherste Abwehr.
+- **Zwei schlechte Nachrichten kommen hier nie.** Szenario 5 schaltet zwei der zufälligen Nachrichten ab, eine davon
+  ein Börsenkrach, und teilt sein wöchentliches Aktienangebot durch 7 (auf den meisten Karten durch 5), es wechseln
+  also weniger Aktien den Besitzer. <Status kind="code" />
+- **Der Flughafen ist vergeben.** Es gibt einen Flughafen pro Karte, in Wien kannst du also keinen weiteren bauen;
+  zwei weitere Häfen sind möglich. <Status kind="verified" />
+- **Die Skigebiete sind deine Aufgabe.** Die Karte hat keine; die Hügel im Westen sind der Ort, den der Auftrag meint.
+
+## Wenn du nichts tust
+
+Knapp. In den Vergleichsläufen nach den Regeln des Originals ließ der Weihnachtsboom den Investor gerade noch
+rechtzeitig verkaufen, und das Spiel ging jahrelang weiter; in anderen Läufen mit einem anderen Verlauf der
+Konjunktur gewann er Mitte Dezember des ersten Jahres. Verlass dich nicht auf Glück.
+
+## Im Remake
+
+- **Klassisch** folgt auch hier dem Original Tag für Tag (die Werte der Übernahme wurden Woche für Woche verglichen).
+- **Optionen:** *Keine Übernahme* (*Spielregeln*, Gruppe *Spielende*) macht aus der Übernahme eine Warnung; *Volle
+  Aktienmengen* macht den Investor etwa dreimal schneller (Übernahme etwa Ende Mai des ersten Jahres, wenn du keine
+  Aktien zurückkaufst).

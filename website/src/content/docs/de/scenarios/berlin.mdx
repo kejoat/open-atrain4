@@ -1,0 +1,71 @@
+---
+title: Berlin
+description: "Szenario 1. Eine fertige Großstadt mit U-Bahn, keine eigenen Betriebe und kein fremder Investor: der sanfteste Start."
+sidebar:
+  order: 1
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-berlin-map" eager alt="Die ganze Karte Berlin schräg von oben: eine dichte Stadt aus Hochhäusern und Wohnhäusern über die ganze Karte, durchzogen von einem gewundenen Fluss mit Kanälen, grünen Parks und einigen braunen Bahnhofsflächen." caption="Berlin beim Start eines neuen Spiels: die ganze Karte" />
+
+Berlin ist das erste und leichteste Szenario: Die Stadt ist schon groß und belebt, unter ihr fährt eine U-Bahn, und
+niemand versucht, deine Firma zu kaufen. Was dir fehlt, sind Geld und Betriebe.
+
+## Der Auftrag
+
+Nach dem Abzug der Alliierten sind in Berlin große Grundstücke und Gebäude frei. Deine Gruppe hat wenig Geld und
+wenige Filialen; das Handbuch rät, mit Land und Aktien zu spekulieren, Konkurrenten aufzukaufen oder zu schlucken und
+einen riesigen Handels- und Industriekomplex aufzubauen. <Status kind="manual" />
+
+## Was die Karte mitbringt
+
+| | Berlin |
+| --- | --- |
+| Bargeld | 125 Millionen DM, wie auf jeder Karte <Status kind="verified" /> |
+| Kredite | keine |
+| Deine A-IV-Aktien / fremder Investor | **6.000 / 0**: am Anfang keine Übernahmegefahr |
+| Schiene | etwa 650 Felder Gleis, **33 Bahnhöfe, 21 davon unterirdisch** |
+| Fahrzeuge | 4 Personenzüge, alle vom selben Modell |
+| Portale am Kartenrand | 2 Schiene (oberer Rand, linker Rand), 11 Straße |
+| Häfen / Flughafen | 3 Häfen, kein Flughafen |
+| Deine Filialen | keine |
+| Besonderes | 2 Stadien, ein Golfplatz, eine Ausstellungshalle, 4 Fabriken |
+| Gelände | flach, ein Fluss mit Kanälen quer über die ganze Karte |
+| Erste Steuerrechnung (1. Juni) | 4,1 Millionen DM <Status kind="verified" /> |
+
+Aus der Kartendatei gezählt <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-berlin-station" alt="Ein oberirdischer Bahnhof in Berlin: ein langes graues Bahnsteigdach neben einer orangen Bahnhofsfläche, darüber ein grüner Park mit Teich, ringsum Hochhäuser." caption="Einer der zwölf oberirdischen Bahnhöfe" />
+<Screenshot shot="scen-berlin-portal" alt="Der linke Rand der Karte Berlin: Straßen und Gleise enden in kleinen gelben Markierungen am schwarzen Kartenrand, daneben ein Fluss und Felder." caption="Portale am linken Kartenrand" />
+</div>
+
+## Was besonders ist
+
+- **Die U-Bahn ist schon da.** Zwei Drittel der Bahnhöfe liegen unter der Erde; du siehst sie nur mit dem Ebenenschnitt
+  ([Gleisbau](/open-atrain4/de/guides/track/)). Die vier Züge fahren ab der ersten Minute und verdienen ein wenig.
+- **Kein Investor.** Szenario 1 ist das einzige, in dem zu Beginn niemand A-IV-Aktien hält, und du besitzt 6.000 von
+  18.500. Du kannst Land und Aktien kaufen, ohne jeden Montag auf die Börse zu schauen. <Status kind="code" />
+- **Eine Großstadt mit wenigen eigenen Betrieben** heißt: viel zu kaufen. Der
+  [Filialmarkt](/open-atrain4/de/guides/subsidiaries/) ist voll, und das Land ist wertvoll.
+- **Zwei Schienenportale** bringen Fahrgäste von außerhalb der Karte
+  ([Kartenrand](/open-atrain4/de/guides/passengers-and-freight/)); ein Bahnhof weit davon entfernt verdient an diesen
+  Zügen am meisten.
+- Die Konjunktur beginnt wie auf fast jeder Karte in einer Flaute, bei Index 131; die Bank verleiht zu 9 %
+  ([wie jede Karte beginnt](/open-atrain4/de/guides/economy/#wie-jede-karte-beginnt)). <Status kind="code" />
+
+## Wenn du nichts tust
+
+Ohne neuen Verkehr schrumpft die Stadt langsam (in einem Testlauf in vier Jahren von 2.405 auf etwa 2.300), die vier
+Züge halten das Bargeld ungefähr stabil, und in den ersten fünf Jahren beendet nichts das Spiel.
+<Status kind="verified" /> (Remake-Läufe, die Tag für Tag dem Original folgen)
+
+## Im Remake
+
+- **Klassisch** startet Berlin genau wie das Original; der Tag-für-Tag-Vergleich des Remakes mit den Routinen des
+  Originals lief auf Berlin über mehr als fünf Spieljahre gleich.
+- **Optionen:** Die *Spielregeln* (Systemmenü, bei einem neuen Spiel) bieten ein anderes *Startkapital* als 125
+  Millionen DM und die Schalter fürs [Endlosspiel](/open-atrain4/de/guides/finances/#endlosspiel-remake-option); im
+  Modern-Modus schreibt *Bessere Bilder* die ganze Karte als ein Bild wie das oben.

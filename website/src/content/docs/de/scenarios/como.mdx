@@ -1,0 +1,71 @@
+---
+title: Como
+description: "Nur auf Diskette. Eine Stadt am See in den Bergen, der schon 366 Betriebe gehören, und eine passende Steuerrechnung."
+sidebar:
+  order: 11
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-como-map" eager alt="Die ganze Karte Como: grüne Berge um eine weite braune Ebene, unten ein See mit mehreren Armen, ein kleines Dorf in der Mitte und rechts eine dichte Stadt aus Häusern und Türmen." caption="Como beim Start eines neuen Spiels: die ganze Karte" />
+
+Como gibt es nur in der englischen Diskettenfassung, wo der Eintrag in der Liste *COME* geschrieben ist. Es ist das
+Gegenteil der schweren CD-Karten: eine kleine, reiche Stadt in den Bergen am See, in der dir die meisten Betriebe schon
+gehören. Die Gefahr ist das Finanzamt, nicht die Börse.
+
+## Der Auftrag
+
+Für die beiden Diskettenkarten haben wir keinen Handbuchtext; diese Seite beschreibt, was die Karte selbst enthält.
+
+## Was die Karte mitbringt
+
+| | Como |
+| --- | --- |
+| Bargeld | 125 Millionen DM, wie auf jeder Karte (erster Tag: 125.391.560 DM) <Status kind="verified" /> |
+| Kredite | keine |
+| Deine A-IV-Aktien / fremder Investor | **6.000 / 0** als Szenario 1 (siehe unten) |
+| Schiene | etwa 330 Felder, **8 Bahnhöfe**, alle über der Erde |
+| Fahrzeuge | 5 Personenzüge und 3 Güterzüge auf der Karte (ein weiterer Zug ist gekauft, aber nicht eingesetzt) |
+| Portale am Kartenrand | eine Hochbahnstrecke am rechten Rand |
+| Häfen / Flughafen | keine |
+| Deine Filialen | **366**: 172 Apartmenthäuser, 130 Häuser, 19 Villen, 16 Kaufhäuser, 13 Restaurants, 8 Hotels, 5 Pensionen, 3 Motels |
+| Besonderes | 2 Golfplätze, 2 Ausstellungshallen, 2 Freizeitparks, ein Stadion, ein Turm, 3 Wahrzeichen, 11 Fabriken |
+| Gelände | ringsum Berge, unten ein See mit mehreren Armen |
+| Erste Steuerrechnung (1. Juni) | **62 Millionen DM**, vor allem Vermögensteuer auf deine Betriebe <Status kind="verified" /> |
+
+Aus der Kartendatei gezählt <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-como-station" alt="Die Stadt Como: Reihen von Häusern und Apartmenthäusern an Straßen, unten ein Bahnhof mit Zug, rechts Bürotürme und links ein grüner Hang." caption="Die Stadt und einer ihrer acht Bahnhöfe" />
+<Screenshot shot="scen-como-portal" alt="Der rechte Rand der Karte Como: eine Bahnstrecke mit rotem Zug führt über Ackerland zu einer gelben Portalmarkierung am Rand, darüber grüne Hügel." caption="Die Strecke zum rechten Rand" />
+</div>
+
+## Was besonders ist
+
+- **Fast die ganze Stadt zu besitzen hat seinen Preis.** Die 366 Betriebe sind etwa 1,2 Milliarden DM wert, und die
+  Vermögensteuer ist 5 % davon: Die erste Rechnung am 1. Juni nimmt die Hälfte deines Startgelds. Halte für diesen Tag
+  mindestens 62 Millionen DM frei oder verkaufe vorher einige Betriebe
+  ([Steuern](/open-atrain4/de/guides/finances/#steuern)). <Status kind="verified" />
+- **Kleine Stadt, wenige Fahrgäste.** Die Stadt hat nur Größenklasse 2 (von 4), die Züge, die durch das Portal
+  hereinkommen, bringen also weniger Fahrgäste als auf den großen Karten.
+- Das Spiel beginnt an einem Freitag, nicht an einem Dienstag wie Berlin: Der Wochentag kommt aus der Kartendatei.
+  <Status kind="code" />
+
+## Welche Szenarionummer?
+
+Die Szenarionummer bestimmt deine A-IV-Aktien und den Investor. Die Diskettenfassung spielt Como als Karte 1. In der
+CD-Installation dieses Projekts liegt sie im ersten Festplatten-Platz, die CD-Fassung behandelt sie also auch als
+Szenario 1 (6.000 Aktien, kein Investor). In einem anderen Platz bekommt sie dessen Werte.
+
+## Wenn du nichts tust
+
+Konkurs: Die Steuerrechnungen im Juni zehren das Geld auf, und in den Läufen nach den Regeln des Originals endete das
+Spiel am 1. Juni des Jahres 2, nach 426 Tagen.
+
+## Im Remake
+
+- **Klassisch** spielt Como in den Vergleichsläufen bis zum Konkurs wie das Original. Importierst du die englische
+  Diskette neben einer CD-Fassung, behält das Remake die Nummer der Diskette (Como = 1).
+- **Optionen:** *Keine Steuer* oder *Kein Bankrott* (*Spielregeln*) entschärfen die Steuerfalle; damit wird Como zu
+  einem entspannten Sandkasten.

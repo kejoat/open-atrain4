@@ -1,0 +1,66 @@
+---
+title: Vienna (Wien)
+description: "Scenario 5. A dense rail net, the only airport on a CD map, mountains in the west, and an investor as strong as you."
+sidebar:
+  order: 5
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-vienna-map" eager alt="The whole Vienna map: open green land with scattered houses and roads on the left, a dense city of tower blocks in the middle, and a wide river with islands running diagonally through the city to the bottom right." caption="Vienna at the start of a new game: the whole map" />
+
+Vienna (*Wien* on the German CD) has the busiest start network of all CD maps and the hills of the Vienna Woods in
+the west. Its danger is on the stock exchange: the outside investor holds as many A-IV shares as you do.
+
+## The brief
+
+Vienna is not in a crisis but sluggish. The mountains in the west are ripe for development. First optimise the city
+rail net, which is too complex, to finance the expansion outside: then industrial areas, trade and tourism with ski
+resorts. <Status kind="manual" />
+
+## What the map starts with
+
+| | Vienna |
+| --- | --- |
+| Cash | 125 million DM, like every map <Status kind="verified" /> |
+| Loans | none |
+| Your A-IV shares / outside investor | **4,000 / 4,000** |
+| Rail | about 830 cells, **45 stations**, about half of them one level below the streets |
+| Vehicles | 4 passenger trains and 1 freight train on the map (a fifth passenger train is bought but not placed) |
+| Map-edge portals | 14: 4 rail, 10 road; those at the left edge lie high up in the hills |
+| Ports / airport | 3 ports (a ship is under way) and **an airport**, the only one on a CD map |
+| Your subsidiaries | none |
+| Landmarks | a stadium, a golf course, a tower and a landmark building |
+| Terrain | city on the flat ground, hills in the west two to three levels higher |
+
+Counted from the map file <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-vienna-station" alt="A large station in Vienna next to the river: a long blue-grey platform roof over several tracks, a round stadium and office blocks nearby." caption="A main station by the river" />
+<Screenshot shot="scen-vienna-portal" alt="The left edge of the Vienna map up in the hills: fields and farmhouses, with a rail line and a road ending in yellow portal markers at the border." caption="Portals at the left edge, high in the hills" />
+</div>
+
+## What is special
+
+- **The investor is your equal.** Both start with 4,000 shares. From the first autumn he buys in every slump week,
+  and the weekly warning comes early ([can I lose my company?](/open-atrain4/guides/stock-market/#can-i-lose-my-company)).
+  Buying A-IV shares from the first week is the safest defence.
+- **Two bad news items never come here.** Scenario 5 switches off two of the random news, one of them a market
+  crash, and its weekly share offer is divided by 7 (5 on most maps), so fewer shares change hands. <Status kind="code" />
+- **The airport is taken.** There is one airport per map, so on Vienna you cannot build another; ports: two more are
+  possible. <Status kind="verified" />
+- **The ski resorts are your job.** The map has none; the hills in the west are where the brief wants them.
+
+## If you do nothing
+
+A close call. In the comparison runs of the original's rules the Christmas boom made the investor sell just in time
+and the game went on for years; in other runs with a different course of the economy he won in mid-December of the
+first year. Do not rely on luck.
+
+## In the remake
+
+- **Classic** follows the original day by day here too (the takeover inputs were compared week by week).
+- **Options:** *No takeover* (*Gameplay tweaks*, group *Game end*) turns the takeover into a warning; *Full share
+  volumes* makes the investor about three times faster (takeover around the end of May of the first year unless you
+  buy back shares).

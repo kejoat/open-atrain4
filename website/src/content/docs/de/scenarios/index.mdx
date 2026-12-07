@@ -1,0 +1,122 @@
+---
+title: Die Szenarien
+description: "Die zehn CD-Szenarien und die beiden Diskettenkarten im Überblick, und was jedes neue Spiel gemeinsam hat."
+sidebar:
+  order: 0
+  label: Überblick
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+Die CD-Fassungen haben zehn Szenarien, im US-Handbuch nach Schwierigkeit geordnet; die englische Diskettenfassung
+bringt zwei eigene Karten mit. Jedes Szenario hat eine eigene Seite mit einem Bild der ganzen Karte beim Start, dem
+Auftrag aus dem Handbuch in eigenen Worten, dem, was die Karte wirklich mitbringt, und dem, was das Remake anders macht.
+
+| # | Szenario | Lage und Ziel (Handbuch, in eigenen Worten) <Status kind="manual" /> |
+| --- | --- | --- |
+| 1 | [Berlin](/open-atrain4/de/scenarios/berlin/) | viel freies Land und viele Gebäude, wenig Geld: mit Land und Aktien spekulieren, Konkurrenten übernehmen, ein großes Handels- und Industriezentrum aufbauen |
+| 2 | [Göteborg](/open-atrain4/de/scenarios/goteborg/) | kaum flaches Land und eine Bahnstrecke mit Verlust: die Linien neu planen, Hochbahnhöfe und Tunnel nutzen, dann das Defizit abbauen |
+| 3 | [Seattle](/open-atrain4/de/scenarios/seattle/) | eine fast leere Karte; daraus eine große, moderne Stadt machen |
+| 4 | [Barcelona](/open-atrain4/de/scenarios/barcelona/) | Industrie mit Hafen und Bahn: den Nordwesten entwickeln, Land im Zentrum kaufen, Mehrheiten an einigen genannten Unternehmen erwerben |
+| 5 | [Wien](/open-atrain4/de/scenarios/vienna/) | eine träge Wirtschaft und ein zu verwickeltes Stadtbahnnetz: erst vereinfachen, dann die Berge im Westen erschließen (Industrie, Handel, Skigebiete) |
+| 6 | [Moskau](/open-atrain4/de/scenarios/moscow/) | eine zusammengebrochene Wirtschaft und ein Kredit über 3 Jahre: Schiene und Straße erneuern, Verlustbetriebe sanieren, die Raten bezahlen |
+| 7 | [Paris](/open-atrain4/de/scenarios/paris/) | Tourismus: die fünf größten Ausstellungshallen besitzen, Hotels, Verkehr und Restaurants dazubauen |
+| 8 | [London](/open-atrain4/de/scenarios/london/) | eine alte U-Bahn bremst die Wirtschaft: Linien sanieren, moderne Züge kaufen, die Fahrpläne an Wohnungen und Arbeitsplätze anpassen |
+| 9 | [Kaiman Inseln](/open-atrain4/de/scenarios/cayman-islands/) | hohe Schulden, fällig in 3 Jahren, und fast kein Vermögen: schnell Einnahmequellen schaffen |
+| 10 | [Washington D.C.](/open-atrain4/de/scenarios/washington/) | die U-Bahn betreiben und ein Busnetz planen; mit Land und Aktien die Kredite zurückzahlen |
+| – | [Como](/open-atrain4/de/scenarios/como/) | nur Diskette: eine kleine Stadt am See, der schon Hunderte Betriebe gehören |
+| – | [Vancouver](/open-atrain4/de/scenarios/vancouver/) | nur Diskette: eine fertige Schnellbahn, ein großer Fuhrpark und hohe Kredite, fällig im zweiten Jahr |
+
+<Screenshot shot="new-game" scale={2} alt="Das Fenster NEUES SPIEL der deutschen CD-Fassung mit den zehn Plänen von PLAN BERLIN bis PLAN WASHINGTON D.C." caption="Szenario-Auswahl in der deutschen CD-Fassung" />
+
+## Was jedes neue Spiel gemeinsam hat
+
+Eine Kartendatei ist einfach ein Spielstand bei seinem Start. Wird sie als neues Spiel gestartet, setzt das Spiel
+einige Dinge zurück, auf jeder Karte gleich <Status kind="code" />:
+
+- **Bargeld: 125 Millionen DM** auf jeder Karte, egal was in der Kartendatei steht, plus das Ergebnis des ersten
+  Tages (Berlin beginnt mit 124.998.480 DM). <Status kind="verified" />
+- **Datum: 1. April, Jahr 1**, 0:00 Uhr. Nur der Wochentag bleibt aus der Karte, deshalb beginnen nicht alle
+  Szenarien am selben Wochentag.
+- **Kredite in der Karte werden durch 4 geteilt**; Fälligkeit und Zinssatz bleiben. Nur Moskau, Washington D.C. und
+  Vancouver haben welche.
+- **Deine A-IV-Aktien und der fremde Investor** hängen von der Szenarionummer ab, und das macht die späteren Karten
+  schwer. Deine Firma hat 18.500 Aktien; hält der Investor je mehr als die Hälfte, ist das Spiel durch eine feindliche
+  Übernahme verloren ([Börse](/open-atrain4/de/guides/stock-market/#kann-ich-meine-firma-verlieren)):
+
+  | Szenario | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Deine A-IV-Aktien | 6.000 | 5.500 | 5.000 | 4.500 | 4.000 | 3.000 | 2.500 | 2.500 | 1.000 | 500 |
+  | Fremder Investor | 0 | 2.000 | 3.000 | 2.000 | 4.000 | 4.000 | 4.000 | 4.000 | 4.000 | 4.000 |
+
+  Die Börse zeigt Aktienzahlen zehnmal so groß (6.000 Aktien erscheinen als 60.000).
+- **Die Ziele aus dem Handbuch werden nicht geprüft.** Das Spiel kennt nur vier Enden: 19 Milliarden DM Bargeld
+  (gewonnen), Konkurs, die feindliche Übernahme und das Ende des Jahres 999. Keine Routine prüft die
+  Ausstellungshallen von Paris oder die Mehrheiten von Barcelona; die Szenarionummer ändert nur die Startbestände oben,
+  wie viele Aktien jede Woche gehandelt werden, und zwei Nachrichten in Wien. <Status kind="code" />
+- **Eine Steuerrechnung wartet schon:** Sie wird am 1. April aus der Startbilanz festgelegt und am 1. Juni bezahlt
+  (Berlin 4,1 Millionen DM, Seattle 6,6 Millionen, Barcelona 5,8 Millionen, Como 62 Millionen). <Status kind="verified" />
+
+## Auf einen Blick
+
+Aus den Kartendateien gezählt (Bahnhöfe, Fahrzeuge auf der Karte, Portale am Kartenrand; Details auf jeder Seite)
+<Status kind="code" />:
+
+| Karte | Bahnhöfe | Züge / Busse | Portale (Schiene + Straße) | Kredite beim Start | Stadt |
+| --- | --- | --- | --- | --- | --- |
+| Berlin | 33 | 4 / 0 | 2 + 11 | keine | groß |
+| Göteborg | 1 | 1 Güterzug / 0 | 1 + 0 | keine | ein Dorf |
+| Seattle | 4 | 4 / 0 | 1 + 0 | keine | fast leer |
+| Barcelona | 31 | keine | 5 + 5 | keine | groß |
+| Wien | 45 | 5 / 0 | 4 + 10 | keine | groß |
+| Moskau | 26 | keine | 4 + 6 | 25 Millionen DM | groß |
+| Paris | 50 | 6 / 1 | 1 + 5 | keine | groß |
+| London | 46 | 10 / 0 | 10 + 6 | keine | groß |
+| Kaiman Inseln | 0 | keine | keine | keine | niemand wohnt dort |
+| Washington D.C. | 23 | 1 Güterzug / 0 | 0 + 14 | 25 Millionen DM | groß |
+| Como | 8 | 8 / 0 | eine Strecke | keine | klein |
+| Vancouver | 9 | 10 / 4 | 3 + 3 | 164 Millionen DM | groß |
+
+**Wenn du nichts tust:** In Läufen nach den Regeln des Originals ohne jede Spieleraktion (das emulierte Original und
+das Remake, die Tag für Tag gleich laufen) endeten Moskau, Paris und die Kaiman Inseln mit einer feindlichen
+Übernahme, Como und Vancouver mit dem Konkurs, die übrigen Karten überstanden fünf Jahre. Wien, London und Washington
+D.C. sind knapp: Mit einem anderen Verlauf der zufälligen Konjunktur gewinnt der Investor auch dort.
+
+:::note[Seattle und Tokio]
+Das deutsche Beiheft beschreibt noch ein Szenario **Tokio**, die deutsche CD enthält aber **Seattle**: laut den
+US-Hinweisen zur Veröffentlichung wurde Tokio gestrichen und ersetzt. Seattle ist dieselbe Karte wie **Cleveland** auf
+der englischen Diskette. <Status kind="verified" /> (gleiche Karte)
+:::
+
+## Karten nur auf Diskette
+
+Die englische Diskettenfassung hat fünf Karten. Drei davon gibt es auch auf den CDs (Cleveland = Seattle, Göteborg,
+Kaiman Inseln); zwei gibt es **nur auf der Diskette** <Status kind="verified" />:
+
+- **[Como](/open-atrain4/de/scenarios/como/)** (in der Liste der Diskette als *COME* angezeigt),
+- **[Vancouver](/open-atrain4/de/scenarios/vancouver/)**.
+
+Mit deiner eigenen Diskettenkopie lassen sie sich auch in der CD-Fassung spielen:
+
+### Extra-Karten von der Festplatte
+
+Die deutsche CD-Fassung kann auch Karten von der Festplatte spielen: in *Neues Spiel* das Laufwerksfeld links neben der
+Liste anklicken, um vom CD-Laufwerk auf `C:` zu wechseln. Kartenordner namens `MAP01` … `MAP10` im Spielordner
+erscheinen dann in der Liste. Dieses Projekt fügt so die Diskettenkarten Como und Vancouver aus deiner eigenen
+Diskettenkopie hinzu. <Status kind="verified" /> Die Platznummer zählt als Szenarionummer: Eine Karte in
+`C:\…\MAP02` bekommt die Startbestände von Szenario 2.
+
+## Welche Version eines Szenarios?
+
+Berlin, Paris und London der deutschen CD unterscheiden sich von denen der US- und französischen CD (Startdatum, Geld,
+einige Bahnhöfe und Felder). Washington D.C. ist auf allen CDs gleich. Details bei
+[Fassungen](/open-atrain4/de/reference/editions/). <Status kind="code" /> Die Seiten hier beschreiben die Karten der
+deutschen CD.
+
+## Die Bilder
+
+Die Karte oben auf jeder Seite ist das **Gesamtbild der Karte** aus dem Remake (*Bessere Bilder*, Modern-Modus): die
+Kartendatei in voller Größe bei Tageslicht, genau so gezeichnet wie die Kartenansicht des Spiels, im Moment, in dem
+ein neues Spiel beginnt. Das Remake zeichnet es aus deiner eigenen Kopie des Spiels; die kleinen Bilder sind
+Ausschnitte daraus in voller Größe.

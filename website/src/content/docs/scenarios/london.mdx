@@ -1,0 +1,65 @@
+---
+title: London
+description: "Scenario 8. The biggest rail network of the CD maps, ten old trains, sixteen portals and a strong outside investor."
+sidebar:
+  order: 8
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-london-map" eager alt="The whole London map: a dense city with a large park and lake at the left, a river running from the bottom left through the middle to the right, and a cluster of tall dark tower blocks at the top right." caption="London at the start of a new game: the whole map" />
+
+London has more track, more trains and more ways off the map than any other CD scenario, but the network is old.
+The cluster of tall towers at the top right is the City the brief talks about.
+
+## The brief
+
+An old underground drains the economy. Renovate the lines, buy modern railcars and fit the timetables to where people
+live and work; the group should also own a presence in the City in the east. The German booklet adds a royal wish
+for an underground worthy of the capital. <Status kind="manual" />
+
+## What the map starts with
+
+| | London |
+| --- | --- |
+| Cash | 125 million DM, like every map <Status kind="verified" /> |
+| Loans | none |
+| Your A-IV shares / outside investor | **2,500 / 4,000** |
+| Rail | about 1,200 cells, the most of all maps; **46 stations, 26 of them underground** |
+| Vehicles | 7 passenger trains and 3 freight trains |
+| Map-edge portals | **16: 10 rail** (5 at the top, 2 left, 3 right), 6 road |
+| Ports / airport | 3 ports, no airport |
+| Your subsidiaries | 3 factories |
+| Landmarks | 4 golf courses, 3 stadiums, 3 exhibition halls, an amusement park, 6 landmark buildings |
+| Terrain | flat, a river and a large park with a lake |
+
+Counted from the map file <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-london-station" alt="A London station by the river: a long platform roof with a red sign, an orange material yard, a park and houses, and a train on a curving line." caption="A surface station by the river" />
+<Screenshot shot="scen-london-portal" alt="The left edge of the London map: a rail line with a yellow portal marker at the black border, roads, houses and office blocks." caption="One of the ten rail portals" />
+</div>
+
+## What is special
+
+- **Lots of trains already.** Ten vehicles run from the start, more than on any other CD map. The brief wants
+  modern railcars: compare speed, seats and running costs before you replace them
+  ([vehicles](/open-atrain4/guides/vehicles/)).
+- **Ten rail portals** bring a steady stream of outside passengers; each train that enters a portal drops its load
+  unpaid and comes back full ([map edge](/open-atrain4/guides/passengers-and-freight/)).
+- **The investor holds 4,000 shares against your 2,500.** Secure your own shares before you rebuild the network
+  ([can I lose my company?](/open-atrain4/guides/stock-market/#can-i-lose-my-company)).
+- The city holds its population even without new lines: the existing ten vehicles keep it roughly flat, and tower
+  blocks still grow near the material piles. <Status kind="verified" /> (remake runs)
+
+## If you do nothing
+
+A close call. In the comparison runs of the original's rules London went five years without a takeover, but remake
+runs with another course of the random economy were taken over in the first winter or in May of year 2.
+
+## In the remake
+
+- **Classic** plays London like the original (identical day by day for five game years in the comparison runs).
+- **Options:** *No takeover* and *Full share volumes* as on every map; a planned rule switch for your own map-edge
+  portals (issue #133) would let you separate inbound and outbound tracks. <Status kind="planned" />

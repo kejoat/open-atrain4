@@ -1,0 +1,70 @@
+---
+title: Seattle
+description: "Szenario 3. Zwei leere Ufer, getrennt durch einen Meeresarm, ein kleines Güternetz und siebzehn eigene Fabriken."
+sidebar:
+  order: 3
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-seattle-map" eager alt="Die ganze Karte Seattle: ein breiter Meeresarm mit rechteckigen Hafenbecken teilt das Land in zwei Hälften; bewaldete Hügel oben links und rechts, einige Industrieanlagen und eine Bahnstrecke am linken Ufer, sonst leeres braunes Land." caption="Seattle beim Start eines neuen Spiels: die ganze Karte" />
+
+Seattle ist die leere Karte: zwei Ufer, ein Meeresarm dazwischen und fast niemand, der dort wohnt. Dir gehört eine
+kleine Industrie am linken Ufer, und daraus musst du eine Stadt bauen.
+
+## Der Auftrag
+
+Zwei getrennte Entwicklungsgebiete werden von einem Meeresarm geteilt; der verbindende Streifen ist zu schmal für alle
+Verkehrswege, also braucht es Brücken oder Tunnel. Die US-Hinweise zur Veröffentlichung ergänzen, dass diese Karte das
+Szenario Tokio ersetzt, fast leer ist und das Ziel lautet, sie so groß und modern wie das heutige Seattle zu machen.
+<Status kind="manual" /> Auf der englischen Diskette heißt dieselbe Karte **Cleveland**.
+
+## Was die Karte mitbringt
+
+| | Seattle |
+| --- | --- |
+| Bargeld | 125 Millionen DM, wie auf jeder Karte <Status kind="verified" /> |
+| Kredite | keine |
+| Deine A-IV-Aktien / fremder Investor | **5.000 / 3.000** |
+| Schiene | etwa 160 Felder am linken Ufer, **4 Bahnhöfe**, ein Schienenportal am linken Rand |
+| Fahrzeuge | 1 Personenzug, 3 Güterzüge |
+| Straßen | nur wenige Felder |
+| Häfen / Flughafen | keine |
+| Deine Filialen | **17 Fabriken** (deine einzigen Betriebe) |
+| Ort | fast leer (Einwohnerzahl 55, Größenklasse 0 von 4) |
+| Konjunktur | Flaute, aber Index 143, der höchste Start aller Karten (Bankzins 10 %) |
+| Erste Steuerrechnung (1. Juni) | 6,6 Millionen DM, vor allem Vermögensteuer auf die Fabriken <Status kind="verified" /> |
+
+Aus der Kartendatei gezählt <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-seattle-station" alt="Ein Bahnhof am linken Ufer von Seattle, umgeben von orangen Materialstapeln, Fabrikhallen mit Schornsteinen und grauen Gleisen, mit Wasser auf beiden Seiten." caption="Bahnhof und Fabriken am linken Ufer" />
+<Screenshot shot="scen-seattle-portal" alt="Die Bahnstrecke von Seattle erreicht den linken Kartenrand unterhalb eines grünen Hügels, neben einem Bahnhof mit großem orangem Materiallager und einigen Bürogebäuden." caption="Das Schienenportal am linken Rand" />
+</div>
+
+## Was besonders ist
+
+- **Eigene Fabriken.** Keine andere CD-Karte gibt dir so viele: 17 Fabriken stellen Baumaterial her, das Orte und
+  Hochhäuser zum Wachsen brauchen ([Stadtwachstum](/open-atrain4/de/guides/city-growth/)). Sie sind auch der Grund,
+  warum die erste Steuerrechnung höher ist als in Berlin. <Status kind="code" />
+- **Erst Fracht.** Drei der vier Züge fahren Güter; der eine Personenzug findet auf einer leeren Karte kaum Fahrgäste
+  ([Fahrgäste und Fracht](/open-atrain4/de/guides/passengers-and-freight/)).
+- **Das rechte Ufer ist unberührt.** Es zu erreichen braucht eine Brücke oder einen Tunnel über den Meeresarm oder
+  eine Strecke um den schmalen Streifen oben herum.
+- Der Investor beginnt mit 3.000 Aktien, mehr als in Göteborg; Szenarien 2 und 3 geben außerdem jede Woche mehr Aktien
+  frei. <Status kind="code" />
+
+## Wenn du nichts tust
+
+Der Ort wächst ein wenig um die Bahnhöfe (in einem Testlauf in drei Jahren von 55 auf etwa 100), während das Bargeld
+langsam sinkt (in drei Jahren von etwa 125 auf 102 Millionen DM). In den Läufen nach den Regeln des Originals keine
+Übernahme in fünf Jahren.
+
+## Im Remake
+
+- **Klassisch** spielt Seattle wie das Original (in den Vergleichsläufen fünf Jahre lang derselbe Zufallsstrom,
+  dieselben Karten und Preise).
+- **Optionen:** *Startkapital* und die Endlosspiel-Schalter (*Spielregeln*); im Modern-Modus *Bessere Bilder* für die
+  ganze Karte. Ein Regelschalter für eigene Portale am Kartenrand, etwa ein zweites Gleis neben dem einzigen am linken
+  Rand, ist geplant (Issue #133). <Status kind="planned" />

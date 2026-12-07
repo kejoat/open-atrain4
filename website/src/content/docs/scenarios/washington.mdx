@@ -1,0 +1,67 @@
+---
+title: Washington D.C.
+description: "Scenario 10, the hardest. A metro with no trains, no buses yet, two loans and almost no A-IV shares of your own."
+sidebar:
+  order: 10
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-washington-map" eager alt="The whole Washington D.C. map: a dense city of tower blocks at the top and left, a long green park strip with ponds through the middle, a wide river along the bottom with wooded banks and a bay at the top right." caption="Washington D.C. at the start of a new game: the whole map" />
+
+Washington D.C. is the last and hardest scenario. The metro network is there but empty, the brief asks for a bus
+network that does not exist yet, two loans fall due in the first two years, and you own fewer A-IV shares than on
+any other map.
+
+## The brief
+
+The group manages the metro: lines and stations exist, subsidiaries own parts of it and the group takes a large share
+of the revenue. It also has to plan a bus network (stop sizes and places, models, timetables). Real estate and stocks
+help to repay the loans. <Status kind="manual" />
+
+## What the map starts with
+
+| | Washington D.C. |
+| --- | --- |
+| Cash | 125 million DM, like every map <Status kind="verified" /> |
+| Loans | **2 × 12.5 million DM at 8 %, due on 1 April of year 2 and of year 3** (the map's loans divided by 4) <Status kind="code" /> |
+| Your A-IV shares / outside investor | **500 / 4,000**, the fewest of all maps |
+| Rail | about 650 cells, **23 stations, 22 of them underground** |
+| Vehicles | 1 freight train; no buses, no bus stops |
+| Map-edge portals | **14, all road**: no rail line leaves the map |
+| Ports / airport | 2 ports (a ship is under way), no airport |
+| Your subsidiaries | 4 factories |
+| Landmarks | 2 exhibition halls, a stadium, an aquarium, a landmark building, many big tower blocks |
+| Terrain | flat, a park strip through the middle, a river along the bottom |
+
+Counted from the map file <Status kind="code" />. This map is the same on the German, US and French CDs.
+
+<div class="a4-shots">
+<Screenshot shot="scen-washington-station" alt="The only surface station of Washington D.C. near the top edge: a long platform roof, an orange material yard, factory halls and tall office blocks." caption="The one station above ground" />
+<Screenshot shot="scen-washington-portal" alt="The left edge of the Washington D.C. map: two roads end in yellow portal markers at the black border, among houses and tall tower blocks." caption="Road portals at the left edge" />
+</div>
+
+## What is special
+
+- **A metro without passenger trains.** All but one station lie underground; buy trains, place them on the lines and write
+  [schedules](/open-atrain4/guides/schedules/) before anything earns.
+- **Buses are the theme.** Fourteen roads lead off the map and the city is big, but there is not a single bus stop
+  yet ([vehicles](/open-atrain4/guides/vehicles/)).
+- **Two deadlines on the books.** 12.5 million DM fall due on 1 April of year 2 and again a year later. A repayment
+  that pushes cash below zero ends the game in the same hour
+  ([the bank](/open-atrain4/guides/finances/#the-bank)).
+- **Your company is almost not yours.** With 500 shares against the investor's 4,000, buy A-IV shares from the first
+  week ([can I lose my company?](/open-atrain4/guides/stock-market/#can-i-lose-my-company)).
+
+## If you do nothing
+
+A close call that usually goes wrong: one remake run was taken over on 2 December of year 1; the comparison runs of
+the original's rules survived five years only because the economy turned in time.
+
+## In the remake
+
+- **Classic** plays Washington like the original (same random stream, maps and prices for five years in the
+  comparison runs, including a quirk where the track-length milestone drops on the first day).
+- **Options:** *No takeover* and *No bankruptcy* take the pressure off; a *monthly payment* (*Gameplay tweaks*) helps
+  with the two loans.

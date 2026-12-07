@@ -1,0 +1,67 @@
+---
+title: Barcelona
+description: "Scenario 4. A big port city with a metro network but not a single train, and a few factories of your own."
+sidebar:
+  order: 4
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-barcelona-map" eager alt="The whole Barcelona map: a dense city of tower blocks on a long coast at the bottom, green hills along the top edge, a river at the right and a harbour pier in the middle of the coastline." caption="Barcelona at the start of a new game: the whole map" />
+
+Barcelona is a finished city by the sea with a whole network of stations and track, but nothing runs on it: you
+start without a single vehicle.
+
+## The brief
+
+The city's industrial potential is tied to the harbour and the railway. Develop industry in the north-west, buy
+property in the city centre and take majority holdings in three named companies (Euro Steel, Kyonera and Morlin).
+<Status kind="manual" />
+
+## What the map starts with
+
+| | Barcelona |
+| --- | --- |
+| Cash | 125 million DM, like every map <Status kind="verified" /> |
+| Loans | none |
+| Your A-IV shares / outside investor | **4,500 / 2,000** |
+| Rail | about 610 cells, **31 stations, 28 of them underground** |
+| Vehicles | **none** |
+| Map-edge portals | 5 rail and 5 road, on the left and right edges |
+| Ports / airport | 2 ports (a ship is already under way), no airport |
+| Your subsidiaries | 4 factories |
+| Landmarks | 2 stadiums, 2 golf courses, an aquarium, many big tower blocks |
+| Terrain | coast along the bottom, hills along the top edge |
+| First tax bill (1 June) | 5.8 million DM <Status kind="verified" /> |
+
+Counted from the map file <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-barcelona-station" alt="One of Barcelona's three surface stations: a long platform roof beside an orange material yard, rail lines curving around it and tower blocks behind." caption="A surface station with its yard" />
+<Screenshot shot="scen-barcelona-portal" alt="Double rail lines and a road running along a green hillside to the right map edge of Barcelona, with low houses below." caption="Rail lines leaving at the right edge" />
+</div>
+
+## What is special
+
+- **Track without trains.** All the stations and lines are there; buying trains and writing
+  [schedules](/open-atrain4/guides/schedules/) is the first job. Most stations are underground, so look with the
+  level control before you plan.
+- **The named companies are a story, not a rule.** The majority holdings of the brief are not checked by the game;
+  buying a majority only brings a news message ([stock market](/open-atrain4/guides/stock-market/)).
+  <Status kind="code" />
+- **Ten portals on both sides** feed passengers into the network once trains run.
+- Scenario 4 divides the weekly share offer by 3 (5 on most maps). <Status kind="code" />
+
+## If you do nothing
+
+Without any vehicles there is no traffic, so the city declines (population figure from 1,680 to about 1,370 in three
+years in a test run) and cash falls by about 15 million DM in that time. The investor does not get his majority in
+five years in the runs of the original's rules.
+
+## In the remake
+
+- **Classic** plays Barcelona like the original (identical day by day for five game years in the comparison runs,
+  including the ship that is already sailing to a port).
+- **Options:** *Start capital* helps most here, where the whole fleet has to be bought first; *Full share volumes*
+  speeds up both your takeovers of the named companies and the investor's.

@@ -1,0 +1,69 @@
+---
+title: Como
+description: "Floppy-only map. A lakeside town in the mountains that already owns 366 businesses, and a tax bill to match."
+sidebar:
+  order: 11
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-como-map" eager alt="The whole Como map: green mountains around a wide brown plain, a lake with several arms at the bottom, a small village in the middle and a dense town of houses and towers at the right." caption="Como at the start of a new game: the whole map" />
+
+Como comes only with the English floppy release, where its list entry is misspelt *COME*. It is the opposite of
+the hard CD maps: a small, rich town in the mountains by a lake, where you already own most of the businesses. Its
+danger is the tax office, not the stock exchange.
+
+## The brief
+
+We have no manual text for the two floppy-only maps; this page describes what the map itself contains.
+
+## What the map starts with
+
+| | Como |
+| --- | --- |
+| Cash | 125 million DM, like every map (first day: 125,391,560 DM) <Status kind="verified" /> |
+| Loans | none |
+| Your A-IV shares / outside investor | **6,000 / 0** as scenario 1 (see below) |
+| Rail | about 330 cells, **8 stations**, all above ground |
+| Vehicles | 5 passenger trains and 3 freight trains on the map (one more train bought but not placed) |
+| Map-edge portals | one elevated rail line at the right edge |
+| Ports / airport | none |
+| Your subsidiaries | **366**: 172 apartment blocks, 130 houses, 19 villas, 16 department stores, 13 restaurants, 8 hotels, 5 pensions, 3 motels |
+| Landmarks | 2 golf courses, 2 exhibition halls, 2 amusement parks, a stadium, a tower, 3 landmark buildings, 11 factories |
+| Terrain | mountains all round, a lake with several arms at the bottom |
+| First tax bill (1 June) | **62 million DM**, mostly wealth tax on your businesses <Status kind="verified" /> |
+
+Counted from the map file <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-como-station" alt="The town of Como: rows of houses and apartment blocks along streets, a station with a train at the bottom, office towers at the right and a green hillside at the left." caption="The town and one of its eight stations" />
+<Screenshot shot="scen-como-portal" alt="The right edge of the Como map: a rail line with a red train crossing farmland towards a yellow portal marker at the border, below green hills." caption="The rail line to the right edge" />
+</div>
+
+## What is special
+
+- **Owning most of the town has a price.** The 366 businesses are worth about 1.2 billion DM, and the wealth tax is
+  5 % of that: the first bill on 1 June takes half of your starting cash. Keep at least 62 million DM free for that
+  day, or sell some businesses before it ([taxes](/open-atrain4/guides/finances/#taxes)). <Status kind="verified" />
+- **Small town, few passengers.** The town is only of size class 2 (of 4), so the trains coming in through the
+  portal bring fewer passengers than on the big maps.
+- The game starts on a Friday, not a Tuesday like Berlin: the weekday comes from the map file. <Status kind="code" />
+
+## Which scenario number?
+
+The scenario number decides your A-IV shares and the investor. The floppy release plays Como as map 1. In this
+project's CD installation it sits in the first hard-disk slot, so the CD version also treats it as scenario 1
+(6,000 shares, no investor). Put it into another slot and it gets that slot's numbers.
+
+## If you do nothing
+
+Bankruptcy: the June tax bills drain the cash, and in the runs of the original's rules the game ended on
+1 June of year 2, after 426 days.
+
+## In the remake
+
+- **Classic** plays Como like the original up to the bankruptcy in the comparison runs. The remake keeps the
+  floppy's numbering (Como = 1) when you import the English floppy next to a CD edition.
+- **Options:** *No tax* or *No bankruptcy* (*Gameplay tweaks*) remove the tax trap; with them Como becomes a relaxed
+  sandbox.

@@ -1,0 +1,70 @@
+---
+title: Berlin
+description: "Scenario 1. A finished big city with a metro, no businesses of your own and no outside investor: the gentlest start."
+sidebar:
+  order: 1
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-berlin-map" eager alt="The whole Berlin map from above at an angle: a dense city of tower blocks and houses filling the map, crossed by a winding river with canals, green parks and a few brown station yards." caption="Berlin at the start of a new game: the whole map" />
+
+Berlin is the first and easiest scenario: the city is already big and busy, a metro runs under it, and nobody is
+trying to buy your company. What you lack is money and businesses.
+
+## The brief
+
+After the Allied withdrawal, large plots and buildings in Berlin are free. Your group has little money and few
+subsidiaries; the manual suggests speculating with land and shares, buying out or absorbing competitors, and building
+a giant trade and industry complex. <Status kind="manual" />
+
+## What the map starts with
+
+| | Berlin |
+| --- | --- |
+| Cash | 125 million DM, like every map <Status kind="verified" /> |
+| Loans | none |
+| Your A-IV shares / outside investor | **6,000 / 0**: no takeover threat at the start |
+| Rail | about 650 cells of rail, **33 stations, 21 of them underground** |
+| Vehicles | 4 passenger trains, all of the same model |
+| Map-edge portals | 2 rail (top edge, left edge), 11 road |
+| Ports / airport | 3 ports, no airport |
+| Your subsidiaries | none |
+| Landmarks | 2 stadiums, a golf course, an exhibition hall, 4 factories |
+| Terrain | flat, a river with canals across the whole map |
+| First tax bill (1 June) | 4.1 million DM <Status kind="verified" /> |
+
+Counted from the map file <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-berlin-station" alt="A surface station of Berlin: a long grey platform roof beside an orange station yard, a green park with a pond above it and tower blocks all around." caption="One of the twelve surface stations" />
+<Screenshot shot="scen-berlin-portal" alt="The left edge of the Berlin map: road and rail tracks end in small yellow markers at the black map border, next to a river and fields." caption="Map-edge portals at the left border" />
+</div>
+
+## What is special
+
+- **The metro is already there.** Two thirds of the stations are underground; you see them only with the level cut
+  ([track](/open-atrain4/guides/track/)). The four trains run from the first minute and earn a little.
+- **No investor.** Scenario 1 is the only one in which nobody holds A-IV shares at the start, and you hold 6,000 of
+  18,500. You can spend on land and shares without watching the exchange every Monday. <Status kind="code" />
+- **A big city with few businesses of your own** means plenty to buy: the
+  [subsidiary market](/open-atrain4/guides/subsidiaries/) is full, and the land is valuable.
+- **Two rail portals** bring passengers from outside the map
+  ([map edge](/open-atrain4/guides/passengers-and-freight/)); a station far from them earns most from those trains.
+- The economy starts in a slump phase like almost every map, at index 131; the bank lends at 9 %
+  ([how each map starts](/open-atrain4/guides/economy/#how-each-map-starts)). <Status kind="code" />
+
+## If you do nothing
+
+The city slowly shrinks without new traffic (from 2,405 to about 2,300 in four years in a test run), the four trains
+keep cash roughly stable, and nothing ends the game in the first five years. <Status kind="verified" /> (remake runs
+that follow the original day by day)
+
+## In the remake
+
+- **Classic** starts Berlin exactly like the original; the remake's day-by-day comparison with the original's routines
+  ran identical on Berlin for over five game years.
+- **Options:** the *Gameplay tweaks* (System menu, at a new game) offer a *Start capital* other than 125 million DM
+  and the [endless game](/open-atrain4/guides/finances/#endless-game-remake-option) switches; in Modern mode *Better
+  pictures* writes the whole map as one picture like the one above.

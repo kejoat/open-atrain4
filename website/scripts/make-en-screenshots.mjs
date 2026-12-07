@@ -34,7 +34,7 @@ const BANNERS = {
 	'guides/tips': ['veh2', c(30, 18, 450, 155)],
 	'start/index': ['berlin-terminal', c(34, 120, 444, 153)],
 	'start/controls': ['main-day', c(0, 258, 640, 222)],
-	'start/scenarios': ['title-maplist', c(0, 0, 640, 220)],
+	'scenarios/index': ['title-maplist', c(0, 0, 640, 220)],
 };
 
 /** inline screenshots: name -> [capture, crop or null for the whole screen] */

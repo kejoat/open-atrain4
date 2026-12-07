@@ -1,0 +1,68 @@
+---
+title: Seattle
+description: "Scenario 3. Two empty shores split by an arm of the sea, a small freight network and seventeen factories of your own."
+sidebar:
+  order: 3
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-seattle-map" eager alt="The whole Seattle map: a wide arm of the sea with rectangular harbour basins cuts the land in two; wooded hills at the top left and right, a few industrial plants and a rail line along the left shore, otherwise empty brown land." caption="Seattle at the start of a new game: the whole map" />
+
+Seattle is the empty map: two shores, an arm of the sea between them and almost nobody living there. You own a
+small industrial base on the left shore and have to build a city from it.
+
+## The brief
+
+Two separate development areas are split by an arm of the sea; the strip that connects them is too narrow for all
+the transport links, so bridges or tunnels are needed. The US release notes add that this map replaces the Tokyo
+scenario, is almost empty, and the goal is to make it as big and trendy as today's Seattle. <Status kind="manual" />
+The same map is called **Cleveland** on the English floppy.
+
+## What the map starts with
+
+| | Seattle |
+| --- | --- |
+| Cash | 125 million DM, like every map <Status kind="verified" /> |
+| Loans | none |
+| Your A-IV shares / outside investor | **5,000 / 3,000** |
+| Rail | about 160 cells on the left shore, **4 stations**, a rail portal at the left edge |
+| Vehicles | 1 passenger train, 3 freight trains |
+| Roads | only a few cells |
+| Ports / airport | none |
+| Your subsidiaries | **17 factories** (your only businesses) |
+| Town | almost empty (population figure 55, size class 0 of 4) |
+| Economy | slump phase, but index 143, the highest start of all maps (bank rate 10 %) |
+| First tax bill (1 June) | 6.6 million DM, mostly wealth tax on the factories <Status kind="verified" /> |
+
+Counted from the map file <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-seattle-station" alt="A station on the left shore of Seattle surrounded by orange material piles, factory halls with chimneys and grey rail lines, with water on both sides." caption="Station and factories on the left shore" />
+<Screenshot shot="scen-seattle-portal" alt="The rail line of Seattle reaching the left map edge below a green hill, beside a station with a large orange material yard and a few office blocks." caption="The rail portal at the left edge" />
+</div>
+
+## What is special
+
+- **Factories of your own.** No other CD map gives you as many: 17 factories produce
+  building material, which towns and tower blocks need to grow ([city growth](/open-atrain4/guides/city-growth/)).
+  They are also why the first tax bill is higher than Berlin's. <Status kind="code" />
+- **Freight first.** Three of the four trains carry freight; the one passenger train finds almost no passengers in an
+  empty map ([passengers and freight](/open-atrain4/guides/passengers-and-freight/)).
+- **The right shore is untouched.** Reaching it needs a bridge or a tunnel across the arm of the sea, or a line round
+  the narrow strip at the top.
+- The investor starts with 3,000 shares, more than on Göteborg; scenarios 2 and 3 also release more shares each week. <Status kind="code" />
+
+## If you do nothing
+
+The town grows a little around the stations (from 55 to about 100 in three years in a test run) while cash slowly
+falls (about 125 to 102 million DM in three years). No takeover in five years in the runs of the original's rules.
+
+## In the remake
+
+- **Classic** plays Seattle like the original (same random stream, maps and prices for five years in the comparison
+  runs).
+- **Options:** *Start capital* and the endless-game switches (*Gameplay tweaks*); in Modern mode *Better pictures*
+  for the whole map. A rule switch to build your own map-edge portals, for example a second track next to the single
+  one at the left edge, is planned (issue #133). <Status kind="planned" />

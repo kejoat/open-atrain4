@@ -1,0 +1,65 @@
+---
+title: Kaiman Inseln
+description: "Szenario 9. Leere Inseln, auf denen nur Stapel von Baumaterial liegen, und ein Investor, viermal so stark wie du."
+sidebar:
+  order: 9
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-cayman-islands-map" eager alt="Die ganze Karte Kaiman Inseln: größtenteils blaues Meer, eine große flache Sandinsel rechts, eine lange schmale Insel quer durch die Mitte und zwei kleine Inseln oben links mit orangen Materialstapeln darauf." caption="Die Kaiman Inseln beim Start eines neuen Spiels: die ganze Karte" />
+
+Die Kaiman Inseln beginnen bei null: flache Sandinseln im Meer, kein Ort, keine Gleise, keine Straße, niemand wohnt
+dort. Alles, was du je verdienst, musst du erst bauen, und an der Börse läuft die Uhr ab der ersten Woche.
+
+## Der Auftrag
+
+Die Gruppe hat sehr hohe Schulden, fällig in drei Jahren, und fast kein Vermögen. Schnell Einnahmequellen schaffen:
+günstige Schiene und Straße, dann Industrie, Wohnungen, Läden und Freizeit. <Status kind="manual" />
+
+## Was die Karte mitbringt
+
+| | Kaiman Inseln |
+| --- | --- |
+| Bargeld | 125 Millionen DM, wie auf jeder Karte <Status kind="verified" /> |
+| Kredite | **keine**: Die Kartendatei enthält keinen Kredit, was auch immer der Auftrag sagt <Status kind="code" /> |
+| Deine A-IV-Aktien / fremder Investor | **1.000 / 4.000** |
+| Schiene, Straßen, Bahnhöfe | keine |
+| Fahrzeuge | keine |
+| Portale am Kartenrand | keine |
+| Häfen / Flughafen | keine |
+| Deine Filialen | keine |
+| Ort | **niemand wohnt hier** (Einwohnerzahl 0) |
+| Material | 141 Felder mit gestapeltem Baumaterial auf den Inseln |
+| Gelände | niedrige, flache Inseln; der größte Teil der Karte ist Meer |
+
+Aus der Kartendatei gezählt <Status kind="code" />. Die *Cayman Islands* der Diskette sind dieselbe Karte; nur der Name
+und der Firmenname unterscheiden sich.
+
+<Screenshot shot="scen-cayman-islands-coast" alt="Nahaufnahme einer kleinen Kaiman-Insel: flacher Sandboden mit einer schmalen blauen Bucht oben und mehreren orangen, karierten Stapeln Baumaterial." caption="Baumaterial, gestapelt auf einer kleinen Insel" />
+
+## Was besonders ist
+
+- **Überhaupt keine Fahrgäste.** Ohne Einwohner findet ein Zug niemanden zum Befördern und verdient nichts.
+  <Status kind="verified" /> Orte wachsen um belebte Bahnhöfe und Haltestellen, Hochhäuser nur in der Nähe von
+  Baumaterial; die ersten Investitionen sind also Bahnhöfe, eine Strecke und etwas, das Menschen herbringt
+  ([Stadtwachstum](/open-atrain4/de/guides/city-growth/)).
+- **Das Material ist der Vorsprung.** Flughafen, Häfen und Hochhäuser brauchen Baumaterial im Umkreis von 32 Feldern;
+  hier liegt es schon gestapelt auf den Inseln. <Status kind="code" />
+- **Die Übernahme ist die eigentliche Frist.** Mit nur 1.000 der 18.500 A-IV-Aktien in deiner Hand stehen dem Investor
+  fast alle freien Aktien zum Kauf offen. A-IV-Aktien jeden Werktag ab der ersten Woche zu kaufen ist die einzige Abwehr
+  ([kann ich meine Firma verlieren?](/open-atrain4/de/guides/stock-market/#kann-ich-meine-firma-verlieren)).
+
+## Wenn du nichts tust
+
+Der Investor gewinnt im ersten Winter: Die Läufe nach den Regeln des Originals endeten mit einer feindlichen Übernahme
+(in einem Remake-Lauf am 17. Dezember des Jahres 1, nach wöchentlichen Warnungen ab dem Sommer). Sonst passiert nichts,
+denn hier lebt nichts.
+
+## Im Remake
+
+- **Klassisch** spielt die Kaiman Inseln in den Vergleichsläufen bis zur Übernahme wie das Original.
+- **Optionen:** *Keine Übernahme* macht daraus ein reines Aufbauspiel; *Startkapital* gibt den leeren Inseln ein
+  größeres Budget. Ein geplanter Regelschalter für eigene Portale am Kartenrand (Issue #133) gäbe dieser Karte ihre
+  erste Verbindung nach draußen. <Status kind="planned" />

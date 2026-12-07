@@ -1,0 +1,72 @@
+---
+title: Göteborg
+description: "Szenario 2. Berge, ein Flusstal, eine kurze Güterstrecke und eine Flaute vom ersten Tag an."
+sidebar:
+  order: 2
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-goteborg-map" eager alt="Die ganze Karte Göteborg: grüne Hügel und Berge auf fast dem ganzen Land, ein Fluss, der sich vom rechten Rand zu einer Bucht unten links windet, wo eine kleine Stadt mit Bahnhof an der Küste liegt." caption="Göteborg beim Start eines neuen Spiels: die ganze Karte" />
+
+Göteborg ist eine Landschaft, keine Stadt: fast überall Hügel und Berge, ein Fluss im Tal und eine kleine Stadt am
+Meer. Bauen kostet hier mehr, und die Konjunktur beginnt ganz unten.
+
+## Der Auftrag
+
+Es gibt fast kein flaches Land, und die vorhandene Bahnstrecke macht Verlust und dient den Menschen nicht. Linien und
+Strecken neu planen; Hochbahnhöfe und Tunnel sind der einzige Weg zu wachsen, und Arbeit unter der Erde ist sehr
+teuer. Arbeitsplätze und Tourismus schaffen und das aufgelaufene Defizit decken; das deutsche Beiheft sagt: erst das
+Defizit beseitigen, dann die Stadt entwickeln. <Status kind="manual" />
+
+## Was die Karte mitbringt
+
+| | Göteborg |
+| --- | --- |
+| Bargeld | 125 Millionen DM, wie auf jeder Karte <Status kind="verified" /> |
+| Kredite | keine |
+| Deine A-IV-Aktien / fremder Investor | **5.500 / 2.000** |
+| Schiene | eine kurze Strecke von etwa 20 Feldern: **1 Bahnhof** und ein Schienenportal am linken Rand |
+| Fahrzeuge | 1 Güterzug |
+| Straßen | keine |
+| Häfen / Flughafen | keine |
+| Deine Filialen | keine |
+| Ort | ein Dorf (Einwohnerzahl 12, Größenklasse 0 von 4) |
+| Gelände | 12 Höhenstufen vom Meer bis zu den Gipfeln; sehr wenig flacher Boden |
+| Konjunktur | **tiefe Flaute** (Phase 0, Index 85), der niedrigste Start aller Karten |
+
+Aus der Kartendatei gezählt <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-goteborg-station" alt="Der einzige Bahnhof von Göteborg an der Küste: ein grauer Bahnsteig mit rotem Dach, einige Häuser und Bürogebäude, ringsum orange Stapel Baumaterial." caption="Der einzige Bahnhof, an der Bucht" />
+<Screenshot shot="scen-goteborg-portal" alt="Die Bahnstrecke verlässt Göteborg am linken Kartenrand, mit einem Güterzug darauf, zwischen Feldern und Meer." caption="Die Strecke führt zu einem Portal am linken Rand" />
+</div>
+
+## Was besonders ist
+
+- **Das Gelände ist der Gegner.** Die meisten Felder sind Hänge oder Höhen; jedes Gleis braucht Rampen, Brücken oder
+  Tunnel ([Gleisbau](/open-atrain4/de/guides/track/)).
+- **Die schwächste Konjunktur aller Karten.** Göteborg beginnt in einer tiefen Flaute (Phase 0) bei Index 85:
+  Fahrpreise und Filialeinnahmen sind niedrig, aber die Bank verleiht zu nur 6 %
+  ([wie jede Karte beginnt](/open-atrain4/de/guides/economy/#wie-jede-karte-beginnt)). In der Flaute kauft der fremde
+  Investor jeden Montag A-IV-Aktien, seine 2.000 Aktien wachsen also ab der ersten Woche bis zum Weihnachtsboom
+  ([Börse](/open-atrain4/de/guides/stock-market/#kann-ich-meine-firma-verlieren)). <Status kind="code" />
+- **Wenige Fahrgäste.** Mit einem Dorf als einzigem Ort verdienen Personenzüge wenig, bis der Ort wächst; die
+  Güterstrecke zum Portal kann Baumaterial hereinbringen
+  ([Fracht](/open-atrain4/de/guides/passengers-and-freight/)).
+- Szenarien 2 und 3 geben jede Woche mehr Aktien frei als die anderen (das Wochenangebot wird durch 2 statt wie auf
+  den meisten Karten durch 5 geteilt). <Status kind="code" />
+
+## Wenn du nichts tust
+
+Es passiert wenig: Das Dorf wächst ohne Verkehr nicht, und in Testläufen nach den Regeln des Originals lief das Spiel
+fünf Jahre ohne Übernahme (der Investor blieb unter 4.000 Aktien und verkaufte nach Weihnachten).
+
+## Im Remake
+
+- **Klassisch** spielt Göteborg genau wie das Original (in den Vergleichsläufen des Remakes fünf Spieljahre lang Tag
+  für Tag gleich).
+- **Optionen:** Mit *Volle Aktienmengen* (*Spielregeln*) kauft der Investor etwa dreimal so schnell, was den Start in
+  der Flaute gefährlich macht; *Keine Übernahme* nimmt dieses Risiko. Im Modern-Modus wird das ERWEITERN eines
+  Bahnhofs über Wasser und über den Kartenrand hinaus abgelehnt, was auf dieser Karte mit Küste und Fluss zählt.

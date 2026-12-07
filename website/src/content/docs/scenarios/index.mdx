@@ -1,0 +1,117 @@
+---
+title: The scenarios
+description: "The ten CD scenarios and the two floppy-only maps at a glance, and what every new game has in common."
+sidebar:
+  order: 0
+  label: Overview
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+The CD versions have ten scenarios, sorted by difficulty in the US manual; the English floppy release adds two maps of
+its own. Each scenario has its own page with a picture of the whole map at the start, the brief from the manual in
+our own words, what the map really starts with, and what the remake does differently.
+
+| # | Scenario | Situation and goal (manual, in our own words) <Status kind="manual" /> |
+| --- | --- | --- |
+| 1 | [Berlin](/open-atrain4/scenarios/berlin/) | lots of free land and buildings, little money: speculate with land and shares, take over competitors, build a big trade and industry centre |
+| 2 | [Göteborg](/open-atrain4/scenarios/goteborg/) | hardly any flat land and a loss-making rail line: redesign the lines, use elevated stations and tunnels, then pay off the deficit |
+| 3 | [Seattle](/open-atrain4/scenarios/seattle/) | an almost empty map; grow it into a big, modern city |
+| 4 | [Barcelona](/open-atrain4/scenarios/barcelona/) | industry linked to the harbour and rail: develop the north-west, buy land in the centre, take majority holdings in a few named companies |
+| 5 | [Vienna (*Wien*)](/open-atrain4/scenarios/vienna/) | a sluggish economy and an over-complex city rail net: simplify it first, then develop the mountains in the west (industry, trade, ski resorts) |
+| 6 | [Moscow (*Moskau*)](/open-atrain4/scenarios/moscow/) | a collapsed economy and a 3-year loan: renew rail and road, fix loss-making companies, keep the instalments paid |
+| 7 | [Paris](/open-atrain4/scenarios/paris/) | tourism: own the five biggest exhibition halls, add hotels, transport and restaurants |
+| 8 | [London](/open-atrain4/scenarios/london/) | an old underground drains the economy: renovate the lines, buy modern trains, fit the timetables to homes and workplaces |
+| 9 | [Cayman Islands (*Kaiman Inseln*)](/open-atrain4/scenarios/cayman-islands/) | huge debts due within 3 years and almost no assets: build income sources fast |
+| 10 | [Washington D.C.](/open-atrain4/scenarios/washington/) | run the metro and plan a bus network; use land and shares to repay the loans |
+| – | [Como](/open-atrain4/scenarios/como/) | floppy only: a small lakeside town that already owns hundreds of businesses |
+| – | [Vancouver](/open-atrain4/scenarios/vancouver/) | floppy only: a finished high-speed line, a big fleet and heavy loans due in the second year |
+
+<Screenshot shot="new-game" scale={2} alt="The NEW GAME window of the English edition (NEUES SPIEL on the German CD), listing the ten maps from BERLIN to WASHINGTON D.C." caption="Choosing a scenario in the English edition" />
+
+## What every new game has in common
+
+A map file is simply a saved game at its start. Starting it as a new game resets a few things, the same way on every
+map <Status kind="code" />:
+
+- **Cash: 125 million DM** on every map, whatever the map file holds, plus the result of the first day (Berlin starts
+  with 124,998,480 DM). <Status kind="verified" />
+- **Date: 1 April, year 1**, 0:00. Only the weekday is kept from the map, so not every scenario starts on the same day
+  of the week.
+- **Loans stored in the map are divided by 4**; their due dates and interest rates stay. Only Moscow, Washington D.C.
+  and Vancouver have any.
+- **Your A-IV shares and the outside investor** depend on the scenario number, and that is what makes the later maps
+  hard. Your company has 18,500 shares; if the investor ever holds more than half, the game is lost by a hostile
+  takeover ([stock market](/open-atrain4/guides/stock-market/#can-i-lose-my-company)):
+
+  | Scenario | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | Your A-IV shares | 6,000 | 5,500 | 5,000 | 4,500 | 4,000 | 3,000 | 2,500 | 2,500 | 1,000 | 500 |
+  | Outside investor | 0 | 2,000 | 3,000 | 2,000 | 4,000 | 4,000 | 4,000 | 4,000 | 4,000 | 4,000 |
+
+  The exchange shows share counts ten times larger (6,000 shares appear as 60,000).
+- **The goals in the manual are not checked.** The game knows only four endings: 19 billion DM in cash (won),
+  bankruptcy, the hostile takeover and the end of year 999. No routine tests the exhibition halls of Paris or the
+  majority holdings of Barcelona; the scenario number changes only the start holdings above, how many shares change
+  hands each week, and two news items in Vienna. <Status kind="code" />
+- **A tax bill is already waiting:** it is fixed on 1 April from the start balance sheet and paid on 1 June (Berlin
+  4.1 million DM, Seattle 6.6 million, Barcelona 5.8 million, Como 62 million). <Status kind="verified" />
+
+## At a glance
+
+Counted from the map files (stations, vehicles on the map, map-edge portals; see each page) <Status kind="code" />:
+
+| Map | Stations | Trains / buses | Portals (rail + road) | Loans at the start | City |
+| --- | --- | --- | --- | --- | --- |
+| Berlin | 33 | 4 / 0 | 2 + 11 | none | big |
+| Göteborg | 1 | 1 freight / 0 | 1 + 0 | none | a village |
+| Seattle | 4 | 4 / 0 | 1 + 0 | none | almost empty |
+| Barcelona | 31 | none | 5 + 5 | none | big |
+| Vienna | 45 | 5 / 0 | 4 + 10 | none | big |
+| Moscow | 26 | none | 4 + 6 | 25 million DM | big |
+| Paris | 50 | 6 / 1 | 1 + 5 | none | big |
+| London | 46 | 10 / 0 | 10 + 6 | none | big |
+| Cayman Islands | 0 | none | none | none | nobody lives there |
+| Washington D.C. | 23 | 1 freight / 0 | 0 + 14 | 25 million DM | big |
+| Como | 8 | 8 / 0 | 1 line | none | small |
+| Vancouver | 9 | 10 / 4 | 3 + 3 | 164 million DM | big |
+
+**If you do nothing:** in runs of the original's rules without any player action (the emulated original and the
+remake, which follow each other day by day), Moscow, Paris and the Cayman Islands ended in a hostile takeover,
+Como and Vancouver went bankrupt, and the other maps survived five years. Vienna, London and Washington D.C. are close
+calls: with another course of the random economy the investor wins there too.
+
+:::note[Seattle and Tokyo]
+The German booklet still describes a **Tokyo** scenario, but the German CD contains **Seattle**: the US release notes
+say Tokyo was dropped and replaced. Seattle is the same map as **Cleveland** on the English floppy. <Status kind="verified" /> (same map)
+:::
+
+## Floppy-only maps
+
+The English floppy release has five maps. Three of them are also on the CDs (Cleveland = Seattle, Göteborg, Cayman
+Islands); two exist **only on the floppy** <Status kind="verified" />:
+
+- **[Como](/open-atrain4/scenarios/como/)** (shown as *COME* in the floppy's list),
+- **[Vancouver](/open-atrain4/scenarios/vancouver/)**.
+
+With your own floppy copy they can be played in the CD version too:
+
+### Extra maps from the hard disk
+
+The German CD version can also play maps from the hard disk: in *New Game* click the drive box left of the list to
+switch from the CD drive to `C:`. Map folders named `MAP01` … `MAP10` in the game's folder then appear in the list.
+This project uses it to add the floppy-only maps Como and Vancouver from your own floppy copy. <Status kind="verified" />
+The slot number counts as the scenario number, so a map in `C:\…\MAP02` gets the start holdings of scenario 2.
+
+## Which version of a scenario?
+
+The German CD's Berlin, Paris and London differ from the US and French CDs (start date, money, some stations and
+tiles). Washington D.C. is identical on all CDs. Details in [editions](/open-atrain4/reference/editions/). <Status kind="code" />
+The pages here describe the German CD's maps.
+
+## The pictures
+
+The map at the top of each page is the remake's **whole-map picture** (*Better pictures*, Modern mode): the map file
+drawn at full size in daylight, exactly as the game draws its map view, at the moment a new game starts. The remake
+draws it from your own copy of the game; the small pictures are crops of it at full size.

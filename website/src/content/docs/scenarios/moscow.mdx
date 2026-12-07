@@ -1,0 +1,68 @@
+---
+title: Moscow (Moskau)
+description: "Scenario 6. A big city with a metro but no trains, a loan due in three years, and an investor who already outnumbers you."
+sidebar:
+  order: 6
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-moscow-map" eager alt="The whole Moscow map: a dense city of tower blocks over the whole map, a winding river with large loops through the middle and left, parks and a few station yards." caption="Moscow at the start of a new game: the whole map" />
+
+Moscow (*Moskau*) is the first scenario where the stock exchange can end your game early: the outside investor holds
+more A-IV shares than you, the economy is weak, and there is a loan to pay back.
+
+## The brief
+
+The economy has collapsed: huge debts and weak demand. Western banks grant a loan over three years. Renew rail and
+road, build modern industry, take over and repair loss-making companies and create trading centres. The repayments
+are a constant problem; invest to keep taxes down and use the stock exchange. <Status kind="manual" />
+
+## What the map starts with
+
+| | Moscow |
+| --- | --- |
+| Cash | 125 million DM, like every map <Status kind="verified" /> |
+| Loans | **25 million DM at 8 %, due on 3 April of year 4** (the map's loan divided by 4) <Status kind="code" /> |
+| Your A-IV shares / outside investor | **3,000 / 4,000** |
+| Rail | about 800 cells, **26 stations, 22 of them underground** |
+| Vehicles | **none** |
+| Map-edge portals | 10: 4 rail (3 at the left edge), 6 road |
+| Ports / airport | 3 ports, no airport |
+| Your subsidiaries | 2 factories |
+| Landmarks | 3 stadiums, 2 exhibition halls, 3 landmark buildings |
+| Terrain | flat, a river with big loops |
+
+Counted from the map file <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-moscow-station" alt="A surface station of Moscow on a river bend: platforms with a red roof beside a large orange material yard, a factory hall and tower blocks around." caption="A station on the river" />
+<Screenshot shot="scen-moscow-portal" alt="Two rail lines and a road leaving Moscow at the left map edge, between rows of houses, with the river on the right." caption="Rail portals at the left edge" />
+</div>
+
+## What is special
+
+- **The takeover is the real deadline.** With 3,000 against 4,000 shares the weekly warning starts in the first
+  summer, and without counter-measures the investor gets his majority in the first winter. Buying every free A-IV share
+  each working day from the start stops him for good; the A-IV price is low, so this is cheap
+  ([can I lose my company?](/open-atrain4/guides/stock-market/#can-i-lose-my-company)). <Status kind="verified" />
+  (remake runs)
+- **The loan is gentler than the brief suggests.** A new game quarters it, so 25 million DM fall due after three
+  years, at the start of April of year 4 ([the bank](/open-atrain4/guides/finances/#the-bank)).
+- **No trains.** As on Barcelona the metro exists but nothing runs; buy trains and write schedules first.
+- Every scenario from 6 on starts with the investor at 4,000 shares. <Status kind="code" />
+
+## If you do nothing
+
+The investor wins: in the runs of the original's rules the takeover came around the end of November or in December
+of the first year (in one remake run with another course of the economy, in May of year 2). Without traffic the city
+also loses about a tenth of its people in three years.
+
+## In the remake
+
+- **Classic** reproduces the takeover exactly: the investor's holding, the warnings and the takeover date were
+  compared week by week with the original's routines.
+- **Options:** *No takeover* makes the warning harmless; *Full share volumes* brings the takeover forward to about
+  late May of the first year; *Start capital* and a *monthly payment* (*Gameplay tweaks*) ease the loan, but money
+  does not stop the investor.

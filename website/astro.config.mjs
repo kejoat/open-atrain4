@@ -19,7 +19,8 @@ const MOVED = {
 	'guides/transport-clock': 'guides/time',
 	'tips/gameplay': 'guides/tips',
 	'tips/controls': 'start/controls',
-	'tips/scenarios': 'start/scenarios',
+	'tips/scenarios': 'scenarios',
+	'start/scenarios': 'scenarios',
 	...Object.fromEntries(
 		['editions', 'graphics', 'maps-and-saves', 'random-numbers', 'seasons-day-night', 'texts-and-messages', 'the-program'].map(
 			(p) => [`how-it-works/${p}`, `reference/${p}`],
@@ -73,6 +74,7 @@ export default defineConfig({
 			// ordered by player interest (owner's brief 2026-12-05): getting started and guides first, deep reference last
 			sidebar: [
 				group('Getting started', 'Einstieg', 'start'),
+				group('Scenarios', 'Szenarien', 'scenarios'),
 				{
 					label: 'Play better',
 					translations: { de: 'Besser spielen' },

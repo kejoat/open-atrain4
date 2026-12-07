@@ -16,7 +16,7 @@ const MAX_BYTES = 1024 * 1024; // the repository guard rejects files above 1 MB
 
 const c = (left, top, width, height) => ({ left, top, width, height });
 
-/** banners: page slug (guides/<slug> or start/<slug>) -> capture + crop (about 2.9 : 1 like the banner box; keep the subject in the upper 70 %, the title card covers the rest) */
+/** banners: page slug (guides/<slug>, start/<slug> or scenarios/index) -> capture + crop (about 2.9 : 1 like the banner box; keep the subject in the upper 70 %, the title card covers the rest) */
 const BANNERS = {
 	'guides/track': ['../scenes/track-rail-bridge-train-berlin.png', c(34, 200, 444, 153)],
 	'guides/stations': ['../scenes/stations-london-busy-platforms.png', c(34, 40, 444, 153)],
@@ -34,7 +34,7 @@ const BANNERS = {
 	'guides/tips': ['panels/19_vehicle_2_follow.png', c(30, 18, 450, 155)],
 	'start/index': ['../scenes/stations-berlin-terminal.png', c(34, 120, 444, 153)],
 	'start/controls': ['panels/02_main_screen_day.png', c(0, 258, 640, 222)],
-	'start/scenarios': ['title/02_new_game_maplist.png', c(0, 0, 640, 220)],
+	'scenarios/index': ['title/02_new_game_maplist.png', c(0, 0, 640, 220)],
 };
 
 /** inline screenshots: name -> capture + crop */

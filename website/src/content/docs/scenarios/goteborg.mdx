@@ -1,0 +1,72 @@
+---
+title: Göteborg
+description: "Scenario 2. Mountains, a river valley, one short freight line and a slump from day one."
+sidebar:
+  order: 2
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-goteborg-map" eager alt="The whole Göteborg map: green hills and mountains over most of the land, a river winding from the right edge to a bay at the bottom left, where a small town with a station lies on the coast." caption="Göteborg at the start of a new game: the whole map" />
+
+Göteborg is a landscape, not a city: hills and mountains almost everywhere, a river in the valley and one small
+town by the sea. Building costs more here, and the economy starts at its lowest.
+
+## The brief
+
+There is almost no flat land, and the existing rail line loses money and does not serve the people. Redesign lines
+and routes; elevated stations and tunnels are the only way to expand, and work underground is very expensive. Create
+jobs and tourism and cover the accumulated deficit; the German booklet puts it as: first remove the deficit, then
+develop the town. <Status kind="manual" />
+
+## What the map starts with
+
+| | Göteborg |
+| --- | --- |
+| Cash | 125 million DM, like every map <Status kind="verified" /> |
+| Loans | none |
+| Your A-IV shares / outside investor | **5,500 / 2,000** |
+| Rail | one short line of about 20 cells: **1 station** and a rail portal at the left edge |
+| Vehicles | 1 freight train |
+| Roads | none |
+| Ports / airport | none |
+| Your subsidiaries | none |
+| Town | a village (population figure 12, size class 0 of 4) |
+| Terrain | 12 height levels from the sea to the peaks; very little flat ground |
+| Economy | **deep slump** (phase 0, index 85), the lowest start of all maps |
+
+Counted from the map file <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-goteborg-station" alt="The only station of Göteborg on the coast: a grey platform with a red roof, a few houses and office blocks, and orange piles of building material around it." caption="The only station, by the bay" />
+<Screenshot shot="scen-goteborg-portal" alt="The rail line leaving Göteborg at the left map edge, with a freight train on it, between fields and the sea." caption="The line runs to a portal at the left edge" />
+</div>
+
+## What is special
+
+- **Terrain is the opponent.** Most cells are slopes or high ground; every track needs slopes, bridges or tunnels
+  ([track](/open-atrain4/guides/track/)).
+- **The weakest economy of all maps.** Göteborg starts in a deep slump (phase 0) at index 85: fares and subsidiary
+  income are low, but the bank lends at only 6 %
+  ([how each map starts](/open-atrain4/guides/economy/#how-each-map-starts)). In the slump the outside investor buys
+  A-IV shares every Monday, so his 2,000 shares grow from the first week until the Christmas boom
+  ([stock market](/open-atrain4/guides/stock-market/#can-i-lose-my-company)). <Status kind="code" />
+- **Few passengers.** With a village as the only town, passenger trains earn little until the town grows; the
+  freight line to the portal can bring in material for building
+  ([freight](/open-atrain4/guides/passengers-and-freight/)).
+- Scenarios 2 and 3 release more shares each week than the others (the weekly offer is divided by 2 instead of 5 as on
+  most maps). <Status kind="code" />
+
+## If you do nothing
+
+Nothing much happens: the village does not grow without traffic, and in test runs of the original's rules the game
+went on for five years without a takeover (the investor peaked below 4,000 shares and sold after Christmas).
+
+## In the remake
+
+- **Classic** plays Göteborg exactly like the original (identical day by day for five game years in the remake's
+  comparison runs).
+- **Options:** with *Full share volumes* (*Gameplay tweaks*) the investor buys about three times as fast, which makes
+  the slump start dangerous; *No takeover* removes that risk. In Modern mode a station's EXPAND is refused over water
+  and beyond the map edge, which matters on this coast-and-river map.

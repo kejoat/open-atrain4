@@ -56,7 +56,9 @@ flags of events 0x2D / 0x55 (section 4.6). No other routine reads the 24 words *
 functions for the addresses; only `5051`, the save/load code and the line guard `454e:175a`)*.
 
 **New game:** `5051:000c` sets L = −1 for every project in state 0; nothing else *(code)*. Map files are loaded
-first, so a map could ship a project in state 1 or 2 *(code; no shipped map does)*.
+first, so a map could ship a project in state 1 or 2 *(code)*. No CD map does; the floppy-only **Vancouver** ships
+the HGV finished (state 2, direction flag 0, L = 4, P (45, 0), H (0, 90)) with its train in AT slot 50 (model 53) and
+map-edge portals at both ends *(data: the map file, 2026-12-07)*.
 
 ## 3. Life cycle
 

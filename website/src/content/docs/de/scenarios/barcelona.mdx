@@ -1,0 +1,66 @@
+---
+title: Barcelona
+description: "Szenario 4. Eine große Hafenstadt mit U-Bahn-Netz, aber keinem einzigen Zug, und ein paar eigene Fabriken."
+sidebar:
+  order: 4
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-barcelona-map" eager alt="Die ganze Karte Barcelona: eine dichte Stadt aus Hochhäusern an einer langen Küste unten, grüne Hügel am oberen Rand, ein Fluss rechts und eine Hafenmole in der Mitte der Küste." caption="Barcelona beim Start eines neuen Spiels: die ganze Karte" />
+
+Barcelona ist eine fertige Stadt am Meer mit einem ganzen Netz aus Bahnhöfen und Gleisen, aber darauf fährt nichts:
+Du beginnst ohne ein einziges Fahrzeug.
+
+## Der Auftrag
+
+Das Industriepotenzial der Stadt hängt an Hafen und Bahn. Die Industrie im Nordwesten entwickeln, Grundstücke im
+Zentrum kaufen und Mehrheiten an drei genannten Unternehmen erwerben (Euro Steel, Kyonera und Morlin).
+<Status kind="manual" />
+
+## Was die Karte mitbringt
+
+| | Barcelona |
+| --- | --- |
+| Bargeld | 125 Millionen DM, wie auf jeder Karte <Status kind="verified" /> |
+| Kredite | keine |
+| Deine A-IV-Aktien / fremder Investor | **4.500 / 2.000** |
+| Schiene | etwa 610 Felder, **31 Bahnhöfe, 28 davon unterirdisch** |
+| Fahrzeuge | **keine** |
+| Portale am Kartenrand | 5 Schiene und 5 Straße, am linken und rechten Rand |
+| Häfen / Flughafen | 2 Häfen (ein Schiff ist schon unterwegs), kein Flughafen |
+| Deine Filialen | 4 Fabriken |
+| Besonderes | 2 Stadien, 2 Golfplätze, ein Aquarium, viele große Hochhäuser |
+| Gelände | Küste am unteren Rand, Hügel am oberen Rand |
+| Erste Steuerrechnung (1. Juni) | 5,8 Millionen DM <Status kind="verified" /> |
+
+Aus der Kartendatei gezählt <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-barcelona-station" alt="Einer der drei oberirdischen Bahnhöfe Barcelonas: ein langes Bahnsteigdach neben einem orangen Materiallager, Gleise in Bögen darum, dahinter Hochhäuser." caption="Ein oberirdischer Bahnhof mit Lager" />
+<Screenshot shot="scen-barcelona-portal" alt="Doppelgleise und eine Straße laufen an einem grünen Hang entlang zum rechten Kartenrand von Barcelona, darunter niedrige Häuser." caption="Gleise verlassen die Karte am rechten Rand" />
+</div>
+
+## Was besonders ist
+
+- **Gleise ohne Züge.** Alle Bahnhöfe und Strecken sind da; Züge kaufen und [Fahrpläne](/open-atrain4/de/guides/schedules/)
+  schreiben ist die erste Aufgabe. Die meisten Bahnhöfe liegen unter der Erde, also vor dem Planen mit der
+  Ebenenwahl nachsehen.
+- **Die genannten Firmen sind Geschichte, keine Regel.** Die Mehrheiten aus dem Auftrag prüft das Spiel nicht; eine
+  Mehrheit bringt nur eine Nachricht ([Börse](/open-atrain4/de/guides/stock-market/)). <Status kind="code" />
+- **Zehn Portale auf beiden Seiten** bringen Fahrgäste ins Netz, sobald Züge fahren.
+- Szenario 4 teilt das wöchentliche Aktienangebot durch 3 (auf den meisten Karten durch 5). <Status kind="code" />
+
+## Wenn du nichts tust
+
+Ohne Fahrzeuge gibt es keinen Verkehr, also schrumpft die Stadt (in einem Testlauf in drei Jahren Einwohnerzahl von
+1.680 auf etwa 1.370), und das Bargeld sinkt in der Zeit um etwa 15 Millionen DM. Der Investor bekommt in den Läufen
+nach den Regeln des Originals in fünf Jahren keine Mehrheit.
+
+## Im Remake
+
+- **Klassisch** spielt Barcelona wie das Original (in den Vergleichsläufen fünf Spieljahre lang Tag für Tag gleich,
+  auch das Schiff, das schon zu einem Hafen fährt).
+- **Optionen:** *Startkapital* hilft hier am meisten, wo der ganze Fuhrpark erst gekauft werden muss; *Volle
+  Aktienmengen* beschleunigt deine Übernahmen der genannten Firmen und die des Investors.

@@ -1,0 +1,65 @@
+---
+title: Paris
+description: "Scenario 7. Five exhibition halls to win, a big metro with a few trains and a bus, and the lowest economy index of the big cities."
+sidebar:
+  order: 7
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<Screenshot shot="scen-paris-map" eager alt="The whole Paris map: a dense city of houses and tower blocks, a river curving from the top left through the middle to the bottom, two large parks at the left and right ends and a few squares." caption="Paris at the start of a new game: the whole map" />
+
+Paris is the tourism scenario: its five exhibition halls are the prize. The city is large, the economy low, and
+as on every map from Moscow on, the outside investor holds more A-IV shares than you.
+
+## The brief
+
+Tourism is the business here. Acquire the five largest exhibition halls and build more at good spots; add lodging,
+transport and restaurants so that the investments pay. <Status kind="manual" />
+
+## What the map starts with
+
+| | Paris |
+| --- | --- |
+| Cash | 125 million DM, like every map <Status kind="verified" /> |
+| Loans | none |
+| Your A-IV shares / outside investor | **2,500 / 4,000** |
+| Rail | about 720 cells, **50 stations, 38 of them underground** |
+| Vehicles | 6 passenger trains and 1 bus on the map (one more train is bought but not placed) |
+| Map-edge portals | 1 rail (top edge), 5 road |
+| Ports / airport | 1 port (a ship is under way), no airport |
+| Your subsidiaries | 1 factory |
+| Landmarks | **5 exhibition halls** (none of them yours yet), 2 amusement parks, a landmark building |
+| Economy | **weak** (phase 2, index 90; bank rate 6 %) |
+
+Counted from the map file <Status kind="code" />.
+
+<div class="a4-shots">
+<Screenshot shot="scen-paris-station" alt="A canal in Paris crossed by a white bridge on pillars, a church on a small square, blue-roofed halls and houses on both banks." caption="A bridge over the canal near a station" />
+<Screenshot shot="scen-paris-portal" alt="The top edge of the Paris map: a single rail line ending in a yellow portal marker at the black border, with houses and office blocks below." caption="The only rail portal, at the top edge" />
+</div>
+
+## What is special
+
+- **The halls are for sale, the goal is not checked.** The five exhibition halls of the brief are on the map and
+  can be bought on the [subsidiary market](/open-atrain4/guides/subsidiaries/); owning them brings their turnover, but
+  the game does not count them as a goal. <Status kind="code" />
+- **A low economy.** Paris starts at index 90, so fares and subsidiary income are low (the bank lends at 6 %). Its
+  phase is 2 (weak) rather than a slump like the other big cities, so the investor buys only a little each week at
+  first ([how each map starts](/open-atrain4/guides/economy/#how-each-map-starts)). <Status kind="code" />
+- **One rail portal only.** Almost all outside traffic comes by road; trains get their outside passengers through a
+  single portal at the top.
+- The German CD's Paris differs from the US and French one (start state and parts of the map). <Status kind="code" />
+
+## If you do nothing
+
+The investor wins: in the runs of the original's rules Paris ended in a hostile takeover. Protect your shares first
+([defence](/open-atrain4/guides/stock-market/#can-i-lose-my-company)), then go after the halls.
+
+## In the remake
+
+- **Classic** plays Paris like the original up to the takeover in the comparison runs, including the ship and a
+  quirk where the original reads outside the map.
+- **Options:** *No takeover* lets you play the tourism game without the stock-exchange race; *Start capital* buys
+  the halls sooner.

@@ -46,6 +46,7 @@ Deployment is automatic: `.github/workflows/pages.yml` builds and deploys on eve
 | `public/` | favicon (own SVG) and the font licenses (`licenses/`) |
 | `scripts/make-en-screenshots.mjs` | `node scripts/make-en-screenshots.mjs [captureDir]` cuts the same crops from captures of the English edition (`local/captures/en`, DOSBox, git-ignored) into `<name>.en.webp` (< 300 KB); English pages use them, a missing one falls back to the German picture |
 | `scripts/make-screenshots.mjs` | `node scripts/make-screenshots.mjs [captureDir]` crops `original/capture/*-raw.png`; `--ui <dir>` makes the `cat-*` catalogue shots from the UI capture set; lossless WebP (each < 1 MB) |
+| `scripts/make-scenario-pics.mjs` | `node scripts/make-scenario-pics.mjs [captureDir]` makes the scenario pictures (`scen-<map>-*.webp`, banners in `src/assets/banners/scenarios/`) from whole-map renders `openA4-cli map render <MAPnn> --exe <_.EXE> --full --out <captureDir>/<map>-full.png` (default `local/captures/scenarios`, git-ignored) |
 | `scripts/check-i18n.mjs` | fails if a page exists in only one language |
 
 ## Design
