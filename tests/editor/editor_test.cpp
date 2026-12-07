@@ -16,8 +16,10 @@
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/history.hpp"
 #include "oa4/editor/journal.hpp"
+#include "oa4/editor/validator.hpp"
 #include "oa4/save/new_game.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/save/sidecar.hpp"
 
 using namespace oa4::editor;
 namespace fs = std::filesystem;
@@ -515,4 +517,26 @@ TEST_CASE("editor: byte diffs and the history limits", "[editor]") {
     CHECK(h.dropped() == 2);
     CHECK(h.steps().front().label == "2");
     CHECK(h.cursor() == 3);
+}
+
+TEST_CASE("map names are shown in UTF-8: the game's 'g' is an O umlaut (#239)", "[editor][document]") {
+    auto doc = Document::create_blank(test_tables(), 2, "GgTEBORG");
+    CHECK(doc->name() == "GgTEBORG");  // the game's encoding stays as stored
+    CHECK(doc->display_name() == "G\xC3\x96TEBORG");
+    // The validator names the original map the same way: reopen the saved folder as an original map.
+    const std::filesystem::path dir = oa4::test::unique_root("oa4-editor-test") / "umlaut";
+    std::filesystem::remove_all(dir);
+    REQUIRE(doc->save(dir).ok());
+    std::filesystem::remove(dir / std::string{oa4::save::kSidecarFileName});  // no sidecar = an original map
+    oa4::save::IoReport io;
+    auto reopened = Document::open(dir, test_tables(), io);
+    bool seen = false;
+    for (const auto& f : validate(*reopened)) {
+        if (f.rule == "R-DERIVED-LOCAL") {
+            seen = true;
+            CHECK(f.message.find("GÖTEBORG") != std::string::npos);
+            CHECK(f.message.find("GgTEBORG") == std::string::npos);
+        }
+    }
+    CHECK(seen);
 }

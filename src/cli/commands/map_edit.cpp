@@ -156,7 +156,7 @@ void print_summary(const editor::Document& doc) {
         placed += v.on_map() ? 1U : 0U;
     }
     out(std::format("map '{}': {} station(s), {} bus stop(s), {} vehicle(s) bought, {} on the map; state {}\n",
-                    doc.name(), stations, stops, vehicles, placed, doc.state_hash()));
+                    doc.display_name(), stations, stops, vehicles, placed, doc.state_hash()));
 }
 
 }  // namespace

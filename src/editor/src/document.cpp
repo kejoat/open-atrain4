@@ -12,6 +12,7 @@
 #include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/tower.hpp"
 #include "oa4/editor/transport_tools.hpp"
+#include "oa4/formats/font.hpp"
 #include "oa4/save/catalogue_ext.hpp"
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -22,6 +23,10 @@
 #include "vehicle_detail.hpp"
 
 namespace oa4::editor {
+
+std::string Document::display_name() const {
+    return formats::game_text_to_utf8(name());
+}
 namespace {
 
 namespace tr = sim::transport;

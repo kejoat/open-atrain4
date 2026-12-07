@@ -136,6 +136,9 @@ public:
     [[nodiscard]] const Provenance& provenance() const noexcept { return provenance_; }
     [[nodiscard]] bool is_save() const noexcept { return set_.is_save(); }
     [[nodiscard]] std::string name() const { return av_.name(); }
+    // The map name for people: name() is in the game's text encoding (O umlaut is the letter 'g'), this is UTF-8
+    // (#239).
+    [[nodiscard]] std::string display_name() const;
     // The 13 files as they would be written now, then the catalogue extension (history.hpp; empty in the original's
     // format).
     [[nodiscard]] const FileImage& files() const noexcept { return image_; }

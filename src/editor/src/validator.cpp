@@ -9,6 +9,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/editor/transport_tools.hpp"
+#include "oa4/formats/font.hpp"
 #include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/city/state.hpp"
@@ -861,7 +862,8 @@ std::vector<Finding> validate(const Document& doc, const ValidateOptions& option
     }
     if (doc.provenance().derived_from_original()) {
         c.add("R-DERIVED-LOCAL", -1, -1,
-              std::format("derived from the original map '{}' (E5): local only", doc.provenance().base_name));
+              std::format("derived from the original map '{}' (E5): local only",
+                          formats::game_text_to_utf8(doc.provenance().base_name)));
     }
     if (m.extended()) {
         tr::MapLayers compact = m;

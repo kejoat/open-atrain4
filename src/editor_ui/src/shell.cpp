@@ -149,7 +149,7 @@ void EditorShell::replace_document(std::unique_ptr<editor::Document> doc, fs::pa
 void EditorShell::new_blank(unsigned profile) {
     OA4_LOG_SCOPE("EditorShell::new_blank", "profile={}", profile);
     replace_document(editor::Document::create_blank(res_.tables, profile), {}, false);
-    set_status(Str::status_opened, doc_->name());
+    set_status(Str::status_opened, doc_->display_name());
 }
 
 bool EditorShell::new_cleared_copy() {
@@ -158,7 +158,7 @@ bool EditorShell::new_cleared_copy() {
         return false;
     }
     replace_document(editor::Document::create_cleared_copy(*doc_), {}, false);
-    set_status(Str::status_opened, doc_->name());
+    set_status(Str::status_opened, doc_->display_name());
     return true;
 }
 
@@ -175,7 +175,7 @@ bool EditorShell::open(const fs::path& folder) {
             replace_document(std::move(doc), {}, true);
             OA4_LOG_INFO("editor.io", "opened '{}' from the package {} (maps/{}; {} map(s) in it)", doc_->name(),
                          log::path_str(folder), maps.front().folder, maps.size());
-            set_status(Str::status_opened, std::format("{} (maps/{})", doc_->name(), maps.front().folder));
+            set_status(Str::status_opened, std::format("{} (maps/{})", doc_->display_name(), maps.front().folder));
             return true;
         }
         save::IoReport report;
@@ -184,7 +184,7 @@ bool EditorShell::open(const fs::path& folder) {
         replace_document(std::move(doc), folder, original);
         OA4_LOG_INFO("editor.io", "opened '{}' from {}{}", doc_->name(), log::path_str(folder),
                      original ? " (original map: read-only, E8)" : "");
-        set_status(Str::status_opened, doc_->name());
+        set_status(Str::status_opened, doc_->display_name());
         return true;
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("editor.io", "cannot open {}: {}", log::path_str(folder), e.what());
@@ -1446,7 +1446,7 @@ void EditorShell::ui_menu() {
     // Status: document, state, view.
     ImGui::Separator();
     if (has_doc) {
-        ImGui::TextUnformatted(doc_->name().c_str());
+        ImGui::TextUnformatted(doc_->display_name().c_str());
         if (doc_->dirty()) {
             ImGui::TextColored(ImVec4(1.0F, 0.8F, 0.3F, 1.0F), "* %s", t(Str::unsaved));
         }
@@ -1717,8 +1717,8 @@ void EditorShell::ui_validation() {
             const std::string where = f.has_cell() ? std::format("({}, {})  ", f.x, f.y) : std::string{};
             const std::string row = std::format("{}[{}] {}##f{}", where, f.rule, f.message, i);
             ImGui::PushStyleColor(ImGuiCol_Text, colour);
-            const bool clicked = ImGui::Selectable(row.c_str(), selection_ && f.has_cell() &&
-                                                                    *selection_ == render::Point{f.x, f.y});
+            const bool clicked =
+                ImGui::Selectable(row.c_str(), selection_ && f.has_cell() && *selection_ == render::Point{f.x, f.y});
             ImGui::PopStyleColor();
             if (clicked && f.has_cell()) {
                 selection_ = render::Point{f.x, f.y};

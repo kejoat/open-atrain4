@@ -73,11 +73,11 @@ std::vector<Finding> blocking_findings(const Document& doc, const ValidateOption
 }
 
 ExportResult refused_by_validator(const Document& doc, std::vector<Finding> blocking, std::string_view what) {
-    ExportResult r{
-        .ok = false,
-        .message = std::format("{} of '{}' refused: the validator reports {} error(s); fix them first "
-                               "(first: [{}] {})",
-                               what, doc.name(), blocking.size(), blocking.front().rule, blocking.front().message)};
+    ExportResult r{.ok = false,
+                   .message = std::format("{} of '{}' refused: the validator reports {} error(s); fix them first "
+                                          "(first: [{}] {})",
+                                          what, doc.display_name(), blocking.size(), blocking.front().rule,
+                                          blocking.front().message)};
     OA4_LOG_WARN("editor.export", "{}", r.message);
     r.blocking = std::move(blocking);
     return r;
