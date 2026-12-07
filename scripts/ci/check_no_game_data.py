@@ -30,6 +30,13 @@ BANNED_EXTENSIONS = frozenset(
 )
 # Repo-relative paths that may break the rules (none needed so far).
 ALLOWED_PATHS: frozenset[str] = frozenset()
+# Own files that may be larger than MAX_BYTES; every other check still applies to them. The app icon's master and the
+# owner's source pictures (#153) are own artwork, not game data.
+SIZE_EXEMPT: frozenset[str] = frozenset({
+    "assets/icon/openA4-1024.png",
+    "assets/icon/source/openA4-source.jpg",
+    "assets/icon/source/openA4-pixel-source.jpg",
+})
 # Own files that legitimately contain test data or the word list; their content is not scanned for words.
 WORD_SCAN_SKIP = frozenset({"scripts/ci/check_no_game_data.py", "scripts/ci/test_check_no_game_data.py"})
 
@@ -68,7 +75,7 @@ def check_file(rel: str, root: Path, known: frozenset[str]) -> list[str]:
     if ext in BANNED_EXTENSIONS:
         problems.append(f"game file extension '{ext}'")
     size = path.stat().st_size
-    if size > MAX_BYTES:
+    if size > MAX_BYTES and rel not in SIZE_EXEMPT:
         problems.append(f"larger than 1 MB ({size} bytes)")
     data = path.read_bytes()
     if hashlib.sha256(data).hexdigest() in known:

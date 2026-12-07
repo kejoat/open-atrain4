@@ -35,6 +35,12 @@ class GuardTest(unittest.TestCase):
         self.assertTrue(self.check(self.put("big.txt", b"a" * (g.MAX_BYTES + 1))))
         self.assertEqual(self.check(self.put("ok.txt", b"a" * g.MAX_BYTES)), [])
 
+    def test_size_exempt_keeps_other_checks(self):
+        rel = sorted(g.SIZE_EXEMPT)[0]
+        data = b"\0" + b"a" * g.MAX_BYTES
+        self.assertEqual(self.check(self.put(rel, data)), [])
+        self.assertTrue(self.check(self.put(rel, data), frozenset({hashlib.sha256(data).hexdigest()})))
+
     def test_known_hash_even_when_renamed(self):
         data = b"pretend game file"
         known = frozenset({hashlib.sha256(data).hexdigest()})
