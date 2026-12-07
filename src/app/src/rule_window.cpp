@@ -24,25 +24,22 @@ constexpr std::int32_t kScreenMargin = 16;
 constexpr std::int32_t kTitleY = 7;
 constexpr std::int32_t kTitleRuleY = 25;
 constexpr std::int32_t kViewY = 29;
-constexpr std::int32_t kLegendLines = 7;
+// Legend lines 10 apart: the 8-row cells plus the 2 rows the composed umlaut dots need above a line (#146).
 constexpr std::int32_t kLegendPitch = 10;
 constexpr std::int32_t kButtonH = 18;
 constexpr std::int32_t kBottom = 9;
-// Rows below the scroll area: rule (3 + 1), gap, legend, gap, buttons, frame margin.
-constexpr std::int32_t kBelowView = 4 + 4 + kLegendLines * kLegendPitch + 4 + kButtonH + kBottom;
-constexpr std::int32_t kChrome = kViewY + kBelowView;
-// The content, like Optionen's remake rows: a white heading bar of 13 rows, 2 rows gap, the 18-row buttons, 4 rows gap.
+// The content, like Optionen's remake rows: a white heading bar of 13 rows, 2 rows gap, the 18-row buttons, 4 rows gap;
+// two columns of 194 (x 8 and 206, #147), so EIN / AUS are 96 and 97 wide like Optionen's.
 constexpr std::int32_t kLeft = 8;
 constexpr std::int32_t kRight = 399;  // last column of the rows (the original block's right edge)
 constexpr std::int32_t kRowW = kRight - kLeft + 1;
+constexpr std::int32_t kColumnGap = 4;
+constexpr std::int32_t kColumnW = (kRowW - kColumnGap) / 2;
 constexpr std::int32_t kBarH = 13;
 constexpr std::int32_t kRowH = kBarH + 2 + kButtonH + 4;
 constexpr std::int32_t kGroupH = 26;
 constexpr std::int32_t kContentTop = 4;  // content rows 0..1 are the off-screen window's frame
 constexpr std::int32_t kSkip = 2;        // first content row copied into the scroll area
-constexpr std::int32_t kLeftW = kRowW / 2 - 1;
-constexpr std::int32_t kRightX = kLeft + kRowW / 2;
-constexpr std::int32_t kRightW = kRowW - kRowW / 2;
 // The legend: ASC08S (advance 6, space 3) in the 392 columns of the rows.
 constexpr std::size_t kLegendColumns = 64;
 // The badge of a rule that acts only at a new game: dark box at the bar's right end, white text after a drawn arrow.
@@ -57,6 +54,32 @@ std::int32_t caption_width(std::string_view s) {
         w += ch == ' ' ? 4 : 9;
     }
     return w;
+}
+
+// ASC08S: advance 6, space 3; the last glyph's advance includes one free column.
+std::int32_t small_width(std::string_view s) {
+    std::int32_t w = 0;
+    for (const char ch : s) {
+        w += ch == ' ' ? 3 : 6;
+    }
+    return w;
+}
+
+// The description lines of option `id` (title `label`, game encoding): its name (with the new-game note), then the
+// ORIGINAL / FIX or TWEAK paragraphs wrapped to the legend's width, without blank lines.
+std::vector<std::string> describe_option(std::string_view id, std::string_view label, Language lang) {
+    std::vector<std::string> out;
+    std::string title = to_small_text(label);
+    if (rule_acts_at_new_game_only(id)) {
+        title += " - " + to_small_text(text(Text::rule_new_game_only, lang));
+    }
+    out.push_back(std::move(title));
+    for (std::string& line : wrap_text(to_small_text(rule_option_detail(id, lang)), kLegendColumns)) {
+        if (!line.empty()) {
+            out.push_back(std::move(line));
+        }
+    }
+    return out;
 }
 
 formats::FmtRecord rec(char type, std::vector<std::int32_t> numbers, std::string text = {}) {
@@ -118,20 +141,94 @@ bool rule_acts_at_new_game_only(std::string_view id) noexcept {
     return id == "tweak.start_capital" || id == "tweak.start_capital.amount";
 }
 
+RuleHeading rule_heading(std::string_view caption, std::string_view badge) {
+    RuleHeading h;
+    h.room = kColumnW - 8 - (badge.empty() ? 0 : badge_width(badge) + 2);
+    const std::int32_t large = caption_width(caption);
+    h.small = large > h.room;
+    h.width = h.small ? small_width(caption) : large;
+    h.x = 4 + std::max(0, (h.room - h.width) / 2);
+    return h;
+}
+
+std::size_t RuleWindow::legend_capacity() {
+    static const std::size_t capacity = [] {
+        std::size_t most = 0;
+        for (const Language lang : {Language::de, Language::en}) {
+            for (const sim::OptionInfo& info : sim::option_catalogue()) {
+                // A value field's description can follow the note that a typed value was clamped.
+                const std::size_t note = info.is_switch() ? 0 : 1;
+                most = std::max(most, describe_option(info.id, rule_option_label(info.id, lang), lang).size() + note);
+            }
+            for (const std::string_view id :
+                 {kExtraAutoConnect, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
+                most = std::max(most, describe_option(id, rule_option_label(id, lang), lang).size());
+            }
+            // Nothing under the mouse: page hint, fixes profile, usage, badge note, keys.
+            const std::size_t usage =
+                wrap_text(to_small_text(text(Text::rules_legend_usage, lang)), kLegendColumns).size();
+            most = std::max(most, usage + 4);
+        }
+        return most;
+    }();
+    return capacity;
+}
+
+std::int32_t RuleWindow::chrome() const noexcept {
+    // Above the scroll area the title and its rule; below it a rule (3 + 1), a gap, the legend, a gap, the buttons and
+    // the frame margin.
+    const auto lines = static_cast<std::int32_t>(legend_capacity());
+    return kViewY + 4 + 4 + lines * kLegendPitch + 4 + kButtonH + kBottom;
+}
+
 RuleWindow::RuleWindow(RulePage& page) : page_(&page) {
     layout();
 }
 
+// Two columns: a group heading takes the whole width; the rules fill the cells left to right. A switch with numbers
+// starts a row and keeps the cells after it for them, also while they are hidden (the switch is off), so a click never
+// moves the rules below.
 void RuleWindow::layout() {
     rows_ = page_->rows();
     items_.clear();
     std::int32_t y = kContentTop;
-    for (const RuleRow& r : rows_) {
-        const bool heading = r.kind == RowKind::heading;
-        const std::int32_t h = heading ? kGroupH : kRowH;
-        items_.push_back({.y = y, .h = h, .heading = heading});
-        y += h;
+    int column = 0;
+    const auto next_row = [&] {
+        if (column != 0) {
+            y += kRowH;
+            column = 0;
+        }
+    };
+    const auto advance = [&] {
+        if (++column == 2) {
+            next_row();
+        }
+    };
+    for (std::size_t i = 0; i < rows_.size(); ++i) {
+        const RuleRow& r = rows_[i];
+        if (r.kind == RowKind::heading) {
+            next_row();
+            items_.push_back({.x = kLeft, .y = y, .w = kRowW, .h = kGroupH, .heading = true});
+            y += kGroupH;
+            continue;
+        }
+        int numbers = 0;
+        if (r.kind == RowKind::option && r.info != nullptr) {
+            for (const sim::OptionInfo& p : sim::option_catalogue()) {
+                numbers += !p.is_switch() && p.parent == r.info->id ? 1 : 0;
+            }
+        }
+        if (numbers > 0) {
+            next_row();
+        }
+        items_.push_back({.x = kLeft + column * (kColumnW + kColumnGap), .y = y, .w = kColumnW, .h = kRowH});
+        advance();
+        const bool shown = i + 1 < rows_.size() && rows_[i + 1].kind == RowKind::number;
+        for (int k = 0; k < numbers && !shown; ++k) {
+            advance();  // the hidden number's cell stays free
+        }
     }
+    next_row();
     content_h_ = y + kContentTop;
     for (int* row : {&hovered_, &pinned_, &selected_}) {
         if (*row >= static_cast<int>(rows_.size())) {
@@ -145,25 +242,17 @@ void RuleWindow::layout() {
 
 render::Size RuleWindow::fit(render::Size canvas) {
     size_ = size(canvas);
-    view_h_ = size_.h - kChrome;
+    view_h_ = size_.h - chrome();
     scrolls_ = content_h_ - 2 * kSkip > view_h_;
     offset_ = std::clamp(offset_, 0, max_offset());
     return size_;
 }
 
 render::Size RuleWindow::size(render::Size canvas) const {
-    // Room for every number row too (they appear below their switch), so the window keeps its size.
-    std::int32_t content = content_h_ - 2 * kContentTop;
-    if (page_->mode() == RuleMode::tweaks) {
-        for (const sim::OptionInfo& info : sim::option_catalogue()) {
-            const bool shown = std::ranges::any_of(rows_, [&](const RuleRow& r) { return r.info == &info; });
-            if (info.kind == sim::OptionKind::tweak && !info.is_switch() && !shown) {
-                content += kRowH;
-            }
-        }
-    }
+    // The rows the scroll area copies (kSkip..), the cells of hidden numbers included (layout()).
+    const std::int32_t content = content_h_ - 2 * kSkip;
     const std::int32_t room = std::max(kMinHeight, canvas.h - 2 * kScreenMargin);
-    const std::int32_t h = std::clamp(kChrome + content + 2, kMinHeight, room);
+    const std::int32_t h = std::clamp(chrome() + content, kMinHeight, room);
     return {kScrollWidth, std::min(h, std::max(canvas.h, kMinHeight))};
 }
 
@@ -222,15 +311,16 @@ RuleWindow::RowBoxes RuleWindow::row_boxes(std::size_t row) const {
     if (row >= items_.size() || items_[row].heading) {
         return {};
     }
-    const std::int32_t top = kViewY + items_[row].y - kSkip - offset_;
+    const Item& it = items_[row];
+    const std::int32_t top = kViewY + it.y - kSkip - offset_;
     const std::int32_t view_end = kViewY + view_h_;
     RowBoxes b;
-    b.heading = clip_rows({kLeft, top, kRowW, kBarH}, kViewY, view_end);
+    b.heading = clip_rows({it.x, top, it.w, kBarH}, kViewY, view_end);
     if (rows_[row].kind == RowKind::number) {
-        b.left = clip_rows({kLeft, top + kBarH + 2, kRowW, kButtonH}, kViewY, view_end);
+        b.left = clip_rows({it.x, top + kBarH + 2, it.w, kButtonH}, kViewY, view_end);
     } else {
-        b.left = clip_rows({kLeft, top + kBarH + 2, kLeftW, kButtonH}, kViewY, view_end);
-        b.right = clip_rows({kRightX, top + kBarH + 2, kRightW, kButtonH}, kViewY, view_end);
+        b.left = clip_rows({it.x, top + kBarH + 2, it.w / 2 - 1, kButtonH}, kViewY, view_end);
+        b.right = clip_rows({it.x + it.w / 2, top + kBarH + 2, it.w - it.w / 2, kButtonH}, kViewY, view_end);
     }
     return b;
 }
@@ -265,19 +355,7 @@ void RuleWindow::pin(int row) {
 
 std::vector<std::string> RuleWindow::describe(int row) const {
     const RuleRow& r = rows_[static_cast<std::size_t>(row)];
-    const Language lang = page_->language();
-    std::vector<std::string> out;
-    std::string title = to_small_text(r.label);
-    if (rule_acts_at_new_game_only(r.id)) {
-        title += " - " + to_small_text(text(Text::rule_new_game_only, lang));
-    }
-    out.push_back(std::move(title));
-    for (std::string& line : wrap_text(to_small_text(rule_option_detail(r.id, lang)), kLegendColumns)) {
-        if (!line.empty()) {
-            out.push_back(std::move(line));
-        }
-    }
-    return out;
+    return describe_option(r.id, r.label, page_->language());
 }
 
 std::vector<std::string> RuleWindow::legend() const {
@@ -309,8 +387,9 @@ std::vector<std::string> RuleWindow::legend() const {
         }
         out.push_back(to_small_text(text(Text::rules_hint_keys, lang)));
     }
-    if (out.size() > static_cast<std::size_t>(kLegendLines)) {
-        out.resize(static_cast<std::size_t>(kLegendLines));
+    if (out.size() > legend_capacity()) {  // only a description longer than any known one (a test guards this)
+        OA4_LOG_WARN("app", "rule page: the legend has {} lines, room for {}", out.size(), legend_capacity());
+        out.resize(legend_capacity());
         std::string& last = out.back();
         last = last.substr(0, std::min(last.size(), kLegendColumns - 3)) + "...";
     }
@@ -329,6 +408,11 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
         records.push_back(rec('B', {r.x, r.y, r.w, r.h}, std::move(label)));
         ++boxes;
     };
+    const std::string badge = to_small_text(text(Text::rule_new_game_only, lang));
+    const auto badge_of = [&](const RuleRow& r) {
+        return rule_acts_at_new_game_only(r.id) && r.kind != RowKind::number ? std::string_view{badge}
+                                                                             : std::string_view{};
+    };
     for (std::size_t i = 0; i < rows_.size(); ++i) {
         const RuleRow& r = rows_[i];
         const Item& it = items_[i];
@@ -336,16 +420,18 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
             continue;  // drawn after the records
         }
         const std::string caption = to_small_text(r.label);
-        records.push_back(rec('D', {kLeft, it.y, kRowW, kBarH}));
-        records.push_back(rec('6', {kLeft + std::max(4, (kRowW - caption_width(caption)) / 2), it.y + 3}, caption));
+        records.push_back(rec('D', {it.x, it.y, it.w, kBarH}));
+        if (const RuleHeading h = rule_heading(caption, badge_of(r)); !h.small) {
+            records.push_back(rec('6', {it.x + h.x, it.y + 3}, caption));  // the small font is drawn below
+        }
         if (r.kind == RowKind::number) {
-            records.push_back(rec('E', {kLeft, it.y + kBarH + 2, kRowW, kButtonH}));
+            records.push_back(rec('E', {it.x, it.y + kBarH + 2, it.w, kButtonH}));
             continue;
         }
         const bool on =
             r.extra != nullptr ? *r.extra : (r.info != nullptr && sim::option_flag(page_->options(), *r.info));
-        button({kLeft, it.y + kBarH + 2, kLeftW, kButtonH}, text(Text::on, lang), on);
-        button({kRightX, it.y + kBarH + 2, kRightW, kButtonH}, text(Text::off, lang), !on);
+        button({it.x, it.y + kBarH + 2, it.w / 2 - 1, kButtonH}, text(Text::on, lang), on);
+        button({it.x + it.w / 2, it.y + kBarH + 2, it.w - it.w / 2, kButtonH}, text(Text::off, lang), !on);
     }
     const formats::A4Fmt fmt = one_window(size_.w, content_h_, std::move(records));
     const ui::FmtFonts& fonts = desk.resources().fonts;
@@ -370,15 +456,19 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
             off.box(x + w + 6, it.y + 13, kRight, it.y + 13, ui::colour::grey);
             continue;
         }
-        if (r.kind == RowKind::number && fonts.asc16l != nullptr) {
-            const std::int32_t off_x = ui::FmtRenderer::centred_text_offset(kRowW, r.value.size());
-            ui::draw_text16(off, *fonts.asc16l, r.value, kLeft + off_x + 1, it.y + kBarH + 2 + 3, ui::colour::black);
+        if (const std::string caption = to_small_text(r.label);
+            fonts.asc08s != nullptr && rule_heading(caption, badge_of(r)).small) {
+            const RuleHeading h = rule_heading(caption, badge_of(r));
+            ui::draw_text8(off, *fonts.asc08s, caption, it.x + h.x, it.y + 3, ui::colour::black);
         }
-        if (rule_acts_at_new_game_only(r.id) && r.kind != RowKind::number && fonts.asc08s != nullptr) {
-            const std::string badge = to_small_text(text(Text::rule_new_game_only, lang));
-            const std::int32_t w = badge_width(badge);
-            const std::int32_t x = kRight - 1 - w;
-            off.box(x, it.y + 1, kRight - 2, it.y + kBarH - 2, kBadgeFill);
+        if (r.kind == RowKind::number && fonts.asc16l != nullptr) {
+            const std::int32_t off_x = ui::FmtRenderer::centred_text_offset(it.w, r.value.size());
+            ui::draw_text16(off, *fonts.asc16l, r.value, it.x + off_x + 1, it.y + kBarH + 2 + 3, ui::colour::black);
+        }
+        if (!badge_of(r).empty() && fonts.asc08s != nullptr) {
+            const std::int32_t right = it.x + it.w - 1;
+            const std::int32_t x = right - 1 - badge_width(badge);
+            off.box(x, it.y + 1, right - 2, it.y + kBarH - 2, kBadgeFill);
             draw_cycle(off, x + 3, it.y + 3, kBadgeInk);
             ui::draw_text8(off, *fonts.asc08s, badge, x + 3 + kBadgeIcon, it.y + 3, kBadgeInk);
         }
@@ -387,7 +477,7 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
 
 ui::HitTable RuleWindow::draw(ui::Desktop& desk, const ui::FmtDrawOptions& options, render::Point at) {
     layout();
-    view_h_ = size_.h - kChrome;
+    view_h_ = size_.h - chrome();
     scrolls_ = content_h_ - 2 * kSkip > view_h_;
     offset_ = std::clamp(offset_, 0, max_offset());
     ui::Canvas& c = desk.canvas();

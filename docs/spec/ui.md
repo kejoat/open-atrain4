@@ -2178,7 +2178,7 @@ by 48..80 px.
 
 **Positions** *(verified: captures `system/05`, `07`, `08`, `09`)*: Spieltakt (240 x 64), Pause Prog. (200 x 120) and
 Beenden (192 x 64) at x 240, y by item (section 5 step 3: 144, 160, 176; with the remake's rows by the item's own
-row); the System menu stays drawn under them and takes the input again when they close (section 5 step 3). **Optionen (408 x 200) is at x 136, y 96**, not at x 240 (the capture shows
+row); the System menu stays drawn under them and takes the input again when they close (section 5 step 3). **Optionen (408 x 200) is at x 136, y 96** in Classic (Modern: centred, below), not at x 240 (the capture shows
 136 / 96 at Classic; the y is the item's rule). Chosen buttons are filled **0xCB** (green) with white text 0xBF
 (PLT1 bank 3: 65, 130, 81), the others are the grey `B` buttons.
 
@@ -2190,43 +2190,49 @@ session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column) *(verified 2026-12-07, issue #96: a headless `--classic` shot of the remake equals capture
 `system/05` in every pixel of the window except 6 that the capture's mouse pointer covers at x 325..328, y 96..97)*.
-Outside Classic the original's section captions (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE, NACHRICHT, TAG/NACHT) are
-centred in their bars like the remake's *(issue #96)*. It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
-of the program leaves the Classic canvas. Outside Classic the content continues: **the volumes under MUSIK** *(issue #97)*: right below OHNE (y 193) and as
-wide as the MUSIK block (x 8, 256 wide), two sections 41 apart, each a heading bar `D` with the centred caption
-MUSIK-LAUTSTÄRKE / EFFEKTE (MUSIC VOLUME / EFFECTS) and a slider like Spieltakt's: a `-` arrow `B` (x 8, 24 x 17), 51
-cells of 3 x 17 at x 35 + 4 c (y 208 / 249; grey 0x0B, the chosen one black 0xBB, **0xCC at volume 0** = off, like
-Spieltakt's stopped cell), ticks below at rows + 19 .. + 20 (+ 21 for every fifth cell) and a `+` arrow (x 240).
-Cell c sets volume 2 c (`Settings::music_volume` / `effects_volume` 0..100; 18.3); the cells are grids (kinds 10 and
-61, ids 0x100 + c and 0x133 + c) reported also while the button is held, so a drag sets them; the arrows (ids 1015 /
-1016 music - / +, 1017 / 1018 effects) step one cell, the **mouse wheel over a slider** one cell per notch, the keys
-`-` / `+` (music) and `,` / `.` (effects) 10. Then **a rule (y 279)** and the remake's sections, and the **whole
-content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: eleven on/off sections in rows of two
-columns of 194 (x 8 and 206, so both end at the original block's right edge x 399; #96; buttons 96 and 97 wide),
-37 apart from y 288, in this order: language, smooth / edge / wheel / drag scrolling,
-BAUVORSCHAU / BUILD PREVIEW (P2), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8), RECHTSKLICK MENÜ ZU /
-R-CLICK CLOSES MENU (section 9), VIDEOS / VIDEOS (the CD's MUX videos: intro, win / lose video, every other NETMUX
-clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title screen stays as if the
-player had skipped the video; Classic plays them whatever is stored; the city-entry clip ENTERING.MUX is the last video
-of the start list, so the switch covers it), NEWS-CLIPS / NEWS ANIMATIONS (until #98 NACHRICHTENFILME; the original's
-`/NV` as a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays them)
-and BESSERE MENÜS / BETTER MENUS (16.1, issue #114; on by default, off with the Classic canvas). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on
-the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is a fix on the Patches page since #100; the
-full edge areas (section 1, #99) and the title edge fill (section 5, #102) are always on in Modern. The content is
-408 x (last row's bar + 33 + 11) = 480 rows. Ids: section k at 1019 + 2 k (left) and + 1 (right), whatever is
-scrolled; a new section appended to the list gets the next ids and simply appears at the end. **Size and place**
-*(decided by Claude)*: the window keeps x 136 and the item's y, at least **364 rows** (it fits the 640 x 480 screen
-below the menu row, y 96 + 364 = 460); on a taller canvas it grows down to the bottom bar (canvas height - 32 - y) and
-at most to the whole content; a window that would still reach below the dialog area moves up just enough to fit. When
-the content does not fit, the window is **428 wide**: the scroll column (the look of the list windows' column, 5.4:
-`C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb of size window / content)
-runs at x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel anywhere else over the window** does
-the same (one stop per notch). The steps stop at content rows 0, 48, 96, 144 (the original's section rows land at
-y 9), 184 (the volumes), 279 + 37 r (remake row r at y 9) and the end (content - height, the last remake row at the
-bottom); a stop within 12 rows of the end is dropped. The content is drawn off screen and the visible rows are copied
-inside the window's frame; hit boxes move with it and are cut to the visible rows (a slider takes clicks only when it
-is wholly in view). When everything fits (a canvas of at least y + 480 + 32 rows) there is no scroll column and the
-window is 408 wide.**There is no Classic row** *(#92, owner rule "Classic
+It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart of the program leaves
+the Classic canvas. **Modern layout** *(issue #147, owner review 2026-12-07; code `windows/options.cpp`, the records
+from `options_modern_records()` in `app/windows/options_layout.hpp`)*: the window is **centred on the screen** (the
+dialog area's centre = the canvas's centre, every resolution and aspect ratio) and ordered by use, most used on top.
+The original's records keep their hit ids and move as blocks: **left column** (x 8, 256 wide) MUSIK (bar y 9, the five
+buttons 18 rows below it as in the original), then **the volumes** *(issue #97)*: two sections 48 apart from y 153, each a
+heading bar `D` with the centred caption MUSIK-LAUTSTÄRKE / EFFEKTE (MUSIC VOLUME / EFFECTS) and a slider like
+Spieltakt's: a `-` arrow `B` (x 8, 24 x 17), 51 cells of 3 x 17 at x 35 + 4 c (y 168 / 216; grey 0x0B, the chosen one
+black 0xBB, **0xCC at volume 0** = off, like Spieltakt's stopped cell), ticks below at rows + 19 .. + 20 (+ 21 for every
+fifth cell) and a `+` arrow (x 240). Cell c sets volume 2 c (`Settings::music_volume` / `effects_volume` 0..100; 18.3);
+the cells are grids (kinds 10 and 61, ids 0x100 + c and 0x133 + c) reported also while the button is held, so a drag
+sets them; the arrows (ids 1015 / 1016 music - / +, 1017 / 1018 effects) step one cell, the **mouse wheel over a slider**
+one cell per notch, the keys `-` / `+` (music) and `,` / `.` (effects) 10. The **right column** (x 272, 128 wide, the
+original's sections 48 apart, buttons 63 + 64 wide 18 rows below the bar) next to them: ZEITANZEIGE (y 9; its two
+buttons narrowed from 127 / 128 to 63 / 64, 24 ST. left), RASTER (57), SYMBOLLEISTE (105), TAG/NACHT (153) and
+SPRACHE / LANGUAGE (201, DEUTSCH / ENGLISH), so the room right of the volume sliders holds TAG/NACHT and SPRACHE. **No
+divider** follows: from y 249 the remaining options in **rows of two columns of 194** (x 8 and 206, both ending at the
+original block's right edge x 399; buttons 96 and 97 wide, 15 rows below the bar), 37 apart, in this order: NACHRICHT
+(the original's, ids 1011 / 1012), BAUVORSCHAU / BUILD PREVIEW (P2), MAUSRAD (ZOOM / SCROLLEN), NACHRICHT 1 KLICK / ONE
+CLICK MESSAGES (section 3 step 8), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BESSERE MENÜS / BETTER
+MENUS (16.1, issue #114; on by default, off with the Classic canvas), WEICHES SCROLLEN, RANDSCROLLEN,
+ZIEHEN (MITTL. TASTE), VIDEOS / VIDEOS (the CD's MUX videos: intro, win / lose video, every other NETMUX clip;
+`Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title screen stays as if the player
+had skipped the video; Classic plays them whatever is stored; the city-entry clip ENTERING.MUX is the last video of the
+start list, so the switch covers it), NEWS-CLIPS / NEWS ANIMATIONS (until #98 NACHRICHTENFILME; the original's `/NV` as
+a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays them). Every
+section caption is centred in its bar (#96). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE,
+ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is
+a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
+are always on in Modern. The content is 408 x 478 rows (the last row's buttons end 11 rows above the bottom). Ids:
+remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
+scrolling, build preview, one-click messages, right click, videos, news animations, better menus (the ids do not follow the place).
+**Size** *(decided by Claude)*: the whole content when the canvas has room for it with 16 rows above and below (every
+canvas of 510 rows or more; a 640 x 480 screen scrolls); else as tall as that room and **428 wide** with the scroll column
+(the look of the list windows' column, 5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with
+the white thumb of size window / content) at x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel
+anywhere else over the window** does the same (one stop per notch: every section bar row lands at y 9, then the end; a
+stop within 12 rows of the end is dropped). The content is drawn off screen and the visible rows are copied inside the
+window's frame; hit boxes move with it and are cut to the visible rows (a slider takes clicks only when it is wholly in
+view). The layout tests (`tests/app/app_test.cpp`, "Optionen layout") check that no boxes overlap, every box is inside
+x 8..399, every caption fits its bar with the composed umlaut dots (2 rows above the 8-pixel text, #146) inside it,
+every button label fits its button, and that the window is centred on 4:3, 16:9 and 21:9 screens.
+**There is no Classic row** *(#92, owner rule "Classic
 is chosen per launch and always identical to the original")*: Classic is KLASSISCH on the title (restarts with
 vanilla rules, no mods) or `--classic`; a running Modern session cannot switch to it mid-game (that would keep its rules
 and mods), it ends through Beenden > HAUPTMENÜ first. A Classic run turns the build preview, the title edge fill (always on in Modern) and the
@@ -2398,14 +2404,21 @@ whose rule options the pages only show; a Classic run lists none.
 centred, as tall as the content needs within the canvas less 16 rows above and below (at least 340): the page title
 (PATCHES / SPIELREGELN, ASC16L, centred) over a rule, then the scroll area, then, outside it, the legend and the
 buttons. In the scroll area each group's name stands centred between two rules (ASC16L); each rule is one Optionen
-section: a white heading bar `D` 392 wide (x 8..399) with its name centred in ASC08L, below it EIN / AUS (`B`, 195 + 196
-wide, 1 row apart) with the chosen one green (0xCB) and white text, 37 rows apart; a number shows its value centred in
-a white field `E` of the full width instead (typed digits with `_`). A rule that **acts only while a new game is set
+section, **in two columns** *(issue #147)* of 194 (x 8 and 206, like Optionen's rows of two): a white heading bar `D`
+with its name centred in ASC08L, or in the small ASC08S when it does not fit the bar (next to the badge), so no name is
+ever clipped (`rule_heading()`), below it EIN / AUS (`B`, 96 + 97 wide, 1 row apart) with the chosen one green (0xCB)
+and white text; the rules fill the cells left to right, 37 rows apart, a group heading starts a new row. A number
+shows its value centred in a white field `E` of the cell's width instead (typed digits with `_`); a switch with a
+number starts a row and its number takes the cell right of it, which stays free while the switch is off, so a click
+never moves the rules below. A rule that **acts only while a new game is set
 up** carries a badge inside the right end of its heading bar: a black box with a white circular arrow (7 x 7, drawn,
 the fonts have no ⟳) and NEUES SPIEL / NEW GAME (ASC08S). Per the code only `tweak.start_capital` qualifies (read by
 `economy::start_new_game` alone); every other option acts whenever a game runs with it, the remake extras at once.
 The scroll column is Optionen's (x 407, ids 1100 / 1101), one stop per item; the wheel scrolls one stop per notch,
-`+` / `-` three. **Legend** (7 lines of ASC08S under a rule): the description of the rule under the mouse (its name,
+`+` / `-` three. **Legend** (ASC08S under a rule, 10 rows per line so the composed umlaut dots (#146) never touch the
+line above; as many lines as the longest description of any rule in German or English needs, plus the clamp note of a
+value field: `RuleWindow::legend_capacity()`, a test hovers every rule of both pages in both languages and requires
+no cut line): the description of the rule under the mouse (its name,
 then the ORIGINAL / FIX or TWEAK paragraphs of `rule_page.cpp`); a click on a rule's heading **pins** it (the legend
 keeps it when the mouse leaves; a second click releases it), as does `I` for the rule chosen with `N` / `B`. With
 nothing under the mouse or pinned it shows the page hint (GILT FÜR DAS NÄCHSTE NEUE SPIEL / NUR ANZEIGE: BEI

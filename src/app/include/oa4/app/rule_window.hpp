@@ -1,11 +1,13 @@
 #pragma once
 // The Patches and Spielregeln pages (issue #103, docs/spec/ui.md 17.5) in the look of the in-game Optionen window
-// (window 93, ui.md 17): per rule a white heading bar with its name, below it EIN / AUS splitting the row's full width
-// (the chosen one green, white text) or the white value field of a number. Rules that act only while a new game is
-// set up carry a "NEUES SPIEL" badge inside their heading bar. The rows scroll with one scroll column; below them,
-// outside the scroll area, a legend in the small font shows the description of the rule under the mouse (or of the
-// pinned one: a click on its heading pins it, a second click releases it), then ALLES AUS / ALLES EIN / OK. The model
-// is a RulePage; this class only lays out, draws and routes the events. The window draws itself (frame included).
+// (window 93, ui.md 17): the rules in two columns (issue #147), per rule a white heading bar with its name (the large
+// label font, or the small one when the name does not fit), below it EIN / AUS splitting the column (the chosen one
+// green, white text) or the white value field of a number, which stands in the cell right of its switch. Rules that
+// act only while a new game is set up carry a "NEUES SPIEL" badge inside their heading bar. The rows scroll with one
+// scroll column; below them, outside the scroll area, a legend in the small font, as tall as the longest description
+// needs, shows the description of the rule under the mouse (or of the pinned one: a click on its heading pins it, a
+// second click releases it), then ALLES AUS / ALLES EIN / OK. The model is a RulePage; this class only lays out, draws
+// and routes the events. The window draws itself (frame included).
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -23,6 +25,17 @@ namespace oa4::app {
 // loaded (issue #103, from the code: tweak.start_capital in economy::start_new_game; every other option acts whenever
 // a game runs with it, the remake extras at once).
 [[nodiscard]] bool rule_acts_at_new_game_only(std::string_view id) noexcept;
+
+// Where a rule's name stands in its heading bar (bar relative): the large label font ASC08L when it fits the room left
+// of the badge, else the small ASC08S; `width` <= `room` means it fits without clipping.
+struct RuleHeading {
+    bool small = false;
+    std::int32_t x = 0;
+    std::int32_t width = 0;
+    std::int32_t room = 0;
+};
+// `caption` and `badge` in the game's small-text encoding (to_small_text); an empty badge = none.
+[[nodiscard]] RuleHeading rule_heading(std::string_view caption, std::string_view badge);
 
 class RuleWindow {
 public:
@@ -46,8 +59,13 @@ public:
     // `page` must outlive the window.
     explicit RuleWindow(RulePage& page);
 
+    // Lines of the legend: the longest description of any rule in German or English (plus the clamp note of a value
+    // field) or the hints shown with nothing under the mouse, whichever is more.
+    [[nodiscard]] static std::size_t legend_capacity();
+
     // The window's size on a canvas: 428 wide (the scroll column at x 407, like Optionen), as tall as the content needs
-    // with every number row shown, at most the canvas height less 16 rows above and below, at least 340 rows.
+    // (the cells of hidden number rows are kept free), at most the canvas height less 16 rows above and below, at least
+    // 340 rows.
     [[nodiscard]] render::Size size(render::Size canvas) const;
     // size() for the canvas, kept for draw() and the layout queries.
     render::Size fit(render::Size canvas);
@@ -81,7 +99,9 @@ public:
 
 private:
     struct Item {
+        std::int32_t x = 0;  // window column of the item's left edge
         std::int32_t y = 0;  // content row of the item's top
+        std::int32_t w = 0;
         std::int32_t h = 0;
         bool heading = false;  // a group heading (no rule)
     };
@@ -93,6 +113,7 @@ private:
     void show_row(int row);  // scrolls so that row `row` is fully visible
     [[nodiscard]] int row_of(std::int32_t id) const noexcept;
     [[nodiscard]] std::vector<std::string> describe(int row) const;
+    [[nodiscard]] std::int32_t chrome() const noexcept;  // rows of the window outside the scroll area
     void draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& options);
 
     RulePage* page_;

@@ -33,6 +33,7 @@
 #include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/app/windows/map_panel.hpp"
+#include "oa4/app/windows/options_layout.hpp"
 #include "oa4/content/vfs.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
@@ -2304,12 +2305,14 @@ TEST_CASE("rule pages: the look of Optionen, EIN / AUS, ALLES EIN / AUS, new gam
     CHECK(fb.at({win.x, win.y}) == ui::colour::black);
     CHECK(fb.at({win.x + 1, win.y + 1}) == ui::colour::dark);
     // A rule: the white heading bar with a grey outline, below it EIN (grey) and AUS (green: the rule is off) splitting
-    // the row's full width.
+    // its column (two columns of 194, #147).
     const app::RuleWindow::RowBoxes b = a.rule_window()->row_boxes(rule_row(a, "fix.economy.saturating_cash"));
     CHECK(fb.at({win.x + b.heading.x, win.y + b.heading.y}) == ui::colour::grey);
     CHECK(fb.at({win.x + b.heading.x + 2, win.y + b.heading.y + 1}) == ui::colour::white);
-    CHECK(b.heading.w == 392);
-    CHECK(b.left.w + b.right.w + 1 == 392);
+    CHECK(b.heading.w == 194);
+    CHECK(b.left.w + b.right.w + 1 == 194);
+    CHECK(b.heading.x == 8);  // the first rule of a group starts the left column, the next one is right of it
+    CHECK(a.rule_window()->row_boxes(rule_row(a, "fix.economy.stop_upkeep_size")).heading.x == 206);
     CHECK(fb.at({win.x + b.left.x + 2, win.y + b.left.y + 2}) == ui::colour::grey);
     CHECK(fb.at({win.x + b.right.x + 2, win.y + b.right.y + 2}) == 0xCB);
     const render::Rect all_on = a.rule_window()->button_box(app::RuleWindow::kAllOn);
@@ -2438,6 +2441,99 @@ TEST_CASE("rule pages: only the start capital acts at a new game only and carrie
     a.frame(0);
     CHECK(a.rule_window()->legend()[0].ends_with(
         app::to_small_text(app::text(app::Text::rule_new_game_only, a.language()))));
+}
+
+TEST_CASE("rule pages layout: two columns without overlaps, every heading fits its bar, the legend every text (#147)",
+          "[app][rules][ui]") {
+    using app::RuleWindow;
+    const std::array<std::string_view, 4> extras{app::kExtraAutoConnect, app::kExtraProjectMap, app::kExtraBuildOver,
+                                                 app::kExtraSpBuildOver};
+    for (const app::Language lang : {app::Language::de, app::Language::en}) {
+        CAPTURE(app::language_code(lang));
+        // Every name fits its 194-wide bar in one of the two label fonts, next to the badge where there is one.
+        const std::string badge = app::to_small_text(app::text(app::Text::rule_new_game_only, lang));
+        std::vector<std::string_view> ids(extras.begin(), extras.end());
+        for (const sim::OptionInfo& o : sim::option_catalogue()) {
+            ids.push_back(o.id);
+        }
+        for (const std::string_view id : ids) {
+            CAPTURE(id);
+            const std::string caption = app::to_small_text(app::rule_option_label(id, lang));
+            REQUIRE_FALSE(caption.empty());
+            const sim::OptionInfo* info = sim::find_option(id);
+            const bool badged = app::rule_acts_at_new_game_only(id) && (info == nullptr || info->is_switch());
+            const app::RuleHeading h = app::rule_heading(caption, badged ? std::string_view{badge} : "");
+            CHECK(h.width <= h.room);
+            CHECK(h.x >= 4);
+            CHECK(h.x + h.width <= 4 + h.room);
+        }
+        for (const app::RuleMode mode : {app::RuleMode::fixes, app::RuleMode::tweaks}) {
+            CAPTURE(mode == app::RuleMode::fixes);
+            // Every switch on, so every number row is shown too.
+            sim::RuleOptions opts;
+            for (const sim::OptionInfo& o : sim::option_catalogue()) {
+                if (o.is_switch()) {
+                    sim::set_option(opts, o.id, true);
+                }
+            }
+            app::Extras ex;
+            app::RulePage page(opts, lang, false, mode, nullptr, &ex);
+            RuleWindow w(page);
+            const render::Size size = w.fit({640, 4000});  // tall enough to show every row at once
+            CHECK(size.w == 428);
+            REQUIRE_FALSE(w.scrolls());
+            std::vector<render::Rect> boxes;
+            for (std::size_t i = 0; i < w.rows().size(); ++i) {
+                if (w.rows()[i].kind == app::RowKind::heading) {
+                    continue;
+                }
+                CAPTURE(w.rows()[i].id);
+                const RuleWindow::RowBoxes b = w.row_boxes(i);
+                for (const render::Rect r : {b.heading, b.left, b.right}) {
+                    if (r.w == 0) {
+                        continue;
+                    }
+                    CHECK(r.x >= 8);
+                    CHECK(r.x + r.w <= 400);
+                    CHECK(r.h > 0);
+                    for (const render::Rect& q : boxes) {
+                        CHECK_FALSE((r.x < q.x + q.w && q.x < r.x + r.w && r.y < q.y + q.h && q.y < r.y + r.h));
+                    }
+                    boxes.push_back(r);
+                }
+                CHECK(b.heading.w == 194);
+                // The legend shows the whole description: no line cut off, nothing beyond its lines.
+                w.hover(RuleWindow::kRowFirst + 3 * static_cast<std::int32_t>(i));
+                const std::vector<std::string> legend = w.legend();
+                CHECK(legend.size() <= RuleWindow::legend_capacity());
+                for (const std::string& line : legend) {
+                    CHECK(line.size() <= 64);
+                    CHECK_FALSE(line.ends_with("..."));
+                }
+            }
+            w.hover(0);
+            CHECK(w.legend().size() <= RuleWindow::legend_capacity());
+            CHECK_FALSE(w.legend().back().ends_with("..."));
+        }
+    }
+    // A switch with a number keeps the number's cell free while it is off, so the rules below do not move.
+    sim::RuleOptions opts;
+    app::RulePage page(opts, app::Language::de, false, app::RuleMode::tweaks);
+    const auto heading_y = [&](std::string_view id) {
+        RuleWindow w(page);
+        w.fit({640, 4000});
+        for (std::size_t i = 0; i < w.rows().size(); ++i) {
+            if (w.rows()[i].id == id) {
+                return w.row_boxes(i).heading.y;
+            }
+        }
+        return -1;
+    };
+    const std::int32_t off = heading_y("tweak.higher_loan_limit");
+    sim::set_option(opts, "tweak.start_capital", true);
+    sim::set_option(opts, "tweak.monthly_payment", true);
+    CHECK(heading_y("tweak.higher_loan_limit") == off);
+    CHECK(off > 0);
 }
 TEST_CASE("rule pages: the rule-changing extras are on the tweaks page, also in a running game (#101)",
           "[app][rules][settings]") {
@@ -2754,8 +2850,18 @@ TEST_CASE("Neues Spiel list: more than ten maps grow the window outside Classic;
 
 namespace {
 
-// The remake part of Optionen outside Classic (ui.md 17) on a 640 x 480 canvas: on/off sections in rows of two from
-// content row kOptExtrasY, 37 apart; scrolled to the end the window shows the content's last rows.
+// Optionen outside Classic (ui.md 17, #147): centred on the screen, 408 x 441 without a scroll column on every canvas
+// of 480 rows or more. Buttons are found by their hit id in the Modern layout (options_layout.hpp).
+constexpr std::int32_t kOptW = app::kOptionsWidth;
+constexpr std::int32_t kOptH = app::kOptionsContentHeight;
+// Original ids (economy.md 13.1) and the remake sections' (1019 + 2 k left, + 1 right).
+constexpr std::uint16_t kOpt12h = 1000;
+constexpr std::uint16_t kOpt24h = 1001;
+constexpr std::uint16_t kOptOhne = 1002;
+constexpr std::uint16_t kOptSpring = 1003;
+constexpr std::uint16_t kOptQuickOn = 1010;
+constexpr std::uint16_t kOptMessagesOff = 1011;
+constexpr std::uint16_t kOptMessagesOn = 1012;
 enum OptSection : int {
     kOptLanguage,
     kOptSmooth,
@@ -2769,26 +2875,38 @@ enum OptSection : int {
     kOptNews,
     kOptCount,
 };
-constexpr std::int32_t kOptExtrasY = 288;  // below the volume sliders under MUSIK (#97)
-constexpr std::int32_t kOptContent = kOptExtrasY + 37 * ((kOptCount + 1) / 2 - 1) + 33 + 11;
-// The volume sliders (#97): cell c at x kOptCellX + 4 c, 3 x 17.
+constexpr std::uint16_t opt_section(int k, bool left) {
+    return static_cast<std::uint16_t>(1019 + 2 * k + (left ? 0 : 1));
+}
+// The volume sliders (#97): cell c at x kOptCellX + 4 c, 3 x 17, below the bars at y 153 and 201.
 constexpr std::int32_t kOptCellX = 35;
-constexpr std::int32_t kOptMusicCellsY = 208;
-constexpr std::int32_t kOptEffectsCellsY = 249;
-// The content row at the window's top when scrolled to the end: the window reaches down to the bottom bar (32 rows),
-// at least 364 rows.
-constexpr std::int32_t opt_end(std::int32_t window_y) {
-    return kOptContent - std::clamp(480 - 32 - window_y, 364, kOptContent);
+constexpr std::int32_t kOptMusicCellsY = app::kOptionsVolumeY + 15;
+constexpr std::int32_t kOptEffectsCellsY = app::kOptionsVolumeY + app::kOptionsVolumePitch + 15;
+
+// The window's top-left on a canvas: centred.
+render::Point opt_origin(render::Size canvas) {
+    return {(canvas.w - kOptW) / 2, (canvas.h - kOptH) / 2};
 }
 
-// Window-relative point on the left (on) or right (off) button of section k with the content scrolled by `offset`.
-render::Point opt_button(int k, bool left, std::int32_t offset) {
-    return {8 + (k % 2) * 198 + (left ? 0 : 97) + 20, kOptExtrasY + 37 * (k / 2) + 15 + 5 - offset};
+render::Rect opt_box(std::uint16_t id, app::Language lang = app::Language::de) {
+    return app::options_button_box(app::options_modern_records(app::options_builtin_records(), lang), id);
+}
+
+// A screen point inside button `id` of the window at `o`.
+render::Point opt_at(render::Point o, std::uint16_t id) {
+    const render::Rect b = opt_box(id);
+    return {o.x + b.x + std::min(20, b.w / 2), o.y + b.y + 5};
+}
+
+// True when button `id` is painted green (the chosen one).
+bool opt_chosen(const render::Framebuffer8& fb, render::Point o, std::uint16_t id) {
+    const render::Rect b = opt_box(id);
+    return fb.at({o.x + b.x + 2, o.y + b.y + 2}) == 0xCB;
 }
 
 }  // namespace
 
-TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake extras, chosen = green",
+TEST_CASE("Optionen: centred, ordered by use, every original and remake button at its place, chosen = green",
           "[app][options][ui]") {
     Fixture fx;
     app::Settings settings;
@@ -2800,104 +2918,74 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    // Capture: x 136, y of the menu item rule. The whole content (586 rows) does not fit the 640 x 480 screen, so the
-    // window is 364 rows (it stays at the original's place) with the scroll column: 428 x 364.
-    const render::Point o{136, ui::system_menu_slot_position(2).y};
-    REQUIRE(o.y + 364 <= 480);
+    // Centred on the 640 x 480 screen (#147); the whole content fits (448 rows of room), so no scroll column.
+    const render::Point o = opt_origin({640, 480});
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x + 3, o.y + 3}) == ui::colour::light_grey);
-    CHECK(fb.at({o.x + 427, o.y + 363}) == ui::colour::black);  // 428 x 364 with the scroll column
-    // Section bar (`D`): grey outline, white inside.
+    CHECK(fb.at({o.x + kOptW - 1, o.y + kOptH - 1}) == ui::colour::black);
+    CHECK(fb.at({o.x + kOptW, o.y + 100}) != ui::colour::black);
+    // MUSIK first, top left (bar at y 9: grey outline, white inside); ZEITANZEIGE tops the right column.
     CHECK(fb.at({o.x + 8, o.y + 9}) == ui::colour::grey);
     CHECK(fb.at({o.x + 9, o.y + 10}) == ui::colour::white);
-    CHECK(fb.at({o.x + 272 + 2, o.y + 123 + 2}) == 0xCB);  // NACHRICHT: EIN chosen (green)
-    CHECK(fb.at({o.x + 336 + 2, o.y + 123 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 75 + 2}) == 0xCB);  // MUSIK: the first season (the shipped value)
-    CHECK(fb.at({o.x + 136 + 2, o.y + 75 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 27 + 2}) == 0xCB);  // 24 ST. chosen (the 12-hour clock is off)
-    CHECK(fb.at({o.x + 136 + 2, o.y + 27 + 2}) == ui::colour::grey);
-    // The rule between the original's options and the remake's.
-    CHECK(fb.at({o.x + 8, o.y + 200}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 300, o.y + 199}) == ui::colour::light_grey);
-    // Remake sections below the volume sliders (two columns at x 8 and 206, #96): language Deutsch chosen = left
-    // button, smooth scrolling off = right.
-    const auto at = [&o](int k, bool left, std::int32_t offset) {
-        const render::Point p = opt_button(k, left, offset);
-        return render::Point{o.x + p.x, o.y + p.y};
-    };
-    const auto chosen = [&](int k, bool left, std::int32_t offset) {
-        const render::Point p = at(k, left, offset);
-        return fb.at({p.x - 18, p.y - 3}) == 0xCB;
-    };
-    CHECK(chosen(kOptLanguage, true, 0));
-    CHECK_FALSE(chosen(kOptLanguage, false, 0));
-    CHECK_FALSE(chosen(kOptSmooth, true, 0));
-    CHECK(chosen(kOptSmooth, false, 0));
-    // The scroll column along the full height (x 407, y 9..354): arrow boxes, the white thumb at the top of the track.
-    CHECK(fb.at({o.x + 407 + 6, o.y + 9 + 1}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 407 + 6, o.y + 338 + 1}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 407 + 6, o.y + 30 + 5}) == ui::colour::white);
-    CHECK(fb.at({o.x + 407 + 6, o.y + 333 - 2}) != ui::colour::white);
+    CHECK(opt_box(kOptSpring).y == 27);
+    CHECK(opt_box(kOpt24h).x == 272);
+    CHECK(opt_box(kOpt24h).y == 27);
+    CHECK(opt_chosen(fb, o, kOptMessagesOn));  // NACHRICHT: EIN chosen (green)
+    CHECK_FALSE(opt_chosen(fb, o, kOptMessagesOff));
+    CHECK(opt_chosen(fb, o, kOptSpring));  // MUSIK: the first season (the shipped value)
+    CHECK(opt_chosen(fb, o, kOpt24h));     // 24 ST. chosen (the 12-hour clock is off)
+    CHECK_FALSE(opt_chosen(fb, o, kOpt12h));
+    // No divider any more between the top block and the rows of two (#147).
+    for (const std::int32_t x : {20, 150, 300, 390}) {
+        CHECK(fb.at({o.x + x, o.y + 244}) == ui::colour::light_grey);
+    }
+    // Remake sections: language Deutsch chosen = left button, smooth scrolling off = right.
+    CHECK(opt_chosen(fb, o, opt_section(kOptLanguage, true)));
+    CHECK_FALSE(opt_chosen(fb, o, opt_section(kOptLanguage, false)));
+    CHECK(opt_chosen(fb, o, opt_section(kOptSmooth, false)));
+    CHECK(opt_chosen(fb, o, opt_section(kOptGhost, true)));  // BAUVORSCHAU EIN (on by default)
 
-    click(a, {o.x + 336 + 20, o.y + 123 + 5});  // NACHRICHT AUS
+    click(a, opt_at(o, kOptMessagesOff));
     CHECK_FALSE(a.settings().messages);
-    click(a, {o.x + 136 + 20, o.y + 27 + 5});  // 12 ST. (id 1000)
+    click(a, opt_at(o, kOpt12h));
     CHECK(a.settings().hour12);
-    CHECK(fb.at({o.x + 136 + 2, o.y + 27 + 2}) == 0xCB);
-    click(a, at(kOptLanguage, false, 0));  // language: English
+    CHECK(opt_chosen(fb, o, kOpt12h));
+    click(a, opt_at(o, opt_section(kOptLanguage, false)));  // language: English
     CHECK(a.language() == app::Language::en);
-    click(a, at(kOptSmooth, true, 0));
+    click(a, opt_at(o, opt_section(kOptSmooth, true)));
     CHECK(a.settings().extras.smooth_scrolling);
-
-    // The arrow at the bottom of the column moves the whole content one stop down (48 rows): the original's part
-    // moves up with the remake rows (NACHRICHT AUS at y 123 - 48).
-    click(a, {o.x + 407 + 5, o.y + 334 + 10});
-    a.input().mouse_move({620, 470});
-    a.frame(0);
-    CHECK(fb.at({o.x + 336 + 2, o.y + 123 - 48 + 2}) == 0xCB);  // NACHRICHT AUS chosen
-    CHECK(chosen(kOptSmooth, true, 48));
-    CHECK(chosen(kOptGhost, true, 48));  // BAUVORSCHAU EIN (on by default)
-    click(a, at(kOptGhost, false, 48));  // BAUVORSCHAU AUS
+    click(a, opt_at(o, opt_section(kOptGhost, false)));
     CHECK_FALSE(a.settings().extras.ghost_preview);
-    click(a, at(kOptDrag, true, 48));
+    click(a, opt_at(o, opt_section(kOptDrag, true)));
     CHECK(a.settings().extras.drag_scrolling);
-    // The wheel anywhere over the window scrolls too (here over the original's part); at the end the last remake rows.
-    // The rule-changing extras are on the SPIELREGELN page (#101), the volumes under MUSIK (#97).
-    const std::int32_t end = opt_end(o.y);
-    a.wheel(0, -2, false, {o.x + 300, o.y + 40});
-    a.wheel(0, -5, false, {o.x + 300, o.y + 40});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(chosen(kOptOneClick, true, end));                             // one-click messages on (default)
-    CHECK(chosen(kOptRightClick, true, end));                           // right click closes the sub-menu on
-    CHECK(chosen(kOptVideos, true, end));                               // VIDEOS on (default)
-    CHECK(chosen(kOptNews, true, end));                                 // news animations on (default)
-    CHECK(fb.at({o.x + 407 + 6, o.y + 337 - 2}) == ui::colour::white);  // the thumb at the bottom
-    click(a, at(kOptOneClick, false, end));
+    CHECK(opt_chosen(fb, o, opt_section(kOptOneClick, true)));    // one-click messages on (default)
+    CHECK(opt_chosen(fb, o, opt_section(kOptRightClick, true)));  // right click closes the sub-menu on
+    CHECK(opt_chosen(fb, o, opt_section(kOptVideos, true)));      // VIDEOS on (default)
+    CHECK(opt_chosen(fb, o, opt_section(kOptNews, true)));        // news animations on (default)
+    click(a, opt_at(o, opt_section(kOptOneClick, false)));
     CHECK_FALSE(a.settings().extras.one_click_messages);
-    click(a, at(kOptRightClick, false, end));
+    click(a, opt_at(o, opt_section(kOptRightClick, false)));
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
-    CHECK(a.settings().mux_videos);
-    click(a, at(kOptVideos, false, end));
+    click(a, opt_at(o, opt_section(kOptVideos, false)));
     CHECK_FALSE(a.settings().mux_videos);
-    click(a, at(kOptVideos, true, end));  // and ON again
+    click(a, opt_at(o, opt_section(kOptVideos, true)));  // and ON again
     CHECK(a.settings().mux_videos);
-    click(a, at(kOptNews, false, end));  // news animations OFF: the /NV
+    click(a, opt_at(o, opt_section(kOptNews, false)));  // news animations OFF: the /NV
     CHECK_FALSE(a.settings().news_videos);
     CHECK_FALSE(a.settings().extras.build_over);  // not in Optionen any more (#101)
     CHECK_FALSE(a.settings().extras.auto_connect);
-    a.wheel(0, 5, false, {o.x + 300, o.y + 250});  // back to the top
+    // The wheel does nothing when everything fits: the window does not move.
+    a.wheel(0, -5, false, {o.x + 300, o.y + 40});
+    click(a, opt_at(o, kOptOhne));  // MUSIK: OHNE, the long button below the seasons
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(chosen(kOptLanguage, false, 0));  // English chosen
-    click(a, {o.x + 20, o.y + 160});        // MUSIK: OHNE is the long button below the seasons (y 153..188)
-    a.input().mouse_move({620, 470});
-    a.frame(0);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 153 + 2}) == 0xCB);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 75 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 272 + 2, o.y + 123 + 2}) == ui::colour::grey);  // NACHRICHT: EIN no longer chosen
-    CHECK(fb.at({o.x + 336 + 2, o.y + 123 + 2}) == 0xCB);
+    CHECK(opt_chosen(fb, o, kOptOhne));
+    CHECK_FALSE(opt_chosen(fb, o, kOptSpring));
+    CHECK(opt_chosen(fb, o, kOptMessagesOff));
+    CHECK(opt_chosen(fb, o, opt_section(kOptLanguage, false)));  // English chosen
     // There is no Classic row (#92): Classic is chosen per launch (KLASSISCH / --classic), never from Optionen.
     CHECK_FALSE(a.settings().extras.classic_canvas);
     for (const char ch : {'k', 'K', 'c', 'C'}) {
@@ -2905,10 +2993,76 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
         a.frame(0);
         CHECK_FALSE(a.settings().extras.classic_canvas);
     }
-    click(a, {300, 300}, ui::Button::right);  // Esc / right click closes it, the title shows its menu again
+    click(a, {630, 470}, ui::Button::right);  // Esc / right click closes it, the title shows its menu again
     CHECK_FALSE(a.window_open());
     a.frame(0);
     CHECK(a.menu_open());
+}
+
+TEST_CASE("Optionen layout: no overlaps, inside the window, every caption and label fits its box (#147)",
+          "[app][options][ui]") {
+    const auto width8l = [](const std::string& s) {
+        std::int32_t w = 0;
+        for (const char c : s) {
+            w += c == ' ' ? 4 : 9;
+        }
+        return w;
+    };
+    for (const app::Language lang : {app::Language::de, app::Language::en}) {
+        CAPTURE(app::language_code(lang));
+        const std::vector<formats::FmtRecord> recs = app::options_modern_records(app::options_builtin_records(), lang);
+        std::vector<render::Rect> boxes;
+        for (std::size_t i = 0; i < recs.size(); ++i) {
+            const formats::FmtRecord& r = recs[i];
+            CAPTURE(i, r.type, r.text);
+            if (r.type == 'D' || r.type == 'B' || r.type == 'E') {
+                const render::Rect b{r.numbers[0], r.numbers[1], r.numbers[2], r.numbers[3]};
+                CHECK(b.x >= 8);
+                CHECK(b.x + b.w <= 400);  // the original block's right edge x 399
+                CHECK(b.y >= 9);
+                CHECK(b.y + b.h <= kOptH - 11);
+                boxes.push_back(b);
+                if (r.type == 'B' && !r.text.empty()) {
+                    CHECK(static_cast<std::int32_t>(r.text.size()) * 8 <= b.w - 2);  // ASC16L, advance 8
+                }
+            }
+            if (r.type == '6') {
+                // The caption in the bar before it: inside, the composed umlaut dots (2 rows above, #146) too.
+                REQUIRE(i > 0);
+                const formats::FmtRecord& bar = recs[i - 1];
+                REQUIRE(bar.type == 'D');
+                CHECK(r.numbers[0] >= bar.numbers[0] + 4);
+                CHECK(r.numbers[0] + width8l(r.text) <= bar.numbers[0] + bar.numbers[2] - 4);
+                CHECK(r.numbers[1] - 2 > bar.numbers[1]);
+                CHECK(r.numbers[1] + 8 < bar.numbers[1] + bar.numbers[3]);
+            }
+        }
+        // The slider cells and ticks between the arrows.
+        for (int k = 0; k < 2; ++k) {
+            boxes.push_back({kOptCellX, k == 0 ? kOptMusicCellsY : kOptEffectsCellsY, 4 * 51 - 1, 17 + 5});
+        }
+        for (std::size_t i = 0; i < boxes.size(); ++i) {
+            for (std::size_t j = i + 1; j < boxes.size(); ++j) {
+                const render::Rect& p = boxes[i];
+                const render::Rect& q = boxes[j];
+                const bool overlap = p.x < q.x + q.w && q.x < p.x + p.w && p.y < q.y + q.h && q.y < p.y + p.h;
+                CAPTURE(i, j, p.x, p.y, p.w, p.h, q.x, q.y, q.w, q.h);
+                CHECK_FALSE(overlap);
+            }
+        }
+    }
+    // The most used options on top (owner's order): MUSIK, the volumes, then the right column ZEITANZEIGE, RASTER,
+    // SYMBOLLEISTE, TAG/NACHT, SPRACHE; the rest below them.
+    CHECK(opt_box(kOptSpring).y < kOptMusicCellsY);
+    const std::array<std::uint16_t, 5> right{kOpt24h, 1008, kOptQuickOn, 1014, opt_section(kOptLanguage, true)};
+    for (std::size_t i = 0; i < right.size(); ++i) {
+        CHECK(opt_box(right[i]).x == 272);
+        CHECK(opt_box(right[i]).y == 27 + 48 * static_cast<std::int32_t>(i));
+    }
+    for (int k = kOptSmooth; k < kOptCount; ++k) {
+        CHECK(opt_box(opt_section(k, true)).y > kOptEffectsCellsY + 17);
+    }
+    CHECK(opt_box(kOptMessagesOn).y > kOptEffectsCellsY + 17);
 }
 
 namespace {
@@ -2943,7 +3097,7 @@ TEST_CASE("Optionen: the volume sliders under MUSIK change, play, drag, wheel an
     a.set_canvas({640, 480});
     click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
-    const render::Point o{136, ui::system_menu_slot_position(2).y};
+    const render::Point o = opt_origin({640, 480});
     const auto cell = [&o](bool music, int c) {
         return render::Point{o.x + kOptCellX + 4 * c + 1, o.y + (music ? kOptMusicCellsY : kOptEffectsCellsY) + 8};
     };
@@ -2951,9 +3105,10 @@ TEST_CASE("Optionen: the volume sliders under MUSIK change, play, drag, wheel an
     a.input().mouse_move({620, 470});
     a.frame(0);
     // Under OHNE, as wide as the MUSIK block: the heading bar, then - / the cells / +; 100 = the last cell black.
-    CHECK(fb.at({o.x + 8, o.y + 193}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 9, o.y + 194}) == ui::colour::white);
-    CHECK(fb.at({o.x + 263, o.y + 193}) == ui::colour::grey);
+    const std::int32_t bar = app::kOptionsVolumeY;
+    CHECK(fb.at({o.x + 8, o.y + bar}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 9, o.y + bar + 1}) == ui::colour::white);
+    CHECK(fb.at({o.x + 263, o.y + bar}) == ui::colour::grey);
     CHECK(fb.at(cell(true, 50)) == ui::colour::black);
     CHECK(fb.at(cell(true, 49)) == ui::colour::grey);
     CHECK(fb.at({o.x + 8 + 2, o.y + kOptMusicCellsY + 2}) == ui::colour::grey);  // the - arrow
@@ -2986,7 +3141,7 @@ TEST_CASE("Optionen: the volume sliders under MUSIK change, play, drag, wheel an
     // The wheel over a slider steps it one cell per notch and does not scroll the window.
     a.wheel(0, 3, false, cell(false, 20));
     CHECK(a.settings().effects_volume == 6);
-    CHECK(fb.at({o.x + 8, o.y + 193}) == ui::colour::grey);  // still at the top
+    CHECK(fb.at({o.x + 8, o.y + bar}) == ui::colour::grey);  // still at the top
     // Keys: - / + music, , / . effects, 10 per key; the ends clamp at 0 and 100.
     for (int i = 0; i < 12; ++i) {
         a.input().key({.key = ui::Key::character, .ch = '-'});
@@ -3023,56 +3178,92 @@ TEST_CASE("Optionen: NEWS-CLIPS switches the news animations and is saved (the /
     a.set_canvas({640, 480});
     click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
-    const render::Point o{136, ui::system_menu_slot_position(2).y};
-    a.wheel(0, -5, false, {o.x + 300, o.y + 250});  // the end (away from the volume sliders)
+    const render::Point o = opt_origin({640, 480});
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    const std::int32_t end = opt_end(o.y);
-    const render::Point on = opt_button(kOptNews, true, end);
-    const render::Point off = opt_button(kOptNews, false, end);
-    CHECK(fb.at({o.x + on.x - 18, o.y + on.y - 3}) == 0xCB);  // EIN: the original's default
-    click(a, {o.x + off.x, o.y + off.y});                     // AUS
+    const std::uint16_t on = opt_section(kOptNews, true);
+    const std::uint16_t off = opt_section(kOptNews, false);
+    CHECK(opt_chosen(fb, o, on));  // EIN: the original's default
+    click(a, opt_at(o, off));      // AUS
     CHECK_FALSE(a.settings().news_videos);
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + off.x - 18, o.y + off.y - 3}) == 0xCB);
-    CHECK(fb.at({o.x + on.x - 18, o.y + on.y - 3}) == ui::colour::grey);
+    CHECK(opt_chosen(fb, o, off));
+    CHECK_FALSE(opt_chosen(fb, o, on));
     bool found = false;
     CHECK_FALSE(app::load_settings(file, found).news_videos);  // saved at once
     CHECK(found);
-    click(a, {o.x + on.x, o.y + on.y});  // EIN again
+    click(a, opt_at(o, on));  // EIN again
     CHECK(a.settings().news_videos);
     CHECK(app::load_settings(file, found).news_videos);
     click(a, {300, 300}, ui::Button::right);
     CHECK_FALSE(a.window_open());
 }
 
-TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area on a widescreen canvas",
-          "[app][options][ui]") {
-    Fixture fx;
-    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
-    a.set_canvas({640, 480});
-    REQUIRE(a.new_game(0));
-    a.set_canvas({1280, 720});
-    a.frame(0);
-    a.press(ui::system_menu::options);
-    REQUIRE(a.window_name() == "options");
-    a.input().mouse_move({1270, 700});
-    a.frame(0);
-    const render::Framebuffer8& fb = a.framebuffer();
-    const render::Point o{(1280 - 640) / 2 + 136, ui::system_menu_slot_position(3).y};
-    CHECK(fb.at({o.x, o.y}) == ui::colour::black);
-    CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
-    CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
-    // The taller canvas has room down to the bottom bar (720 - 32): the window grows to the whole content, so it needs
-    // no scroll column and keeps the original's width; the last remake row's buttons end 11 rows above its bottom.
-    REQUIRE(o.y + kOptContent <= 720 - 32);
-    CHECK(fb.at({o.x + 407, o.y + kOptContent - 1}) == ui::colour::black);
-    CHECK(fb.at({o.x + 408, o.y + 40}) != ui::colour::black);
-    CHECK(fb.at({o.x + 100, o.y + kOptContent}) != ui::colour::black);
-    CHECK(fb.at({o.x + 8, o.y + kOptContent - 44}) == ui::colour::grey);  // the last row's heading bar
-    CHECK(fb.at({o.x + 9, o.y + kOptContent - 43}) == ui::colour::white);
+namespace {
+
+// The frame's top-left and bottom-right corners: black outline, the dark corner pixel inside, nothing of it outside.
+void check_frame(const render::Framebuffer8& fb, render::Rect r) {
+    CHECK(fb.at({r.x, r.y}) == ui::colour::black);
+    CHECK(fb.at({r.x + 1, r.y + 1}) == ui::colour::dark);
+    CHECK(fb.at({r.x + r.w - 1, r.y + r.h - 1}) == ui::colour::black);
+    CHECK(fb.at({r.x + 3, r.y + 3}) == ui::colour::light_grey);
+}
+
+}  // namespace
+
+TEST_CASE("Optionen, Patches and Spielregeln are centred on every screen and fit it (#147)", "[app][options][ui]") {
+    // 4:3, 16:9 and 21:9 canvases (zoom 1 and 2 of the usual windows) on the map screen; the title is always 640 x 480.
+    const std::array<render::Size, 4> canvases{
+        {render::Size{640, 480}, render::Size{1280, 720}, render::Size{1720, 720}, render::Size{854, 480}}};
+    for (const bool map : {false, true}) {
+        for (const render::Size c : canvases) {
+            if (!map && c.w != 640) {
+                continue;
+            }
+            CAPTURE(map, c.w, c.h);
+            Fixture fx;
+            app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+            a.set_canvas({640, 480});
+            if (map) {
+                REQUIRE(a.new_game(0));
+            }
+            a.set_canvas(c);
+            a.frame(0);
+            const render::Point mouse{c.w - 4, c.h - 4};
+            // Optionen: 408 x 441, centred.
+            a.press(ui::system_menu::options);
+            REQUIRE(a.window_name() == "options");
+            a.input().mouse_move(mouse);
+            a.frame(0);
+            const render::Point o = opt_origin(c);
+            CHECK(o.x >= 0);
+            CHECK(o.y >= 0);
+            check_frame(a.framebuffer(), {o.x, o.y, kOptW, kOptH});
+            CHECK(std::abs(o.x - (c.w - o.x - kOptW)) <= 1);
+            CHECK(std::abs(o.y - (c.h - o.y - kOptH)) <= 1);
+            click(a, mouse, ui::Button::right);  // closes Optionen
+            REQUIRE_FALSE(a.window_name() == "options");
+            // Patches and Spielregeln: centred, at most the screen less 16 rows above and below.
+            for (const std::uint16_t page : {ui::system_menu::bug_fixes, ui::system_menu::gameplay_tweaks}) {
+                CAPTURE(page);
+                a.press(page);
+                REQUIRE(a.window_name() == "rules");
+                a.input().mouse_move(mouse);
+                a.frame(0);
+                const render::Rect r = a.window_rect();
+                CHECK(r.y >= 16);
+                CHECK(r.y + r.h <= c.h - 16);
+                CHECK(std::abs(r.x - (c.w - r.x - r.w)) <= 1);
+                CHECK(std::abs(r.y - (c.h - r.y - r.h)) <= 1);
+                check_frame(a.framebuffer(), r);
+                a.input().key({.key = ui::Key::escape});
+                a.frame(0);
+                REQUIRE_FALSE(a.window_open());
+            }
+        }
+    }
 }
 
 namespace {
@@ -3119,8 +3310,7 @@ TEST_CASE("Symbolleiste: EIN swaps the left panels for MENUQK at once, its cells
     REQUIRE(has_window(a, "submenu_project"));
     a.press(ui::system_menu::options);
     REQUIRE(a.window_name() == "options");
-    const render::Point o{136, ui::system_menu_slot_position(3).y};
-    click(a, {o.x + 272 + 10, o.y + 75 + 5});
+    click(a, opt_at(opt_origin({640, 480}), kOptQuickOn));
     CHECK(a.settings().quick_menu);
     // The sub-menus closed, Optionen stays open, and the icon strip is drawn while it is open (verified headless:
     // capture with Optionen still open, MENUQK at (0, 16) pixel for pixel).
@@ -3154,7 +3344,7 @@ TEST_CASE("Symbolleiste: EIN swaps the left panels for MENUQK at once, its cells
     // SYMBOLLEISTE AUS: the A pictures again, MENUC4A since PROJEKT was the last lower button (DS:0x0EEE).
     a.press(ui::system_menu::options);
     REQUIRE(a.window_name() == "options");
-    click(a, {o.x + 336 + 10, o.y + 75 + 5});
+    click(a, opt_at(opt_origin({640, 480}), static_cast<std::uint16_t>(kOptQuickOn - 1)));  // SYMBOLLEISTE AUS
     CHECK_FALSE(a.settings().quick_menu);
     CHECK(fb.at({10, 100}) == kC1A);
     CHECK(fb.at({10, 300}) == kC4A);

@@ -1,13 +1,14 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
-// NACHRICHT, TAG/NACHT; chosen button green with white text). In the Classic canvas that is all. Otherwise the content
-// continues below a rule with the remake's own options in the same look (on/off sections in rows of two: language,
-// scrolling, build preview, one-click messages, right click closes the sub-menu, the videos and news animations; then
-// the volume row; the rule-changing extras are on the SPIELREGELN page, #101, the Börse refresh is a fix, #100), and
-// the window scrolls as a whole with one scroll column along its full height (issue #36,
-// owner decision): arrows, or the mouse wheel anywhere over the window. The content is drawn off screen and the visible
-// slice is copied into the window, so any new section simply appears in the list. The records come from the player's
-// A4.FMT; without window 93 there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record
-// index, so the original's buttons keep the ids of the original (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE
+// NACHRICHT, TAG/NACHT; chosen button green with white text). In the Classic canvas that is all. Otherwise (Modern,
+// issue #147) the window is centred on the screen and ordered by use: MUSIK with the volume sliders below it on the
+// left; ZEITANZEIGE, RASTER, SYMBOLLEISTE, TAG/NACHT and SPRACHE in the right column; then, in rows of two, NACHRICHT
+// and the remake's own options (build preview, wheel, one-click messages, right click closes the sub-menu, the
+// scrollings, the videos and news animations). The rule-changing extras are on the SPIELREGELN page (#101), the Börse
+// refresh is a fix (#100). Should the content not fit the canvas, the window scrolls as a whole with one scroll column
+// along its full height (issue #36): arrows, or the mouse wheel anywhere over the window. The content is drawn off
+// screen and the visible slice is copied into the window. The records come from the player's A4.FMT; without window 93
+// there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record index, so the original's
+// buttons keep the ids of the original wherever they are drawn (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE
 // music, 0x3EF.. grid, SYMBOLLEISTE, message, day and night).
 #include <algorithm>
 #include <array>
@@ -19,55 +20,16 @@
 
 #include "factories.hpp"
 #include "oa4/app/audio/sound_board.hpp"
+#include "oa4/app/windows/options_layout.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/ui/title_flow.hpp"
 #include "system_widgets.hpp"
 
-namespace oa4::app::factory {
+namespace oa4::app {
 namespace {
 
-constexpr std::uint32_t kOptionsWindow = 93;
-constexpr std::int32_t kOptionsSaveId = 2003;
-constexpr std::int32_t kWidth = 408;
-constexpr std::int32_t kOriginalHeight = 200;
-constexpr std::uint16_t kMenuItem = 0xA3;
-
-// The volumes (issue #97; Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands them to
-// the sound board and saves), outside Classic only: right below the MUSIK choices and as wide as the MUSIK block, each
-// a heading bar like the others and a slider like Spieltakt's (window 10, ui.md 17): a - and a + arrow, between them 51
-// cells of 3 x 17 rows, 4 apart, cell c = volume 2 c, the chosen one black (0xCC at 0 = off), ticks below. A click or a
-// drag sets a cell, the arrows step one cell, the wheel over a slider one cell per notch; the keys - / + (music) and
-// , / . (effects) step 10.
-constexpr std::int32_t kVolumeX = 8;
-constexpr std::int32_t kVolumeW = 256;     // the MUSIK block (its bar 8..263)
-constexpr std::int32_t kVolumeY = 193;     // below OHNE (153 + 36 rows)
-constexpr std::int32_t kVolumePitch = 41;  // bar 13 + 2 + cells 17 + 2 + ticks 3 + 4
-constexpr std::int32_t kArrowW = 24;
-constexpr int kCells = 51;
-constexpr std::int32_t kCellX = kVolumeX + kArrowW + 3;
-constexpr std::int32_t kCellW = 3;
-constexpr std::int32_t kCellPitch = 4;
-constexpr std::int32_t kCellH = 17;
-constexpr std::uint8_t kCellFill = 0x0B;
-constexpr std::uint8_t kKnob = 0xBB;
-constexpr std::uint8_t kKnobOff = 0xCC;  // like Spieltakt's stopped cell
-constexpr int kVolumeSections = 2;
-constexpr int kKeyStep = 10;
-constexpr int kCellStep = 100 / (kCells - 1);
-// Grid kinds: ids = kind + 246 + cell (ui/hit.hpp), so music 0x100 + c, effects 0x133 + c.
-constexpr std::int32_t kMusicGrid = 10;
-constexpr std::int32_t kEffectsGrid = kMusicGrid + kCells;
-constexpr std::uint16_t kMusicCells = kMusicGrid + 246;
-constexpr std::uint16_t kEffectsCells = kEffectsGrid + 246;
-// The remake's sections below a rule: rows of two columns, 37 apart (bar 13 + 2 + buttons 18 + 4).
-constexpr std::int32_t kRuleY = kVolumeY + kVolumePitch * kVolumeSections + 4;
-constexpr std::int32_t kExtrasY = kRuleY + 9;
-constexpr std::int32_t kExtrasPitch = 37;
-// Two columns from x 8 to the original block's right edge (x 399; #96): 194 + 4 + 194.
-constexpr std::int32_t kExtraColumnW = 194;
-constexpr std::int32_t kExtraColumnGap = 4;
-// The remake's on/off sections in display order. The rule-changing extras are on the SPIELREGELN page (#101).
+// The remake's on/off sections; their order gives the hit ids (1019 + 2 k), not the place.
 enum class Section : std::uint8_t {
     language,
     smooth_scrolling,
@@ -88,44 +50,93 @@ constexpr std::array kSections{
     Section::drag_scrolling, Section::ghost_preview,    Section::one_click_messages, Section::right_click_menu,
     Section::mux_videos,     Section::news_animations,  Section::better_menus};
 constexpr int kExtraSections = static_cast<int>(kSections.size());
-constexpr int kExtraRows = (kExtraSections + 1) / 2;
-constexpr std::int32_t kExtrasBottom = 11;
-// The last section row's buttons end 33 rows below its bar.
-constexpr std::int32_t kContentHeight = kExtrasY + kExtrasPitch * (kExtraRows - 1) + 33 + kExtrasBottom;
-// The window outside Classic *(decided by Claude, issue #36)*: at least 364 rows (it fits below the menu row of the
-// 640 x 480 screen, y 96 + 364 = 460), taller on a taller canvas down to the bottom bar's 32 rows, at most the whole
-// content. When the content does not fit, the scroll column (the look of the list windows' column, ui.md 5.4) runs
-// along the full height right of the content (x 407, 7 px after the original's buttons), 9 px from top and bottom,
-// and the window is 20 px wider than the original's.
-constexpr std::int32_t kMinHeight = 364;
-constexpr std::int32_t kBottomBar = 32;
-constexpr std::int32_t kScrollX = 407;
-constexpr std::int32_t kScrollMargin = 9;
-constexpr std::int32_t kScrollWidth = kWidth + 20;
-constexpr std::uint16_t kScrollUp = 1100;
-constexpr std::uint16_t kScrollDown = 1101;
-// Rows of the original's part that a scroll step stops at (its section bars at 9, 57, 105, 153 land at y 9), then the
-// volumes' first bar.
-constexpr std::array<std::int32_t, 5> kOriginalStops{0, 48, 96, 144, kVolumeY - 9};
-// A stop closer than this to the end is dropped (the end itself is a stop): no tiny last step.
-constexpr std::int32_t kMinLastStep = 12;
+// The rows of two below the top block, in order of use (#147, decided by Claude): cell 0 is the original's NACHRICHT,
+// then these. SPRACHE is in the right column instead. BESSERE MENÜS (#114) pairs with RECHTSKLICK MENÜ ZU.
+constexpr std::array kRestSections{
+    Section::ghost_preview,  Section::wheel,          Section::one_click_messages, Section::right_click_menu,
+    Section::better_menus,   Section::smooth_scrolling, Section::edge_scrolling,   Section::drag_scrolling,
+    Section::mux_videos,     Section::news_animations};
 
-// Hit indexes of the original's buttons (record order of window 93).
-constexpr std::uint16_t kClock12 = 1000;
-constexpr std::uint16_t kClock24 = 1001;
-constexpr std::uint16_t kMusicFirst = 1002;  // OHNE, FRUEHLING, SOMMER, HERBST, WINTER = 0..4
-constexpr std::uint16_t kMusicLast = 1006;
-constexpr std::uint16_t kGridOff = 1007;
-constexpr std::uint16_t kGridOn = 1008;
-constexpr std::uint16_t kQuickOff = 1009;
-constexpr std::uint16_t kQuickOn = 1010;
-constexpr std::uint16_t kMessagesOff = 1011;
-constexpr std::uint16_t kMessagesOn = 1012;
-constexpr std::uint16_t kDayNightOff = 1013;
-constexpr std::uint16_t kDayNightOn = 1014;
-// The remake's buttons: the volumes' arrows first (their records follow the original's), then the sections.
-constexpr std::uint16_t kVolumeFirst = 1015;                               // music -, music +, effects -, effects +
-constexpr std::uint16_t kExtraFirst = kVolumeFirst + 2 * kVolumeSections;  // section k: + 2 k (left), + 2 k + 1
+struct SectionTexts {
+    Text caption;
+    Text left;
+    Text right;
+};
+
+SectionTexts section_texts(Section k) {
+    switch (k) {
+        case Section::language:
+            return {Text::language, Text::language_name, Text::language_name};
+        case Section::smooth_scrolling:
+            return {Text::smooth_scrolling, Text::on, Text::off};
+        case Section::edge_scrolling:
+            return {Text::edge_scrolling, Text::on, Text::off};
+        case Section::wheel:
+            return {Text::mouse_wheel, Text::wheel_zoom, Text::wheel_scroll};
+        case Section::drag_scrolling:
+            return {Text::drag_scrolling, Text::on, Text::off};
+        case Section::ghost_preview:
+            return {Text::ghost_preview, Text::on, Text::off};
+        case Section::one_click_messages:
+            return {Text::one_click_messages, Text::on, Text::off};
+        case Section::right_click_menu:
+            return {Text::right_click_menu, Text::on, Text::off};
+        case Section::mux_videos:
+            return {Text::mux_videos, Text::on, Text::off};
+        case Section::better_menus:
+            return {Text::better_menus, Text::on, Text::off};
+        case Section::news_animations:
+            break;
+    }
+    return {Text::news_animations, Text::on, Text::off};
+}
+
+// Record indexes of the original's section bars (window 93; the blocks run to the next bar).
+constexpr std::size_t kBarClock = 0;
+constexpr std::size_t kBarMusic = 4;
+constexpr std::size_t kBarGrid = 16;
+constexpr std::size_t kBarQuick = 20;
+constexpr std::size_t kBarMessages = 24;
+constexpr std::size_t kBarDayNight = 28;
+
+struct Place {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t w = 0;
+    std::int32_t buttons = 0;  // rows from the bar's top to its buttons; 0 = the block keeps its own (MUSIK)
+};
+// The top block: the left column 256 wide (MUSIK, the volumes), the right column of the original's 128-wide sections
+// 48 apart (bars at 9, 57, 105, 153, 201).
+constexpr std::int32_t kLeftX = 8;
+constexpr std::int32_t kRightX = 272;
+constexpr std::int32_t kRightW = 128;
+constexpr std::int32_t kTop = 9;
+constexpr std::int32_t kPitch = 48;
+constexpr std::int32_t kRightButtons = 18;  // the original's right column: bar 13 rows, 5 rows gap
+// Below it rows of two columns of 194 (x 8 and 206, both ending at the original block's right edge x 399), 37 apart.
+constexpr std::int32_t kRestY = kTop + 5 * kPitch;
+constexpr std::int32_t kRestPitch = 37;
+constexpr std::int32_t kColumnW = 194;
+constexpr std::int32_t kColumnGap = 4;
+constexpr std::int32_t kBarH = 13;
+constexpr std::int32_t kButtonH = 18;
+constexpr std::int32_t kArrowW = 24;
+constexpr std::int32_t kCellH = 17;
+constexpr std::int32_t kVolumeW = 256;
+constexpr int kRestCells = 1 + static_cast<int>(kRestSections.size());
+static_assert(kRestY + kRestPitch * ((kRestCells - 1) / 2) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
+
+Place rest_cell(int cell) {
+    return {kLeftX + (cell % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (cell / 2), kColumnW, kBarH + 2};
+}
+
+Place section_place(Section k) {
+    if (k == Section::language) {
+        return {kRightX, kTop + 4 * kPitch, kRightW, kRightButtons};
+    }
+    const auto it = std::ranges::find(kRestSections, k);
+    return rest_cell(1 + static_cast<int>(it - kRestSections.begin()));
+}
 
 formats::FmtRecord rec(char type, std::vector<std::int32_t> numbers, std::string text = {}) {
     formats::FmtRecord r;
@@ -136,8 +147,49 @@ formats::FmtRecord rec(char type, std::vector<std::int32_t> numbers, std::string
     return r;
 }
 
-// Window 93 of the German CD's A4.FMT (ui.md 17); glyph letters: f = Ae, h = Ue.
-std::vector<formats::FmtRecord> builtin_original() {
+std::int32_t caption_width(const std::string& s) {
+    std::int32_t w = 0;
+    for (const char ch : s) {
+        w += ch == ' ' ? 4 : 9;  // ASC08L advance (ui.md 2.3)
+    }
+    return w;
+}
+
+// A bar with its caption centred, then a pair of buttons splitting the width (1 row apart), all at `p`.
+void add_section(std::vector<formats::FmtRecord>& out, Place p, const std::string& caption, std::string left,
+                 std::string right) {
+    out.push_back(rec('D', {p.x, p.y, p.w, kBarH}));
+    out.push_back(rec('6', {p.x + std::max(4, (p.w - caption_width(caption)) / 2), p.y + 3}, caption));
+    out.push_back(rec('B', {p.x, p.y + p.buttons, p.w / 2 - 1, kButtonH}, std::move(left)));
+    out.push_back(rec('B', {p.x + p.w / 2, p.y + p.buttons, p.w - p.w / 2, kButtonH}, std::move(right)));
+}
+
+// Moves the original's block that starts with bar record `bar` to `to`. A block of another width (a pair of buttons)
+// gets its buttons split like the remake's sections; MUSIK keeps its width and only moves.
+void move_block(std::vector<formats::FmtRecord>& records, std::size_t bar, Place to) {
+    const std::int32_t bx = records[bar].numbers[0];
+    const std::int32_t by = records[bar].numbers[1];
+    const std::int32_t bw = records[bar].numbers[2];
+    for (std::size_t i = bar; i < records.size() && (i == bar || records[i].type != 'D'); ++i) {
+        std::vector<std::int32_t>& n = records[i].numbers;
+        if (records[i].type == 'B' && to.w != bw) {
+            const bool left = n[0] == bx;
+            n[0] = left ? to.x : to.x + to.w / 2;
+            n[2] = left ? to.w / 2 - 1 : to.w - to.w / 2;
+        } else {
+            n[0] += to.x - bx;
+        }
+        n[1] = records[i].type == 'B' && to.buttons > 0 ? to.y + to.buttons : n[1] + to.y - by;
+        if (records[i].type == 'D') {
+            n[2] = to.w;
+        }
+    }
+}
+
+}  // namespace
+
+std::vector<formats::FmtRecord> options_builtin_records() {
+    // Window 93 of the German CD's A4.FMT (ui.md 17); glyph letters: f = Ae, h = Ue.
     return {
         rec('D', {8, 9, 256, 13}),
         rec('6', {24, 12}, "ZEITANZEIGE"),
@@ -174,20 +226,134 @@ std::vector<formats::FmtRecord> builtin_original() {
     };
 }
 
-std::int32_t caption_width(const std::string& s) {
-    std::int32_t w = 0;
-    for (const char ch : s) {
-        w += ch == ' ' ? 4 : 9;  // ASC08L advance (ui.md 2.3)
+bool options_records_match(const std::vector<formats::FmtRecord>& records) {
+    const std::vector<formats::FmtRecord> builtin = options_builtin_records();
+    if (records.size() != builtin.size()) {
+        return false;
     }
-    return w;
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        const std::size_t need = builtin[i].numbers.size();
+        if (records[i].type != builtin[i].type || records[i].numbers.size() < need) {
+            return false;
+        }
+    }
+    return true;
 }
 
-struct ExtraSection {
-    Text caption;
-    bool on;  // chosen = left (EIN / DEUTSCH)
-    Text left;
-    Text right;
-};
+std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang) {
+    if (!options_records_match(records)) {
+        OA4_LOG_WARN("app", "options: window 93 of A4.FMT has another shape ({} records); the built-in copy is used",
+                     records.size());
+        records = options_builtin_records();
+    }
+    // The original's sections in the order of use (#147): MUSIK first on the left, the right column ZEITANZEIGE,
+    // RASTER, SYMBOLLEISTE, TAG/NACHT (and SPRACHE below), NACHRICHT the first of the rows of two.
+    move_block(records, kBarClock, {kRightX, kTop, kRightW, kRightButtons});
+    move_block(records, kBarMusic, {kLeftX, kTop, kVolumeW, 0});
+    move_block(records, kBarGrid, {kRightX, kTop + kPitch, kRightW, kRightButtons});
+    move_block(records, kBarQuick, {kRightX, kTop + 2 * kPitch, kRightW, kRightButtons});
+    move_block(records, kBarMessages, rest_cell(0));
+    move_block(records, kBarDayNight, {kRightX, kTop + 3 * kPitch, kRightW, kRightButtons});
+    // The section captions centred in their bars (#96).
+    for (std::size_t i = 0; i + 1 < records.size(); ++i) {
+        formats::FmtRecord& bar = records[i];
+        formats::FmtRecord& caption = records[i + 1];
+        if (bar.type == 'D' && caption.type == '6' && bar.numbers.size() >= 4 && caption.numbers.size() >= 2) {
+            caption.numbers[0] = bar.numbers[0] + std::max(4, (bar.numbers[2] - caption_width(caption.text)) / 2);
+        }
+    }
+    // Volumes under MUSIK (#97): the bar with the caption and the - / + arrows; the cells are drawn by the window.
+    for (int k = 0; k < 2; ++k) {
+        const std::int32_t y = kOptionsVolumeY + k * kOptionsVolumePitch;
+        const std::string caption = to_small_text(text(k == 0 ? Text::music_volume : Text::effects_volume, lang));
+        records.push_back(rec('D', {kLeftX, y, kVolumeW, kBarH}));
+        records.push_back(rec('6', {kLeftX + std::max(4, (kVolumeW - caption_width(caption)) / 2), y + 3}, caption));
+        records.push_back(rec('B', {kLeftX, y + 15, kArrowW, kCellH}, "-"));
+        records.push_back(rec('B', {kLeftX + kVolumeW - kArrowW, y + 15, kArrowW, kCellH}, "+"));
+    }
+    for (const Section k : kSections) {
+        const SectionTexts t = section_texts(k);
+        // The language buttons carry the two language names; the others EIN / AUS (or ZOOM / SCROLLEN).
+        const bool language = k == Section::language;
+        add_section(records, section_place(k), to_small_text(text(t.caption, lang)),
+                    language ? text(Text::language_name, Language::de) : text(t.left, lang),
+                    language ? text(Text::language_name, Language::en) : text(t.right, lang));
+    }
+    return records;
+}
+
+render::Rect options_button_box(const std::vector<formats::FmtRecord>& records, std::uint16_t id) {
+    std::size_t seen = 0;
+    for (const formats::FmtRecord& r : records) {
+        if (sysui::has_hit_box(r) && 1000 + seen++ == id) {
+            return {r.numbers[0], r.numbers[1], r.numbers[2], r.numbers[3]};
+        }
+    }
+    return {};
+}
+
+namespace factory {
+namespace {
+
+constexpr std::uint32_t kOptionsWindow = 93;
+constexpr std::int32_t kOptionsSaveId = 2003;
+constexpr std::int32_t kWidth = kOptionsWidth;
+constexpr std::int32_t kOriginalHeight = 200;
+constexpr std::uint16_t kMenuItem = 0xA3;
+
+// The volumes (issue #97; Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands them to
+// the sound board and saves), outside Classic only: right below the MUSIK choices and as wide as the MUSIK block, each
+// a heading bar like the others and a slider like Spieltakt's (window 10, ui.md 17): a - and a + arrow, between them 51
+// cells of 3 x 17 rows, 4 apart, cell c = volume 2 c, the chosen one black (0xCC at 0 = off), ticks below. A click or a
+// drag sets a cell, the arrows step one cell, the wheel over a slider one cell per notch; the keys - / + (music) and
+// , / . (effects) step 10.
+constexpr std::int32_t kVolumeX = kLeftX;
+constexpr int kCells = 51;
+constexpr std::int32_t kCellX = kVolumeX + kArrowW + 3;
+constexpr std::int32_t kCellW = 3;
+constexpr std::int32_t kCellPitch = 4;
+constexpr std::uint8_t kCellFill = 0x0B;
+constexpr std::uint8_t kKnob = 0xBB;
+constexpr std::uint8_t kKnobOff = 0xCC;  // like Spieltakt's stopped cell
+constexpr int kVolumeSections = 2;
+constexpr int kKeyStep = 10;
+constexpr int kCellStep = 100 / (kCells - 1);
+// Grid kinds: ids = kind + 246 + cell (ui/hit.hpp), so music 0x100 + c, effects 0x133 + c.
+constexpr std::int32_t kMusicGrid = 10;
+constexpr std::int32_t kEffectsGrid = kMusicGrid + kCells;
+constexpr std::uint16_t kMusicCells = kMusicGrid + 246;
+constexpr std::uint16_t kEffectsCells = kEffectsGrid + 246;
+constexpr std::int32_t kContentHeight = kOptionsContentHeight;
+// The window outside Classic *(#147)*: centred on the screen, the whole content when the canvas has room for it with
+// 16 rows above and below (every canvas of 480 rows or more); else as tall as that room with the scroll column (the
+// look of the list windows' column, ui.md 5.4) along the full height right of the content (x 407, 7 px after the
+// original's buttons), 9 px from top and bottom, and the window 20 px wider than the original's.
+constexpr std::int32_t kScreenMargin = 16;
+constexpr std::int32_t kMinHeight = 200;
+constexpr std::int32_t kScrollX = 407;
+constexpr std::int32_t kScrollMargin = 9;
+constexpr std::int32_t kScrollWidth = kOptionsScrollWidth;
+constexpr std::uint16_t kScrollUp = 1100;
+constexpr std::uint16_t kScrollDown = 1101;
+// A stop closer than this to the end is dropped (the end itself is a stop): no tiny last step.
+constexpr std::int32_t kMinLastStep = 12;
+
+// Hit indexes of the original's buttons (record order of window 93).
+constexpr std::uint16_t kClock12 = 1000;
+constexpr std::uint16_t kClock24 = 1001;
+constexpr std::uint16_t kMusicFirst = 1002;  // OHNE, FRUEHLING, SOMMER, HERBST, WINTER = 0..4
+constexpr std::uint16_t kMusicLast = 1006;
+constexpr std::uint16_t kGridOff = 1007;
+constexpr std::uint16_t kGridOn = 1008;
+constexpr std::uint16_t kQuickOff = 1009;
+constexpr std::uint16_t kQuickOn = 1010;
+constexpr std::uint16_t kMessagesOff = 1011;
+constexpr std::uint16_t kMessagesOn = 1012;
+constexpr std::uint16_t kDayNightOff = 1013;
+constexpr std::uint16_t kDayNightOn = 1014;
+// The remake's buttons: the volumes' arrows first (their records follow the original's), then the sections.
+constexpr std::uint16_t kVolumeFirst = 1015;                               // music -, music +, effects -, effects +
+constexpr std::uint16_t kExtraFirst = kVolumeFirst + 2 * kVolumeSections;  // section k: + 2 k (left), + 2 k + 1
 
 class OptionsWindow final : public GameWindow {
 public:
@@ -324,11 +490,14 @@ private:
             size_ = {kWidth, kOriginalHeight};
             at_ = sys_->menu_window_position(kMenuItem, size_);
         } else {
-            at_ = sys_->menu_window_position(kMenuItem, {kScrollWidth, kMinHeight});
             const std::int32_t canvas_h = ctx.desktop().canvas().framebuffer().height();
-            const std::int32_t h = std::clamp(canvas_h - kBottomBar - at_.y, kMinHeight, kContentHeight);
+            const std::int32_t h = std::clamp(canvas_h - 2 * kScreenMargin, kMinHeight, kContentHeight);
             scrolls_ = h < kContentHeight;
             size_ = {scrolls_ ? kScrollWidth : kWidth, h};
+            at_ = sys_->menu_window_position(0, size_);  // 0 = centred (#147)
+        }
+        build(ctx);
+        if (!classic_) {
             make_stops();
         }
         OA4_LOG_DEBUG("app", "options: {} window {}x{} at ({}, {}), {} scroll stops", classic_ ? "Classic" : "remake",
@@ -340,21 +509,23 @@ private:
             desk.hover().clear(desk.canvas());
             desk.stack().save(desk.canvas(), kOptionsSaveId, at_.x, at_.y, size_.w, size_.h);
         }
-        build(ctx);
         draw(ctx);
     }
 
-    // The content rows a scroll step stops at: the original's section rows, the volumes, the rule (the first remake row
-    // at y 9), each further remake row, and the end (the last remake row at the bottom).
+    // The content rows a scroll step stops at: every bar row of the content lands 9 rows below the window's top, and
+    // the end (the last row at the bottom).
     void make_stops() {
         const std::int32_t last = std::max(0, kContentHeight - size_.h);
-        std::vector<std::int32_t> candidates(kOriginalStops.begin(), kOriginalStops.end());
-        for (int row = 0; row <= kExtraRows; ++row) {
-            candidates.push_back(kRuleY + kExtrasPitch * row);
+        std::vector<std::int32_t> candidates{0};
+        for (const formats::FmtRecord& r : window_().records) {
+            if (r.type == 'D' && r.numbers.size() >= 2) {
+                candidates.push_back(r.numbers[1] - kTop);
+            }
         }
+        std::ranges::sort(candidates);
         stops_.clear();
         for (const std::int32_t s : candidates) {
-            if (s == 0 || s < last - kMinLastStep) {
+            if ((stops_.empty() || s > stops_.back()) && (s == 0 || s < last - kMinLastStep)) {
                 stops_.push_back(s);
             }
         }
@@ -425,7 +596,7 @@ private:
             return -1;
         }
         for (int k = 0; k < kVolumeSections; ++k) {
-            const std::int32_t top = at_.y + kVolumeY + k * kVolumePitch + 15 - offset_;
+            const std::int32_t top = at_.y + kOptionsVolumeY + k * kOptionsVolumePitch + 15 - offset_;
             if (p.y >= top && p.y < top + kCellH + 5) {
                 return k;
             }
@@ -435,7 +606,7 @@ private:
 
     // The cells and ticks of slider `k` on `canvas` (content rows), like Spieltakt's (windows/speed.cpp).
     static void draw_slider(ui::Canvas& canvas, int k, int value) {
-        const std::int32_t y = kVolumeY + k * kVolumePitch + 15;
+        const std::int32_t y = kOptionsVolumeY + k * kOptionsVolumePitch + 15;
         const int chosen = std::clamp(value, 0, 100) / kCellStep;
         const std::uint8_t knob = value <= 0 ? kKnobOff : kKnob;
         for (int i = 0; i < kCells; ++i) {
@@ -489,8 +660,38 @@ private:
         }
     }
 
-    // The records: the original's window; outside Classic also the volumes, a rule and all the remake's sections
-    // (language of the player's choice) in one window of the whole content's height.
+    // True when section `k`'s left button (EIN / DEUTSCH / ZOOM) is the chosen one.
+    [[nodiscard]] static bool extra_on(const Settings& s, Language lang, Section k) {
+        const Extras& e = s.extras;
+        switch (k) {
+            case Section::language:
+                return lang == Language::de;
+            case Section::smooth_scrolling:
+                return e.smooth_scrolling;
+            case Section::edge_scrolling:
+                return e.edge_scrolling;
+            case Section::wheel:
+                return e.wheel == WheelMode::zoom;
+            case Section::drag_scrolling:
+                return e.drag_scrolling;
+            case Section::ghost_preview:
+                return e.ghost_preview;
+            case Section::one_click_messages:
+                return e.one_click_messages;
+            case Section::right_click_menu:
+                return e.right_click_closes_menu;
+            case Section::mux_videos:
+                return s.mux_videos;
+            case Section::better_menus:
+                return e.better_menus;
+            case Section::news_animations:
+                break;
+        }
+        return s.news_videos;
+    }
+
+    // The records: the original's window; outside Classic the Modern layout of the whole content (options_layout.hpp)
+    // in one window of the whole content's height.
     void build(WindowContext& ctx) {
         const formats::A4Fmt* fmt = ctx.desktop().resources().fmt;
         std::vector<formats::FmtRecord> records;
@@ -501,11 +702,10 @@ private:
             }
         }
         if (records.empty()) {
-            records = builtin_original();
+            records = options_builtin_records();
         }
         const Language lang = ctx.language();
         const Settings& s = sys_->settings();
-        const Extras& e = s.extras;
         // Chosen buttons by hit index.
         chosen_ = {static_cast<std::size_t>(s.hour12 ? kClock12 : kClock24) - 1000,
                    static_cast<std::size_t>(kMusicFirst + sys_->ui_state().music_mode) - 1000,
@@ -517,70 +717,11 @@ private:
             set_layout(std::move(records), kWidth, kOriginalHeight);
             return;
         }
-        // Modern (#96): the original's section captions centred in their bars like the remake's (Classic keeps the
-        // original's places).
-        for (std::size_t i = 0; i + 1 < records.size(); ++i) {
-            formats::FmtRecord& bar = records[i];
-            formats::FmtRecord& caption = records[i + 1];
-            if (bar.type == 'D' && caption.type == '6' && bar.numbers.size() >= 4 && caption.numbers.size() >= 2) {
-                caption.numbers[0] = bar.numbers[0] + std::max(4, (bar.numbers[2] - caption_width(caption.text)) / 2);
-            }
-        }
-        const auto section = [&](Section k) -> ExtraSection {
-            switch (k) {
-                case Section::language:
-                    return {Text::language, lang == Language::de, Text::language_name, Text::language_name};
-                case Section::smooth_scrolling:
-                    return {Text::smooth_scrolling, e.smooth_scrolling, Text::on, Text::off};
-                case Section::edge_scrolling:
-                    return {Text::edge_scrolling, e.edge_scrolling, Text::on, Text::off};
-                case Section::wheel:
-                    return {Text::mouse_wheel, e.wheel == WheelMode::zoom, Text::wheel_zoom, Text::wheel_scroll};
-                case Section::drag_scrolling:
-                    return {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off};
-                case Section::ghost_preview:
-                    return {Text::ghost_preview, e.ghost_preview, Text::on, Text::off};
-                case Section::one_click_messages:
-                    return {Text::one_click_messages, e.one_click_messages, Text::on, Text::off};
-                case Section::right_click_menu:
-                    return {Text::right_click_menu, e.right_click_closes_menu, Text::on, Text::off};
-                case Section::mux_videos:
-                    return {Text::mux_videos, s.mux_videos, Text::on, Text::off};
-                case Section::news_animations:
-                    break;
-                case Section::better_menus:
-                    return {Text::better_menus, e.better_menus, Text::on, Text::off};
-            }
-            return {Text::news_animations, s.news_videos, Text::on, Text::off};
-        };
-        // Volumes under MUSIK (#97): the bar with the caption and the - / + arrows; the cells are drawn in draw().
-        for (int k = 0; k < kVolumeSections; ++k) {
-            const std::int32_t y = kVolumeY + k * kVolumePitch;
-            const std::string caption = to_small_text(text(k == 0 ? Text::music_volume : Text::effects_volume, lang));
-            records.push_back(rec('D', {kVolumeX, y, kVolumeW, 13}));
-            records.push_back(
-                rec('6', {kVolumeX + std::max(4, (kVolumeW - caption_width(caption)) / 2), y + 3}, caption));
-            records.push_back(rec('B', {kVolumeX, y + 15, kArrowW, kCellH}, "-"));
-            records.push_back(rec('B', {kVolumeX + kVolumeW - kArrowW, y + 15, kArrowW, kCellH}, "+"));
-        }
-        records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
-        // The sections in rows of two (the last row of an odd count has one).
         for (int k = 0; k < kExtraSections; ++k) {
-            const ExtraSection sec = section(kSections[static_cast<std::size_t>(k)]);
-            const std::int32_t x = 8 + (k % 2) * (kExtraColumnW + kExtraColumnGap);
-            const std::int32_t y = kExtrasY + kExtrasPitch * (k / 2);
-            const std::string caption = to_small_text(text(sec.caption, lang));
-            records.push_back(rec('D', {x, y, kExtraColumnW, 13}));
-            records.push_back(
-                rec('6', {x + std::max(4, (kExtraColumnW - caption_width(caption)) / 2), y + 3}, caption));
-            // The language buttons carry the two language names; the others EIN / AUS.
-            const std::string left = k == 0 ? text(Text::language_name, Language::de) : text(sec.left, lang);
-            const std::string right = k == 0 ? text(Text::language_name, Language::en) : text(sec.right, lang);
-            records.push_back(rec('B', {x, y + 15, kExtraColumnW / 2 - 1, 18}, left));
-            records.push_back(rec('B', {x + kExtraColumnW / 2, y + 15, kExtraColumnW - kExtraColumnW / 2, 18}, right));
-            chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + (sec.on ? 0 : 1)));
+            const bool on = extra_on(s, lang, kSections[static_cast<std::size_t>(k)]);
+            chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + (on ? 0 : 1)));
         }
-        set_layout(std::move(records), size_.w, kContentHeight);
+        set_layout(options_modern_records(std::move(records), lang), size_.w, kContentHeight);
     }
 
     void set_layout(std::vector<formats::FmtRecord> records, std::int32_t width, std::int32_t height) {
@@ -658,7 +799,7 @@ private:
         }
         // The slider cells (a press starts a drag, see on_poll); only a slider wholly in view takes clicks.
         for (int k = 0; k < kVolumeSections; ++k) {
-            const std::int32_t gy = kVolumeY + k * kVolumePitch + 15 - offset_;
+            const std::int32_t gy = kOptionsVolumeY + k * kOptionsVolumePitch + 15 - offset_;
             if (gy < first || gy + kCellH - 1 > last) {
                 continue;
             }
@@ -704,4 +845,5 @@ std::unique_ptr<GameWindow> options(const WindowEntry& /*entry*/) {
     return std::make_unique<OptionsWindow>();
 }
 
-}  // namespace oa4::app::factory
+}  // namespace factory
+}  // namespace oa4::app
