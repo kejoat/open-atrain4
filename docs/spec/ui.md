@@ -653,7 +653,7 @@ the buttons below it stay in the right 48-pixel column at every stage:
 | 0x34 0x36 | 7–16, 32–41 × 209–230 | pad: left, right (the centre has no box) |
 | 0x31 0x32 0x33 | 7–16, 19–28, 32–41 × 233–253 | pad: down-left, down, down-right |
 | 0xE6 / 0xE7 | 6–21 / 25–40 × 280–294 | movement index + / − |
-| 0x42 | 6–40 × 329–343 | BMP: save the shown map area as a picture |
+| 0x42 | 6–40 × 329–343 | BMP: save the whole screen as a picture (4.4.3) |
 | 0x96 | 6–22 × 358–374 | display set: window 20, NORMAL (zoom 1) / WIDE (zoom 2) |
 | 0x97 | 6–22 × 376–392 | 180° view: window 21 (modal, see maps.md *180° view*) |
 | 0x98 | 6–22 × 394–410 | level: window 22, deepest visible level D = 0..15 |
@@ -816,6 +816,18 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
   strip where window 1's panel was again (`3df6:0096` → `4e91:0000(2, 6a1a:4B28, DS:0x0EA6)`). The bar's hit table
   `6a1a:9F88` is saved to `DS:0x1EBC` on dual on and restored on dual off when it was cleared; the bar's buttons work
   throughout.
+
+### 4.4.3 BMP button (event 0x42, `1177:0004` → `4ccc:0324`) **[new 2026-12-07, #124]** *(code; verified in DOSBox)*
+
+`4ccc:0324(window at (440, 232), rectangle (0, 0), size 640 × 480)`: the same window 29 as BMP-ABZUG (17.4, name
+`A4`, NAME opens the text input at (x − 88, y + 80)), placed 152 left of the panel's right column. BESTÄTIGEN closes
+window 29 first, so the file is the **whole screen without the window** (`<name>.BMP` in the game folder, 640 × 480,
+308,278 bytes), then draws window 29 again: only ABBRECHEN or Esc close it (the same loop for the Spielinfo pages).
+Verified (Berlin, vanilla): window 29 at (440, 232), `A4.BMP` 308,278 bytes, its pixels equal the screen capture
+outside the window and show the map where the window was, the BMP button not inverted; after BESTÄTIGEN window 29
+was still open. Remake (`GameApp::export_screen_bmp`): the screen is taken when the button is pressed (nothing moves
+while the window is open) and written into the export folder of the user data; on a widescreen canvas the whole
+canvas, window 29 left of the panel column. The BMP box of window 1's panel is disabled (id 0).
 
 ## 5. Title and System menu
 
@@ -2238,7 +2250,8 @@ trains). 14 rows from `DS:0x0320` (`4a2b:0f94`), row r at y = 165 + 19 r:
 ### 17.4 BMP-ABZUG (`4ccc:0324`, `4ccc:0040`)
 
 Button 1002 of pages 0 and 1, 1000 of page 2 open window 29 at (440, 16) (text input at (352, 96)) with the name `A4`.
-BESTÄTIGEN writes `<name>.BMP` (space, `.` and `/` become `@`, at most 9 characters, `4ccc:05fc`) in the game folder:
+BESTÄTIGEN writes `<name>.BMP` (space, `.` and `/` become `@`, at most 9 characters, `4ccc:05fc`) in the game folder
+and draws window 29 again (only ABBRECHEN / Esc close it, 4.4.3):
 the rectangle (32, 96) 560 × 352 – the whole page with the name bar – as an 8-bit BMP: file header `BM`, size
 w·h + 0x436, reserved 0, data offset 0x436; info header 40, w, h, 1 plane, 8 bits, no compression, image size w·h,
 resolution and colour counts 0; 256 entries B, G, R, 0 with every 6-bit DAC value v of the current palette

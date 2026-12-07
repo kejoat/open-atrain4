@@ -10,6 +10,7 @@
 #include <string>
 
 #include "oa4/app/game_app.hpp"
+#include "oa4/app/windows/bmp_export.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/satellite.hpp"
 #include "oa4/sim/commands/command.hpp"
@@ -21,7 +22,9 @@ namespace {
 
 constexpr std::array<std::int32_t, 3> kSatBoxRight{35, 75, 138};  // map box x2 by stage (DS:0x4850 patch)
 constexpr int kFastForwardSpeed = 80;
-constexpr std::int32_t kViewLeft = 32;  // DS:0xA0CC: left edge of a map window, also the screen origin x
+constexpr std::int32_t kViewLeft = 32;              // DS:0xA0CC: left edge of a map window, also the screen origin x
+constexpr std::int32_t kBmpWindowFromColumn = 152;  // window 29 at x 440 = the right column 592 - 152 (1177:0004)
+constexpr std::int32_t kBmpWindowY = 232;
 
 [[nodiscard]] std::int32_t sat_box_right(int stage) noexcept {
     return kSatBoxRight[static_cast<std::size_t>(std::clamp(stage, 1, 3) - 1)];
@@ -237,7 +240,45 @@ void GameApp::camera_changed(int window, bool marker) {
     }
 }
 
+void GameApp::export_screen_bmp() {
+    // 1177:0004 -> 4ccc:0324(window 29 at (440, 232), the rectangle (0, 0) 640 x 480): the whole screen as
+    // <name>.BMP, written after window 29 is closed, so the picture is the screen without it (#124). The remake takes
+    // the picture now (nothing moves while the window is open) and writes it into the export folder; a widescreen
+    // canvas is written whole, window 29 keeps its place left of the panel's right column.
+    const PanelGeometry g = panel_geometry(0);
+    const render::Point at{g.column - kBmpWindowFromColumn, kBmpWindowY};
+    auto picture = std::make_shared<render::Framebuffer8>();
+    {
+        const ui::CursorPause pause(*desk_);
+        clear_satellite_hover();
+        const bool hovered = desk_->hover().suspend(desk_->canvas());
+        *picture = canvas_;
+        desk_->hover().resume(desk_->canvas(), hovered);
+    }
+    const PaletteChoice pc = palette();
+    const formats::Palette* screen = res_.palettes ? res_.palettes(pc.file, pc.bank) : nullptr;
+    if (screen == nullptr) {
+        OA4_LOG_WARN("app", "BMP export: no screen palette {} bank {}, the file gets a grey ramp", pc.file, pc.bank);
+    }
+    const formats::Palette pal = screen != nullptr ? *screen : formats::greyscale_palette();
+    const std::filesystem::path dir = window_context().export_dir();
+    OA4_LOG_DEBUG("app", "BMP button: window 29 at ({}, {}), picture {}x{}", at.x, at.y, picture->width(),
+                  picture->height());
+    request_bmp_export({.name = "A4",
+                        .write =
+                            [picture, pal, dir](const std::string& name) {
+                                return write_bmp(dir / (bmp_file_stem(name) + ".BMP"), *picture,
+                                                 {0, 0, picture->width(), picture->height()}, pal);
+                            },
+                        .at = at});
+    window_context().open_window("bmp_export");
+}
+
 bool GameApp::panel_event(std::uint16_t code) {
+    if (code == panel::bmp && screen_ == Screen::map && session_ && desk_) {
+        export_screen_bmp();  // window 0's BMP box only (window 1's is disabled)
+        return true;
+    }
     const std::optional<PanelAction> a = decode_panel_event(code, dual_);
     if (!a || screen_ != Screen::map || !session_) {
         return false;

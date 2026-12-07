@@ -450,7 +450,8 @@ TEST_CASE("text input without a request does nothing", "[app][windows][system]")
     CHECK(r.wm.empty());
 }
 
-TEST_CASE("BMP export: the name button edits, confirm writes, a failure shows banner 92", "[app][windows][system]") {
+TEST_CASE("BMP export: the name button edits, confirm writes and stays, a failure shows banner 92",
+          "[app][windows][system]") {
     Rig r;
     std::vector<std::string> written;
     bool ok = true;
@@ -470,10 +471,12 @@ TEST_CASE("BMP export: the name button edits, confirm writes, a failure shows ba
     r.ctx.type('b');
     r.ctx.click({input.x + 188 + 10, input.y + 40 + 5});  // OK
     REQUIRE(r.wm.size() == 1);
-    // Confirm.
+    // Confirm: the file is written and window 29 stays for another name (4ccc:0324 loops until ABBRECHEN / Esc).
     r.ctx.click({at.x + 8 + 10, at.y + 34 + 5});
     REQUIRE(written.size() == 1);
     CHECK(written[0] == "A4B");
+    CHECK(r.wm.size() == 1);
+    r.ctx.click({at.x + 75 + 10, at.y + 34 + 5});  // ABBRECHEN
     CHECK(r.wm.empty());
 
     // Cancel writes nothing.

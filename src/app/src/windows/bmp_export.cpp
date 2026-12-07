@@ -67,8 +67,13 @@ public:
                 if (!ok) {
                     OA4_LOG_WARN("app", "BMP export to '{}.BMP' failed", name_);
                     failed_ = ctx.open_window("bmp_write_error");
+                    return failed_ ? Step::keep : Step::close;
                 }
-                return failed_ ? Step::keep : Step::close;
+                // 4ccc:0324 draws window 29 again after the write and waits for the next button: only ABBRECHEN
+                // or Esc close it (#124).
+                renamed_ = true;
+                refresh(ctx);
+                return Step::keep;
             }
             case kCancel:
                 return Step::close;

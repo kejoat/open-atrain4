@@ -508,7 +508,9 @@ TEST_CASE("Spielinfo: BMP-ABZUG writes the whole page as the original's BMP (4cc
     // The last file row is the page's top row (96); the first is its bottom row (447).
     CHECK(u8(0x436 + 351 * 560 + (56 - 32)) == ctx.at(56, 96));
     CHECK(u8(0x436 + (447 - 144) * 560 + (56 - 32)) == ctx.at(56, 144));
-    CHECK(rig.wm.names().size() == 1);  // back on the page
+    CHECK(rig.wm.names().size() == 2);       // window 29 stays for another name (4ccc:0324)
+    ctx.click({440 + 75 + 3, 16 + 34 + 3});  // ABBRECHEN
+    CHECK(rig.wm.names().size() == 1);       // back on the page
 }
 
 TEST_CASE("Spielinfo: without the tables or a game the pages draw their frames only", "[app][ui][g11]") {

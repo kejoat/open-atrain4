@@ -124,6 +124,9 @@ struct Fixture {
                win(13, 192, 64, {rec('D', {8, 9, 175, 13}, ""), rec('B', {8, 26, 175, 18}, " <OK>")}),
                win(15, 448, 40, {rec('D', {24, 10, 400, 20}, " PAUSE")}),
                win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}),
+               win(29, 153, 80,
+                   {rec('D', {8, 10, 51, 20}, "NAME"), rec('C', {60, 10, 84, 20}, ""), rec('B', {8, 34, 67, 20}, "OK"),
+                    rec('B', {75, 34, 68, 20}, "NO")}),
                win(73, 280, 200, {}),
                win(74, 280, 232, {}),
                win(75, 280, 140, {}),
@@ -4205,5 +4208,37 @@ TEST_CASE("dual view (#127): dragging an empty part of window 1's panel column r
         a.frame(0);
         const ui::MapScreenLayout l = ui::compute_map_screen_layout({1920, 1080}, a.map_window(0).stage);
         CHECK(l.satellite_x - a.dual_split() == app::kDualMinView);
+    }
+}
+
+TEST_CASE("BMP button (#124): window 29 left of the panel column, the whole screen as A4.BMP; the window stays",
+          "[app][bmp]") {
+    for (const bool wide : {false, true}) {
+        INFO("wide " << wide);
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        const render::Size size = wide ? render::Size{960, 540} : render::Size{640, 480};
+        start_wide(a, size);
+        const std::uint8_t corner = a.framebuffer().at({0, 0});
+        a.press(app::panel::bmp);
+        a.frame(0);
+        const auto export_open = [&a] {
+            const std::vector<std::string_view> names = a.game_windows();
+            return std::ranges::find(names, std::string_view{"bmp_export"}) != names.end();
+        };
+        REQUIRE(export_open());
+        // 1177:0004: window 29 at (440, 232), i.e. 152 left of the panel's right column (592 at 640 wide).
+        const std::int32_t x = (wide ? 960 - 48 : 592) - 152;
+        click(a, {x + 8 + 3, 232 + 34 + 3});  // BESTAETIGEN
+        const fs::path file = fx.root / "user" / "export" / "A4.BMP";
+        REQUIRE(fs::exists(file));
+        CHECK(fs::file_size(file) == 0x436 + static_cast<std::uintmax_t>(size.w) * static_cast<std::uintmax_t>(size.h));
+        std::ifstream in(file, std::ios::binary);
+        const std::vector<char> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        // The last file row is the screen's top row: its first pixel is the screen's (0, 0).
+        CHECK(static_cast<std::uint8_t>(raw.at(0x436 + static_cast<std::size_t>(size.h - 1) * size.w)) == corner);
+        CHECK(export_open());
+        click(a, {x + 75 + 3, 232 + 34 + 3});  // ABBRECHEN
+        CHECK_FALSE(export_open());
     }
 }

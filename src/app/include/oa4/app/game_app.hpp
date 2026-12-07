@@ -392,6 +392,8 @@ private:
     }
     // Panel events 0x93..0x9E, the pad, the movement index (3df6:13c4, 1177:0844); false for other codes.
     bool panel_event(std::uint16_t code);
+    // The right panel's BMP button (event 0x42, 4ccc:0324): window 29 asks for the name, the whole screen is written.
+    void export_screen_bmp();
     // Draws panel w's satellite part (unless `satellite` is false: 3df6:034e alone leaves the box empty), its
     // movement index, its vehicle grid and, with `pictures`, the MENUSAT pictures.
     void draw_panel(int window, bool pictures, bool satellite = true);
