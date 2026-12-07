@@ -1877,16 +1877,25 @@ other one the reverse (2965:3918 replaces one colour inside the box). Marked: th
 mode), the tunnel / bridge icons (entries 2–3, 0x3EA + `DS:0x107E` / `0x1080`), the rail / road icons (entries 2–6,
 0x3EA + variant). So the selected `I` picture shows its grey ground green, as in the capture of the GLEIS window. Then
 `454e:22f8(…, 1)`: for a straight variant this prints nothing (the price field stays empty until a preview). The price
-is printed by `number_print` in the white-box form with its last cell at x 0x6C (108), y from the word table
-`DS:0x101E + 2k` (filled at run time), 11 cells for drags, 10 for slopes. **No preview** *(verified: captures
-catalog/track 01..10, pixel-identical in the price box)*: 22f8 with all four position arguments 0 pushes a field of
-10 cells whose last cell is at x **0x68 (104)**, the same y, and prints the dash there; so while the cursor is over
-a cell without a valid preview (straight variants over the map, slope variants without a valid slope, the pointer off
-the map) the field shows `-` in its last cell, ink x 104..110, one row of the dash 4 px below the box top (window at
-(16, 16): y 368 for windows 30 / 35). A slope variant does **not** show the slope price of the ground level when the
-window opens (**[changed 2026-12-06]**, the earlier hypothesis): it shows the dash until a valid slope preview prints
-its price. Open: the digits of a track price have no capture yet (x 108 and the row below the box top from the code;
-the remake draws them 4 px below the box top like the dash).
+is printed by `number_print` in the white-box form, y from the word table `DS:0x101E + 2k` (filled at run time), the
+value 0 printed as a dash in the last cell *(code `454e:22f8`; verified in DOSBox, BERLIN, GLEIS and BRÜCKE, #194)*:
+
+- **Straight drags** (rail and road straight, tunnel, bridge, S-Bahn): **11 cells, last cell x 0x6C (108)**, digits
+  4 px below the box top (window at (16, 16): rows 362..374 for windows 30 / 35, 218..230 for the bridge window 51).
+  The field stays **empty while hovering** (the move events print nothing) until the first click on the map; every
+  click calls `22f8(0, 0, 0, 0, 0, 0)` before and after the drag handler `0006` (`454e:1262`), which prints the dash in
+  that last cell (ink x 108..114, the row 10 px below the box top), and the preview `184a` prints the line's price
+  (cost + land of all s + 1 cells, also for the start cell alone: "50" for one GLEIS cell on BERLIN). So after any line
+  the field shows `-` until the next click, the old price fully covered.
+- **Slopes**: **10 cells, last cell x 0x68 (104)**, for the price and for the dash (no valid slope, the pointer off the
+  map; captures catalog/track 01..10). The field is not cleared right of the 10 cells: after a straight drag's dash at
+  108 a slope variant shows `-` at 104 with the right part of the old dash still at 112..114 (DOSBox) - an original
+  quirk the remake reproduces by drawing the same cells. A slope variant does **not** show the slope price of the
+  ground level when the window opens (**[changed 2026-12-06]**): it shows the dash until a valid slope preview prints
+  its price.
+
+The remake drew the straight tools' dash in the slopes' cells (x 104, 10 cells) and while hovering; next to the units
+cell of a previous price (108..115) that left "-)" (#194, fixed).
 
 **Outline pixels** (`1e54:09c4` → `1e54:0c40`) *(code; verified: the hotel cursor of capture tools/19 pixel for
 pixel)*: one diamond around the w × h footprint with the cell's screen position (x, y): A = (x + 16, y − 1),
@@ -1980,7 +1989,7 @@ original prices 45 of 61 catalogue pictures there because the catalogue session'
 different from the UI captures' view (catalog/buildings/01 differs from tools/17 on 65,000 of 70,000 pixels in the map
 area); the remake's COMO test save has a built-up cell under that pointer, so `cell_free` correctly refuses (-4) and the
 dash stays. Not a rule difference: the same buildings at a free cell match the captures (`tools/19`..`25`);
-empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying; without a valid preview their field shows the dash, see the track tools' hook above). The vehicle buy windows
+empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying; the field is empty until the first click and shows the dash after a line, the slope variants the dash without a valid slope, see the track tools' hook above). The vehicle buy windows
 (ZUGAUSWAHL, BUSAUSWAHL) show picture, name, class, KAPAZITÄT, GRUNDTARIF and the price for the chosen WAGENANZAHL, but
 **no speed and no running cost** (those appear only in the vehicle panel after purchase: TYP, KM/H, KOST). Remake (G2c, `src/app/src/tools/building_tools.cpp`,
 `land_tool.cpp`): footprint outline from the footprint byte (rows in direction 5, cells in direction 3; ski slope 3-5-7 /

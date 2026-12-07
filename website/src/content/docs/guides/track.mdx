@@ -65,6 +65,26 @@ car. Buses never enter a closed crossing and wait. Monorails do not use crossing
 Bridge blocks over ordinary ground are skipped without a message. Pillars stand under two of every three bridge
 blocks. Ordinary rail or road cannot cross such low ground. <Status kind="code" />
 
+**Building a bridge, step by step.** A bridge never starts on the ground: it continues an elevated line.
+<Status kind="code" /> <Status kind="verified" />
+
+1. Build a slope up from the ground (rail or road tool, one of the slope icons) and continue at that height with
+   straight track until its end stands on the last block of land at the shore. The view must show that level (the
+   level arrows of the map view): the tools work on the highest level the view shows.
+2. Open **Project → Bridge**, pick the rail or the road bridge, then **click on the track end itself**. It is drawn one
+   level above its block, 16 pixels higher than the ground: a click on the ground or the water below it, or with the
+   view lowered under the line, is refused with the message that the bridge must be elevated and over water. The rail
+   bridge cannot continue a road and the road bridge cannot continue rail.
+3. Move the mouse out over the water in any direction the tool allows (rail in 8 directions, so screen diagonals
+   too; road only along the grid axes) and click again. One block of water is enough; there is no maximum.
+4. The bridge is laid at the level of the track end. Blocks over normal ground are skipped, also the land block you
+   started on (the price shown while dragging includes them, the booking leaves them out). Pillars go under two of
+   every three blocks. On the far shore, continue with elevated track from the bridge's end and slope down again.
+
+In Modern the refusal says where to click instead; Classic keeps the original's text. While no line is being
+dragged, the price box of the tool window stays empty until your first click; after a line it shows "-" until the
+next one starts. <Status kind="verified" />
+
 **Tunnels.** Click a block on a hillside and pick a direction: the game extends the tunnel on both sides to where the
 hill ends (up to 32 blocks each way). Tunnel pieces can only be removed with the tunnel tool. <Status kind="code" />
 

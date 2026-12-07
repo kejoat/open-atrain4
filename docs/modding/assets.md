@@ -268,6 +268,7 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `keep_display` | KEEP? (%1) | caption |
 | `train_outside` | TRAIN OUTSIDE THE MAP | caption |
 | `bus_outside` | BUS OUTSIDE THE MAP | caption |
+| `bridge_start` | A BRIDGE STARTS AT THE END OF AN ELEVATED LINE: CLICK ON THE TRACK END UP THERE. | message |
 
 </details>
 

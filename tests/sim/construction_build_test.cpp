@@ -326,6 +326,115 @@ TEST_CASE("bridge over a valley: elevated start, pillars under two of three cell
     CHECK(w.net.drag_cells == 6);
 }
 
+TEST_CASE("bridge from the end of an elevated line on the shore, on screen axes and diagonals (#194)",
+          "[transport][build][i194]") {
+    // The owner's case: a rail line at level 4 over land ends on the last land cell before the water; the bridge
+    // tool drags from that end out over the water. The original (454e:0006 in the oracle on SEATTLE, every direction)
+    // accepts the press on the track end at any length >= 1 and builds only over the low cells; it refuses with
+    // (0x14, 0x4E) "the bridge must be elevated and over water" when the press reads the ground instead: the view
+    // below the line, or the cursor on the ground or the water below the deck (the deck is drawn 16 pixels higher).
+    // Not the screen-vertical directions 0 and 4: there the screen column under the end meets the deck of the line's
+    // own neighbour cell, so a press on the ground below the end already finds elevated track.
+    for (const int d : {1, 3, 5, 7, 2, 6}) {
+        INFO("direction " << d);
+        BuildWorld w;
+        const Cell shore{.x = 40, .y = 60};
+        // Water from the second cell on; the cell between gets the low corners of its neighbours (a beach) or not,
+        // by the direction, so the expectations below ask each cell's ground level.
+        for (int k = 2; k <= 7; ++k) {
+            const Cell c = w.step(shore, d, k);
+            w.valley(c.x, c.x, c.y, c.y);
+        }
+        const auto low = [&w](Cell c) { return w.net.map.ground_level(c.x, c.y) < 3; };
+        const Cell back = w.step(shore, d + 4, 3);
+        REQUIRE(w.net.map.ground_level(shore.x, shore.y) == 3);
+        REQUIRE(w.net.map.ground_level(back.x, back.y) == 3);
+        // The elevated line: one piece at level 4 (a slope's top end in the game), then rail dragged at level 4.
+        REQUIRE(w.net.map.set_track_sprite(back.x, back.y, 4, static_cast<std::uint8_t>(0x40 + (d & 3))));
+        REQUIRE(track_drag(w.net, w.state, drag(TrackTool::rail, back, d, 3, false, 4), false, true).ok());
+        REQUIRE(w.piece(shore.x, shore.y, 4) == 0x40 + (d & 3));
+        CHECK(w.piece(shore.x, shore.y, 3) == 0x3F);  // the last pillar stands on land
+        const auto elevated = w.snapshot();
+        // A bridge drag with the cursor on the screen cell of map cell `c` at level 4 (where its deck is drawn).
+        const auto deck = [](Cell c, int dir, int steps, int view) {
+            DragRequest q = drag(TrackTool::bridge_rail, c, dir, steps, false, view);
+            q.ys = c.y - 2 * 4;
+            return q;
+        };
+
+        // Pressed on the ground under the end (the screen cell of level 3), or with the view at the ground: refused.
+        DragRequest ground = drag(TrackTool::bridge_rail, shore, d, 4, false, 11);
+        ground.ys = shore.y - 2 * 3;
+        DragResult r = track_drag(w.net, w.state, ground, false, true);
+        CHECK(r.level == 3);
+        CHECK(r.refusal == Message{.a = 0x14, .b = 0x4E});
+        r = track_drag(w.net, w.state, drag(TrackTool::bridge_rail, shore, d, 4, false, 3), false, true);
+        CHECK(r.refusal == Message{.a = 0x14, .b = 0x4E});
+        // Pressed on a water cell at level 4 (no track there): refused as well.
+        r = track_drag(w.net, w.state, deck(w.step(shore, d, 2), d, 3, 11), false, true);
+        CHECK_FALSE(r.ok());
+        CHECK(w.snapshot() == elevated);
+
+        // Pressed on the track end (view at the line's level or above): the bridge goes out over the water. Odd
+        // directions lay bridge pieces, even ones the plain diagonal rail (DS:0x4B36); pillars under two of three
+        // cells, counted from the start cell; the land cell itself is skipped (ground level 3).
+        for (const int view : {4, 11}) {
+            INFO("view " << view);
+            const DragResult b = track_drag(w.net, w.state, deck(shore, d, 4, view), false, true);
+            INFO("refusal " << int{b.refusal.a} << "/" << int{b.refusal.b} << " level " << b.level);
+            REQUIRE(b.ok());
+            CHECK(b.level == 4);
+            CHECK(b.visited == 5);
+            int lows = 0;
+            for (int k = 1; k <= 4; ++k) {
+                lows += low(w.step(shore, d, k)) ? 1 : 0;
+            }
+            CHECK(lows >= 3);
+            CHECK(b.built == lows);
+            // The shown price covers all five cells (cost of four steps x 50 x (4 - 3)); only built cells are booked.
+            CHECK(b.price.cost == 4 * 12'500);
+            CHECK(b.booked == b.price.shown() * lows / 5);
+            const int bridge_piece = (d & 1) != 0 ? ((d == 1 || d == 5) ? 0x7D : 0x7F) : 0x40 + (d & 2);
+            for (int k = 1; k <= 4; ++k) {
+                INFO("cell " << k);
+                const Cell c = w.step(shore, d, k);
+                if (low(c)) {
+                    CHECK(w.piece(c.x, c.y, 4) == bridge_piece);
+                    CHECK((w.piece(c.x, c.y, 3) == 0x3D) == ((k + 1) % 3 != 2));
+                } else {
+                    CHECK(w.piece(c.x, c.y, 4) == kNoSprite);  // land: skipped
+                }
+            }
+            const Cell past = w.step(shore, d, 5);
+            CHECK(w.piece(past.x, past.y, 4) == kNoSprite);
+            // One cell long is enough.
+            const DragResult one = track_drag(w.net, w.state, deck(w.step(shore, d, 4), d, 1, view), false, true);
+            CHECK(one.ok());
+            CHECK(w.piece(past.x, past.y, 4) == bridge_piece);
+            // Back to the elevated line for the next view.
+            for (int k = 1; k <= 5; ++k) {
+                const Cell c = w.step(shore, d, k);
+                for (int l = 0; l <= 4; ++l) {
+                    REQUIRE(w.net.map.set_track_sprite(c.x, c.y, l, kNoSprite));
+                }
+            }
+            REQUIRE(w.net.map.set_track_sprite(shore.x, shore.y, 4, static_cast<std::uint8_t>(0x40 + (d & 3))));
+        }
+    }
+}
+
+TEST_CASE("drag price of a line ending on its start: the one cell, nothing built (#194)", "[transport][build][i194]") {
+    BuildWorld w;
+    const auto before = w.snapshot();
+    const DragResult r = track_drag(w.net, w.state, drag(TrackTool::rail, {40, 40}, -1, 0), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.built == 0);
+    CHECK(r.booked == 0);
+    CHECK(r.price.cost == 0);
+    CHECK(r.price.land == 2);  // 1 + land class 1 of the one cell
+    CHECK(w.snapshot() == before);
+}
+
 TEST_CASE("station tool: checks, build, expand, reduce, remove (3.8.4a-b)", "[transport][build]") {
     BuildWorld w;
     const int type = 1;  // orientation 1: rows along a = 5, tracks along c = 7

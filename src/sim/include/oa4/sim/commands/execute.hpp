@@ -105,7 +105,10 @@ struct Result {
     std::int32_t code = 0;    // station tool status code (DS:0x47EA) or stage result
     std::int32_t amount = 0;  // money booked (expense, income, interest, fee)
     std::int32_t index = -1;  // slot, record or station concerned; track_drag: the drag's level L
-    bool news = false;        // the command raised a news (big loan 0x32, majority 8)
+    // track_drag: the price its preview shows (454e:22f8: cost + land of the whole line, also when not every cell will
+    // be built or the cash is short; the one cell's price for a line ending on its start).
+    std::int32_t price = 0;
+    bool news = false;  // the command raised a news (big loan 0x32, majority 8)
     [[nodiscard]] bool ok() const noexcept { return reason == Reason::none; }
     bool operator==(const Result&) const = default;
 };

@@ -37,9 +37,13 @@ namespace {
 namespace tr = sim::transport;
 
 constexpr int kSiteManager = 0x14;  // PNAME record 20 = BAULEITER, the speaker of the original's construction refusals
-constexpr std::int32_t kDragPriceWidth = 11;    // 454e:22f8, straight drags
-constexpr std::int32_t kSlopePriceWidth = 10;   // slopes
-constexpr std::int32_t kDigitsLastCell = 0x6C;  // 454e:22f8
+// 454e:22f8 prints the price with number_print: straight drags 11 cells, the last one at x 0x6C (also the dash of a
+// drag without positions), slopes 10 cells at x 0x68 (code; verified in DOSBox, BERLIN, #194: GLEIS and BRUECKE digits
+// and dash at x 108..114, the slope dash at 104..110).
+constexpr std::int32_t kDragPriceWidth = 11;
+constexpr std::int32_t kSlopePriceWidth = 10;
+constexpr std::int32_t kDigitsLastCell = 0x6C;
+constexpr std::int32_t kSlopeLastCell = 0x68;
 constexpr std::int32_t kPriceRowDy = 4;
 constexpr std::uint16_t kFirstIcon = 1002;  // 0x3EA: the first `I` picture of the window
 
@@ -172,6 +176,7 @@ protected:
         if (!start_) {
             start_ = cell;
             released_ = false;
+            show_drag_dash(ctx);  // 454e:1262 calls 22f8(0, ...) before the drag handler 0006
             preview(ctx, cell);
             return;
         }
@@ -204,8 +209,12 @@ protected:
             return;
         }
         if (slope_variant() == 0 || !cell) {
-            hide_outline(ctx);     // straight drags show no cursor before the press (capture tools/01, headless check)
-            show_price_dash(ctx);  // no preview: 454e:22f8 with all arguments 0 (#89)
+            hide_outline(ctx);  // straight drags show no cursor before the press (capture tools/01, headless check)
+            if (slope_variant() != 0) {
+                show_price_dash(ctx);  // the slope branch of 22f8 without a position (#89)
+            }
+            // A straight variant prints nothing while hovering (DOSBox, #194): the field stays empty until the first
+            // click and then keeps the dash a click leaves (show_drag_dash).
             if (cell && remove_mode()) {
                 // P2: the piece a click would remove (a drag of length 0), highlighted; no outline as in the original.
                 const std::optional<sim::cmd::PortalBuild> portal = portal_removal(ctx, *cell);
@@ -237,7 +246,7 @@ protected:
         }
         show_outline(ctx, cells);
         if (r.ok()) {
-            show_price(ctx, r.amount, kSlopePriceWidth);
+            show_price(ctx, r.amount, kSlopePriceWidth, kSlopeLastCell);
         } else {
             show_price_dash(ctx);
         }
@@ -341,14 +350,14 @@ private:
         } else {
             show_lines(ctx, {});
         }
+        // 454e:184a -> 22f8: the price of the line, cost + land of all its cells (also cells a bridge skips over land,
+        // and when the cash is short: the click refuses then); a line ending on its start shows that cell's price.
+        if (r.ok() || r.reason == sim::cmd::Reason::cannot_afford) {
+            show_price(ctx, r.price, kDragPriceWidth);
+        }
         if (cmd.dir < 0 && !remove_mode()) {
             show_start_ghost(ctx, *start_);  // no line yet: the start piece, as before the press
             return;
-        }
-        // 454e:184a -> 22f8: the price of the line (the check books what a complete drag books, = the shown price
-        // when every cell is built).
-        if (r.ok()) {
-            show_price(ctx, r.amount, kDragPriceWidth);
         }
         show_ghost(ctx, cmd, remove_mode(), cells);
     }
@@ -386,6 +395,9 @@ private:
         const ScreenCell start = *start_;
         start_.reset();
         released_ = false;
+        // 454e:1262 calls 22f8(0, ...) again after the drag: the price gives way to the dash, in the same 11 cells, so
+        // nothing of the price is left beside it (#194).
+        show_drag_dash(ctx);
         const sim::cmd::TrackDrag cmd = drag_command(start, target);
         if (cmd.dir < 0 && !remove_mode()) {
             OA4_LOG_DEBUG("app", "track tool {}: drag ended on its start cell; nothing to build", tool());
@@ -396,7 +408,7 @@ private:
             ctx.message(0x14, 0x39);
         } else if (const std::optional<sim::cmd::PortalBuild> portal = portal_removal(ctx, start); portal) {
             build(ctx, *portal);  // #133: the rail tool's remove mode on a portal takes it away
-        } else if (!explain_monorail_start(ctx, cmd)) {
+        } else if (!explain_monorail_start(ctx, cmd) && !explain_bridge_start(ctx, cmd)) {
             const sim::cmd::Result r = build(ctx, cmd);
             if (r.ok() && offer_portal(ctx, cmd, r.index)) {
                 return;  // the question is open over the map: the cursor is drawn again when it closes (on_resume)
@@ -479,6 +491,29 @@ private:
         ctx.own_message_as(kSiteManager, text(Text::monorail_start, ctx.language()));
         return true;
     }
+
+    // Modern (#194): the bridge tool's start check (transport.md 3.8.2) wants the clicked level to be free air at
+    // level 4 or higher, i.e. a click on the end of an elevated line (the original refuses a click on the ground or the
+    // water below with "the bridge must be elevated and over water", although the drag may well go out over the
+    // water from there). Modern says where to click instead; Classic keeps the original's text.
+    bool explain_bridge_start(WindowContext& ctx, const sim::cmd::TrackDrag& cmd) {
+        const tr::TrackTool t = track_tool();
+        if ((t != tr::TrackTool::bridge_rail && t != tr::TrackTool::bridge_road) || remove_mode() ||
+            !ctx.modern_rules()) {
+            return false;
+        }
+        const sim::cmd::Result r = ctx.check(cmd);
+        if (r.reason != sim::cmd::Reason::start_refused || r.message_a != 0x14 || r.message_b != 0x4E) {
+            return false;
+        }
+        OA4_LOG_INFO("app", "bridge tool: start ({}, {}) at view level {} refused ({:#x}, {:#x}); explained", cmd.x,
+                     cmd.ys, cmd.view_level, r.message_a, r.message_b);
+        ctx.own_message(text(Text::bridge_start, ctx.language()));
+        return true;
+    }
+
+    // 454e:22f8 with all positions 0 for a straight drag: the dash in the price's own 11 cells.
+    void show_drag_dash(WindowContext& ctx) { show_price_dash(ctx, kDigitsLastCell, kDragPriceWidth); }
 
     void cancel(WindowContext& ctx) {
         start_.reset();

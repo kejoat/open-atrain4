@@ -181,6 +181,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"BEHALTEN? (%1)", "KEEP? (%1)"},
     {"ZUG AUSSERHALB DER KARTE", "TRAIN OUTSIDE THE MAP"},
     {"BUS AUSSERHALB DER KARTE", "BUS OUTSIDE THE MAP"},
+    {"BRÜCKEN BEGINNEN AM ENDE EINER HOCHSTRECKE: OBEN AUF DAS STRECKENENDE KLICKEN.",
+     "A BRIDGE STARTS AT THE END OF AN ELEVATED LINE: CLICK ON THE TRACK END UP THERE."},
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -326,6 +328,7 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "keep_display",
     "train_outside",
     "bus_outside",
+    "bridge_start",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.
@@ -357,6 +360,7 @@ Fit fit_of(Text id) noexcept {
         case Text::ghost_refused:
         case Text::monorail_start:
         case Text::not_implemented:  // shown after the window title
+        case Text::bridge_start:
             return Fit::message;
         case Text::game_lost_takeover:
         case Text::mods_changed:

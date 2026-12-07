@@ -168,11 +168,15 @@ protected:
     // 1822:1362: entries first..last of the window's hit table, the one with id `selected` green (0x0B -> 0xCB, text
     // 0xBB -> 0xBF), the others back to grey.
     void mark_buttons(WindowContext& ctx, std::uint16_t selected, std::size_t first, std::size_t last);
-    // The price field (number_print, white box): last cell at x 108, `width` cells (454e:22f8).
-    void show_price(WindowContext& ctx, std::int32_t value, std::int32_t width);
-    // 454e:22f8 with all arguments 0 (no valid preview): a field of 10 cells whose last cell is at x 104 (not 108 like
-    // the digits) with a dash in it (captures catalog/track 01..10; the station tools' field).
-    void show_price_dash(WindowContext& ctx);
+    // The price field (number_print, white box): `width` cells, the last one at the window's price cell
+    // (set_price_cell, default x 108) or at `last_cell` (window-relative x) when given (454e:22f8: slopes at 104).
+    void show_price(WindowContext& ctx, std::int32_t value, std::int32_t width,
+                    std::optional<std::int32_t> last_cell = std::nullopt);
+    // number_print of the value 0 (no valid preview): a field of `cells` cells whose last cell, at window-relative x
+    // `last_cell`, holds a dash. Default: 10 cells at x 104 (454e:22f8's slope branch, the station tools' field); the
+    // straight drags use 11 cells at x 108, the cells of their prices (#194). Cells right of the field keep their
+    // pixels.
+    void show_price_dash(WindowContext& ctx, std::int32_t last_cell = 0x68, std::int32_t cells = 10);
     // Window-relative y of the tool window's price box (the empty D record under the mode buttons).
     void set_price_box_y(std::int32_t y) noexcept { price_box_y_ = y; }
     // Last cell x and the cells' y below the box top when they differ from the building tools' (108, 2).

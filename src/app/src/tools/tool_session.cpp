@@ -863,28 +863,28 @@ void MapToolWindow::mark_buttons(WindowContext& ctx, std::uint16_t selected, std
     desk.hover().resume(desk.canvas(), hovered);
 }
 
-void MapToolWindow::show_price(WindowContext& ctx, std::int32_t value, std::int32_t width) {
+void MapToolWindow::show_price(WindowContext& ctx, std::int32_t value, std::int32_t width,
+                               std::optional<std::int32_t> last_cell) {
     const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
     if (font == nullptr || price_box_y_ < 0) {
         return;
     }
     const ui::CursorPause pause(ctx.desktop());
-    ui::draw_number(ctx.desktop().canvas(), *font, value, price_x_ + dx_, kToolWindowAt.y + price_box_y_ + price_dy_,
-                    width, ui::number_format::box);
+    ui::draw_number(ctx.desktop().canvas(), *font, value, last_cell.value_or(price_x_) + dx_,
+                    kToolWindowAt.y + price_box_y_ + price_dy_, width, ui::number_format::box);
 }
 
-void MapToolWindow::show_price_dash(WindowContext& ctx) {
+void MapToolWindow::show_price_dash(WindowContext& ctx, std::int32_t last_cell, std::int32_t cells) {
     const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
     if (font == nullptr || price_box_y_ < 0) {
         return;
     }
-    const std::int32_t kDashCell = 0x68 + dx_;
-    constexpr std::int32_t kDashCells = 10;
+    const std::int32_t x = last_cell + dx_;
     ui::Desktop& desk = ctx.desktop();
     const ui::CursorPause pause(desk);
     const std::int32_t y = kToolWindowAt.y + price_box_y_ + price_dy_;
-    ui::draw_number(desk.canvas(), *font, 0, kDashCell, y, kDashCells, ui::number_format::box_signed);
-    desk.canvas().glyph_inverse(*font, static_cast<std::uint8_t>('-'), kDashCell, y, ui::kNumberBoxBackground, 14,
+    ui::draw_number(desk.canvas(), *font, 0, x, y, cells, ui::number_format::box_signed);
+    desk.canvas().glyph_inverse(*font, static_cast<std::uint8_t>('-'), x, y, ui::kNumberBoxBackground, 14,
                                 ui::kNumberBoxForeground);
 }
 

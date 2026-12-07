@@ -163,6 +163,7 @@ enum class Text : std::uint8_t {
     keep_display,    // Optionen (#180): the confirmation after a graphics change, %1 = seconds left
     train_outside,   // Modern (#192): note in the train schedule while the train waits outside the map
     bus_outside,     // ... the same in the bus schedule
+    bridge_start,    // Modern (#194): where a bridge starts (the original says "must be elevated and over water")
     count_,
 };
 

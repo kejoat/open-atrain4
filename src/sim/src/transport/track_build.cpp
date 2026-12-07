@@ -731,40 +731,38 @@ std::optional<TunnelPreview> tunnel_preview(const Network& net, const DragReques
                          .valid = ahead.found && back.found && ahead.end != back.end};
 }
 
-DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bool free, bool apply) {
-    OA4_LOG_SCOPE("track_drag", "tool={} remove={} cursor=({}, {}) view={} dir={} steps={} free={} apply={}",
-                  static_cast<int>(req.tool), req.remove, req.x, req.ys, req.view_level, req.dir, req.steps, free,
-                  apply);
-    DragResult out;
-    if (apply) {
-        net.tool_variant = 0;  // opening a track tool with the straight variant (454e:21c2)
-    }
-    const ToolKinds k = tool_kinds(req.tool);
+namespace {
+
+enum class DragPlan : std::uint8_t {
+    start_refused,  // a start check refused (out.refusal)
+    refused,        // the tunnel extent failed (out.refusal), after the start checks
+    nothing,        // building with the end on the start cell: out.price is that one cell's (the preview's 0-step line)
+    walk,           // go on with the cells
+};
+
+// What 454e:0006 does before the cell walk - start level and checks, tunnel extent, the price 22f8 -> 25ec - reading
+// the map only. Fills out.level, refusal, start, dir, steps and price.
+DragPlan plan_drag(const Network& net, const GameState& state, const DragRequest& req, DragResult& out) {
     const StartLevel start = start_level(net, req);
     out.level = start.level;
     out.refusal = start_checks(net, req, start);
     if (!out.refusal.none()) {
         OA4_LOG_DEBUG("transport", "drag refused at the start: ({:#x}, {:#x}) level {} kind {}", out.refusal.a,
                       out.refusal.b, start.level, start.kind);
-        return out;
-    }
-    if (apply) {
-        net.drag_cells = 0;  // 454e:02fe, once the start checks passed
+        return DragPlan::start_refused;
     }
     const int level = start.level;
     Cell from{.x = req.x, .y = req.ys + 2 * level};
-    // The clearance is taken once, at the clicked cell (454e:02ad), and reused for every cell's crossing test.
-    const int clear = clearance(net, from.x, from.y, level);
     int dir = req.dir;
     int steps = dir < 0 ? 0 : req.steps;
-    if (dir < 0 && !req.remove && !is_tunnel(req.tool)) {
-        return out;  // start = cursor in build mode: nothing happens (the tunnel tool refuses below)
-    }
+    // Start = cursor in build mode: nothing is built (the tunnel tool refuses below); the preview still prices the
+    // one cell (454e:184a -> 22f8 with start = end, verified in DOSBox: GLEIS and BRUECKE, #194).
+    const bool nothing = dir < 0 && !req.remove && !is_tunnel(req.tool);
     if (is_tunnel(req.tool)) {
         int extent = 0;
         if (dir < 0 || !tunnel_extent(net, from, level, dir, from, extent)) {
             out.refusal = {.a = 0x14, .b = 0x28};
-            return out;
+            return DragPlan::refused;
         }
         dir = (dir + 4) & 7;
         steps = extent;
@@ -787,6 +785,35 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
     out.price.cost =
         filtered_price(net, state, original_tool(req.tool), steps + 1, level, req.remove, out.price.shown()) -
         out.price.land;
+    return nothing ? DragPlan::nothing : DragPlan::walk;
+}
+
+}  // namespace
+
+DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bool free, bool apply) {
+    OA4_LOG_SCOPE("track_drag", "tool={} remove={} cursor=({}, {}) view={} dir={} steps={} free={} apply={}",
+                  static_cast<int>(req.tool), req.remove, req.x, req.ys, req.view_level, req.dir, req.steps, free,
+                  apply);
+    DragResult out;
+    if (apply) {
+        net.tool_variant = 0;  // opening a track tool with the straight variant (454e:21c2)
+    }
+    const ToolKinds k = tool_kinds(req.tool);
+    const DragPlan plan = plan_drag(net, state, req, out);
+    if (plan == DragPlan::start_refused) {
+        return out;
+    }
+    if (apply) {
+        net.drag_cells = 0;  // 454e:02fe, once the start checks passed
+    }
+    if (plan != DragPlan::walk) {
+        return out;
+    }
+    const int level = out.level;
+    // The clearance is taken once, at the clicked cell (454e:02ad), and reused for every cell's crossing test.
+    const int clear = clearance(net, req.x, req.ys + 2 * level, level);
+    const int dir = out.dir;
+    const int steps = out.steps;
     if (!free && !can_afford(state, out.price.shown())) {
         out.refused_cash = true;
         OA4_LOG_DEBUG("transport", "drag refused: cash {} < price {}", state.cash, out.price.shown());
@@ -795,7 +822,7 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
     if (!apply) {
         return out;
     }
-    c = from;
+    Cell c{.x = out.start_x, .y = out.start_y};
     for (int n = 0; n <= steps; ++n) {
         ++out.visited;
         if (!req.remove) {
@@ -933,8 +960,8 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
     OA4_LOG_DEBUG("transport",
                   "drag tool {} {} from ({}, {}) L{} dir {} steps {}: built {} of {} cells, price {} + {}, "
                   "booked {}",
-                  static_cast<int>(req.tool), req.remove ? "remove" : "build", from.x, from.y, level, dir, steps,
-                  out.built, out.visited, out.price.cost, out.price.land, out.booked);
+                  static_cast<int>(req.tool), req.remove ? "remove" : "build", out.start_x, out.start_y, level, dir,
+                  steps, out.built, out.visited, out.price.cost, out.price.land, out.booked);
     return out;
 }
 

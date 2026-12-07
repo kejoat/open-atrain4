@@ -293,17 +293,42 @@ TEST_CASE("tool session: Esc and the right click end it", "[app][tools][g2a]") {
     CHECK(ctx.issued.empty());
 }
 
-TEST_CASE("track tools: the price field shows a dash while the cursor has no valid preview (#89)",
+// The ink columns of the price field's glyph rows (window 30: box at window y 342; bridge window 51: 198), x 24..119.
+std::vector<std::int32_t> field_ink(const ToolContext& ctx, std::int32_t box_y) {
+    std::vector<std::int32_t> columns;
+    for (std::int32_t x = 24; x < 120; ++x) {
+        for (std::int32_t y = 16 + box_y + 4; y < 16 + box_y + 4 + 14; ++y) {
+            if (ctx.at(x, y) == kInk) {
+                columns.push_back(x);
+                break;
+            }
+        }
+    }
+    return columns;
+}
+
+TEST_CASE("track tools: the straight variant's price field - empty, the line's price, then the dash (#89, #194)",
           "[app][tools][g2a]") {
     ToolContext ctx;
     open_fresh(ctx, "tool_rail");
-    // Straight variant over the map: no preview before the press, so the dash (last cell x 104), other cells blank.
+    // DOSBox (BERLIN, GLEIS, #194): hovering prints nothing, the field stays empty until the first click.
     ctx.move(cell_point({40, 40}));
-    CHECK(dash_inked(ctx));
-    CHECK(ctx.at(kDashX - 8, kDashY + 2) == kWhite);
-    // Back over the window: still the dash, not a leftover price.
+    CHECK(field_ink(ctx, 342).empty());
+    // A click starts the line: the price of the one cell (start = end), then of the line as the mouse moves.
+    ctx.click(cell_point({40, 40}));
+    CHECK_FALSE(field_ink(ctx, 342).empty());
+    CHECK(field_ink(ctx, 342).back() == 108);  // the units cell '0' (test font: its left column)
+    ctx.move(cell_point(ctx.world.step({40, 40}, 5, 3)));
+    CHECK(field_ink(ctx, 342).size() >= 3);
+    // The line ends on its start cell (nothing built): 22f8(0, ...) prints the dash in the price's last cell, x 108.
+    ctx.move(cell_point({40, 40}));
+    ctx.click(cell_point({40, 40}));
+    CHECK(ctx.issued.empty());
+    CHECK(field_ink(ctx, 342) == std::vector<std::int32_t>{108});
+    // Hovering keeps it.
+    ctx.move(cell_point({38, 50}));
     ctx.move({300, 40});
-    CHECK(dash_inked(ctx));
+    CHECK(field_ink(ctx, 342) == std::vector<std::int32_t>{108});
     ctx.click(cell_point({40, 40}), ui::Button::right);
     CHECK(ctx.manager.empty());
 }
@@ -338,15 +363,11 @@ TEST_CASE("track tools: a drag issues track_drag and builds what the command bui
     CHECK(ctx.world.snapshot() == direct.snapshot());
     CHECK(ctx.world.piece(40, 40) == direct.piece(40, 40));
     CHECK(ctx.world.piece(40, 40) != 0xFF);
-    // The map is repainted right of the window; the outline is gone, the price of the line stays.
+    // The map is repainted right of the window; the outline is gone, the price gave way to the dash (#194).
     REQUIRE(ctx.paints.size() == 1);
     CHECK(ctx.paints.front().x == 128);
     CHECK(map_clean(ctx));
-    bool ink = false;
-    for (std::int32_t x = 28; x < 116; ++x) {
-        ink = ink || ctx.at(x, 16 + 342 + 2 + 7) == kInk;
-    }
-    CHECK(ink);
+    CHECK(field_ink(ctx, 342) == std::vector<std::int32_t>{108});
     CHECK(ctx.messages.empty());
 }
 
@@ -462,9 +483,11 @@ TEST_CASE("track tools: the slope variant builds one slope per click", "[app][to
     ctx.click(icon(2));  // variant 2: rising in direction 3
     CHECK(ctx.at(icon(2).x, icon(2).y) == kGreen);
     CHECK(ctx.at(icon(0).x, icon(0).y) == kGrey);
-    // No slope price before a valid preview: the dash of captures catalog/track 01..10 (#89), last cell at x 104.
+    // No slope price before a valid preview: the dash of captures catalog/track 01..10 (#89), last cell at x 104
+    // (22f8's slope branch, 10 cells, not the straight drags' 11 cells at 108).
     CHECK(dash_inked(ctx));
     CHECK(ctx.at(kDashX - 8, kDashY + 2) == kWhite);
+    CHECK(field_ink(ctx, 342) == std::vector<std::int32_t>{104});
     ctx.move(cell_point({38, 60}));
     CHECK(map_changed(ctx) > 0);  // the 1 x 4 footprint
     ctx.click(cell_point({38, 60}));
@@ -606,6 +629,105 @@ TEST_CASE("track tools: a monorail start on open land - the original's message, 
             CHECK(ctx.messages == std::vector<std::string>{app::text(app::Text::monorail_start, app::Language::de)});
             CHECK(ctx.speakers == std::vector<int>{0x14});  // BAULEITER
         }
+    }
+}
+
+// #194: an elevated rail piece (level 4) on the shore cell, water in direction 5 from the second cell on.
+constexpr sim::transport::Cell kShore{40, 44};
+void bridge_world(sim::test::BuildWorld& w) {
+    for (int k = 2; k <= 7; ++k) {
+        const sim::transport::Cell c = w.step(kShore, 5, k);
+        w.valley(c.x, c.x, c.y, c.y);
+    }
+    REQUIRE(w.net.map.set_track_sprite(kShore.x, kShore.y, 4, 0x41));
+}
+// Where a map cell's level-4 track is drawn: the ground point of the cell two rows up (one level = 16 pixels higher).
+render::Point deck_point(sim::transport::Cell c) {
+    return cell_point({c.x, c.y - 2});
+}
+void open_bridge(ToolContext& ctx) {
+    REQUIRE(ctx.open("tool_bridge"));
+    ctx.click({16 + 6 + 50, 16 + 158 + 10});  // BAUEN
+    ctx.click({16 + 6 + 50, 16 + 32 + 28});   // the rail bridge
+    ctx.move({300, 40});
+}
+
+TEST_CASE("track tools: a bridge starts on the end of the elevated line, not on the ground below it (#194)",
+          "[app][tools][g2a][i194]") {
+    for (const bool modern : {false, true}) {
+        INFO("modern " << modern);
+        ToolContext ctx;
+        ctx.modern = modern;
+        bridge_world(ctx.world);
+        open_bridge(ctx);
+        const auto before = ctx.world.snapshot();
+        // The owner's drag: pressed on the ground under the last pillar and out over the water. The start check reads
+        // the ground (level 3, no free air): (0x14, 0x4E) "the bridge must be elevated and over water".
+        ctx.press(cell_point(kShore));
+        ctx.move(cell_point(ctx.world.step(kShore, 5, 4)));
+        ctx.release();
+        CHECK(ctx.world.snapshot() == before);
+        if (!modern) {
+            REQUIRE(ctx.issued.size() == 1);
+            CHECK(ctx.messages == std::vector<std::string>{"20/78"});
+        } else {
+            CHECK(ctx.issued.empty());
+            CHECK(ctx.messages == std::vector<std::string>{app::text(app::Text::bridge_start, app::Language::de)});
+        }
+        CHECK(field_ink(ctx, 198) == std::vector<std::int32_t>{108});  // the dash after the drag
+        // Pressed on the track end (drawn one level higher) and out over the water: the bridge.
+        ctx.messages.clear();
+        ctx.press(deck_point(kShore));
+        ctx.move(deck_point(ctx.world.step(kShore, 5, 4)));
+        ctx.release();
+        REQUIRE_FALSE(ctx.issued.empty());
+        const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.issued.back());
+        REQUIRE(drag != nullptr);
+        CHECK(drag->tool == static_cast<std::int32_t>(sim::transport::TrackTool::bridge_rail));
+        CHECK(drag->dir == 5);
+        CHECK(drag->steps == 4);
+        CHECK(ctx.messages.empty());
+        for (int k = 2; k <= 4; ++k) {
+            const sim::transport::Cell c = ctx.world.step(kShore, 5, k);
+            CHECK(ctx.world.piece(c.x, c.y, 4) == 0x7D);
+        }
+        ctx.click(cell_point({38, 60}), ui::Button::right);
+        CHECK(ctx.manager.empty());
+    }
+}
+
+TEST_CASE("track tools: the bridge window's price field - empty while idle, no '-)' after a line (#194)",
+          "[app][tools][g2a][i194]") {
+    for (const bool modern : {false, true}) {
+        INFO("modern " << modern);
+        ToolContext ctx;
+        ctx.modern = modern;
+        // A '0' with ink in all eight columns of its cell, so a leftover of the price's units cell would show.
+        ctx.l16 = make_font(16, "0", "123456789,-");
+        bridge_world(ctx.world);
+        open_bridge(ctx);
+        // DOSBox (BERLIN, BRUECKE, #194): no price and no dash while hovering before the first click.
+        ctx.move(deck_point(kShore));
+        CHECK(field_ink(ctx, 198).empty());
+        ctx.move(cell_point({38, 60}));
+        CHECK(field_ink(ctx, 198).empty());
+        // A line from the track end out over the water: its price, the units cell '0' last (x 108..115).
+        ctx.click(deck_point(kShore));
+        ctx.move(deck_point(ctx.world.step(kShore, 5, 3)));
+        const std::vector<std::int32_t> price = field_ink(ctx, 198);
+        REQUIRE_FALSE(price.empty());
+        CHECK(price.back() == 115);
+        CHECK(price.size() > 8);
+        // Back to the start cell and clicked: nothing is built; the dash in the price's own 11 cells, nothing of the
+        // price left beside it (the remake drew the dash 4 pixels left, leaving "-)").
+        ctx.move(deck_point(kShore));
+        ctx.click(deck_point(kShore));
+        CHECK(ctx.issued.empty());
+        CHECK(field_ink(ctx, 198) == std::vector<std::int32_t>{108});
+        ctx.move(cell_point({38, 60}));
+        CHECK(field_ink(ctx, 198) == std::vector<std::int32_t>{108});
+        ctx.click(cell_point({38, 60}), ui::Button::right);
+        CHECK(ctx.manager.empty());
     }
 }
 

@@ -270,10 +270,35 @@ remake's own text instead (Text `monorail_start`: "S-Bahn nur ab Bahnsteig 5 ein
 Hochbahnhofs oder an ihrer Strecke", speaker 0x14 = BAULEITER like the original's refusal, three lines at most); the platform text 0x61 stays; the hover ghost is red as before. Classic shows the
 original's messages.
 
+**Where a bridge can start** (BRÜCKE, tool 21; issue #194) *(code; verified: oracle 2026-12-07, `454e:0006` on the
+Seattle snapshot, 8 directions × 3 shores each, plus DOSBox for the window)*: the bridge tool has no rule of its own
+about water at the start. The press must find a level L ≥ 4 that is **free air at the clicked cell** (clearance > 0),
+which in practice means **the end of an elevated line** of the tool's kind: rail (main 1, slope top 4, second 5, third
+9 = bridge pieces) for the rail bridge, road for the road bridge (a rail piece makes the road bridge's level search
+stop: (0x14, 0x39); a road piece under the rail bridge gives (0x14, 0x4F)). The cursor names a screen cell, and the
+track at level L is drawn on the screen cell 2L rows up; so with the owner's geometry - an elevated line at level 4
+whose last pillar stands on the shore - the press must be on the **track end** itself. A press on the ground or the
+water below it (16 pixels lower), or with the view level below the line (V < L), finds the ground level 3 (kept, no
+free air) and gives (0x14, 0x4E) "ACHTUNG, DIE BRÜCKE MUSS ERHÖHT UND ÜBER DEM WASSER SEIN"; a press on the first water
+cell at level 4 gives (0x14, 0x4E) or (0x14, 0x39) by what the screen column meets above it. (On a screen-vertical
+line, d = 0 or 4, the screen cell below the end is the deck of the line's own neighbour cell, so the press there
+starts from that cell instead.) From the track end the drag
+may go in **every direction** the tool allows (rail bridge 8, odd d → bridge pieces 0x7D / 0x7F, even d → the plain
+diagonal rail 0x40 / 0x42 with bridge pillars 0x3D; road bridge the four axes), with **any length ≥ 1**; no maximum
+other than the 128-step reach of the end search and the price. There is no "straight elevated piece first" rule
+beyond the start: the start cell may hold any piece of the tool's kinds (straight, curve, switch, slope top). The
+cells are then written at L by 3.8.2b: land cells (ground level ≥ 3, including the start cell on the shore) are
+skipped silently, low cells (ground < 3) get the bridge piece, pillars under two of every three cells counted from the
+start. The preview price covers all s + 1 cells; the booking is (cost + land) × built / visited, so the skipped land
+cells are not paid. **Modern** (`app/tools/track_tools.cpp`): a refused bridge start with (0x14, 0x4E) shows the
+remake's own text (Text `bridge_start`: "BRÜCKEN BEGINNEN AM ENDE EINER HOCHSTRECKE: OBEN AUF DAS STRECKENENDE
+KLICKEN."); Classic shows the original's message.
+
 **Direction and end cell** (`454e:2120`, UI): the direction d is the screen direction from the start to the cursor
 cell (`1e54:070a`, 8 sectors; road, road bridge and tunnel allow only the four axis directions 1, 3, 5, 7); the end is
 the cell of the line start + k·d that comes closest to the cursor. Start = cursor → d = −1: in build mode nothing
-happens; in remove mode the start cell alone is processed with d = −1.
+happens (the preview still shows the price of the one cell, s = 0: DOSBox, GLEIS "50" on BERLIN; remake:
+`track_drag` prices it and returns, `Result::price`); in remove mode the start cell alone is processed with d = −1.
 
 **Tunnel extent** (`454e:184a`, tunnel tool only): from the clicked cell the line is extended in d and in d + 4 to the
 first cell on each side whose four corners are all ≤ 4L (outside the terrain): the clicked cell itself is tested

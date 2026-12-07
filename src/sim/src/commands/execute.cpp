@@ -502,12 +502,14 @@ Result run(const TrackDrag& c, const Target& t, bool free) {
     if (r.refused_cash) {
         Result out = refuse(Reason::cannot_afford, 0, kMsgCash);
         out.index = r.level;  // the drag's level: the tool draws its line there (ui.md 16.3)
+        out.price = r.price.shown();
         return out;
     }
     Result out;
     out.amount = r.booked;
     out.code = r.built;
     out.index = r.level;
+    out.price = r.price.shown();
     if (!r.messages.empty()) {
         out.message_a = r.messages.front().a;
         out.message_b = r.messages.front().b;
