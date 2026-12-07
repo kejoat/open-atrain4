@@ -1251,6 +1251,57 @@ TEST_CASE("better menus: a window that does not fit beside the menu keeps the or
     CHECK(ctx.menu_clicks.empty());
 }
 
+TEST_CASE("tool window: Modern picks the map wherever the window does not cover it, Classic only right of it (#222)",
+          "[app][tools][g2c][pick][222]") {
+    CHECK(app::tools::subtract_rect({0, 0, 10, 10}, {20, 20, 5, 5}) == std::vector<render::Rect>{{0, 0, 10, 10}});
+    CHECK(app::tools::subtract_rect({0, 0, 10, 10}, {-5, -5, 30, 30}).empty());
+    CHECK(app::tools::subtract_rect({0, 0, 100, 100}, {-5, -5, 50, 40}) ==
+          std::vector<render::Rect>{{0, 35, 100, 65}, {45, 0, 55, 35}});  // below, right
+    for (const bool modern : {false, true}) {
+        INFO("modern " << modern);
+        ToolContext ctx;
+        ctx.modern = modern;
+        open_hotel(ctx);       // window 42: (16, 16) .. (127, 291)
+        ctx.click({18, 200});  // the window's frame beside the icons: never the map
+        CHECK(ctx.issued.empty());
+        ctx.click({80, 400});  // the map under the window's column, below it: the original blocks it
+        REQUIRE(ctx.issued.size() == (modern ? 1U : 0U));
+        if (modern) {
+            CHECK(std::holds_alternative<cmd::BuildingPlace>(ctx.issued.back()));
+        }
+        ctx.click({300, 200});  // right of the window: both
+        CHECK(ctx.issued.size() == (modern ? 2U : 1U));
+        // The cursor outline follows the mouse below the window in Modern only.
+        ctx.move({300, 40});
+        const auto below = [&ctx] {
+            int n = 0;
+            for (std::int32_t y = 300; y < kView.y + kView.h; ++y) {
+                for (std::int32_t x = kView.x; x < 128; ++x) {
+                    n += ctx.at(x, y) != kMapFill ? 1 : 0;
+                }
+            }
+            return n;
+        };
+        const int rest = below();
+        ctx.move({80, 400});
+        CHECK((below() > rest) == modern);
+        ctx.click({80, 400}, ui::Button::right);
+        CHECK(ctx.manager.empty());
+    }
+}
+
+TEST_CASE("tool window: in Modern the hint strip under the window takes no map clicks (#222)",
+          "[app][tools][g2c][pick][222]") {
+    ToolContext ctx;
+    ctx.modern = true;
+    ctx.hover = true;  // the Ctrl / Shift hint strip under the window (#196)
+    open_hotel(ctx);
+    ctx.click({40, 300});  // in the strip (y 292 ..)
+    CHECK(ctx.issued.empty());
+    ctx.click({40, 400});  // below it
+    CHECK(ctx.issued.size() == 1);
+}
+
 TEST_CASE("variant key: R and Shift+R cycle the variants of the building tool, the marks follow",
           "[app][tools][variant][115]") {
     ToolContext ctx;

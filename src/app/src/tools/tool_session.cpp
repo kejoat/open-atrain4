@@ -180,32 +180,20 @@ Step MapToolWindow::open(WindowContext& ctx) {
         OA4_LOG_ERROR("app", "tool {}: A4.FMT window {} not drawn ({}); tool not opened", tool_, window_id_, e.what());
         return Step::close;
     }
-    if (const std::optional<render::MapViewport> view = ctx.map_viewport()) {
-        // Modern split views (#187): a box over every view, each without the part under the tool window.
-        std::vector<render::Rect> areas = ctx.map_pick_rects();
-        for (render::Rect& r : areas) {
-            const std::int32_t left = std::max(r.x, window_rect_.x + window_rect_.w);
-            r = {left, r.y, r.x + r.w - left, r.h};
+    remove_held_ = ctrl_removes() && ctx.remove_key_held();
+    open_hint(ctx);  // before the map's hit boxes: in Modern they leave the strip out (#222)
+    if (ctx.map_viewport()) {
+        ui::HitTable map;
+        for (const render::Rect& r : pick_rects(ctx)) {
+            map.push_back(ui::make_box(ui::kHitAbsolute, kMapEvent, r.x, r.y, r.x + r.w - 1, r.y + r.h - 1));
         }
-        if (areas.empty()) {
-            areas.push_back(map_clip(ctx));
-        }
-        ui::HitTable boxes;
-        for (const render::Rect& clip : areas) {
-            if (!clip.empty()) {
-                boxes.push_back(ui::make_box(ui::kHitAbsolute, kMapEvent, clip.x, clip.y, clip.x + clip.w - 1,
-                                             clip.y + clip.h - 1));
-            }
-        }
-        if (!boxes.empty()) {
-            boxes.push_back(ui::HitEntry{});
-            add_hit_table(std::move(boxes));
+        if (!map.empty()) {
+            map.push_back(ui::HitEntry{});
+            add_hit_table(std::move(map));
         }
     } else {
         OA4_LOG_WARN("app", "tool {}: no map view; only the window's buttons work", tool_);
     }
-    remove_held_ = ctrl_removes() && ctx.remove_key_held();
-    open_hint(ctx);
     on_window_drawn(ctx);
     draw_state(ctx);
     cursor_ = cell_at(ctx, ctx.desktop().input().position());
@@ -313,7 +301,7 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
     if (pressed_ && !in.left_down() && !in.left_pressed_pending()) {
         pressed_ = false;
         // A release over the tool window or the panels does not end a drag (the line then follows the mouse on).
-        on_release(ctx, map_clip(ctx).contains(in.position()) ? cell : std::nullopt);
+        on_release(ctx, in_pick_area(ctx, in.position()) ? cell : std::nullopt);
     }
 }
 
@@ -502,10 +490,82 @@ render::Rect MapToolWindow::map_clip(WindowContext& ctx) const {
         return {};
     }
     // The original recomputes the view bounds with the window's right edge as the left one (16.1 step 1): the map
-    // part under the tool window is neither picked nor drawn. In canvas pixels, also on a magnified map.
+    // part under the tool window is neither picked nor drawn. In canvas pixels, also on a magnified map. Modern (#222):
+    // the whole view right of the left menu; pick_rects() then leaves out only what the window really covers.
     const render::Rect v = view_clip(ctx);
-    const std::int32_t left = std::max(v.x, window_rect_.x + window_rect_.w);
+    const std::int32_t edge = ctx.modern_ui() ? ctx.menu_right() : window_rect_.x + window_rect_.w;
+    const std::int32_t left = std::max(v.x, edge);
     return {left, v.y, v.x + v.w - left, v.h};
+}
+
+std::vector<render::Rect> MapToolWindow::covered_rects(WindowContext& ctx) const {
+    if (!ctx.modern_ui()) {
+        return {};  // Classic: map_clip already starts right of the window
+    }
+    std::vector<render::Rect> out{window_rect_};
+    if (!hint_.empty()) {
+        out.push_back(hint_);
+    }
+    return out;
+}
+
+std::vector<render::Rect> MapToolWindow::pick_rects(WindowContext& ctx) const {
+    // Modern split views (#187): every view; otherwise the view the tool works in.
+    std::vector<render::Rect> rects = ctx.map_pick_rects();
+    if (rects.empty()) {
+        rects.push_back(map_clip(ctx));
+    } else if (!ctx.modern_ui()) {
+        for (render::Rect& r : rects) {  // the original's cut: only right of the window (16.1 step 1)
+            const std::int32_t left = std::max(r.x, window_rect_.x + window_rect_.w);
+            r = {left, r.y, r.x + r.w - left, r.h};
+        }
+    }
+    std::erase_if(rects, [](const render::Rect& r) { return r.empty(); });
+    for (const render::Rect& cut : covered_rects(ctx)) {
+        std::vector<render::Rect> next;
+        for (const render::Rect& r : rects) {
+            const std::vector<render::Rect> parts = subtract_rect(r, cut);
+            next.insert(next.end(), parts.begin(), parts.end());
+        }
+        rects = std::move(next);
+    }
+    return rects;
+}
+
+bool MapToolWindow::in_pick_area(WindowContext& ctx, render::Point p) const {
+    if (!map_clip(ctx).contains(p)) {
+        return false;
+    }
+    const std::vector<render::Rect> covered = covered_rects(ctx);
+    return std::ranges::none_of(covered, [p](const render::Rect& r) { return r.contains(p); });
+}
+
+void MapToolWindow::drop_covered(WindowContext& ctx, std::vector<render::Point>& points) const {
+    const std::vector<render::Rect> covered = covered_rects(ctx);
+    if (covered.empty()) {
+        return;
+    }
+    std::erase_if(points, [&covered](render::Point p) {
+        return std::ranges::any_of(covered, [p](const render::Rect& r) { return r.contains(p); });
+    });
+}
+
+std::vector<render::Rect> subtract_rect(const render::Rect& a, const render::Rect& cut) {
+    const render::Rect c = render::intersect(a, cut);
+    if (c.empty()) {
+        return a.empty() ? std::vector<render::Rect>{} : std::vector<render::Rect>{a};
+    }
+    std::vector<render::Rect> out;
+    const auto add = [&out](render::Rect r) {
+        if (!r.empty()) {
+            out.push_back(r);
+        }
+    };
+    add({a.x, a.y, a.w, c.y - a.y});                      // above
+    add({a.x, c.y + c.h, a.w, a.y + a.h - (c.y + c.h)});  // below
+    add({a.x, c.y, c.x - a.x, c.h});                      // left
+    add({c.x + c.w, c.y, a.x + a.w - (c.x + c.w), c.h});  // right
+    return out;
 }
 
 render::Rect MapToolWindow::view_clip(WindowContext& ctx) const {
@@ -519,7 +579,7 @@ render::Rect MapToolWindow::view_clip(WindowContext& ctx) const {
 
 std::optional<ScreenCell> MapToolWindow::cell_at(WindowContext& ctx, render::Point p) const {
     const std::optional<render::MapViewport> view = ctx.map_viewport();
-    if (!view || (!drag_follows_mouse() && !map_clip(ctx).contains(p))) {
+    if (!view || (!drag_follows_mouse() && !in_pick_area(ctx, p))) {
         return std::nullopt;
     }
     const render::Point q = ctx.map_point(p);
@@ -552,7 +612,12 @@ std::vector<render::Point> MapToolWindow::cell_pixels(WindowContext& ctx, const 
     for (const ScreenCell c : cells) {
         map_cells.push_back({c.x, c.ys + 2 * kPlaneLevel});
     }
-    return map_cell_pixels(ctx, map_cells, kPlaneLevel, fill, clip ? *clip : map_clip(ctx));
+    std::vector<render::Point> points =
+        map_cell_pixels(ctx, map_cells, kPlaneLevel, fill, clip ? *clip : map_clip(ctx));
+    if (!clip) {
+        drop_covered(ctx, points);
+    }
+    return points;
 }
 
 namespace {
@@ -690,7 +755,9 @@ std::vector<render::Point> MapToolWindow::rectangle_pixels(WindowContext& ctx,
     }
     const std::array<std::array<render::Point, 2>, 4> segments{
         {{p[top], p[right]}, {p[top], p[left]}, {p[bottom], p[right]}, {p[bottom], p[left]}}};
-    return finish_points(ctx, xor_line_points(segments), map_clip(ctx));
+    std::vector<render::Point> points = finish_points(ctx, xor_line_points(segments), map_clip(ctx));
+    drop_covered(ctx, points);
+    return points;
 }
 
 std::vector<render::Point> MapToolWindow::finish_points(WindowContext& ctx, std::vector<render::Point> points,
@@ -896,7 +963,10 @@ void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& comm
     const render::Rect view = map_view_rect(ctx);
     std::optional<GhostPlan> plan = plan_ghost(ctx, command, remove, cell_pixels(ctx, footprint, true, view), view);
     if (plan) {
-        plan->exclude = window_rect_;
+        // The window and the hint strip under it (the strip starts at the window's x and is at least as wide).
+        plan->exclude = hint_.empty() ? window_rect_
+                                      : render::Rect{window_rect_.x, window_rect_.y, std::max(window_rect_.w, hint_.w),
+                                                     hint_.y + hint_.h - window_rect_.y};
         if (green_removal_ && plan->style == GhostStyle::remove) {
             plan->style = GhostStyle::remove_ok;
         }
@@ -975,7 +1045,9 @@ sim::cmd::Result MapToolWindow::build(WindowContext& ctx, const sim::cmd::Comman
     }
     if (r.ok()) {
         hide_outline(ctx);  // the tool draws its outline again on the new picture
-        ctx.paint_map(map_clip(ctx));
+        for (const render::Rect& area : pick_rects(ctx)) {
+            ctx.paint_map(area);
+        }
     }
     return r;
 }

@@ -64,6 +64,9 @@ struct DragLine {
 };
 [[nodiscard]] DragLine drag_line(ScreenCell start, ScreenCell target, bool axis_only) noexcept;
 
+// `a` without the part `cut` covers: up to four rectangles (above, below, left, right of the cut), none empty.
+[[nodiscard]] std::vector<render::Rect> subtract_rect(const render::Rect& a, const render::Rect& cut);
+
 // The map view in canvas pixels (the magnified view, or the viewport's redraw rectangle); empty off the map screen.
 [[nodiscard]] render::Rect map_view_rect(WindowContext& ctx);
 // The map cell under canvas point `p` on the flat plane of `level` (nullopt outside the map view).
@@ -220,7 +223,17 @@ private:
     // #198: moves the deepest visible level of the map window the tools pick in by `dir` (clamped 0..15, like a row of
     // the EBENE window); the map is drawn again under the tool window, then the cursor cell. False at a limit.
     bool step_level(WindowContext& ctx, int dir);
+    // Bounding box of the map part the tool picks and draws in: Classic the band right of the window (16.1 step 1),
+    // Modern the whole view right of the left menu (#222).
     [[nodiscard]] render::Rect map_clip(WindowContext& ctx) const;
+    // Modern: what the tool's own pictures cover inside map_clip (the window, the hint strip); Classic: nothing.
+    [[nodiscard]] std::vector<render::Rect> covered_rects(WindowContext& ctx) const;
+    // map_clip (in Modern split views every view, #187) without covered_rects: the map's hit boxes and the repaint
+    // areas (hit area = drawn area, #222).
+    [[nodiscard]] std::vector<render::Rect> pick_rects(WindowContext& ctx) const;
+    [[nodiscard]] bool in_pick_area(WindowContext& ctx, render::Point p) const;
+    // Removes the points the window or the hint strip cover (Modern; the outlines never XOR over them).
+    void drop_covered(WindowContext& ctx, std::vector<render::Point>& points) const;
     // The whole map view in canvas pixels (map_clip without the tool window's cut): where drag lines are drawn.
     [[nodiscard]] render::Rect view_clip(WindowContext& ctx) const;
     void xor_outline(WindowContext& ctx);

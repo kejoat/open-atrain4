@@ -1808,8 +1808,14 @@ coordinate is relative to it; being wide they mostly fit only on 21:9 (the place
 on 16:9), else they stay at (16, 16). A window beside the
 menu polls the menu's cells with its own boxes (`GameWindow::passes_menu_clicks`, `WindowManager::update`): a click
 on a menu entry closes the tool window and acts like a click on the map screen (`WindowContext::menu_click`), so a
-sub-menu toggle or another tool opens at once. At the original position the menu is covered and not polled. The map
-pick area stays right of the window (16.1 step 1), so nothing changes for the drag-line rules. *Variant key*: R /
+sub-menu toggle or another tool opens at once. At the original position the menu is covered and not polled.
+**Map pick area** *(issue #222)*: the original picks and draws the map only right of the tool window's right edge
+(step 1 recomputes the view bounds with that edge as the left one), so the cells below the window cannot be built on;
+Classic keeps this. Modern picks the whole map view right of the left menu except what the tool's own pictures cover
+(the window and the Ctrl / Shift hint strip under it, 16.9): hit area = drawn area. The map's hit boxes are that area
+cut into rectangles (`MapToolWindow::pick_rects`, `subtract_rect`), the cursor cell, the outline, the land rectangle
+and the repaint after a build follow it, and the ghost leaves out the window and the strip. Drag lines keep their
+rules (they follow the mouse over the whole view). *Variant key*: R /
 Shift+R (code 'r' / 'R' of the poll; free in the original) step the selection of the open building, station and bus
 stop tool through its icons (forward / backward, wrapping); the green mark moves and the ghost updates at once.
 7. Esc (0x1B, also a right click) ends the session: cursor erased, tools 1 / 6 apply the reversal marks (`42b4:07e2`),
