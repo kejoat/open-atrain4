@@ -2349,8 +2349,8 @@ Spieltakt's: a `-` arrow `B` (x 8, 24 x 17), 51 cells of 3 x 17 at x 35 + 4 c (y
 black 0xBB, **0xCC at volume 0** = off, like Spieltakt's stopped cell), ticks below at rows + 19 .. + 20 (+ 21 for every
 fifth cell) and a `+` arrow (x 240). Cell c sets volume 2 c (`Settings::music_volume` / `effects_volume` 0..100; 18.3);
 the cells are grids (kinds 10 and 61, ids 0x100 + c and 0x133 + c) reported also while the button is held, so a drag
-sets them; the arrows (ids 1015 / 1016 music - / +, 1017 / 1018 effects) step one cell, the **mouse wheel over a slider**
-one cell per notch, the keys `-` / `+` (music) and `,` / `.` (effects) 10. The **right column** (x 272, 128 wide, the
+sets them; the arrows (ids 1015 / 1016 music - / +, 1017 / 1018 effects) step one cell; the **mouse wheel** over a slider does not change the volume but scrolls the page like anywhere
+else (issue #182); the keys `-` / `+` (music) and `,` / `.` (effects) 10. The **right column** (x 272, 128 wide, the
 original's sections 48 apart, buttons 63 + 64 wide 18 rows below the bar) next to them: ZEITANZEIGE (y 9; its two
 buttons narrowed from 127 / 128 to 63 / 64, 24 ST. left), RASTER (57), SYMBOLLEISTE (105), TAG/NACHT (153) and
 SPRACHE / LANGUAGE (201, DEUTSCH / ENGLISH), so the room right of the volume sliders holds TAG/NACHT and SPRACHE. **No

@@ -3654,10 +3654,17 @@ TEST_CASE("Optionen: the volume sliders under MUSIK change, play, drag, wheel an
     a.input().mouse_move({620, 470});
     a.frame(0);
     CHECK(fb.at(cell(false, 0)) == 0xCC);
-    // The wheel over a slider steps it one cell per notch and does not scroll the window.
-    a.wheel(0, 3, false, cell(false, 20));
-    CHECK(a.settings().effects_volume == 6);
-    CHECK(fb.at({o.x + 8, o.y + bar}) == ui::colour::grey);  // still at the top
+    // The wheel over a slider scrolls the page like anywhere else and leaves the volume alone (#182).
+    a.wheel(0, -3, false, cell(false, 20));
+    CHECK(a.settings().effects_volume == 0);
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({o.x + 407 + 6, o.y + 30 + 5}) != ui::colour::white);  // the scroll thumb left the top
+    a.wheel(0, 10, false, {o.x + 300, o.y + 40});
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({o.x + 407 + 6, o.y + 30 + 5}) == ui::colour::white);  // back at the top
+    CHECK(fb.at({o.x + 8, o.y + bar}) == ui::colour::grey);
     // Keys: - / + music, , / . effects, 10 per key; the ends clamp at 0 and 100.
     for (int i = 0; i < 12; ++i) {
         a.input().key({.key = ui::Key::character, .ch = '-'});
@@ -3670,10 +3677,10 @@ TEST_CASE("Optionen: the volume sliders under MUSIK change, play, drag, wheel an
     CHECK(a.settings().music_volume == 10);
     a.input().key({.key = ui::Key::character, .ch = '.'});
     a.frame(0);
-    CHECK(a.settings().effects_volume == 16);
+    CHECK(a.settings().effects_volume == 10);
     a.input().key({.key = ui::Key::character, .ch = ','});
     a.frame(0);
-    CHECK(a.settings().effects_volume == 6);
+    CHECK(a.settings().effects_volume == 0);
     click(a, {300, 300}, ui::Button::right);
     CHECK_FALSE(a.window_open());
     // Saved: a new run reads the values back.
@@ -3681,7 +3688,7 @@ TEST_CASE("Optionen: the volume sliders under MUSIK change, play, drag, wheel an
     const app::Settings stored = app::load_settings(file, found);
     CHECK(found);
     CHECK(stored.music_volume == 10);
-    CHECK(stored.effects_volume == 6);
+    CHECK(stored.effects_volume == 0);
 }
 TEST_CASE("Optionen: NEWS-CLIPS switches the news animations and is saved (the /NV as a setting)",
           "[app][options][news]") {

@@ -483,18 +483,11 @@ public:
             changed(ctx);
         }
     }
-    // The wheel over a volume slider steps it one cell per notch (> 0 = up = louder); anywhere else over the window it
-    // scrolls the whole content one stop per notch (in Classic and when everything fits it does nothing).
+    // The wheel over the window, volume sliders included, scrolls the whole content one stop per notch (in Classic and
+    // when everything fits it does nothing); the volumes change by click, drag and keys only (#182).
     Step on_wheel(WindowContext& ctx, int notches, render::Point at) override {
         const bool over = at.x >= at_.x && at.x < at_.x + size_.w && at.y >= at_.y && at.y < at_.y + size_.h;
         if (notches == 0 || !over) {
-            return Step::keep;
-        }
-        if (const int k = slider_at(at); k >= 0) {
-            Settings& s = sys_->settings();
-            if (set_volume(s, k == 0, volume(s, k == 0) + notches * kCellStep)) {
-                changed(ctx);
-            }
             return Step::keep;
         }
         scroll(ctx, -notches);
@@ -630,20 +623,6 @@ private:
         const int before = v;
         v = std::clamp(value, 0, 100);
         return v != before;
-    }
-
-    // The slider (0 = music, 1 = effects) whose cells or ticks are at window point `p`, -1 for none (Classic: none).
-    [[nodiscard]] int slider_at(render::Point p) const {
-        if (classic_ || p.x < at_.x + kVolumeX || p.x >= at_.x + kVolumeX + kVolumeW) {
-            return -1;
-        }
-        for (int k = 0; k < kVolumeSections; ++k) {
-            const std::int32_t top = at_.y + kOptionsVolumeY + k * kOptionsVolumePitch + 15 - offset_;
-            if (p.y >= top && p.y < top + kCellH + 5) {
-                return k;
-            }
-        }
-        return -1;
     }
 
     // The cells and ticks of slider `k` on `canvas` (content rows), like Spieltakt's (windows/speed.cpp).

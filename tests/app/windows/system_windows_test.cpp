@@ -350,7 +350,7 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
         CHECK(s.extras.picture_format == formats[static_cast<std::size_t>(m)]);
     }
     // Back at the top: the volume sliders under MUSIK (#97), music cells at y 168, effects cells at y 216; cell c at
-    // x 35 + 4 c sets 2 c, the arrows step one cell, the wheel over a slider one cell per notch.
+    // x 35 + 4 c sets 2 c, the arrows step one cell, the wheel over a slider scrolls the page (#182).
     r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});
     const std::int32_t music = app::kOptionsVolumeY + 15;
     const std::int32_t effects = music + app::kOptionsVolumePitch;
@@ -365,10 +365,12 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     r.ctx.click({o.x + 35 + 1, o.y + effects + 8});  // effects cell 0 = off
     CHECK(s.effects_volume == 0);
     CHECK(r.ctx.fb.at({o.x + 35 + 1, o.y + effects + 8}) == 0xCC);
-    r.wm.wheel(r.ctx, 3, {o.x + 100, o.y + effects + 4});  // the wheel over the effects slider: three cells up
-    CHECK(s.effects_volume == 6);
-    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 30 + 5}) == ui::colour::white);  // and the window did not scroll
-    r.ctx.click(opt_at(o, 1000));                                            // 12 ST. at its place
+    r.wm.wheel(r.ctx, -3, {o.x + 100, o.y + effects + 4});  // the wheel over the effects slider scrolls the page (#182)
+    CHECK(s.effects_volume == 0);                           // and does not change the volume
+    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 30 + 5}) != ui::colour::white);  // the thumb moved
+    r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});                            // back to the top
+    CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 30 + 5}) == ui::colour::white);
+    r.ctx.click(opt_at(o, 1000));  // 12 ST. at its place
     CHECK(s.hour12);
     r.ctx.click({5, 5}, ui::Button::right);
     CHECK(r.wm.empty());
