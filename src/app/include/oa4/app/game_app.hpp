@@ -203,7 +203,8 @@ public:
     [[nodiscard]] PaletteChoice palette() const;
     // How the presentation converts the canvas: `screen` everywhere, `window` (a window's own palette) inside
     // `window_areas` only. Outside them the screen is shown at `outside_percent` brightness so the modal screen
-    // stands out (widescreen Börse); in Classic the area is the whole canvas.
+    // stands out (widescreen Börse), or at 0 % (true black) around a full-screen picture on a wider canvas; in Classic
+    // the area is the whole canvas.
     struct PaletteLayers {
         PaletteChoice screen;
         std::optional<PaletteChoice> window;
@@ -585,6 +586,8 @@ private:
     // Widescreen: the intro and news pictures cover the whole screen in the original, so the canvas outside their
     // 640x480 area shows the title edge rules (intro) or black (news) and the picture's palette, not the dimmed map.
     bool intro_outside_ = false;
+    // The cover is the title edge fill (the picture's palette); else it is shown true black (#135).
+    bool outside_edge_fill_ = false;
     // The canvas (and HD layer tags) as it was before that cover, put back outside the picture's area when the show
     // closes (#121): the map screen, open windows and tool marks return exactly as they were.
     render::Framebuffer8 outside_saved_;

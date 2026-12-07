@@ -455,7 +455,9 @@ all: title, fade to black, then the map screen is built in front of the player (
 drawn row by row, the bottom bar last). **Remake, widescreen:** while the intro or a news picture is up, the whole canvas
 uses the picture's palette and the area outside the centred 640 × 480 picture shows, for the intro, the title edge fill
 (`render::fill_canvas_outside`, same mapping as the window bars of 5 at the canvas's pixel size; black with *Titelrand
-füllen* off) and, for news pictures, black (their own edges are black). The canvas outside the picture is saved before
+füllen* off) and, for news pictures, black (their own edges are black). That black is true black: the presentation
+converts the canvas outside the picture at 0 % brightness, whatever colour the cover's palette index has in the
+picture's palette (issue #135: the animated airport news showed it bright green). The canvas outside the picture is saved before
 it is covered and put back (pixels and HD layer tags) when the picture closes, before the secretary's message box of
 step 5 opens, so the map screen, open windows (a tool window and its marks on the map) and the box come back exactly as
 they were (issue #121: a deferred redraw painted over the box, which showed black and left a black bar when closed;

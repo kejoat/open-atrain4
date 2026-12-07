@@ -25,6 +25,7 @@
 #include "oa4/app/display_fit.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_data.hpp"
+#include "oa4/app/hd_layers.hpp"
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
@@ -1653,7 +1654,13 @@ TEST_CASE("first new game on a widescreen canvas: the greeting's picture covers 
         CHECK(a.framebuffer().at({480, 100}) == 20);  // the picture itself
         const auto layers = a.palette_layers();
         REQUIRE_FALSE(layers.window_areas.empty());
-        CHECK(layers.window_areas.front() == render::Rect{0, 0, 960, 540});  // no dimmed map outside
+        if (edge) {
+            CHECK(layers.window_areas.front() == render::Rect{0, 0, 960, 540});  // no dimmed map outside
+            CHECK(layers.outside_percent > 0);
+        } else {
+            CHECK(layers.window_areas.front() == render::Rect{160, 30, 640, 480});
+            CHECK(layers.outside_percent == 0);  // true black outside (#135)
+        }
         // The newspaper (not under a message) and then the map screen again: outside is the map screen as it was.
         bool newspaper = false;
         for (int i = 0; i < 20 && a.modal_open(); ++i) {
@@ -1661,7 +1668,8 @@ TEST_CASE("first new game on a widescreen canvas: the greeting's picture covers 
                 newspaper = true;  // news pictures: black outside their area, also with the edge fill on
                 CHECK(a.framebuffer().at({10, 300}) == 0);
                 CHECK(a.framebuffer().at({480, 535}) == 0);
-                CHECK(a.palette_layers().window_areas.front() == render::Rect{0, 0, 960, 540});
+                CHECK(a.palette_layers().window_areas.front() == render::Rect{160, 30, 640, 480});
+                CHECK(a.palette_layers().outside_percent == 0);
             }
             click(a, {300, 200});
         }
@@ -1672,6 +1680,61 @@ TEST_CASE("first new game on a widescreen canvas: the greeting's picture covers 
             CHECK(a.framebuffer().at({880, 200}) != 20);  // the map screen's own pixels, not the fill
         }
     }
+}
+
+// Issue #135: the airport news (animated, PLTJ.COL bank 3 plus the clip's colours) showed bright green around the
+// 640x480 picture: the cover's palette index is not black in every picture palette. Converted like main.cpp's
+// convert_frame, with palettes that have no black entry at all and index 0 bright green.
+TEST_CASE("news picture on a widescreen canvas: true black outside, whatever the picture's palette",
+          "[app][news][pixels]") {
+    using namespace formats::test;
+    Fixture fx;
+    secretary_texts(fx);
+    fx.pics.add("RE_006.256", 640, 480, 230);  // DAC entries from 224 keep PLTJ.COL bank 3 (ui.md 3.2)
+    fx.pics.files["RE_006.FLC"] =
+        flic(false, 4, 2,
+             {{color(formats::flic_chunk::color_256, 0, {0, 252, 0}), brun_fill(4, 2, 9)}, {brun_fill(4, 2, 10)}});
+    formats::Palette bright;
+    for (std::size_t i = 0; i < bright.colors.size(); ++i) {
+        bright.colors[i] = {static_cast<std::uint8_t>(40 + i % 200), 200, 60};
+    }
+    bright.colors[0] = {0, 255, 0};
+    app::AppResources res = fx.resources();
+    res.palettes = [&bright](const std::string& /*file*/, int /*bank*/) { return &bright; };
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(res, fx.config(), settings);
+    a.set_canvas({960, 540});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    for (int i = 0; i < 20 && a.modal_open(); ++i) {
+        click(a, {300, 200});
+    }
+    REQUIRE_FALSE(a.modal_open());
+    a.handle_events({{sim::EventKind::news, 6, 0}});
+    a.frame(0);
+    a.frame(200'000);  // the clip's palette chunk is applied
+    REQUIRE(a.picture_open());
+    const app::GameApp::PaletteLayers layers = a.palette_layers();
+    REQUIRE(layers.window.has_value());
+    const formats::Palette outside = render::dimmed_palette(bright, layers.outside_percent);
+    const formats::Palette window = layers.window_palette ? *layers.window_palette : bright;
+    app::HdComposer composer(nullptr);
+    render::Rgba32Image rgba;
+    composer.compose(a.framebuffer(), {}, {.base = &outside, .window = &window, .window_areas = layers.window_areas},
+                     rgba);
+    const auto rgb = [&rgba](render::Point p) {
+        const std::size_t at = static_cast<std::size_t>(p.y) * rgba.pitch() + static_cast<std::size_t>(p.x) * 4;
+        return std::array<int, 3>{rgba.bytes[at], rgba.bytes[at + 1], rgba.bytes[at + 2]};
+    };
+    for (const render::Point p :
+         {render::Point{0, 0}, {10, 300}, {959, 539}, {159, 100}, {800, 100}, {480, 29}, {480, 510}}) {
+        CAPTURE(p.x, p.y);
+        CHECK(rgb(p) == std::array<int, 3>{0, 0, 0});
+    }
+    const formats::Rgb inside = window.colors[230];
+    CHECK(rgb({480, 100}) == std::array<int, 3>{inside.r, inside.g, inside.b});  // the picture in its own palette
+    CHECK(rgb({160, 30}) != std::array<int, 3>{0, 0, 0});
 }
 
 TEST_CASE("takeover warning: the EXE's own text from the secretary", "[app][news]") {

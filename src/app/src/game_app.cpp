@@ -1991,6 +1991,7 @@ void GameApp::cover_outside(const formats::IndexedImage& image, const PaletteCho
         outside_saved_tags_.assign(layers_.tags().begin(), layers_.tags().end());
     }
     intro_outside_ = render::fill_canvas_outside(fill, canvas, area, kTitleEdgeBand, black);
+    outside_edge_fill_ = intro_outside_ && fill != nullptr;
     if (!intro_outside_) {
         outside_saved_ = {};
         outside_saved_tags_ = {};
@@ -2255,8 +2256,12 @@ GameApp::PaletteLayers GameApp::palette_layers() const {
     }
     // The Börse picture fills the centred 640x480 area (WindowContext::dialog_origin); its broker messages open at
     // the original's x = screen width - 416 and belong to it too.
-    if (intro_outside_) {
-        out.window_areas.push_back({0, 0, canvas_.width(), canvas_.height()});  // the whole screen is the picture's
+    // A wider canvas under a full-screen picture: the title edge fill is the picture's (the whole screen in its
+    // palette); a black cover is shown true black whatever its palette index is in the picture's palette (#135: index
+    // 0 or the darkest entry of PLTJ.COL is bright green once the news animation has changed the colours).
+    const bool black_outside = intro_outside_ && !outside_edge_fill_;
+    if (intro_outside_ && outside_edge_fill_) {
+        out.window_areas.push_back({0, 0, canvas_.width(), canvas_.height()});
     }
     out.window_areas.push_back(screen_ == Screen::map ? layout_.dialog_area : render::Rect{0, 0, 640, 480});
     if (flow_.message_open() && desk_ && desk_->resources().fmt != nullptr) {
@@ -2269,7 +2274,7 @@ GameApp::PaletteLayers GameApp::palette_layers() const {
             OA4_LOG_DEBUG("app", "message box size unknown ({}): its area keeps the screen palette", e.what());
         }
     }
-    out.outside_percent = kOutsideBrightness;
+    out.outside_percent = black_outside ? 0 : kOutsideBrightness;
     return out;
 }
 
