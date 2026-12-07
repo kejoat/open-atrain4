@@ -1744,7 +1744,7 @@ void GameApp::end_to_main_menu() {
     }
     OA4_LOG_INFO("app", "game ended to the main menu: '{}' ({})", session_->name(),
                  game_unsaved() ? "unsaved" : "saved or unchanged");
-    audio_->game_end();
+    // No game-end music here: the player left on purpose, the title is as after a program start (#107).
     system_state_.pause = PauseProgram{};  // the programmed pause belongs to the game
     notices_.clear();
     mod_dialogs_.clear();

@@ -339,6 +339,40 @@ TEST_CASE("sound board: clips, voice, music loop and volumes", "[app][audio]") {
     CHECK(board.playing_track() == 1);
 }
 
+TEST_CASE("sound board: entering the title resets music and effects like a fresh start (#107, #109, #112)",
+          "[app][audio]") {
+    const fs::path root = make_data("title");
+    fs::copy_file(root / "editions" / "a" / "audio" / "track02.flac",
+                  root / "editions" / "a" / "audio" / "track11.flac");
+    FakeSink sink;
+    SoundBoard board(SoundLibrary::from_data_set(oa4::viewer::DataSet::scan(root)), &sink);
+    board.set_speed(kSlow);
+    board.game_started(at(4, 1, 0, 1));
+    board.wait_for_music();
+    REQUIRE(board.playing_track() == 1);
+    board.interrupt_music(music::spielinfo);  // Spielinfo open (track 7 is not in the data: silent)
+    REQUIRE(board.play_clip(clip::stock));
+
+    board.title_screen();
+    CHECK(board.playing_track() == 0);
+    CHECK(board.director().current() == 0);
+    CHECK_FALSE(board.clip_playing());
+    CHECK(sink.queued_samples(Channel::music) == 0);
+    board.restore_music();  // the interrupt does not survive the title
+    CHECK(board.director().current() == 0);
+    CHECK(board.playing_track() == 0);
+
+    // The game-end music keeps playing over the title (the original's behaviour after a won or lost game).
+    board.game_started(at(4, 1, 0, 1));
+    board.wait_for_music();
+    board.game_end();
+    board.wait_for_music();
+    board.title_screen();
+    CHECK(board.director().current() == music::game_end);
+    CHECK(board.playing_track() == music::game_end);
+    fs::remove_all(root);
+}
+
 TEST_CASE("sound board: without data or device it stays silent", "[app][audio]") {
     FakeSink sink;
     SoundBoard board(SoundLibrary{}, &sink);

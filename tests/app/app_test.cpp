@@ -3301,10 +3301,15 @@ TEST_CASE("Beenden: the confirmation window quits only with OK", "[app][quit][ui
 TEST_CASE("Beenden in a game: <HAUPTMENUE> ends it to the title screen, an unsaved game asks first",
           "[app][quit][ui]") {
     Fixture fx;
-    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    app::AppResources res = fx.resources();
+    for (int n = 1; n <= app::audio::music::max_number; ++n) {
+        res.sounds.tracks[n] = fs::path{"no-such-track.flac"};  // pending, never audible
+    }
+    app::GameApp a(res, fx.config(), app::Settings{});
     a.set_canvas({640, 480});
     CHECK(a.on_title_screen());
-    click(a, menu_item(0));  // Neues Spiel -> first row
+    CHECK(a.audio().director().current() == 0);  // a fresh start: no music on the title
+    click(a, menu_item(0));                      // Neues Spiel -> first row
     REQUIRE(a.list_open());
     click(a, {240 + 70, 32 + 30});
     REQUIRE(a.screen() == app::Screen::map);
@@ -3324,6 +3329,9 @@ TEST_CASE("Beenden in a game: <HAUPTMENUE> ends it to the title screen, an unsav
     a.frame(0);
     CHECK(a.on_title_screen());
     CHECK(a.session() == nullptr);
+    // #107: the title is as after a program start, not the game-end piece (track 10, which loops).
+    CHECK(a.audio().director().current() == 0);
+    CHECK(a.audio().playing_track() == 0);
     CHECK_FALSE(a.quit_requested());
     CHECK(a.game_windows().empty());
     CHECK_FALSE(a.window_open());

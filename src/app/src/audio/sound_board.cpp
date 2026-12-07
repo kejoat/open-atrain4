@@ -254,10 +254,14 @@ void SoundBoard::game_end() {
 }
 
 void SoundBoard::title_screen() {
-    speech_.clear();
+    // Every way back to the title ends here (#107, #109): effects and spoken numbers stop, the music is off unless
+    // the game-end music plays (the original keeps it over the title), and no interrupt or hold is left behind.
+    stop_clips();
     speech_restore_ = false;
     if (director_.current() != music::game_end) {
-        apply(director_.play(music::off, speed_));
+        static_cast<void>(director_.play(music::off, speed_));
+        hold_us_ = -1;
+        stop_music_output();
     }
     director_.reset();
 }
