@@ -133,6 +133,10 @@ struct TweakOptions {
     // platform 5; a drag along a station row turns that row's station track into S-Bahn track. Counts only together
     // with RuleOptions::modern_construction.
     bool monorail_any_platform = false;
+    // Modern only (#202, transport.md 3.8.2 "Flexible tunnels"): the tunnel tool starts outside the hill too (the drag
+    // line's entry into the terrain), its extent walks run to the area's edge instead of 32 tests, and above ground it
+    // takes the level a rail drag would start on. The pieces are the original's: saves stay loadable by the original.
+    bool flexible_tunnels = false;
 
     bool operator==(const TweakOptions&) const = default;
 };

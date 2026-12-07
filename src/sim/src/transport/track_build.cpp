@@ -17,7 +17,10 @@ namespace {
 
 constexpr std::uint32_t kDragPieces = 0x4B2E;  // 8 entries per tool: rail, rail bridge, road, monorail
 constexpr std::uint32_t kDirectionSets = 0x4B4E;
-constexpr int kNone = -100;  // "no start kind" (k0 none), distinct from every table kind
+constexpr int kNone = -100;                // "no start kind" (k0 none), distinct from every table kind
+constexpr int kMaxTrackLevel = 11;         // levels 0..11 hold track; a view level above is "above ground"
+constexpr int kExtentTests = 32;           // 454e:184a: at most 32 tests per side
+constexpr int kFlexibleExtentTests = 128;  // #202: no own limit, only the area 8..120 ends a walk
 
 // Piece kinds and route class a track tool works with (454e:1262, 3.8.1); variant of 454e:0006.
 struct ToolKinds {
@@ -305,7 +308,8 @@ StartLevel start_level(const Network& net, const DragRequest& req) {
     const ToolKinds k = tool_kinds(req.tool);
     const int v = std::min(req.view_level, 11);
     int l0 = -1;
-    if (is_tunnel(req.tool)) {
+    // Flexible tunnels above ground (#202): no tunnel view, so the level is found like the rail tool's.
+    if (is_tunnel(req.tool) && !(flexible_tunnels_on(net.rules) && req.view_level > kMaxTrackLevel)) {
         l0 = req.tunnel_level;
     } else {
         for (int l = v; l >= 0; --l) {
@@ -361,7 +365,8 @@ Message start_checks(const Network& net, const DragRequest& req, const StartLeve
         return {.a = 0x14, .b = 0x39};
     }
     if (tunnel) {
-        if (net.map.max_corner(x, y) < 4 * level) {
+        // Flexible tunnels (#202) may start outside the terrain: the drag line's entry decides (tunnel_line).
+        if (net.map.max_corner(x, y) < 4 * level && !flexible_tunnels_on(net.rules)) {
             return {.a = 0x14, .b = 0x39};
         }
     } else if (k.variant == 0 || k.variant == 1) {
@@ -393,39 +398,79 @@ Message start_checks(const Network& net, const DragRequest& req, const StartLeve
     return {};
 }
 
+bool outside_build_area(Cell c) noexcept {
+    return c.x < 8 || c.x > 120 || c.y < 8 || c.y > 120;
+}
+
 // One side of the tunnel extent (454e:184a): from `start` along `dir` to the first cell outside the terrain (all
-// corners <= 4L), testing `start` itself first; at most 32 tests, a step leaving 8..120 ends the walk unfound. `end`
-// is where the walk stopped (the found cell, else the cell after the last step), `count` the steps taken.
+// corners <= 4L), testing `start` itself first; at most `tests` tests (the original: 32), a step leaving 8..120 ends
+// the walk unfound. `end` is where the walk stopped (the found cell, else the cell after the last step), `count` the
+// steps taken.
 struct ExtentWalk {
     Cell end{};
     int count = 0;
     bool found = false;
 };
-ExtentWalk extent_walk(const Network& net, Cell start, int level, int dir) {
+ExtentWalk extent_walk(const Network& net, Cell start, int level, int dir, int tests) {
     Cell c = start;
-    for (int k = 0; k < 32; ++k) {
+    for (int k = 0; k < tests; ++k) {
         if (net.map.max_corner(c.x, c.y) <= 4 * level) {
             return {.end = c, .count = k, .found = true};
         }
         c = neighbour(net.tables, c.x, c.y, dir);
-        if (c.x < 8 || c.x > 120 || c.y < 8 || c.y > 120) {
+        if (outside_build_area(c)) {
             return {.end = c, .count = k + 1, .found = false};
         }
     }
-    return {.end = c, .count = 32, .found = false};
+    return {.end = c, .count = tests, .found = false};
 }
 
-// Tunnel extent (454e:184a): the first cell outside the terrain on each side; the drag runs from the end in d over
-// both counts. False when a side finds none or both ends are the same cell.
-bool tunnel_extent(const Network& net, Cell start, int level, int d, Cell& from, int& steps) {
-    const ExtentWalk ahead = extent_walk(net, start, level, d);
-    const ExtentWalk back = extent_walk(net, start, level, (d + 4) & 7);
-    if (!ahead.found || !back.found || ahead.end == back.end) {
-        return false;
+// Flexible tunnels (#202): where the drag line from `start` over `steps` cells along `dir` enters the terrain at
+// `level` - `start` itself when a corner of it lies above 4L (the only case the original knows), else the first cell
+// after it that does. nullopt when the line stays outside or leaves the area 8..120 first.
+std::optional<Cell> tunnel_entry(const Network& net, Cell start, int level, int dir, int steps) {
+    Cell c = start;
+    for (int n = 0;; ++n) {
+        if (net.map.max_corner(c.x, c.y) > 4 * level) {
+            return c;
+        }
+        if (n >= steps) {
+            return std::nullopt;
+        }
+        c = neighbour(net.tables, c.x, c.y, dir);
+        if (outside_build_area(c)) {
+            return std::nullopt;
+        }
     }
-    from = ahead.end;
-    steps = ahead.count + back.count;
-    return true;
+}
+
+// Tunnel extent (454e:184a): the first cell outside the terrain on each side of the clicked cell (flexible tunnels:
+// of the drag line's entry, with walks up to the area's edge); the drag runs from the end in d over both counts.
+// Valid when both sides found one and the ends differ.
+struct TunnelLine {
+    bool entered = false;  // the walks ran (always without flexible tunnels)
+    ExtentWalk ahead{};    // in d
+    ExtentWalk back{};     // in d + 4
+    [[nodiscard]] bool valid() const noexcept { return entered && ahead.found && back.found && ahead.end != back.end; }
+};
+TunnelLine tunnel_line(const Network& net, Cell start, int level, int d, int steps) {
+    const bool flexible = flexible_tunnels_on(net.rules);
+    Cell entry = start;
+    if (flexible) {
+        const std::optional<Cell> e = tunnel_entry(net, start, level, d, steps);
+        if (!e) {
+            OA4_LOG_DEBUG("transport",
+                          "flexible tunnel: the drag from ({}, {}) d {} over {} cells never enters the "
+                          "terrain at level {}",
+                          start.x, start.y, d, steps, level);
+            return {};
+        }
+        entry = *e;
+    }
+    const int tests = flexible ? kFlexibleExtentTests : kExtentTests;
+    return {.entered = true,
+            .ahead = extent_walk(net, entry, level, d, tests),
+            .back = extent_walk(net, entry, level, (d + 4) & 7, tests)};
 }
 
 }  // namespace
@@ -729,6 +774,10 @@ int write_piece(Network& net, const GameState& state, TrackTool tool, int x, int
 
 }  // namespace
 
+bool flexible_tunnels_on(const RuleOptions& rules) noexcept {
+    return rules.modern_construction && rules.tweak.flexible_tunnels;
+}
+
 std::optional<TunnelPreview> tunnel_preview(const Network& net, const DragRequest& req) {
     if (!is_tunnel(req.tool) || req.dir < 0) {
         return std::nullopt;
@@ -739,12 +788,16 @@ std::optional<TunnelPreview> tunnel_preview(const Network& net, const DragReques
     }
     const int level = start.level;
     const Cell from{.x = req.x, .y = req.ys + 2 * level};
-    const ExtentWalk ahead = extent_walk(net, from, level, req.dir);
-    const ExtentWalk back = extent_walk(net, from, level, (req.dir + 4) & 7);
-    return TunnelPreview{.level = level,
-                         .ahead = ahead.end,
-                         .back = back.end,
-                         .valid = ahead.found && back.found && ahead.end != back.end};
+    const TunnelLine line = tunnel_line(net, from, level, req.dir, req.steps);
+    if (!line.entered) {
+        // Flexible tunnels (#202): the drag never reaches the terrain; its own line, refused.
+        Cell end = from;
+        for (int n = 0; n < req.steps; ++n) {
+            end = neighbour(net.tables, end.x, end.y, req.dir);
+        }
+        return TunnelPreview{.level = level, .ahead = end, .back = from, .valid = false};
+    }
+    return TunnelPreview{.level = level, .ahead = line.ahead.end, .back = line.back.end, .valid = line.valid()};
 }
 
 namespace {
@@ -775,13 +828,14 @@ DragPlan plan_drag(const Network& net, const GameState& state, const DragRequest
     // one cell (454e:184a -> 22f8 with start = end, verified in DOSBox: GLEIS and BRUECKE, #194).
     const bool nothing = dir < 0 && !req.remove && !is_tunnel(req.tool);
     if (is_tunnel(req.tool)) {
-        int extent = 0;
-        if (dir < 0 || !tunnel_extent(net, from, level, dir, from, extent)) {
+        const TunnelLine line = dir < 0 ? TunnelLine{} : tunnel_line(net, from, level, dir, steps);
+        if (!line.valid()) {
             out.refusal = {.a = 0x14, .b = 0x28};
             return DragPlan::refused;
         }
+        from = line.ahead.end;
         dir = (dir + 4) & 7;
-        steps = extent;
+        steps = line.ahead.count + line.back.count;
     }
     out.start_x = from.x;
     out.start_y = from.y;

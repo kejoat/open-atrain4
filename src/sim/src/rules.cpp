@@ -215,6 +215,10 @@ const std::array kCatalogue{
               "Modern only: an S-Bahn (monorail) line may start on any track of an elevated station at level 4 or "
               "higher, not only on platform 5 of a station expanded twice; a drag along the station's rows turns that "
               "track into S-Bahn track (trains can no longer use it). A game that did so is marked remake-only"),
+    OA4_TWEAK(flexible_tunnels, "tweak.flexible_tunnels", "transport.md 3.8.2",
+              "Modern only: a tunnel drag may start outside the hill (the tunnel begins where the drag line enters the "
+              "terrain), tunnels are no longer limited to 31 cells either side of that point, and above ground the "
+              "tool builds on the ground level where the drag starts"),
 };
 // clang-format on
 

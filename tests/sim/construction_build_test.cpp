@@ -225,6 +225,188 @@ TEST_CASE("tunnel preview: the line between the extent ends, also where the walk
     CHECK(track_drag(flat.net, flat.state, f, true, false).refusal.b == 0x28);
 }
 
+namespace {
+
+// The owner's ground of #202 (Göteborg): the build area is a plateau at level 4 (corners 16; cell type 2 = soil on
+// levels 0..3, ground sprite 0 on level 4) with a hill (corners 32, level 8) over columns hx0..hx1 of rows hy0..hy1.
+void plateau_with_hill(BuildWorld& w, int hx0, int hx1, int hy0, int hy1) {
+    for (std::size_t lv = 0; lv < 4; ++lv) {
+        w.net.map.db[32 + lv] = 0x36;
+    }
+    w.net.map.db[32 + 4] = 0x00;
+    for (int y = 0; y < 128; ++y) {
+        for (int x = 0; x < 128; ++x) {
+            const std::size_t i = MapLayers::index(x, y);
+            const bool hill = x >= hx0 && x <= hx1 && y >= hy0 && y <= hy1;
+            w.net.map.mh[i] = hill ? 32 : 16;
+            w.net.map.mb[i] = 2;
+        }
+    }
+    w.net.map.recount();
+    w.state.cash = 1'500'000'000;
+}
+
+// A tunnel drag at level `level` with the cursor on map cell `c` (screen row y - 2L); `view` = the window's level
+// (15: the view above ground).
+DragRequest tunnel_drag(Cell c, int dir, int steps, int level, int view, bool remove = false) {
+    return {.tool = TrackTool::tunnel_rail,
+            .remove = remove,
+            .x = c.x,
+            .ys = c.y - 2 * level,
+            .view_level = view,
+            .tunnel_level = std::min(view, 11),
+            .dir = dir,
+            .steps = steps};
+}
+
+// The first cell from `c` along `d` with a corner above 4L (where the drag line enters the hill).
+Cell entry_of(const BuildWorld& w, Cell c, int d, int level) {
+    for (int k = 0; k < 128 && w.net.map.max_corner(c.x, c.y) <= 4 * level; ++k) {
+        c = w.step(c, d);
+    }
+    return c;
+}
+
+void flexible(BuildWorld& w, bool modern, bool on) {
+    w.net.rules.modern_construction = modern;
+    w.net.rules.tweak.flexible_tunnels = on;
+}
+
+constexpr Cell kFoot{.x = 60, .y = 76};  // on the plateau, six rows in front of the hill (rows 50..70)
+
+}  // namespace
+
+TEST_CASE("the owner's tunnel (#202): a drag from the foot of the hill is refused as in the original",
+          "[transport][build][tunnel]") {
+    BuildWorld w;
+    plateau_with_hill(w, 30, 90, 50, 70);
+    const auto before = w.snapshot();
+    // Cut view at level 4, pressed on the plateau and dragged through the hill: the clicked cell lies outside the
+    // terrain, so both extent walks stop on it at once (454e:184a) and the drag is refused (0x14, 0x28).
+    const DragRequest owner = tunnel_drag(kFoot, 1, 20, 4, 4);
+    CHECK(track_drag(w.net, w.state, owner, false, true).refusal == Message{.a = 0x14, .b = 0x28});
+    flexible(w, true, false);  // Modern without the switch
+    CHECK(track_drag(w.net, w.state, owner, false, true).refusal == Message{.a = 0x14, .b = 0x28});
+    flexible(w, false, true);  // the switch counts only in a Modern run: Classic unchanged
+    CHECK(track_drag(w.net, w.state, owner, false, true).refusal == Message{.a = 0x14, .b = 0x28});
+    // Above ground the tunnel tool works on level 11 (the command's cap): the hill is not that high (0x14, 0x39).
+    CHECK(track_drag(w.net, w.state, tunnel_drag(kFoot, 1, 20, 4, 15), false, true).refusal ==
+          Message{.a = 0x14, .b = 0x39});
+    CHECK(w.snapshot() == before);
+
+    // Pressed on the hill itself the original builds: from the first cell outside on the far side back to the
+    // cell in front of the entry.
+    flexible(w, false, false);
+    const Cell entry = entry_of(w, kFoot, 1, 4);
+    const DragResult r = track_drag(w.net, w.state, tunnel_drag(entry, 1, 0, 4, 4), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 4);
+    CHECK(r.dir == 5);
+    CHECK(r.built == r.steps + 1);
+    CHECK(w.step({.x = r.start_x, .y = r.start_y}, 5, r.steps) == w.step(entry, 5));
+    CHECK(w.piece(entry.x, entry.y, 4) == 0x45);
+}
+
+TEST_CASE("flexible tunnels (#202): from the foot of the hill the same tunnel the original builds from the hill",
+          "[transport][build][tunnel]") {
+    BuildWorld original;
+    plateau_with_hill(original, 30, 90, 50, 70);
+    const Cell entry = entry_of(original, kFoot, 1, 4);
+    const DragResult o = track_drag(original.net, original.state, tunnel_drag(entry, 1, 0, 4, 4), false, true);
+    REQUIRE(o.ok());
+
+    BuildWorld w;
+    plateau_with_hill(w, 30, 90, 50, 70);
+    flexible(w, true, true);
+    // The drag must reach the hill: two cells from the foot stay on the plateau.
+    const DragRequest shorter = tunnel_drag(kFoot, 1, 2, 4, 4);
+    const auto before = w.snapshot();
+    CHECK(track_drag(w.net, w.state, shorter, false, true).refusal == Message{.a = 0x14, .b = 0x28});
+    CHECK(w.snapshot() == before);
+    const std::optional<TunnelPreview> none = tunnel_preview(w.net, shorter);
+    REQUIRE(none);
+    CHECK_FALSE(none->valid);
+    CHECK(none->back == kFoot);
+    CHECK(none->ahead == w.step(kFoot, 1, 2));
+
+    // Cut view: pieces, records, price and booking equal the original's tunnel.
+    const DragRequest owner = tunnel_drag(kFoot, 1, 20, 4, 4);
+    const std::optional<TunnelPreview> line = tunnel_preview(w.net, owner);
+    REQUIRE(line);
+    CHECK(line->valid);
+    CHECK(line->back == w.step(entry, 5));
+    const DragResult r = track_drag(w.net, w.state, owner, false, true);
+    REQUIRE(r.ok());
+    CHECK(r.start_x == o.start_x);
+    CHECK(r.start_y == o.start_y);
+    CHECK(r.steps == o.steps);
+    CHECK(r.booked == o.booked);
+    CHECK(w.snapshot() == original.snapshot());
+
+    // The view above ground: the level is the ground's under the press (4), the same tunnel again.
+    BuildWorld above;
+    plateau_with_hill(above, 30, 90, 50, 70);
+    flexible(above, true, true);
+    const DragResult a = track_drag(above.net, above.state, tunnel_drag(kFoot, 1, 20, 4, 15), false, true);
+    REQUIRE(a.ok());
+    CHECK(a.level == 4);
+    CHECK(above.snapshot() == original.snapshot());
+
+    // Removal from the near mouth through the hill, above ground: every tunnel piece goes (the original refuses a
+    // removal that starts on a mouth: the clicked cell lies outside the terrain).
+    const Cell mouth = w.step(entry, 5);
+    REQUIRE(above.piece(mouth.x, mouth.y, 4) == 0x45);
+    flexible(above, true, false);
+    CHECK(track_drag(above.net, above.state, tunnel_drag(mouth, 1, 3, 4, 4, true), false, true).refusal ==
+          Message{.a = 0x14, .b = 0x28});
+    flexible(above, true, true);
+    const DragResult gone = track_drag(above.net, above.state, tunnel_drag(mouth, 1, 3, 4, 15, true), false, true);
+    REQUIRE(gone.ok());
+    CHECK(gone.built == a.built);
+    Cell c{.x = a.start_x, .y = a.start_y};
+    for (int k = 0; k <= a.steps; ++k) {
+        CHECK(above.piece(c.x, c.y, 4) == kNoSprite);
+        c = above.step(c, a.dir);
+    }
+}
+
+TEST_CASE("flexible tunnels (#202): no 31-cell limit either side", "[transport][build][tunnel]") {
+    // A hill over the whole width, rows 15..110: from its middle the plateau is 48 rows away on either side.
+    BuildWorld w;
+    plateau_with_hill(w, 8, 120, 15, 110);
+    const Cell middle{.x = 64, .y = 62};
+    const auto before = w.snapshot();
+    CHECK(track_drag(w.net, w.state, tunnel_drag(middle, 1, 0, 4, 4), false, true).refusal ==
+          Message{.a = 0x14, .b = 0x28});
+    CHECK(w.snapshot() == before);
+    flexible(w, true, true);
+    const DragResult r = track_drag(w.net, w.state, tunnel_drag(middle, 1, 0, 4, 4), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.steps > 63);
+    CHECK(r.built == r.steps + 1);
+    Cell c{.x = r.start_x, .y = r.start_y};
+    CHECK(w.net.map.max_corner(c.x, c.y) <= 16);  // both mouths stand on the plateau
+    for (int k = 0; k < r.steps; ++k) {
+        CHECK(w.piece(c.x, c.y, 4) == 0x45);
+        c = w.step(c, r.dir);
+    }
+    CHECK(w.piece(c.x, c.y, 4) == 0x45);
+    CHECK(w.net.map.max_corner(c.x, c.y) <= 16);
+}
+
+TEST_CASE("flexible tunnels (#202): a switch of the catalogue, Modern only, changeable in a running game",
+          "[transport][build][tunnel]") {
+    RuleOptions r;
+    CHECK_FALSE(flexible_tunnels_on(r));
+    r.tweak.flexible_tunnels = true;
+    CHECK_FALSE(flexible_tunnels_on(r));  // Classic never
+    r.modern_construction = true;
+    CHECK(flexible_tunnels_on(r));
+    CHECK(set_option(r, "tweak.flexible_tunnels", false));
+    CHECK_FALSE(r.tweak.flexible_tunnels);
+    CHECK(option_mid_game("tweak.flexible_tunnels") == MidGame::allowed);
+}
+
 TEST_CASE("road across rail makes a level crossing, removing the road restores the rail (3.8.2)",
           "[transport][build]") {
     BuildWorld w;

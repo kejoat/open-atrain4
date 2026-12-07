@@ -1934,7 +1934,10 @@ and a diagonal rail drag, a land rectangle, XOR value read back through the pale
   the Bresenham pixels: the two directions of one axis differ in about half the pixels). A walk that gives up still
   draws to where it stopped and sets the refusal flag `DS:0xD77A` (the drag is refused when it ends); d = −1 draws
   nothing. Remake: `sim::transport::tunnel_preview` (`track_tools.cpp`), nothing when the start checks refuse or the
-  view is above ground. **Clip and picking of the drag lines** *(verified in DOSBox 2026-12-06, BERLIN, track tool, headless; #61)*: the line is
+  view is above ground. With the Modern rule switch `tweak.flexible_tunnels` (#202, transport.md 3.8.2 "Flexible
+  tunnels") the tool also works in the view above ground (the sim finds the level under the press), the walks start
+  where the drag line enters the terrain, and a line that never enters is drawn along the drag itself (refused).
+  **Clip and picking of the drag lines** *(verified in DOSBox 2026-12-06, BERLIN, track tool, headless; #61)*: the line is
 clipped to the whole map view (Classic x 32...479, y 16...448: the first and last pixel rows were drawn), **not** to
 the part right of the tool window: a cursor at x 100 over the window (edge x 128) drew the line to the end cell's
 centre at x 112, 16 pixels inside the window; cursors at x 70 / 40 gave 80 / 48; over the left tab strip (x 8, 20) the line

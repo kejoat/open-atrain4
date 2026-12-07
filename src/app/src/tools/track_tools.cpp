@@ -14,6 +14,8 @@
 // Remake extra player portals (Modern, rule switch tweak.player_portals, #133, transport.md 4.5a): a rail drag that
 // ends (or starts) on a flat straight piece in the map's edge band asks whether to build a connection to the outside
 // there (window "question", with the fee); yes issues portal_build. In remove mode a click on a portal removes it.
+// Rule switch tweak.flexible_tunnels (Modern, #202, transport.md 3.8.2): the tunnel tool also works in the view above
+// ground (the sim takes the level from the ground under the start) and from a start outside the hill.
 #include <algorithm>
 #include <array>
 #include <memory>
@@ -45,7 +47,8 @@ constexpr std::int32_t kSlopePriceWidth = 10;
 constexpr std::int32_t kDigitsLastCell = 0x6C;
 constexpr std::int32_t kSlopeLastCell = 0x68;
 constexpr std::int32_t kPriceRowDy = 4;
-constexpr std::uint16_t kFirstIcon = 1002;  // 0x3EA: the first `I` picture of the window
+constexpr std::int32_t kMaxTrackLevel = 11;  // track levels 0..11; a view level above is the view above ground
+constexpr std::uint16_t kFirstIcon = 1002;   // 0x3EA: the first `I` picture of the window
 
 // Variant words of the tools: DS:0x107A (rail: 0 straight, 1..4 slopes), 0x107C (road), 0x107E (tunnel: 0 rail,
 // 1 road), 0x1080 (bridge: 0 rail, 1 road). Kept for the run like the original's DGROUP words.
@@ -279,6 +282,15 @@ private:
     [[nodiscard]] bool tunnel() const noexcept {
         return track_tool() == tr::TrackTool::tunnel_rail || track_tool() == tr::TrackTool::tunnel_road;
     }
+    // The tunnel tool in a view above ground (no cut level): refused as in the original unless flexible tunnels
+    // (#202, Modern) take the level from the ground under the drag's start.
+    [[nodiscard]] bool tunnel_above_ground(WindowContext& ctx) const {
+        if (!tunnel() || view_ <= kMaxTrackLevel) {
+            return false;
+        }
+        const tr::Network* net = ctx.network();
+        return net == nullptr || !tr::flexible_tunnels_on(net->rules);
+    }
     [[nodiscard]] bool axis_only() const noexcept {
         const tr::TrackTool t = track_tool();
         return t == tr::TrackTool::road || t == tr::TrackTool::bridge_road || t == tr::TrackTool::tunnel_rail ||
@@ -308,7 +320,7 @@ private:
                 .x = start.x,
                 .ys = start.ys,
                 .view_level = view_,
-                .tunnel_level = std::min(view_, 11),
+                .tunnel_level = std::min(view_, kMaxTrackLevel),
                 .dir = line.dir,
                 .steps = line.steps};
     }
@@ -317,7 +329,7 @@ private:
     // the way of the tool's last drag (the tunnel: its whole extent that way), through the same track_drag command.
     // Nothing while the tunnel tool works above ground (the click is refused by the tool itself, see commit()).
     void show_start_ghost(WindowContext& ctx, ScreenCell cell) {
-        if (!ctx.ghost_preview() || (tunnel() && view_ > 11)) {
+        if (!ctx.ghost_preview() || tunnel_above_ground(ctx)) {
             return;
         }
         sim::cmd::TrackDrag cmd = drag_command(cell, cell);
@@ -371,7 +383,7 @@ private:
     [[nodiscard]] std::vector<render::Point> tunnel_line_pixels(WindowContext& ctx,
                                                                 const sim::cmd::TrackDrag& cmd) const {
         const tr::Network* net = ctx.network();
-        if (net == nullptr || view_ > 11) {
+        if (net == nullptr || tunnel_above_ground(ctx)) {
             return {};
         }
         const std::optional<tr::TunnelPreview> line = tr::tunnel_preview(*net, {.tool = track_tool(),
@@ -403,7 +415,7 @@ private:
         const sim::cmd::TrackDrag cmd = drag_command(start, target);
         if (cmd.dir < 0 && !remove_mode()) {
             OA4_LOG_DEBUG("app", "track tool {}: drag ended on its start cell; nothing to build", tool());
-        } else if (tunnel() && view_ > 11) {
+        } else if (tunnel_above_ground(ctx)) {
             // The tunnel works on the tunnel view's level; above ground it is outside 0..11: (0x14, 0x39) as the
             // start check of 3.8.2 shows it (the command cannot carry a level above 11).
             OA4_LOG_INFO("app", "tunnel tool: view level {} is above ground; refused", view_);

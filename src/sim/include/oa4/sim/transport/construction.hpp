@@ -129,6 +129,12 @@ struct DragRequest {
     int steps = 0;         // cells from the start to the end along dir, 0..127 (tunnel: ignored, the extent decides)
 };
 
+// Remake, Modern only (#202, transport.md 3.8.2 "Flexible tunnels"; rule switch tweak.flexible_tunnels together with
+// RuleOptions::modern_construction): the tunnel tool also starts outside the hill (the drag line is followed to the
+// first cell inside the terrain and the tunnel is formed from there), its extent walks are not limited to 32 tests,
+// and above ground (no cut view) it works on the level a rail drag would start on. Classic never.
+[[nodiscard]] bool flexible_tunnels_on(const RuleOptions& rules) noexcept;
+
 struct DragResult {
     Message refusal{};                // start checks (0x14 / 0x17 messages); nothing changed
     bool refused_cash = false;        // cash_check_afford(cost + land) refused (message 0x0C); nothing changed
@@ -155,7 +161,9 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
 // from the clicked cell in d (`ahead`) and in d + 4 (`back`), not between the drag's start and end. A walk that finds
 // no end stops where it gave up (the cell that left 8..120, or after 32 steps) and the line is drawn there all the
 // same; `valid` = both found and different, else the drag is refused (0x14, 0x28) when it ends. nullopt for other
-// tools, for d = -1 (nothing drawn) and when the start checks refuse (the original refuses at the press).
+// tools, for d = -1 (nothing drawn) and when the start checks refuse (the original refuses at the press). Flexible
+// tunnels (#202): the walks start at the drag line's entry into the terrain; a line that never enters gives the drag
+// itself (back = its start, ahead = its end), not valid.
 struct TunnelPreview {
     int level = 0;
     Cell ahead{};  // map cells (x, y) on `level`

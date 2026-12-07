@@ -89,9 +89,46 @@ In Modern sagt die Ablehnung, wohin du klicken musst; Klassisch behält den Text
 gezogen wird, bleibt das Preisfeld des Werkzeugfensters bis zum ersten Klick leer; nach einer Strecke zeigt es „-“,
 bis die nächste beginnt. <Status kind="verified" />
 
-**Tunnel.** Klicke einen Block am Hang an und wähle eine Richtung: das Spiel verlängert den Tunnel nach beiden Seiten
-bis zum Ende des Hügels (bis zu 32 Blöcke je Seite). Tunnelstücke lassen sich nur mit dem Tunnelwerkzeug entfernen.
+**Tunnel.** Tunnelstücke lassen sich nur mit dem Tunnelwerkzeug entfernen. Wie man einen baut, steht gleich darunter.
 <Status kind="code" />
+
+### So baust du einen Tunnel
+
+Das Tunnelwerkzeug folgt deinem Zug nicht wie das Gleiswerkzeug. Es sieht sich den Hügel an und findet die beiden
+Enden selbst <Status kind="code" /> <Status kind="verified" />:
+
+1. **Zuerst die Ebene wählen.** Öffne das Ebenenfenster (die Ebenen-Taste in der Zugleiste) und senke die
+   Schnittebene, bis der Hügel aufgeschnitten erscheint, der Boden, wo der Tunnel herauskommen soll, aber noch normal
+   aussieht. Genau auf dieser Ebene verläuft der Tunnel. In der normalen Ansicht lehnt das Tunnelwerkzeug ab (*hier
+   nicht möglich*).
+2. **Klicke auf den Hügel selbst**, nicht auf den flachen Boden davor. Der angeklickte Block muss über die
+   Schnittebene hinausragen.
+3. **Bewege die Maus ein Stück** in eine der vier Rasterrichtungen und klicke noch einmal. Nur die Richtung zählt:
+   Das Spiel geht vom angeklickten Block nach beiden Seiten bis zum ersten Block, dessen Boden **nicht höher als die
+   Tunnelebene** liegt, und baut den ganzen Tunnel dazwischen, mit beiden Mündungen. Wie weit du gezogen hast, ist
+   egal.
+
+Der Tunnel wird abgelehnt, wenn:
+
+- du vor dem Hügel geklickt hast (der angeklickte Block ist schon ein Ende, beide Enden sind derselbe Block);
+- ein Ende mehr als **31 Blöcke** vom angeklickten Block entfernt ist (bei einem langen Hügel näher an der Mitte
+  klicken; der längste Tunnel hat 63 Blöcke) oder der Weg die äußeren 8 Reihen oder Spalten der Karte erreicht;
+- die Ebene nicht passt: Unter dem umgebenden Boden gibt es gar kein Ende, also die Ansicht auf der Höhe des Bodens
+  schneiden, auf dem der Tunnel herauskommen soll;
+- dein Geld nicht für den Preis im Werkzeugfenster reicht. Tunnel kosten 1.350-mal so viel wie normales Gleis (auf
+  Göteborg kostet ein Tunnel von 28 Blöcken eine Ebene über normalem Boden etwa 91 Mio. DM, einer von 40 Blöcken zwei
+  Ebenen höher 263 Mio. DM, mehr als das Startkapital).
+
+Wasser, Gebäude und anderes Gleis auf dem Weg halten einen Tunnel nicht auf: Ein Block mit einem anderen Stück behält
+es (der Tunnel hat dort eine Lücke), ein Block mit einem Fahrzeug wird übersprungen.
+
+**Einfachere Tunnel (Remake, nur Modern).** Auf der Seite *Spieltweaks*, Gruppe *Bau*, gibt es **Einfachere Tunnel**
+(`tweak.flexible_tunnels`, standardmäßig aus). Ist es an, kannst du auf dem flachen Boden vor dem Hügel ansetzen und
+hindurchziehen: Der Tunnel beginnt, wo deine Linie auf den Hügel trifft (sie muss ihn erreichen). Es gibt keine
+Grenze von 31 Blöcken mehr, und in der normalen Ansicht verläuft der Tunnel auf der Bodenhöhe des Startblocks, das
+Ebenenfenster brauchst du also nicht mehr. Ein Klick mit *Entfernen* auf eine Tunnelmündung und ein kurzer Zug in den
+Hügel nehmen den ganzen Tunnel weg. Es sind dieselben Tunnelstücke zum selben Preis wie im Original; Spielstände
+bleiben im Originalspiel ladbar.
 
 **Einschienenbahn**-Gleis beginnt am fünften Gleis eines zweimal erweiterten großen Hochbahnhofs, bleibt auf dessen
 Ebene, hat keine Weichen und muss an einem ebensolchen Bahnhof enden. <Status kind="manual" /> <Status kind="code" />

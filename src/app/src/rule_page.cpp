@@ -107,13 +107,14 @@ constexpr std::array kLabels{
     Label{"tweak.land_content_surcharge.house.percent", "Haus, Prozent", "House, percent"},
     Label{"tweak.demolish_town", "Stadt abreißen", "Demolish the town"},
     Label{"tweak.monorail_any_platform", "S-Bahn an jedem Gleis", "Monorail any platform"},
+    Label{"tweak.flexible_tunnels", "Einfachere Tunnel", "Easier tunnels"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
 struct TweakGroup {
     std::string_view de;
     std::string_view en;
-    std::array<std::string_view, 9> ids;
+    std::array<std::string_view, 10> ids;
 };
 
 // Only the page's grouping and order (#179): the rule keys, saves, the rule hash and replays do not depend on it.
@@ -126,7 +127,7 @@ constexpr std::array kTweakGroups{
                "Construction",
                {kExtraAutoConnect, kExtraStationRails, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
                 "tweak.unlimited_catalogue", "tweak.player_portals", "tweak.demolish_town",
-                "tweak.monorail_any_platform"}},
+                "tweak.monorail_any_platform", "tweak.flexible_tunnels"}},
     TweakGroup{"Spielende", "Game end", {kPresetEndless, "tweak.no_win", "tweak.no_year_limit"}},
     TweakGroup{"Spielablauf", "Game", {"tweak.real_time_rng"}},
     TweakGroup{"Mogeln",
@@ -661,6 +662,20 @@ constexpr std::array kDetails{
     Detail{"tweak.land_content_surcharge.house.percent",
            "Aufpreis für ein Stadthaus in Prozent des Grundstückspreises (0 bis 1000).",
            "Surcharge for a town house in percent of the lot's price (0 to 1000)."},
+    Detail{
+        "tweak.flexible_tunnels",
+        "ORIGINAL: Der Tunnel liegt auf der Ebene der Schnittansicht. Sie klicken auf den Hügel selbst; der Tunnel "
+        "reicht von dort je Seite höchstens 31 Felder bis zum ersten Feld, dessen Boden nicht höher als diese Ebene "
+        "liegt. Ein Klick vor dem Hügel oder ein zu langer Hügel wird abgelehnt.\n"
+        "ÄNDERUNG (nur Modern): Sie können auch vor dem Hügel ansetzen und hindurchziehen; der Tunnel beginnt, wo "
+        "die Linie in den Hügel stößt. Keine Längengrenze mehr. In der normalen Ansicht liegt der Tunnel auf der "
+        "Bodenhöhe des Startfelds. Preis und Tunnelstücke bleiben wie im Original.",
+        "ORIGINAL: The tunnel lies on the level of the cut view. You click on the hill itself; from there the tunnel "
+        "reaches at most 31 cells each way to the first cell whose ground is not above that level. A click in front "
+        "of the hill or a too long hill is refused.\n"
+        "TWEAK (Modern only): You can also start in front of the hill and drag through it; the tunnel begins where "
+        "the line meets the hill. No length limit. In the normal view the tunnel lies at the ground height of the "
+        "start cell. Price and tunnel pieces stay as in the original."},
 };
 
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {

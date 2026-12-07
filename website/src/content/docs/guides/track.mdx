@@ -85,8 +85,43 @@ In Modern the refusal says where to click instead; Classic keeps the original's 
 dragged, the price box of the tool window stays empty until your first click; after a line it shows "-" until the
 next one starts. <Status kind="verified" />
 
-**Tunnels.** Click a block on a hillside and pick a direction: the game extends the tunnel on both sides to where the
-hill ends (up to 32 blocks each way). Tunnel pieces can only be removed with the tunnel tool. <Status kind="code" />
+**Tunnels.** Tunnel pieces can only be removed with the tunnel tool. How to build one is explained just below.
+<Status kind="code" />
+
+### How to build a tunnel
+
+The tunnel tool does not follow your drag like the rail tool. It looks at the hill and finds the two ends itself
+<Status kind="code" /> <Status kind="verified" />:
+
+1. **Pick the level first.** Open the level window (the layer button on the train panel) and lower the cut level
+   until the hill shows cut open while the ground where the tunnel should come out still looks normal. The tunnel
+   runs on exactly that level. In the normal view the tunnel tool refuses (*not possible here*).
+2. **Click on the hill itself**, not on the flat ground in front of it. The clicked block must reach above the cut
+   level.
+3. **Move the mouse a little** in one of the four grid directions and click again. Only the direction counts: the
+   game walks from the clicked block both ways to the first block whose ground is **not higher than the tunnel
+   level** and builds the whole tunnel between those two blocks, mouths included. How far you dragged does not matter.
+
+The tunnel is refused when:
+
+- you clicked in front of the hill (the clicked block is already an end, so both ends are the same block);
+- one end is more than **31 blocks** away from the clicked block (click nearer the middle of a long hill; the
+  longest tunnel is 63 blocks), or the walk reaches the outer 8 rows or columns of the map;
+- the level is wrong: below the surrounding ground there is no end at all, so cut the view at the level of the
+  ground you want to come out on;
+- your cash does not cover the price shown in the tool window. Tunnels cost 1,350 times as much as ordinary track
+  (on Göteborg a 28-block tunnel one level above normal ground costs about 91 million DM, a 40-block one two levels
+  up 263 million DM, more than the start capital).
+
+Water, buildings and other track on the way do not stop a tunnel: a block with another piece keeps that piece (the
+tunnel has a gap there) and a block with a vehicle is skipped.
+
+**Easier tunnels (remake, Modern only).** The *Gameplay tweaks* page, group *Construction*, has **Easier tunnels**
+(`tweak.flexible_tunnels`, off by default). With it on you can press on the flat ground in front of the hill and drag
+through it: the tunnel starts where your line meets the hill (the line must reach it). There is no 31-block limit,
+and in the normal view the tunnel runs on the ground level of the block where you start, so you no longer need the
+level window. A click on a tunnel mouth with *Remove* and a short drag into the hill takes the whole tunnel away.
+The tunnels are the same pieces at the same price as in the original; saves stay loadable by the original game.
 
 **Monorail** track starts at the fifth track of a twice-expanded large elevated station, stays on that level, has no
 switches and must end at another such station. <Status kind="manual" /> <Status kind="code" /> Only an elevated

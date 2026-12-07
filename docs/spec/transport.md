@@ -336,6 +336,55 @@ drag then runs from the end found in direction d to the end found in direction d
 `454e:0006` reads an uninitialised local as the tunnel's "already refused" flag; the caller `454e:1262` leaves 0 there
 (the argument slot of its preceding `22f8(0, …)` call), so the tunnel proceeds – a remake simply proceeds.
 
+**The tunnel rule in one place** (issue #202) *(code; verified: oracle on the Göteborg grids and headless DOSBox,
+Göteborg new game)*. With L = the cut level of the view (level window; above ground (L > 11) every click gives
+(0x14, 0x39)):
+
+- **Where to click:** on a cell with at least one corner ≥ 4L (start check). The clicked cell is the first cell the
+  extent tests, so it must lie **inside** the terrain (a corner > 4L): a press on the plateau in front of the hill (all
+  corners ≤ 4L) finds both ends on the clicked cell itself and is refused (0x14, 0x28). Only the drag's **direction**
+  counts (four axis directions); where the mouse is released does not matter.
+- **Portals:** the first cell on each side whose four corners are all ≤ 4L. The ground at a portal may be lower than L
+  (the mouth then stands above it); there is no slope or height requirement beyond "not above L". Both mouth cells get
+  tunnel pieces too.
+- **Along the way:** every cell between the portals has some corner above 4L (that is how the walks stop); there is no
+  minimum depth.
+- **Length:** at most 31 steps from the clicked cell to each portal (32 tests per side), so a tunnel is at most 63
+  steps long and only if clicked in its middle; the walks also fail when a step leaves the area 8…120 in x or y.
+- **Track level:** L itself; the tunnel never changes level. Tunnels exist on levels 0…11.
+- **What blocks it:** nothing in the walks – water, buildings and other track are not tested. Per cell, a car at L
+  skips the cell, a piece of another kind at L stays (the tunnel has a gap there), and existing tunnel pieces stay.
+  Super Project lines are not protected (3.8.2b). The piece writer ignores the supports' refusal for the tunnel.
+- **Price:** 1,350 × the rail price per step: 27 × 50 × 250 units per step, × (L − 3) above level 3, × 3·(3 − L)
+  below (price above); with the original's start cash (125 million DM) a 28-cell tunnel on level 4 (91.1 million DM)
+  fits, a 40-cell one on level 5 (263 million DM) does not, and the affordability test refuses the whole drag.
+
+Göteborg check (the owner's report: a straight drag through a large hill shown red and refused): on the central
+hill (cell 72, 92, corners 31–32) the oracle builds on levels 3…7 in direction 1 and on 4…7 in direction 3, and
+refuses level 3 in direction 3 (no portal within 31 cells); DOSBox shows the same (level 4, direction 1: built, cash
+−91,125,040 DM; level 3, direction 3: refused; level 5, direction 3 with 125 million DM: refused for cash, price field
+263,250,080 DM). The remake follows the rule above exactly in Classic and Modern; the owner's red line is one of
+these refusals (most likely a press in front of the hill, a level that has no portal within 31 cells, or the price).
+
+**Flexible tunnels** (Remake, Modern only, rule switch `tweak.flexible_tunnels`, off by default, issue #202;
+`flexible_tunnels_on()` = `RuleOptions::modern_construction` and the switch; Classic never). Three relaxations, each
+giving tunnels the original would build from some click (the same pieces 0x45/0x47/0x79/0x7B, price and booking), so
+saves stay loadable by the original and nothing is marked remake-only:
+
+1. **Start in front of the hill.** When the clicked cell lies outside the terrain (all corners ≤ 4L), the drag line
+   is followed from it in d, over the drag's own length (the cursor end now counts), to the first cell with a corner
+   above 4L; the extent walks start there. A line that never enters the terrain (or leaves 8…120 first) is refused
+   (0x14, 0x28) and its preview is the drag itself, not valid. A click on the hill works as in the original.
+2. **No 31-cell limit.** The extent walks run until a portal is found or a step leaves 8…120 (up to 128 tests).
+3. **Above ground.** With a view above ground (view level > 11) the start level is found like the rail tool's
+   (L0 rule of "Start cell and level" with V = 11), i.e. the ground level of the cell under the press, and an existing
+   tunnel piece there wins (L1 search), so a mouth can be clicked for removal. The cut view keeps the original's level.
+
+The start check "a corner ≥ 4L" is skipped with the switch (the entry search decides). Removal uses the same line:
+from a mouth (which lies outside the terrain) in remove mode the tunnel goes as a whole along the drag's axis. The
+switch may change in a running game (`MidGame::allowed`: read at every drag). App: the tunnel tool works in the
+normal view only with the switch (`track_tools.cpp`); otherwise (0x14, 0x39) as before.
+
 **Per cell** (`454e:0536…09b6`), from the start to the end cell; n = index of the cell (0 = start). First the whole
 price (cost + land, 3.8.2 price) is offered to `cash_check_afford` – refused → stop at once, nothing booked (since
 nothing is booked during the loop, this happens on the first cell or never). A cell with a car of any vehicle at level

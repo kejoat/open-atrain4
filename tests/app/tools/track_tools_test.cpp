@@ -525,6 +525,60 @@ TEST_CASE("track tools: the tunnel above ground is refused with (0x14, 0x39)", "
     CHECK(ctx.messages == std::vector<std::string>{"20/57"});
 }
 
+TEST_CASE("track tools: flexible tunnels build above ground from the foot of the hill (#202)",
+          "[app][tools][g2a][tunnel]") {
+    namespace tr = sim::transport;
+    // The owner's ground: a plateau at level 4 (corners 16) with a hill (corners 32) over rows 45..56.
+    const auto setup = [](ToolContext& ctx, bool on) {
+        tr::MapLayers& map = ctx.world.net.map;
+        for (std::size_t lv = 0; lv < 4; ++lv) {
+            map.db[32 + lv] = 0x36;
+        }
+        map.db[32 + 4] = 0x00;
+        for (int y = 0; y < 128; ++y) {
+            for (int x = 0; x < 128; ++x) {
+                const std::size_t i = tr::MapLayers::index(x, y);
+                map.mh[i] = (x >= 20 && x <= 60 && y >= 45 && y <= 56) ? 32 : 16;
+                map.mb[i] = 2;
+            }
+        }
+        map.recount();
+        ctx.world.state.cash = 1'500'000'000;
+        ctx.world.net.rules.modern_construction = true;
+        ctx.world.net.rules.tweak.flexible_tunnels = on;
+        REQUIRE(ctx.open("tool_tunnel"));
+        ctx.click(kBuild);
+    };
+    const tr::Cell foot{42, 62};
+    // The screen point of map cell `c` on level 4 (the pick plane is level 3: one level = two rows).
+    const auto at_level4 = [](tr::Cell c) { return cell_point({c.x, c.y - 2}); };
+    ToolContext probe;
+    const tr::Cell end = probe.world.step(foot, 1, 8);  // into the hill (it starts 5 rows up)
+
+    ToolContext off;
+    setup(off, false);
+    off.press(at_level4(foot));
+    off.move(at_level4(end));
+    off.release();
+    CHECK(off.issued.empty());
+    CHECK(off.messages == std::vector<std::string>{"20/57"});  // the original: no tunnel above ground
+
+    ToolContext on;
+    setup(on, true);
+    on.press(at_level4(foot));
+    on.move(at_level4(end));
+    on.release();
+    REQUIRE(on.issued.size() == 1);
+    CHECK(on.messages.empty());
+    tr::Cell mouth = foot;
+    while (on.world.net.map.max_corner(on.world.step(mouth, 1).x, on.world.step(mouth, 1).y) <= 16) {
+        mouth = on.world.step(mouth, 1);
+    }
+    CHECK(on.world.piece(mouth.x, mouth.y, 4) == 0x45);  // the near mouth, on level 4
+    CHECK(on.world.piece(foot.x, foot.y, 4) == tr::kNoSprite);
+    CHECK(on.world.state.cash < 1'500'000'000);
+}
+
 TEST_CASE("track tools: the tunnel line runs between the tunnel's extent ends, not the drag's (454e:184a)",
           "[app][tools][g2a][tunnel]") {
     namespace tr = sim::transport;
