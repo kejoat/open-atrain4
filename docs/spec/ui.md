@@ -890,8 +890,14 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
   window 0's [] closes the leftmost (3 → 2 → 1). The new view starts with window 1's camera, zoom and level, its panel
   at stage 1. Each view keeps its own camera, zoom, level, panel stage and movement index (window 2's panel prints its
   own); window 2 draws from x 32 like the others, so window 1 (like window 0 in the dual view) shows its picture from
-  its left edge and its x limits move by −z × ((left − 32) / 32) (maps.md *Camera limits*). Map clicks and tools stay
-  in window 1. Window 2's events are window 0's + 0x700 (0x793…0x79E, pad 0x731…0x739, movement index 0x7E6 / 0x7E7;
+  its left edge and its x limits move by −z × ((left − 32) / 32) (maps.md *Camera limits*). **Input (#187):** in
+  Modern's dual and three-view layouts the view under the mouse is the current window (the original's `5c31:0326`
+  for picking): map clicks, the tools' cursor, ghost, click and drag, the mouse wheel (zoom between full and half size
+  without the magnifier, or scroll, as WHEEL says; not over panels or the bottom bar, as in #106 / #130) and the
+  middle-button drag all act on it. A drag (left button held, or the middle-button map drag) stays in the view it
+  started in, also when the mouse crosses a panel into the next view; the view changes only while no button is held
+  and no window other than a map tool has the input. The simulation's view level still follows window 1 (city growth,
+  1.11). Classic keeps the original: window 1 picks wherever the mouse is. Window 2's events are window 0's + 0x700 (0x793…0x79E, pad 0x731…0x739, movement index 0x7E6 / 0x7E7;
   vehicle grid 0x740… / 0x75E…, TRAIN / BUS / info 0x7DC / 0x7DD / 0x7DF), a range no other map-screen table uses. A
   canvas resize or a wider split panel that leaves no room for three closes the rightmost view and keeps the two
   leftmost (window 1's view and panel move into window 0, window 2's into window 1). The third view is remembered for

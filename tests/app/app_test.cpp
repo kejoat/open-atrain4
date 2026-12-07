@@ -45,6 +45,7 @@
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
+#include "oa4/render/picking.hpp"
 #include "oa4/save/new_game.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/city/market.hpp"
@@ -7022,6 +7023,195 @@ TEST_CASE("three views (#187): scrolling in small steps never draws map pixels i
             CHECK(painter.pixel_draws > 0);
         }
     }
+}
+
+namespace {
+
+// The canvas point the track tools pick map cell `cell` at (the plane at level 3 on the flat test map; the tool's
+// screen cell is then (x, y - 6)) in map window w's view.
+render::Point tool_point(const app::GameApp& a, int w, render::Point cell) {
+    static const std::vector<std::uint8_t> mh(world::kMapCells, 0);
+    const render::Diamond d = render::cell_diamond(a.map_window_viewport(w), mh, {cell.x, cell.y}, 3);
+    return {d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+}
+
+// The last track_drag of the game's journal.
+std::optional<sim::cmd::TrackDrag> last_track_drag(app::GameApp& a) {
+    std::optional<sim::cmd::TrackDrag> out;
+    for (const sim::cmd::Issued& i : a.session()->simulation().journal()) {
+        if (const auto* d = std::get_if<sim::cmd::TrackDrag>(&i.command)) {
+            out = *d;
+        }
+    }
+    return out;
+}
+
+// Three views on a 1920 x 1080 canvas with three different cameras (window 2 and window 1 scrolled apart).
+void three_apart(app::GameApp& a) {
+    start_wide(a, {1920, 1080});
+    open_three(a);
+    REQUIRE(a.map_views() == 3);
+    for (int i = 0; i < 4; ++i) {
+        a.press(pad_right(2));
+    }
+    a.press(pad_right(1));
+    a.frame(0);
+    REQUIRE(a.map_window(2).camera != a.map_window(1).camera);
+    REQUIRE(a.map_window(1).camera != a.camera());
+}
+
+}  // namespace
+
+TEST_CASE("three views (#187): the rail tool builds in the view under the mouse, window 2 included",
+          "[app][dual][triple][tools]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    three_apart(a);
+    a.press(app::code::tool_first);  // the rail tool (tool 0)
+    a.frame(0);
+    REQUIRE_FALSE(a.game_windows().empty());
+    REQUIRE(a.game_windows().back() == "tool_rail");
+    for (const int w : {2, 1, 0}) {
+        INFO("window " << w);
+        const render::Camera cam = w == 0 ? a.camera() : a.map_window(w).camera;
+        const render::Rect r = a.map_window_rect(w);
+        // Every view draws from x 32: its first visible column is (left - 32) / 32 columns right of its camera.
+        const render::Point start{cam.cell_x + (r.x - 32) / 32 + 6, cam.cell_y + 30};
+        const render::Point end{start.x + 3, start.y};
+        const render::Point p = tool_point(a, w, start);
+        const render::Point q = tool_point(a, w, end);
+        REQUIRE(r.contains(p));
+        REQUIRE(r.contains(q));
+        REQUIRE(p.x >= 128);  // right of the tool window
+        a.input().mouse_move(p);
+        a.frame(0);
+        CHECK(a.picked_view() == w);
+        a.input().mouse_button(ui::Button::left, true);
+        a.frame(0);
+        a.input().mouse_move(q);
+        a.frame(0);
+        a.input().mouse_button(ui::Button::left, false);
+        a.frame(0);
+        const std::optional<sim::cmd::TrackDrag> drag = last_track_drag(a);
+        REQUIRE(drag);
+        CHECK(drag->x == start.x);
+        CHECK(drag->ys == start.y - 6);
+        CHECK(drag->steps > 0);
+        while (a.message_open()) {  // a refusal of the bare test map
+            click(a, {r.x + 300, 300});
+        }
+    }
+}
+
+TEST_CASE("three views (#187): a drag that starts in one view stays in it across the border",
+          "[app][dual][triple][tools]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::Settings settings;
+    settings.extras.drag_scrolling = true;
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    three_apart(a);
+    // The rail tool: pressed in window 2 near its right edge, dragged over window 2's panel into window 1.
+    a.press(app::code::tool_first);
+    a.frame(0);
+    const render::Rect r2 = a.map_window_rect(2);
+    const render::Camera cam2 = a.map_window(2).camera;
+    const render::Point start{cam2.cell_x + 14, cam2.cell_y + 30};
+    const render::Point p = tool_point(a, 2, start);
+    REQUIRE(r2.contains(p));
+    a.input().mouse_move(p);
+    a.frame(0);
+    a.input().mouse_button(ui::Button::left, true);
+    a.frame(0);
+    const render::Rect r1 = a.map_window_rect(1);
+    a.input().mouse_move({r1.x + 100, p.y});
+    a.frame(0);
+    CHECK(a.picked_view() == 2);  // the drag keeps its view
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+    const std::optional<sim::cmd::TrackDrag> drag = last_track_drag(a);
+    REQUIRE(drag);
+    CHECK(drag->x == start.x);  // the start cell is window 2's, not the cell under the same pixel in another view
+    CHECK(drag->ys == start.y - 6);
+    while (a.message_open()) {
+        click(a, {r1.x + 300, 300});
+    }
+    a.frame(0);
+    CHECK(a.picked_view() == 1);              // released: the view under the mouse picks again
+    click(a, {500, 300}, ui::Button::right);  // the tool ends
+    a.frame(0);
+    REQUIRE_FALSE(a.modal_open());
+
+    // The middle-button map drag scrolls the view it starts in, also when the mouse crosses into the next one.
+    const render::Camera cam0 = a.camera();
+    const render::Camera cam1 = a.map_window(1).camera;
+    const render::Camera before2 = a.map_window(2).camera;
+    render::Point m{r1.x + r1.w - 40, 300};
+    a.drag_begin(m);
+    for (int i = 0; i < 10; ++i) {
+        m.x += 20;  // over window 1's panel column into window 0
+        a.drag_move(m);
+        a.frame(0);
+    }
+    a.drag_end();
+    CHECK(a.map_window(1).camera != cam1);
+    CHECK(a.camera() == cam0);
+    CHECK(a.map_window(2).camera == before2);
+}
+
+TEST_CASE("three views (#187): the wheel zooms or scrolls the view under the mouse, not over the panels",
+          "[app][dual][triple][wheel]") {
+    for (const app::WheelMode mode : {app::WheelMode::zoom, app::WheelMode::scroll}) {
+        INFO("mode " << static_cast<int>(mode));
+        Fixture fx;
+        add_panel_pictures(fx);
+        app::Settings settings;
+        settings.extras.wheel = mode;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        three_apart(a);
+        const render::Camera cam0 = a.camera();
+        const render::Camera cam1 = a.map_window(1).camera;
+        const render::Camera cam2 = a.map_window(2).camera;
+        const render::Rect r2 = a.map_window_rect(2);
+        // Over window 1's panel column and over the bottom bar: nothing.
+        const render::Rect col = a.split_column(1);
+        a.wheel(0, -1, false, {col.x + col.w / 2, 300});
+        a.wheel(0, -1, false, {a.map_window_rect(1).x + 300, a.framebuffer().height() - 10});
+        a.frame(0);
+        CHECK(a.map_window(1).camera == cam1);
+        CHECK(a.map_window(1).zoom == 1);
+        // Over window 2 (Shift: the scroll mode moves the view sideways, rows stay even).
+        a.wheel(0, -1, true, {r2.x + r2.w / 2, 300});
+        a.frame(0);
+        if (mode == app::WheelMode::zoom) {
+            CHECK(a.map_window(2).zoom == 2);  // half size, the split views have no magnifier
+            a.wheel(0, 1, false, {r2.x + r2.w / 2, 300});
+            a.frame(0);
+            CHECK(a.map_window(2).zoom == 1);
+        } else {
+            CHECK(a.map_window(2).camera != cam2);
+            CHECK(a.map_window(2).zoom == 1);
+        }
+        CHECK(a.camera() == cam0);
+        CHECK(a.map_window(1).camera == cam1);
+        CHECK(a.map_window(0).zoom == 1);
+        CHECK(a.map_window(1).zoom == 1);
+        CHECK(a.map_magnify() == 1);
+    }
+}
+
+TEST_CASE("three views (#187): Classic picks in window 1 wherever the mouse is", "[app][dual][classic]") {
+    Fixture fx;
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(fx.resources(), fx.config(), classic);
+    start_wide(a, {640, 480});
+    a.press(app::panel::dual_on);
+    a.frame(0);
+    a.input().mouse_move({a.dual_split() + 50, 200});  // over window 0
+    a.frame(0);
+    CHECK(a.picked_view() == 1);
 }
 
 TEST_CASE("BMP button (#124): window 29 left of the panel column, the whole screen as A4.BMP; the window stays",

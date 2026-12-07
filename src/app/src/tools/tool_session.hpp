@@ -84,6 +84,10 @@ public:
     [[nodiscard]] bool report_on_press() const noexcept override { return false; }  // held: map tools (16.1 step 4)
     // #114: a window shifted beside the menu leaves it clickable.
     [[nodiscard]] bool passes_menu_clicks() const noexcept override { return dx_ > 0; }
+    // #187 (Modern split views): the tool works in the view under the mouse; when that changes, the outline and the
+    // ghost of the old view go and the next poll draws the cursor cell in the new one.
+    [[nodiscard]] bool follows_pick_view() const noexcept override { return true; }
+    void on_pick_view_changed(WindowContext& ctx) override;
 
     [[nodiscard]] int tool() const noexcept { return tool_; }
     // The tool's mode byte, or - in a tool that allows it - a held Ctrl (Modern, #120).

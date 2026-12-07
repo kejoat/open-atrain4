@@ -179,11 +179,25 @@ Step MapToolWindow::open(WindowContext& ctx) {
         return Step::close;
     }
     if (const std::optional<render::MapViewport> view = ctx.map_viewport()) {
-        const render::Rect clip = map_clip(ctx);
-        if (!clip.empty()) {
-            add_hit_table(
-                {ui::make_box(ui::kHitAbsolute, kMapEvent, clip.x, clip.y, clip.x + clip.w - 1, clip.y + clip.h - 1),
-                 ui::HitEntry{}});
+        // Modern split views (#187): a box over every view, each without the part under the tool window.
+        std::vector<render::Rect> areas = ctx.map_pick_rects();
+        for (render::Rect& r : areas) {
+            const std::int32_t left = std::max(r.x, window_rect_.x + window_rect_.w);
+            r = {left, r.y, r.x + r.w - left, r.h};
+        }
+        if (areas.empty()) {
+            areas.push_back(map_clip(ctx));
+        }
+        ui::HitTable boxes;
+        for (const render::Rect& clip : areas) {
+            if (!clip.empty()) {
+                boxes.push_back(ui::make_box(ui::kHitAbsolute, kMapEvent, clip.x, clip.y, clip.x + clip.w - 1,
+                                             clip.y + clip.h - 1));
+            }
+        }
+        if (!boxes.empty()) {
+            boxes.push_back(ui::HitEntry{});
+            add_hit_table(std::move(boxes));
         }
     } else {
         OA4_LOG_WARN("app", "tool {}: no map view; only the window's buttons work", tool_);
@@ -233,6 +247,15 @@ Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
     }
     on_button(ctx, code);
     return Step::keep;
+}
+
+void MapToolWindow::on_pick_view_changed(WindowContext& ctx) {
+    if (pressed_) {
+        return;  // a drag stays in its view (the app does not switch then)
+    }
+    hide_outline(ctx);
+    cursor_.reset();
+    refresh_ = true;
 }
 
 void MapToolWindow::on_poll(WindowContext& ctx) {

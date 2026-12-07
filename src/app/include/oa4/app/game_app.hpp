@@ -281,6 +281,9 @@ public:
     [[nodiscard]] bool dual_view() const noexcept { return dual_; }
     // Map views on the screen: 1, 2 (dual view) or 3 (Modern, #187).
     [[nodiscard]] int map_views() const noexcept { return dual_ ? (triple_ ? 3 : 2) : 1; }
+    // The view map clicks and tools pick in (tests): 0 alone, window 1 in Classic's dual view, the hovered one in
+    // Modern (#187).
+    [[nodiscard]] int picked_view() const noexcept { return pick_window(); }
     // The x where window 0 starts in the dual view (DS:0x0EA6 in Classic; Modern: from the panel position, #126).
     [[nodiscard]] std::int32_t dual_split() const noexcept { return split(); }
     // Window 1's panel column in the dual view (tests).
@@ -288,6 +291,7 @@ public:
     // Window w's panel column (1 or 2) and view rectangle (tests).
     [[nodiscard]] render::Rect split_column(int window) const noexcept { return window_column(window); }
     [[nodiscard]] render::Rect map_window_rect(int window) const noexcept { return window_rect(window); }
+    [[nodiscard]] render::MapViewport map_window_viewport(int window) const noexcept { return window_viewport(window); }
     // SCHNELLGANG (event 0x9C, window 27) is running: only Esc / a right click ends it.
     [[nodiscard]] bool fast_forward() const noexcept { return fast_forward_; }
     // Modern turbo (#204): the hourglass step while fast-forward runs (0 = x1 .. kTurboMaxStep = x5); always 0 in
@@ -533,7 +537,20 @@ private:
     void view_bounds_changed();
     // The map window whose camera picks the cell under the mouse (map clicks, tools: 1e54:04a6 reads window
     // 5c31:0326, window 1 in the dual view) and its viewport.
-    [[nodiscard]] int pick_window() const noexcept { return dual_ ? 1 : 0; }
+    // Modern (#187): the view under the mouse (update_pick_view); Classic keeps the original's window 1.
+    [[nodiscard]] int pick_window() const noexcept {
+        if (!dual_) {
+            return 0;
+        }
+        return settings_.extras.classic_canvas ? 1 : std::clamp(pick_, 0, map_views() - 1);
+    }
+    // Modern split views (#187): the view under the mouse becomes the one clicks and tools pick in, unless a button
+    // is held (a drag stays in its view) or a window other than a map tool has the input.
+    void update_pick_view();
+    // The split view under canvas point `at` (0..2), nullopt over a panel, the bottom bar or outside the views.
+    [[nodiscard]] std::optional<int> view_at(render::Point at) const noexcept;
+    // Modern split views (#187): the wheel over view w zooms (full / half size, no magnifier) or scrolls it.
+    void wheel_view(int window, float dx, float dy, bool shift, render::Point at);
     [[nodiscard]] render::MapViewport pick_viewport() const noexcept;
     // Window 1's panel (and window 2's) and the views anew, window 0's panel untouched (dual on, split, window 1's
     // stage).
@@ -758,6 +775,8 @@ private:
     std::array<SatelliteView, kMaxMapViews> sats_{};
     bool dual_ = false;                   // DS:0x0EAA
     bool triple_ = false;                 // Modern (#187): window 2 is shown too (only with dual_)
+    int pick_ = 1;                        // Modern (#187): the view clicks and tools pick in (the hovered one)
+    int drag_view_ = 0;                   // the view a middle-button drag scrolls (the one it started in)
     std::int32_t split_ = kDefaultSplit;  // DS:0x0EA6
     double wide_split_ = 0.5;             // Modern: centre of window 1's panel as a fraction of the map area
     bool split_drag_ = false;             // Modern: window 1's panel column is being dragged (#127)

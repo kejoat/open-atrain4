@@ -48,6 +48,12 @@ public:
     void layout_changed(WindowContext& ctx);
     // The right panel of map window `window` was drawn again (GameWindow::on_panel_redraw).
     void panel_redrawn(WindowContext& ctx, int window);
+    // The view the mouse picks in changed (GameWindow::on_pick_view_changed, #187).
+    void pick_view_changed(WindowContext& ctx);
+    // The topmost window is a map tool that follows the picked view (GameWindow::follows_pick_view).
+    [[nodiscard]] bool top_follows_pick_view() const noexcept {
+        return !open_.empty() && open_.back().window->follows_pick_view();
+    }
     // Rows the open windows take off the bottom of the map view (the largest GameWindow::map_view_cut).
     [[nodiscard]] std::int32_t map_view_cut() const noexcept;
     [[nodiscard]] bool contains(std::string_view name) const noexcept;

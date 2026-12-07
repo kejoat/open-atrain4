@@ -277,6 +277,12 @@ void WindowManager::panel_redrawn(WindowContext& ctx, int window) {
     }
 }
 
+void WindowManager::pick_view_changed(WindowContext& ctx) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        paused(ctx, [&] { open_[i].window->on_pick_view_changed(ctx); });
+    }
+}
+
 std::int32_t WindowManager::map_view_cut() const noexcept {
     std::int32_t cut = 0;
     for (const Open& o : open_) {

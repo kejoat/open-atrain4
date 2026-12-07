@@ -145,6 +145,9 @@ public:
     // screen. With a magnified map (2x / 3x, render/magnify.hpp) it is the viewport of the source picture: convert
     // canvas points with map_point() first.
     [[nodiscard]] virtual std::optional<render::MapViewport> map_viewport() { return std::nullopt; }
+    // Modern split views (#187): every map view a click can pick in, in canvas pixels; map_viewport() is the one under
+    // the mouse (a drag keeps the view it started in). Empty: only map_viewport()'s clip picks.
+    [[nodiscard]] virtual std::vector<render::Rect> map_pick_rects() { return {}; }
     // The map view's magnification (factor 1 = none; then map_viewport() is in canvas pixels).
     [[nodiscard]] virtual render::Magnifier map_magnifier() { return {}; }
     // A canvas point in the pixels of map_viewport() (the magnified source picture, or the canvas itself).
@@ -355,6 +358,10 @@ public:
     // The right panel of map window `window` (0, or 1 in the dual view) was drawn again (3df6:034e): a window on that
     // panel draws its part again.
     virtual void on_panel_redraw(WindowContext& /*ctx*/, int /*window*/) {}
+    // Modern split views (#187): the view the mouse picks in changed (WindowContext::map_viewport() is another one).
+    virtual void on_pick_view_changed(WindowContext& /*ctx*/) {}
+    // The window works on the map under the mouse (a map tool): the picked view may change while it is open.
+    [[nodiscard]] virtual bool follows_pick_view() const noexcept { return false; }
 
     // Hit tables for the window's poll, with the offset of the original's event call (ui.md 2.4). Non-modal windows
     // must keep the offset at (0, 0): their tables are polled together with the map screen's absolute tables.

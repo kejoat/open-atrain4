@@ -251,21 +251,32 @@ public:
         if (app_.screen_ != Screen::map) {
             return std::nullopt;
         }
-        // Zoom and magnification as drawn; in the dual view the window the original picks in (window 1, ui.md 4.4.2).
+        // Zoom and magnification as drawn; in the dual view the window the original picks in (window 1, ui.md 4.4.2),
+        // in Modern the view under the mouse (#187).
         return app_.pick_viewport();
+    }
+    std::vector<render::Rect> map_pick_rects() override {
+        std::vector<render::Rect> out;
+        if (app_.screen_ == Screen::map && app_.dual_ && !app_.settings_.extras.classic_canvas) {
+            for (int w = 0; w < app_.map_views(); ++w) {
+                out.push_back(app_.window_rect(w));
+            }
+        }
+        return out;
     }
     render::Magnifier map_magnifier() override { return app_.magnifier(); }
     void paint_map(render::Rect clip) override {
         if (!app_.desk_ || app_.screen_ != Screen::map) {
             return;
         }
-        if (app_.dual_) {
-            // The tools work in window 1 in the dual view (ui.md 4.4.2): its part of the clip is drawn again.
-            const render::Rect part = render::intersect(app_.window_rect(1), clip);
+        // The tools work in window 1 in the dual view (ui.md 4.4.2), in Modern in any view (#187): the split views'
+        // parts of the clip are drawn again.
+        for (int w = 1; w < app_.map_views(); ++w) {
+            const render::Rect part = render::intersect(app_.window_rect(w), clip);
             if (!part.empty() && app_.res_.painter != nullptr && app_.session_) {
                 const ui::CursorPause pause(*app_.desk_);
                 const bool hovered = app_.desk_->hover().suspend(app_.desk_->canvas());
-                render::MapViewport view = app_.window_viewport(1);
+                render::MapViewport view = app_.window_viewport(w);
                 view.redraw = part;
                 app_.canvas_.fill_rect(part, 0);
                 app_.res_.painter->draw(app_.canvas_, app_.session_->map_data(), view);
@@ -1391,10 +1402,16 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     }
     // Map view (DS:0x2AA0). In the dual view the original picks with window 1's camera (1e54:04a6 reads window
     // 5c31:0326 = 1): a click on window 0's map finds nothing there (verified in DOSBox, COMO: a station opens its
-    // window from window 1 only), so the box covers window 1.
-    const render::Rect pick = dual_ ? window_rect(1) : mv;
-    t.push_back(
-        {make_box(abs, code::map_view, pick.x, pick.y, pick.x + pick.w - 1, pick.y + pick.h - 1), ui::HitEntry{}});
+    // window from window 1 only), so the box covers window 1. Modern (#187): every view, picking in the one under the
+    // mouse.
+    ui::HitTable map;
+    const bool every = dual_ && !settings_.extras.classic_canvas;
+    for (int w = 0; w < (every ? map_views() : 1); ++w) {
+        const render::Rect pick = every ? window_rect(w) : (dual_ ? window_rect(1) : mv);
+        map.push_back(make_box(abs, code::map_view, pick.x, pick.y, pick.x + pick.w - 1, pick.y + pick.h - 1));
+    }
+    map.push_back(ui::HitEntry{});
+    t.push_back(std::move(map));
     return t;
 }
 
@@ -1527,6 +1544,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     if (full_redraw_) {
         draw_full_map_screen();
     }
+    update_pick_view();
     reopen_settings_page();
     if (modal_open()) {
         armed_tool_ = 0;  // a pressed tool cell is dropped when something else takes the input
@@ -2525,6 +2543,12 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
     if (screen_ != Screen::map || modal_open() || !wheel_over_map(at)) {
         return;
     }
+    if (dual_ && !settings_.extras.classic_canvas) {
+        if (const std::optional<int> w = view_at(at)) {
+            wheel_view(*w, dx, dy, shift, at);  // #187: the view under the mouse, each with its own zoom
+        }
+        return;
+    }
     if (settings_.extras.wheel == WheelMode::zoom && !settings_.extras.classic_canvas) {
         const int notches = ui::take_wheel_notches(zoom_rest_, dy);
         const ui::MapZoom level = ui::step_map_zoom(zoom_level_, notches, settings_.extras.max_magnify);
@@ -2544,8 +2568,11 @@ bool GameApp::wheel_over_map(render::Point at) const {
     const auto inside = [at](const render::Rect& r) {
         return at.x >= r.x && at.y >= r.y && at.x < r.x + r.w && at.y < r.y + r.h;
     };
-    // The view reaches under the bottom bar row in widescreen; the bar (gaps included) is on top.
-    if ((!inside(view) && !inside(view0)) || inside(layout_.bottom_row)) {
+    // The view reaches under the bottom bar row in widescreen; the bar (gaps included) is on top. Modern (#187):
+    // every split view.
+    const bool over =
+        dual_ && !settings_.extras.classic_canvas ? view_at(at).has_value() : (inside(view) || inside(view0));
+    if (!over || inside(layout_.bottom_row)) {
         return false;
     }
     // Something drawn over the view (a non-modal window, a panel) is hit first in the tables the clicks use.
@@ -2570,13 +2597,24 @@ void GameApp::set_zoom_level(ui::MapZoom level, render::Point anchor) {
 
 void GameApp::drag_begin(render::Point canvas) {
     if (screen_ == Screen::map && !modal_open()) {
+        // Modern (#187): the drag scrolls the view it starts in, wherever the mouse goes; Classic window 0.
+        drag_view_ = 0;
+        if (dual_ && !settings_.extras.classic_canvas) {
+            drag_view_ = view_at(canvas).value_or(0);
+        }
         scroller_.drag_begin(canvas);
     }
 }
 
 void GameApp::drag_move(render::Point canvas) {
     if (scroller_.dragging() && screen_ == Screen::map && !modal_open()) {
-        map_dirty_ = scroller_.drag_move(camera_, canvas, bounds()) || map_dirty_;
+        const int w = drag_view_ < map_views() ? drag_view_ : 0;
+        if (w == 0) {
+            map_dirty_ = scroller_.drag_move(camera_, canvas, bounds()) || map_dirty_;
+        } else if (scroller_.drag_move(window_camera(w), canvas, window_bounds(w))) {
+            map_dirty_ = true;
+            move_marker(w);
+        }
     }
 }
 

@@ -17,6 +17,7 @@
 #include "oa4/render/full_map.hpp"
 #include "oa4/render/satellite.hpp"
 #include "oa4/sim/commands/command.hpp"
+#include "oa4/ui/map_scroll.hpp"
 #include "oa4/world/game_tables.hpp"
 #include "tools/building_tools.hpp"
 
@@ -632,6 +633,7 @@ void GameApp::set_dual(bool on) {
     OA4_LOG_INFO("app", "dual view {}", on ? "on" : "off");
     clear_satellite_hover();
     dual_ = on;
+    pick_ = 1;  // the original's active window; Modern then follows the mouse (#187)
     const bool had_third = std::exchange(triple_, false);
     if (on) {
         // 1177:0c38: window 1 starts with window 0's camera, zoom and level (its stage and scroll are kept).
@@ -762,7 +764,72 @@ void GameApp::view_bounds_changed() {
 }
 
 render::MapViewport GameApp::pick_viewport() const noexcept {
-    return dual_ ? window_viewport(1) : map_viewport();
+    const int w = pick_window();
+    return w == 0 ? map_viewport() : window_viewport(w);
+}
+
+std::optional<int> GameApp::view_at(render::Point at) const noexcept {
+    if (layout_.bottom_row.contains(at)) {
+        return std::nullopt;  // the bar lies over the views' bottom rows
+    }
+    for (int w = 0; w < map_views(); ++w) {
+        if (window_rect(w).contains(at)) {
+            return w;
+        }
+    }
+    return std::nullopt;
+}
+
+void GameApp::update_pick_view() {
+    if (!dual_ || settings_.extras.classic_canvas || !desk_ || fast_forward_) {
+        return;
+    }
+    if (modal_open() && !game_windows_.top_follows_pick_view()) {
+        return;  // a window has the input; a map tool follows the mouse from view to view
+    }
+    const ui::InputRouter& in = desk_->input();
+    if ((in.left_down() && !in.left_pressed_pending()) || scroller_.dragging()) {
+        return;  // a drag stays in the view it started in
+    }
+    const std::optional<int> w = view_at(in.position());
+    if (!w || *w == pick_window()) {
+        return;
+    }
+    OA4_LOG_DEBUG("app", "map view {} under the mouse: clicks and tools pick there (#187)", *w);
+    pick_ = *w;
+    if (window_ctx_) {
+        game_windows_.pick_view_changed(window_context());
+    }
+}
+
+void GameApp::wheel_view(int window, float dx, float dy, bool shift, render::Point at) {
+    MapWindowView& v = views_[view_slot(window)];
+    render::Camera& cam = window_camera(window);
+    const render::Camera before = cam;
+    if (settings_.extras.wheel == WheelMode::zoom) {
+        const int notches = ui::take_wheel_notches(zoom_rest_, dy);
+        const ui::MapZoom old{.zoom = v.zoom, .magnify = 1};
+        const ui::MapZoom level = ui::step_map_zoom(old, notches, 1);  // the split views have no magnifier
+        if (level == old) {
+            return;
+        }
+        OA4_LOG_DEBUG("app", "map window {}: wheel zoom {} -> {}", window, v.zoom, level.zoom);
+        v.zoom = level.zoom;
+        if (window == 0) {
+            zoom_level_ = level;
+        }
+        // Around the mouse; every view draws from x 32 (window_viewport).
+        const render::Rect r = window_rect(window);
+        cam = ui::zoom_camera(cam, {at.x - kViewLeft, at.y - r.y}, old, level, window_bounds(window),
+                              settings_.extras.smooth_scrolling);
+        map_dirty_ = true;
+        move_marker(window);
+        return;
+    }
+    if (scroller_.wheel(cam, dx, dy, shift, window_bounds(window)) || cam != before) {
+        map_dirty_ = true;
+        move_marker(window);
+    }
 }
 
 void GameApp::relayout_map_windows() {
