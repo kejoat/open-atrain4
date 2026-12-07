@@ -821,7 +821,13 @@ TEST_CASE("title flow: menu, list window, message box", "[ui][title]") {
     d.input().mouse_button(Button::left, false);
     flow.update(d);
     CHECK(flow.message_open());  // y >= 400: nothing happens
-    d.input().mouse_move({300, 200});
+    // #225, verified in DOSBox (bank message): y 400 keeps the box, y 399 closes it.
+    d.input().mouse_move({300, 400});
+    d.input().mouse_button(Button::left, true);
+    d.input().mouse_button(Button::left, false);
+    flow.update(d);
+    CHECK(flow.message_open());
+    d.input().mouse_move({300, 399});
     d.input().mouse_button(Button::left, true);
     flow.update(d);
     CHECK_FALSE(flow.message_open());

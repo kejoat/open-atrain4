@@ -421,8 +421,9 @@ it with speaker + 1000 and dialog + 10. *(code; layout verified on two captures)
    request 2026-12-06)*.
 9. Wait: `wait_any_event` (`2965:006d`) polls until any event, using only the table `DS:0x0DDE` = one box
    0,0–639,399 (id 32). So **a left click above y 400, any key, or a right click (= Esc)** closes the box; a left
-   click at y ≥ 400, which includes the lower part of the box itself, does nothing *(code; verified headless for left
-   clicks above 400)*. Then
+   click at y ≥ 400, which includes the lower part of the box itself, does nothing **(verified headless, #225: the
+   closed bank's message stayed after left clicks at y 400, 403 and 426 inside the box and closed at y 399; the
+   game's mouse is the tool's position + 1)**. Then
    `2965:00fd` waits until the buttons are released.
 10. Window closed (background restored), event `DS:0x0DBA` = 0, cursor state restored.
 
@@ -1161,7 +1162,8 @@ Still open (2026-12-07 cleanup, #229): the message-box click and voice question,
 
 - Hover colours (0x0B → 0xB7 on buttons and System items, index inversion on the bottom bar) and the top-right corner
   pixel with satellite stage 1: need captures with the cursor over a button.
-- Message box: does a left click at y ≥ 400 really not close it? Does the voice play before the click wait?
+- Closed 2026-12-08 (#225): a left click at y ≥ 400 does not close a message box, the voice plays before the wait
+  (section 3 steps 8, 9).
 - Keyboard: Space returns 0x20 (no click), Shift + letter ignored, only right Shift scrolls, the x bug of the right
   arrow step; **[new 2026-12-05]** the digit keys 1–9 scroll window 0 like the pad, and the satellite marker is not
   moved by Right-Shift scrolling (both read from the code).
