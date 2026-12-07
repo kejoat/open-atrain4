@@ -99,8 +99,13 @@ function Invoke-Step([string]$exe, [string[]]$argv) {
 
 function Import-VsEnvironment {
     if ($env:VSCMD_VER) { Write-Verbose "VS environment already loaded ($env:VSCMD_VER)"; return }
-    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-    if (-not (Test-Path $vswhere)) { throw 'Visual Studio Build Tools not found (vswhere.exe missing); see docs/building.md' }
+    $installer = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+    $vswhere = Join-Path $installer 'vswhere.exe'
+    if (-not (Test-Path $vswhere)) {
+        throw "Visual Studio Build Tools not found: $vswhere is missing. Install the Build Tools with the C++ x64 workload; see docs/building.md"
+    }
+    # vcvars64.bat calls vswhere.exe by name, so its folder must be on PATH (#144).
+    if (($env:PATH -split ';') -notcontains $installer) { $env:PATH = "$installer;$env:PATH" }
     $vs = & $vswhere -products * -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     if (-not $vs) { throw 'No Visual Studio installation with the C++ x64 tools found; see docs/building.md' }
     $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
