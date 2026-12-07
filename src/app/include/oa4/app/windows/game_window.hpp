@@ -174,6 +174,9 @@ public:
     // Modern: a Ctrl key is held, so the build tools work in remove mode until it is released (#120). Classic and test
     // fakes: false.
     [[nodiscard]] virtual bool remove_key_held() { return false; }
+    // Modern: in build mode the build tools highlight the player's own building under the mouse for removal and a right
+    // click there removes it (#117). Classic and test fakes: off.
+    [[nodiscard]] virtual bool hover_removal() { return false; }
     // The executable's tables (satellite colours of the Spielinfo maps); null without them.
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
     // The screen palette as shown now (the file and bank of the date and hour, or a window's own); null without game

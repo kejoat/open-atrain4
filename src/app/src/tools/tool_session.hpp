@@ -118,6 +118,12 @@ protected:
     // (track, road, tunnel, bridge, monorail and their slopes, stations, bus stops, buildings). Not the land tool (its
     // second mode sells land), the vehicle tools or the demolish tool.
     [[nodiscard]] virtual bool ctrl_removes() const noexcept { return false; }
+    // The player's own building under the mouse may be highlighted for removal in build mode (#117); false while the
+    // tool is in the middle of something (a drag line).
+    [[nodiscard]] virtual bool hover_removal_allowed() const noexcept { return true; }
+    // The price field with the removal price of the hovered building (nullopt: refused, the dash). The default is the
+    // track tools' field; tools with another field override it.
+    virtual void show_removal_price(WindowContext& ctx, std::optional<std::int32_t> price);
     // The mode button that shows the current mode green (0x3E8 build, 0x3E9 remove; a held Ctrl counts).
     [[nodiscard]] std::uint16_t mode_button() const noexcept {
         return static_cast<std::uint16_t>(remove_mode() ? kRemoveButton : kBuildButton);
@@ -179,6 +185,11 @@ protected:
 
 private:
     [[nodiscard]] std::optional<ScreenCell> cell_at(WindowContext& ctx, render::Point p) const;
+    [[nodiscard]] bool hover_removal_applies(WindowContext& ctx) const;
+    // The cursor cell changed: the hover removal of the player's own building (#117) or the tool's on_cursor.
+    void update_cursor(WindowContext& ctx, std::optional<ScreenCell> cell);
+    // A right click on the hovered building removes it (#117); true when it was used.
+    bool right_click_removal(WindowContext& ctx);
     [[nodiscard]] render::Rect map_clip(WindowContext& ctx) const;
     // The whole map view in canvas pixels (map_clip without the tool window's cut): where drag lines are drawn.
     [[nodiscard]] render::Rect view_clip(WindowContext& ctx) const;
@@ -202,11 +213,13 @@ private:
     std::int32_t price_x_ = 0x6C;  // 454e:22f8: last cell of the price field
     std::int32_t price_dy_ = 2;
     std::optional<ScreenCell> cursor_{};
-    bool build_over_ = false;     // WindowContext::build_over_held() at the last on_cursor
-    bool remove_held_ = false;    // Ctrl held in a tool that allows it (#120)
-    bool green_removal_ = false;  // set_green_removal
-    bool pressed_ = false;        // a press on the map was reported and the button is still down
-    bool button_held_ = false;    // the same for a button of the window
+    bool build_over_ = false;   // WindowContext::build_over_held() at the last on_cursor
+    bool remove_held_ = false;  // Ctrl held in a tool that allows it (#120)
+    bool refresh_ = false;      // an event was handled: the cursor cell is drawn again at the next poll
+    std::optional<sim::cmd::DemolishPlan> hover_{};  // the own building highlighted for removal (#117)
+    bool green_removal_ = false;                     // set_green_removal
+    bool pressed_ = false;                           // a press on the map was reported and the button is still down
+    bool button_held_ = false;                       // the same for a button of the window
     std::vector<render::Point> outline_;
     std::vector<render::Point> lines_;
     GhostOverlay ghost_;

@@ -216,6 +216,7 @@ protected:
 private:
     [[nodiscard]] bool drag_follows_mouse() const noexcept override { return start_.has_value(); }
     [[nodiscard]] bool ctrl_removes() const noexcept override { return true; }
+    [[nodiscard]] bool hover_removal_allowed() const noexcept override { return !start_.has_value(); }
     [[nodiscard]] bool slope_tool() const noexcept { return tool() == 0 || tool() == 5; }
     [[nodiscard]] int slope_variant() const noexcept { return slope_tool() ? variant_of(tool()) : 0; }
 

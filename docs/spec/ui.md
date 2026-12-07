@@ -2107,6 +2107,28 @@ vehicle tools or the demolish tool. The stored mode byte (`DS:0x1002 + k`, `tool
 Code: `src/app/src/tools/tool_session.*`, the tools' `ctrl_removes`. Tests: `tests/app/tools/building_tools_test.cpp`
 `[ctrl]`.
 
+### 16.9 Remake: an own building under the mouse, removed by a right click (issue #117, Modern only) *(remake; decided by Claude for the owner's request 2026-12-07)*
+
+In build mode (the mode byte BAUEN and no Ctrl held, 16.8) the build tools of 16.8 look at what lies under the mouse
+with `sim::cmd::plan_demolish` in the scope `own_buildings` (transport.md 3.8.5h): the player's own buildings (a
+subsidiary at its anchor, a tool-15 object, the airport, a port; from any of its cells), stations (all their cells) and
+bus stops. Town buildings, landmarks of the map and track are never offered (ABREISSEN or ÜBERBAUEN are for those).
+
+- **Hover.** Over such a building the tool draws, instead of its own build cursor, the building's outline, the price of
+  its removal in the tool's own price field (`show_removal_price`: the building tools' box, the station tools' field,
+  the track tools' field; the price also when the cash is short, `-` when refused) and with BAUVORSCHAU the building
+  tinted green like the demolish tool. Leaving it draws the tool's cursor again. Not while a drag line is under way
+  (track tools) or a button is held.
+- **Right click** over the highlighted building: the plan's command, i.e. the building's own remove click
+  (`building_demolish` on the own path = its tool's ENTFERNEN rules, price and booking; `station_tool` remove for a
+  station or bus stop); the tool stays open and the cell is drawn again. The press is consumed
+  (`ui::InputRouter::consume_right_click`), so it is not the Esc that ends the tool. **Anywhere else** a right click
+  ends the tool as before, and with RECHTSKLICK MENÜ ZU (#34) closes the sub-menu as before.
+- `WindowContext::hover_removal()` is false in a Classic run (`--classic`): the vanilla tools are unchanged.
+
+Code: `MapToolWindow::update_cursor` / `right_click_removal` (`src/app/src/tools/tool_session.cpp`). Tests:
+`tests/app/tools/building_tools_test.cpp` `[hover]`.
+
 ## 17. System-menu windows in `A4.FMT` look **[new 2026-12-05]**
 
 Package G10 (2026-12-05): Optionen, Spieltakt, Pause Prog., Beenden, the text input and the BMP export window run on

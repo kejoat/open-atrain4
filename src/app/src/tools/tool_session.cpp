@@ -179,7 +179,7 @@ Step MapToolWindow::open(WindowContext& ctx) {
     draw_state(ctx);
     cursor_ = cell_at(ctx, ctx.desktop().input().position());
     build_over_ = ctx.build_over_held();
-    on_cursor(ctx, cursor_);
+    update_cursor(ctx, cursor_);
     return Step::keep;
 }
 
@@ -196,6 +196,7 @@ Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
             return Step::keep;  // held mode repeats the event while the button is down
         }
         pressed_ = true;
+        refresh_ = true;
         const std::optional<ScreenCell> cell = cell_at(ctx, ctx.desktop().input().position());
         if (cell) {
             OA4_LOG_DEBUG("app", "tool {}: press at screen cell ({}, {})", tool_, cell->x, cell->ys);
@@ -207,6 +208,7 @@ Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
         return Step::keep;  // held mode: one action per press
     }
     button_held_ = ctx.desktop().input().left_down();
+    refresh_ = true;
     if (code == kBuildButton || code == kRemoveButton) {
         tool_mode(tool_) = code == kRemoveButton ? 1 : 0;
         OA4_LOG_DEBUG("app", "tool {}: mode {}", tool_, tool_mode(tool_));
@@ -231,13 +233,22 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
         build_over_ = ctx.build_over_held();
         draw_state(ctx);
         on_mode(ctx);  // the tools' on_mode draws the cursor cell again
+        refresh_ = true;
     }
-    // Pressing or releasing Shift with the build-over extra on changes the command under a resting mouse (#78).
+    // Pressing or releasing Shift with the build-over extra on changes the command under a resting mouse (#78). After
+    // an event the cell is drawn again once the button is up (the hover removal may apply to what was just built).
     const bool over = ctx.build_over_held();
-    if (cell != cursor_ || over != build_over_) {
+    if (cell != cursor_ || over != build_over_ || (refresh_ && !pressed_ && !in.left_down())) {
+        const bool moved = cell != cursor_ || over != build_over_;
         cursor_ = cell;
         build_over_ = over;
-        on_cursor(ctx, cell);
+        if (moved || hover_ || hover_removal_applies(ctx)) {
+            update_cursor(ctx, cell);
+        }
+        refresh_ = false;
+    }
+    if (right_click_removal(ctx)) {
+        return;
     }
     if (button_held_ && !in.left_down() && !in.left_pressed_pending()) {
         button_held_ = false;
@@ -246,6 +257,59 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
         pressed_ = false;
         // A release over the tool window or the panels does not end a drag (the line then follows the mouse on).
         on_release(ctx, map_clip(ctx).contains(in.position()) ? cell : std::nullopt);
+    }
+}
+
+bool MapToolWindow::hover_removal_applies(WindowContext& ctx) const {
+    return ctrl_removes() && !remove_mode() && hover_removal_allowed() && !pressed_ && ctx.hover_removal();
+}
+
+void MapToolWindow::update_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) {
+    hover_.reset();
+    if (cell && hover_removal_applies(ctx)) {
+        sim::cmd::DemolishPlan plan = removal_plan(ctx, *cell, sim::cmd::DemolishScope::own_buildings);
+        if (plan.own && plan.command) {
+            OA4_LOG_TRACE("app", "tool {}: own building at ({}, {}) highlighted for removal: {}", tool_, cell->x,
+                          cell->ys, sim::cmd::to_string(*plan.command));
+            std::vector<ScreenCell> cells = plan_cells(plan);
+            if (cells.empty()) {
+                cells.push_back(*cell);
+            }
+            show_outline(ctx, cells);
+            const bool priced =
+                plan.result.ok() || (plan.result.reason == sim::cmd::Reason::cannot_afford && plan.result.amount > 0);
+            show_removal_price(ctx, priced ? std::optional<std::int32_t>{plan.result.amount} : std::nullopt);
+            const bool green = green_removal_;
+            green_removal_ = true;  // what goes, like the demolish tool
+            show_ghost(ctx, *plan.command, true, cells);
+            green_removal_ = green;
+            hover_ = std::move(plan);
+            return;
+        }
+    }
+    on_cursor(ctx, cell);
+}
+
+bool MapToolWindow::right_click_removal(WindowContext& ctx) {
+    ui::InputRouter& in = ctx.desktop().input();
+    if (!hover_ || !in.right_pressed_pending() || !hover_removal_applies(ctx)) {
+        return false;
+    }
+    in.consume_right_click();  // not the Esc that would end the tool
+    const sim::cmd::Command command = *hover_->command;
+    OA4_LOG_INFO("app", "tool {}: right click removes the own building: {}", tool_, sim::cmd::to_string(command));
+    hover_.reset();
+    build(ctx, command);
+    cursor_ = cell_at(ctx, in.position());
+    update_cursor(ctx, cursor_);
+    return true;
+}
+
+void MapToolWindow::show_removal_price(WindowContext& ctx, std::optional<std::int32_t> price) {
+    if (price) {
+        show_price(ctx, *price, 11);
+    } else {
+        show_price_dash(ctx);
     }
 }
 

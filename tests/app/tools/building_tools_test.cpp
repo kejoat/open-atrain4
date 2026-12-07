@@ -177,7 +177,9 @@ public:
     [[nodiscard]] const sim::city::City* city_model() override { return &world.c; }
     [[nodiscard]] bool build_over_held() override { return build_over; }
     [[nodiscard]] bool remove_key_held() override { return ctrl; }
-    bool ctrl = false;        // Modern with Ctrl held (#120)
+    bool ctrl = false;  // Modern with Ctrl held (#120)
+    [[nodiscard]] bool hover_removal() override { return hover; }
+    bool hover = false;       // Modern: own buildings highlighted for removal, right click removes (#117)
     bool build_over = false;  // the Optionen extra is on and Shift is held
     // Better menus (#114): the menu's right edge and one menu cell (a hit box over the left strip, event 0x82).
     [[nodiscard]] bool better_menus() override { return better; }
@@ -1183,4 +1185,68 @@ TEST_CASE("land tool: Ctrl does not switch it to selling (#120)", "[app][tools][
     ctx.move({300, 40});
     CHECK(app::tools::tool_mode(19) == 0);
     CHECK(ctx.at(buy.x, buy.y) == kGreen);  // KAUF stays green
+}
+
+TEST_CASE(
+    "building tools: hovering an own building highlights it, a right click removes it; elsewhere it closes (#117)",
+    "[app][tools][g2c][hover]") {
+    ToolContext ctx;
+    ctx.hover = true;
+    own_hotel(ctx);
+    ctx.world.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(kTown.x, kTown.y, 3, 0xF1));  // a town hotel
+    const cmd::Result removal = cmd::validate(cmd::BuildingDemolish{.x = 40, .ys = 34, .view_level = 15}, ctx.target());
+    REQUIRE(removal.ok());
+    REQUIRE(removal.amount > 0);
+
+    open_hotel(ctx);
+    ctx.move(cell_point({40, 40}));
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);  // still BAUEN
+    CHECK(map_changed(ctx) > 0);                       // the hotel's outline
+    CHECK(price_ink_columns(ctx, kPriceRow) == digit_cells(removal.amount));
+    // A town building is not offered: the build mode's own refusal (the dash).
+    ctx.move(cell_point(kTown));
+    CHECK(price_ink_columns(ctx, kPriceRow) == 1);
+    // Right click on the own hotel: removed with its tool's ENTFERNEN, the tool stays open.
+    ctx.move(cell_point({40, 40}));
+    const std::int32_t cash = ctx.world.state.cash;
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::holds_alternative<cmd::BuildingDemolish>(ctx.issued.front()));
+    CHECK(ctx.world.state.cash == cash - removal.amount);
+    CHECK(ctx.world.sprite(40, 40) == 1);
+    CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_hotel"});
+    // Right click on the town hotel: no removal, the tool closes as before.
+    ctx.click(cell_point(kTown), ui::Button::right);
+    CHECK(ctx.issued.size() == 1);
+    CHECK(ctx.manager.empty());
+    CHECK(ctx.world.net.map.cell_sprite(kTown.x, kTown.y, 3) == 0xF1);
+}
+
+TEST_CASE("building tools: without the hover removal (Classic) a right click on an own building closes the tool (#117)",
+          "[app][tools][g2c][hover]") {
+    ToolContext ctx;
+    own_hotel(ctx);
+    open_hotel(ctx);
+    ctx.move(cell_point({40, 40}));
+    CHECK(price_ink_columns(ctx, kPriceRow) == 1);  // the build mode's dash, no highlight
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.manager.empty());
+    CHECK(ctx.world.sprite(40, 40) == 0xF0);
+}
+
+TEST_CASE("building tools: with Ctrl held the hover removal gives way to the tool's remove mode (#117, #120)",
+          "[app][tools][g2c][hover][ctrl]") {
+    ToolContext ctx;
+    ctx.hover = true;
+    own_hotel(ctx);
+    open_hotel(ctx);
+    ctx.move(cell_point({40, 40}));
+    ctx.ctrl = true;
+    ctx.run();
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGreen);
+    ctx.click(cell_point(kGround), ui::Button::right);  // not over the hotel: closes
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.manager.empty());
 }

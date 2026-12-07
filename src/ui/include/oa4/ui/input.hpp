@@ -106,6 +106,12 @@ public:
     [[nodiscard]] bool left_pressed_pending() const noexcept { return left_presses_ > 0; }
     // Right button pressed since the last poll (tells a right click from the Esc key, which both report Esc).
     [[nodiscard]] bool right_pressed_pending() const noexcept { return right_presses_ > 0; }
+    // A window used the pending right click itself (the build tools' removal, #117): it neither reports Esc at the
+    // next poll nor while the button stays down.
+    void consume_right_click() noexcept {
+        right_presses_ = 0;
+        right_down_ = false;
+    }
     // Set by Enter, Esc, Space, Insert and Delete (the original's input flag); reading clears it.
     [[nodiscard]] bool take_input_flag() noexcept;
 

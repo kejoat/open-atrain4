@@ -76,6 +76,7 @@ protected:
 
     void on_mode(WindowContext& ctx) override { on_cursor(ctx, cursor_cell()); }
     [[nodiscard]] bool ctrl_removes() const noexcept override { return true; }
+    void show_removal_price(WindowContext& ctx, std::optional<std::int32_t> price) override { draw_price(ctx, price); }
 
     void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
         if (!cell) {

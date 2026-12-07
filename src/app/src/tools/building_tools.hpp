@@ -31,6 +31,9 @@ protected:
     // The price of the cell under the cursor in the white box (last cell at x 111), or "-" when `price` is empty
     // (refused cell, mouse off the map: captures tools/12, 17).
     void show_price_or_dash(WindowContext& ctx, std::optional<std::int32_t> price);
+    void show_removal_price(WindowContext& ctx, std::optional<std::int32_t> price) override {
+        show_price_or_dash(ctx, price);
+    }
     // A tool window built by the remake (no A4.FMT window to look the box up in): its price box at window y `y`.
     void set_price_box(std::int32_t y) noexcept {
         price_y_ = y;
