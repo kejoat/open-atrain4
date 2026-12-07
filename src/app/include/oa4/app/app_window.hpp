@@ -54,6 +54,11 @@ struct ModalWindow {
     std::shared_ptr<const formats::A4Fmt> layout;
     // Content (values) drawn after the frame and the buttons, with the window's top-left corner.
     std::function<void(ui::Canvas&, const ui::FmtFonts&, render::Point origin)> paint;
+    // Optional: the window draws itself whole (frame included, at `origin`) and returns its hit table (window-relative
+    // kind-2 boxes and grids, ending with an end entry); caption, buttons, layout and paint are then not used.
+    std::function<ui::HitTable(render::Point origin)> draw_all;
+    // The hit id under the mouse changed (0 = none); e.g. a legend that follows the mouse.
+    std::function<WindowAction(std::int32_t id)> on_hover;
     // Button handler; empty = every button closes the window.
     std::function<WindowAction(std::int32_t id)> on_click;
     // Plain characters and backspace (event codes below 1000 other than Esc); empty = ignored.
@@ -109,7 +114,8 @@ private:
     void update_slider(ui::Desktop& desktop);
 
     std::optional<ModalWindow> window_;
-    bool dragging_ = false;  // the slider knob is held
+    bool dragging_ = false;       // the slider knob is held
+    std::int32_t hover_id_ = -1;  // the hit id last reported to on_hover (-1: none yet)
     ui::HitTable hits_;
 };
 

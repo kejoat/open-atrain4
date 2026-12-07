@@ -1583,7 +1583,7 @@ written as **index 0** whatever foreground the wrapper passes, unset ones in the
   cash → (0x21, 0x0C); else the trade of [`city-and-market.md`](city-and-market.md) 4.6, the list and the cash
   redrawn (the quantity and WERT stay; **remake fix** `fix.ui.boerse_refresh` on the Patches page (issues #49,
   #100; until #100 the Optionen extra BÖRSE AKTUALISIEREN), `WindowContext::boerse_refresh()` from the game's rules: off
-  unless chosen or *Fix all*, never in Classic; with it the buy part is redrawn at once: the quantity is the volume still on offer, WERT / GEBÜHR of it). **Sell** (`518d:11ee`): quantity 0 → (0x1F + s, 0x59); quantity (low 16 bits)
+  unless chosen or *ALLES EIN*, never in Classic; with it the buy part is redrawn at once: the quantity is the volume still on offer, WERT / GEBÜHR of it). **Sell** (`518d:11ee`): quantity 0 → (0x1F + s, 0x59); quantity (low 16 bits)
   > holding → (0x1F, 0x5B); else the trade, the quantity set to the remaining holding, list, cash and sell part
   redrawn.
 - The globals kept between visits: top row `0x16C0`, row `0x16BA`, mode `0x16BC`, company `0x16BE`, the sell and buy
@@ -2391,10 +2391,32 @@ the `tweak.*` options under the headings WIRTSCHAFT, BÖRSE, BAU, SPIELABLAUF (E
 GAME), a number field below its switch while that is on. The BAU group also holds the four **rule-changing remake
 extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF
 KARTE. They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game,
-whose rule options the pages only show; a Classic run lists none. **Value fields** (issue #104): a click starts typing
-digits (Backspace deletes); **Enter** or a click elsewhere keeps the value, clamped to the option's range with a note
-in place of the page hint when it was outside; **Esc** leaves the field with the old value (a second Esc closes the
-page).
+whose rule options the pages only show; a Classic run lists none.
+
+**Look** *(issue #103, owner decisions 2026-12-07: variant B, badge in the heading bar; code
+`app/rule_window.hpp`)*: the window has the look of Optionen (section 17): the frame of an `A4.FMT` window, 428 wide,
+centred, as tall as the content needs within the canvas less 16 rows above and below (at least 340): the page title
+(PATCHES / SPIELREGELN, ASC16L, centred) over a rule, then the scroll area, then, outside it, the legend and the
+buttons. In the scroll area each group's name stands centred between two rules (ASC16L); each rule is one Optionen
+section: a white heading bar `D` 392 wide (x 8..399) with its name centred in ASC08L, below it EIN / AUS (`B`, 195 + 196
+wide, 1 row apart) with the chosen one green (0xCB) and white text, 37 rows apart; a number shows its value centred in
+a white field `E` of the full width instead (typed digits with `_`). A rule that **acts only while a new game is set
+up** carries a badge inside the right end of its heading bar: a black box with a white circular arrow (7 x 7, drawn,
+the fonts have no ⟳) and NEUES SPIEL / NEW GAME (ASC08S). Per the code only `tweak.start_capital` qualifies (read by
+`economy::start_new_game` alone); every other option acts whenever a game runs with it, the remake extras at once.
+The scroll column is Optionen's (x 407, ids 1100 / 1101), one stop per item; the wheel scrolls one stop per notch,
+`+` / `-` three. **Legend** (7 lines of ASC08S under a rule): the description of the rule under the mouse (its name,
+then the ORIGINAL / FIX or TWEAK paragraphs of `rule_page.cpp`); a click on a rule's heading **pins** it (the legend
+keeps it when the mouse leaves; a second click releases it), as does `I` for the rule chosen with `N` / `B`. With
+nothing under the mouse or pinned it shows the page hint (GILT FÜR DAS NÄCHSTE NEUE SPIEL / NUR ANZEIGE: BEI
+SPIELBEGINN GEWÄHLT), the fixes profile (Patches), how the legend works, what the badge means and the keys. The heading
+bars and buttons light up yellow under the mouse like `B` boxes (hover style 2). **Buttons**: ALLES AUS, ALLES EIN
+(Patches: every fix, the profile `all`; Spielregeln: every tweak switch and the remake extras), OK; a running game's
+read-only page has OK only (the buttons show the game's rules and take no clicks, the extras still do). Ids: rule row
+r 2000 + 3 r (heading), + 1 (EIN or the value field), + 2 (AUS); 1032 ALLES AUS, 1034 ALLES EIN, 1033 OK. The old
+info box per row is gone (its texts are the legend's). **Value fields** (issue #104): a click starts typing digits
+(Backspace deletes); **Enter** or a click elsewhere keeps the value, clamped to the option's range with a note at the
+top of the legend when it was outside; **Esc** leaves the field with the old value (a second Esc closes the page).
 ## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
 
 ### 18.1 Digital sounds (`voice_play` `1000:0190`, only with digital sound on, `DS:0x255E`)

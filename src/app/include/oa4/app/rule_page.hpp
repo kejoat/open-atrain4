@@ -71,6 +71,7 @@ public:
 
     [[nodiscard]] RuleMode mode() const noexcept { return mode_; }
     [[nodiscard]] bool read_only() const noexcept { return read_only_; }
+    [[nodiscard]] Language language() const noexcept { return language_; }
     // Every row of the page, in order: a heading per group, then its options (fixes by area; tweaks by topic, the
     // remake extras in the construction group); a number row follows its switch while that is on.
     [[nodiscard]] std::vector<RuleRow> rows() const;
@@ -83,6 +84,9 @@ public:
     bool key(char c);
     // "Fix all": every `fix.*` option on (fixes page only). No effect when read-only.
     void fix_all();
+    // "All on" (ALLES EIN, #103): every switch of this page on (fixes: = fix_all; tweaks: every tweak and the remake
+    // extras). No effect when read-only.
+    void all_on();
     // "None" / "All off": every option of this page off. No effect when read-only.
     void clear_all();
     // Enter or a click elsewhere (issue #104): the typed digits become the value, clamped to the option's range (then

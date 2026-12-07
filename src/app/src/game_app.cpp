@@ -40,22 +40,7 @@ constexpr std::int32_t kNoteId = 2000;
 constexpr std::int32_t kBankId = 2001;
 constexpr std::int32_t kReportId = 2002;
 constexpr std::int32_t kRulesId = 2007;
-constexpr std::int32_t kRuleDetailId = 2009;
 constexpr std::int32_t kInfoId = 2008;
-
-// Rule pages (Patches, Gameplay tweaks): visible rows, ids of the row value buttons (1001 + 2 slot), of the row info
-// buttons (1002 + 2 slot) and tools.
-constexpr int kRuleSlots = 10;
-constexpr std::int32_t kRuleRowFirst = 1001;
-// Tool ids start above the row buttons (1001..1020): 1020 was the info button of row 10 and the up arrow at once.
-constexpr std::int32_t kRuleUp = 1030;
-constexpr std::int32_t kRuleDown = 1031;
-constexpr std::int32_t kRuleAllOff = 1032;
-constexpr std::int32_t kRuleOk = 1033;
-constexpr std::int32_t kRuleFixAll = 1034;
-constexpr std::int32_t kRuleRowY = 30;
-constexpr std::int32_t kRuleRowH = 20;
-constexpr std::int32_t kRuleLabelX = 36;  // label column, right of the info buttons
 
 // Bank window buttons (economy.md 9.2/9.3: 0x3E8..0x3EF, plus a close button of the remake).
 constexpr std::int32_t kBankTerm1 = 1000;
@@ -920,11 +905,12 @@ void GameApp::press(std::uint16_t event_code) {
     if (screen_ == Screen::map && full_redraw_) {
         draw_full_map_screen();
     }
-    if (event_code == code::rule_info) {  // screenshots: the Patches page with the info box of its first fix
+    if (event_code == code::rule_info) {  // screenshots: the Patches page with its first fix pinned in the legend
         open_rules(RuleMode::fixes);
-        rules_sel_ = 1;
-        open_window(rule_detail_window(1));
-        rules_detail_return_ = true;
+        if (rules_window_) {
+            rules_window_->pin(1);
+            windows_.redraw(*desk_);
+        }
     } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::classic_restart &&
                event_code != ui::system_menu::quit) {
         on_menu_item(event_code);
@@ -2414,16 +2400,6 @@ void GameApp::window_closed() {
         open_mods();
         return;
     }
-    if (const int row = std::exchange(detail_row_, -1); row >= 0 && desk_ && rules_page_) {
-        rules_detail_return_ = true;
-        open_window(rule_detail_window(static_cast<std::size_t>(row)));
-        return;
-    }
-    if (rules_detail_return_ && desk_) {  // back from the info box to the rules page
-        rules_detail_return_ = false;
-        open_window(rules_window());
-        return;
-    }
     if (const Pending p = std::exchange(pending_, Pending::none); p != Pending::none && desk_) {
         open_rules(pending_mode_);
         return;
@@ -2670,87 +2646,41 @@ void GameApp::open_rules(RuleMode mode) {
     Extras* extras = settings_.extras.classic_canvas ? nullptr : &settings_.extras;
     rules_page_ = std::make_unique<RulePage>(running ? rules_view_ : new_rules_, language(), running, mode,
                                              running ? nullptr : &new_fixes_profile_, extras);
-    rules_scroll_ = 0;
-    rules_sel_ = 0;
+    rules_window_ = std::make_unique<RuleWindow>(*rules_page_);
     OA4_LOG_INFO("app", "{} page, {}", mode == RuleMode::fixes ? "bug fixes" : "gameplay tweaks",
                  running ? "read-only" : "editable");
     open_window(rules_window());
 }
 
-std::vector<WindowButton> GameApp::rules_buttons() const {
-    std::vector<WindowButton> b;
-    const std::vector<RuleRow> rows = rules_page_->rows();
-    for (int slot = 0; slot < kRuleSlots; ++slot) {
-        const auto idx = static_cast<std::size_t>(rules_scroll_ + slot);
-        if (idx >= rows.size()) {
-            break;
-        }
-        const RuleRow& r = rows[idx];
-        const std::int32_t y = kRuleRowY + kRuleRowH * slot;
-        if (r.editable) {
-            b.push_back({.id = kRuleRowFirst + 2 * slot, .rect = {294, y, 144, 20}, .label = r.value});
-        }
-        if (r.kind != RowKind::heading) {
-            b.push_back({.id = kRuleRowFirst + 1 + 2 * slot, .rect = {10, y, 22, 20}, .label = "I"});
-        }
-    }
-    b.push_back({.id = kRuleUp, .rect = {448, kRuleRowY, 22, 20}, .arrow = ButtonArrow::up});
-    b.push_back(
-        {.id = kRuleDown, .rect = {448, kRuleRowY + kRuleRowH * (kRuleSlots - 1), 22, 20}, .arrow = ButtonArrow::down});
-    if (rules_page_->read_only()) {
-        b.push_back({.id = kRuleOk, .rect = {192, 270, 96, 22}, .label = t(Text::ok)});
-    } else if (rules_page_->mode() == RuleMode::fixes) {
-        b.push_back({.id = kRuleFixAll, .rect = {32, 270, 160, 22}, .label = t(Text::fix_all)});
-        b.push_back({.id = kRuleAllOff, .rect = {204, 270, 120, 22}, .label = t(Text::fixes_none)});
-        b.push_back({.id = kRuleOk, .rect = {336, 270, 112, 22}, .label = t(Text::ok)});
-    } else {
-        b.push_back({.id = kRuleAllOff, .rect = {96, 270, 144, 22}, .label = t(Text::all_off)});
-        b.push_back({.id = kRuleOk, .rect = {256, 270, 128, 22}, .label = t(Text::ok)});
-    }
-    return b;
-}
-
+// The rule page in the look of Optionen (#103, rule_window.hpp): it draws itself; the events go to the RuleWindow,
+// and every change is remembered at once.
 ModalWindow GameApp::rules_window() {
-    const render::Size size{480, 304};
+    const render::Size size = rules_window_->fit(desk_->canvas().framebuffer().size());
     ModalWindow w;
     w.name = "rules";
     w.save_id = kRulesId;
     const render::Point at = window_position(size);
     w.rect = {at.x, at.y, size.w, size.h};
     w.caption = t(rules_page_->mode() == RuleMode::fixes ? Text::bug_fixes : Text::gameplay_tweaks);
-    w.buttons = rules_buttons();
-    const std::string hint = t(rules_page_->read_only() ? Text::rules_hint_running : Text::rules_hint_new);
-    const std::string keys = t(Text::rules_hint_keys);
-    w.paint = [this, hint, keys](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
-        const std::vector<RuleRow> rows = rules_page_->rows();
-        for (int slot = 0; slot < kRuleSlots; ++slot) {
-            const auto idx = static_cast<std::size_t>(rules_scroll_ + slot);
-            if (idx >= rows.size()) {
-                break;
-            }
-            const RuleRow& r = rows[idx];
-            const std::int32_t y = o.y + kRuleRowY + kRuleRowH * slot;
-            draw_label(c, f, {o.x + kRuleLabelX + 16 * r.indent, y + 3}, r.label);
-            if (static_cast<int>(idx) == rules_sel_ && r.kind != RowKind::heading) {  // keyboard row marker
-                for (std::int32_t i = 0; i < 4; ++i) {
-                    c.box(o.x + 2 + i, y + 6 + i, o.x + 2 + i, y + 13 - i, ui::colour::black);
-                }
-            }
-            if (!r.editable && r.kind != RowKind::heading) {
-                draw_label_right(c, f, o.x + 438, y + 3, r.value);
-            }
+    w.draw_all = [this](render::Point origin) { return rules_window_->draw(*desk_, desk_->window_defaults, origin); };
+    const auto act = [this](RuleWindow::Action a) {
+        if (a == RuleWindow::Action::close) {
+            return WindowAction::close;
         }
-        if (rules_page_->mode() == RuleMode::fixes && !rules_page_->read_only()) {
-            const FixesProfile p = rules_page_->profile();
-            draw_label_right(c, f, o.x + 464, o.y + 240,
-                             t(p == FixesProfile::all    ? Text::fixes_profile_all
-                               : p == FixesProfile::none ? Text::fixes_profile_none
-                                                         : Text::fixes_profile_custom));
-        }
-        // A value kept within its range says so in place of the page hint (#104).
-        draw_label(c, f, {o.x + 16, o.y + 240}, rules_page_->hint().empty() ? hint : rules_page_->hint());
-        draw_label(c, f, {o.x + 16, o.y + 254}, keys);
+        return a == RuleWindow::Action::redraw ? WindowAction::redraw : WindowAction::keep;
     };
+    w.on_click = [this, act](std::int32_t id) {
+        const Extras before = settings_.extras;
+        const WindowAction a = act(rules_window_->click(id));
+        rules_remember();
+        if (rules_page_->read_only() && settings_.extras != before) {
+            settings_changed();  // a remake extra in a running game: stored at once like Optionen
+        }
+        return a;
+    };
+    w.on_hover = [this, act](std::int32_t id) { return act(rules_window_->hover(id)); };
+    w.on_wheel = [this, act](int notches, render::Point /*at*/) { return act(rules_window_->wheel(notches)); };
+    w.on_key = [this, act](std::uint16_t code) { return act(rules_window_->key(code)); };
     // A value field being typed: Enter commits it, Esc restores it (#104); otherwise Enter clicks and Esc closes.
     w.on_enter = [this] {
         if (!rules_page_->editing()) {
@@ -2758,7 +2688,6 @@ ModalWindow GameApp::rules_window() {
         }
         rules_page_->finish_edit();
         rules_remember();
-        refresh_window(rules_window());
         return true;
     };
     w.on_escape = [this] {
@@ -2767,105 +2696,9 @@ ModalWindow GameApp::rules_window() {
         }
         rules_page_->cancel_edit();
         OA4_LOG_INFO("app", "rule value edit cancelled");
-        refresh_window(rules_window());
         return true;
     };
-    w.on_click = [this](std::int32_t id) { return rules_click(id) ? WindowAction::close : WindowAction::redraw; };
-    w.on_key = [this](std::uint16_t code) {
-        if (code == '-') {
-            rules_scroll(-3);
-        } else if (code == '+' || code == '=') {
-            rules_scroll(3);
-        } else if (!rules_page_->editing() && (code == 'i' || code == 'I')) {
-            const std::vector<RuleRow> rows = rules_page_->rows();
-            rules_select(0);
-            if (static_cast<std::size_t>(rules_sel_) < rows.size() &&
-                !rows[static_cast<std::size_t>(rules_sel_)].id.empty()) {
-                detail_row_ = rules_sel_;
-                return WindowAction::close;
-            }
-            return WindowAction::keep;
-        } else if (!rules_page_->editing() && (code == 'b' || code == 'n' || code == 'B' || code == 'N')) {
-            rules_select(code == 'b' || code == 'B' ? -1 : 1);
-        } else if (!rules_page_->key(static_cast<char>(code))) {
-            return WindowAction::keep;
-        } else {
-            rules_remember();
-        }
-        refresh_window(rules_window());
-        return WindowAction::redraw;
-    };
     return w;
-}
-
-// Info box of one option: its label as the first line, then the quirk of the original and what the option changes.
-ModalWindow GameApp::rule_detail_window(std::size_t row) {
-    const std::vector<RuleRow> rows = rules_page_->rows();
-    std::string label;
-    std::string body;
-    if (row < rows.size() && !rows[row].id.empty()) {
-        label = rows[row].label;
-        body = rule_option_detail(rows[row].id, language());
-    }
-    std::vector<std::string> lines{label,
-                                   std::string{}};  // the caption font has no umlauts, so the name is the first line
-    for (std::string& l : wrap_text(body, 54)) {
-        lines.push_back(std::move(l));
-    }
-    OA4_LOG_DEBUG("app", "rule info box row={} lines={}", row, lines.size());
-    detail_shown_ = static_cast<int>(row);
-    const auto n = static_cast<std::int32_t>(lines.size());
-    const render::Size size{464, 24 + 16 * n + 76};
-    ModalWindow w;
-    w.name = "rule_detail";
-    w.save_id = kRuleDetailId;
-    const render::Point at = window_position(size);
-    w.rect = {at.x, at.y, size.w, size.h};
-    w.caption = t(Text::info);
-    w.buttons = {{.id = 1000, .rect = {184, size.h - 34, 96, 22}, .label = t(Text::ok)}};
-    w.paint = [lines = std::move(lines)](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
-        for (std::size_t i = 0; i < lines.size(); ++i) {
-            draw_label(c, f, {o.x + 16, o.y + 38 + 16 * static_cast<std::int32_t>(i)}, lines[i]);
-        }
-    };
-    return w;
-}
-
-// Moves the keyboard row by one step over the rows that have an info button (step 0: just move off a heading) and
-// keeps it in view.
-void GameApp::rules_select(int step) {
-    const std::vector<RuleRow> rows = rules_page_->rows();
-    const int total = static_cast<int>(rows.size());
-    if (total == 0) {
-        return;
-    }
-    const auto heading = [&](int k) { return rows[static_cast<std::size_t>(k)].kind == RowKind::heading; };
-    int i = std::clamp(rules_sel_, 0, total - 1);
-    if (step == 0) {
-        while (i + 1 < total && heading(i)) {
-            ++i;
-        }
-    } else {
-        int j = i + step;
-        while (j >= 0 && j < total && heading(j)) {
-            j += step;
-        }
-        if (j >= 0 && j < total) {
-            i = j;
-        }
-    }
-    rules_sel_ = i;
-    if (rules_sel_ < rules_scroll_) {
-        rules_scroll_ = rules_sel_;
-    } else if (rules_sel_ >= rules_scroll_ + kRuleSlots) {
-        rules_scroll_ = rules_sel_ - kRuleSlots + 1;
-    }
-    rules_scroll(0);
-}
-
-void GameApp::rules_scroll(int rows) {
-    const int total = static_cast<int>(rules_page_->rows().size());
-    rules_scroll_ = std::clamp(rules_scroll_ + rows, 0, std::max(0, total - kRuleSlots));
 }
 
 // The choice becomes the default of the next run (openA4.json), not part of any save.
@@ -2877,48 +2710,6 @@ void GameApp::rules_remember() {
     settings_.fixes_profile = new_fixes_profile_;
     settings_changed();
 }
-
-bool GameApp::rules_click(std::int32_t id) {
-    bool close = false;
-    const Extras extras_before = settings_.extras;
-    rules_page_->finish_edit();  // a click elsewhere commits the field being typed (#104)
-    if (id >= kRuleRowFirst && id < kRuleRowFirst + 2 * kRuleSlots) {
-        // Value button 1001 + 2 slot (odd), info button 1002 + 2 slot (even): both belong to `slot`.
-        const std::vector<RuleRow> rows = rules_page_->rows();
-        const auto idx = static_cast<std::size_t>(rules_scroll_ + (id - kRuleRowFirst) / 2);
-        if (idx < rows.size()) {
-            rules_sel_ = static_cast<int>(idx);
-            if ((id & 1) != 0) {
-                rules_page_->activate(rows[idx]);
-            } else if (!rows[idx].id.empty()) {
-                detail_row_ = rules_sel_;
-                close = true;
-            }
-        }
-    } else if (id == kRuleFixAll) {
-        rules_page_->fix_all();
-    } else if (id == kRuleUp) {
-        rules_page_->finish_edit();
-        rules_scroll(-3);
-    } else if (id == kRuleDown) {
-        rules_page_->finish_edit();
-        rules_scroll(3);
-    } else if (id == kRuleAllOff) {
-        rules_page_->clear_all();
-    } else {
-        close = true;
-    }
-    rules_remember();
-    if (rules_page_->read_only() && settings_.extras != extras_before) {
-        settings_changed();  // a remake extra in a running game: stored at once like Optionen
-    }
-    if (!close) {
-        rules_scroll(0);  // the list may have become shorter
-        refresh_window(rules_window());
-    }
-    return close;
-}
-
 // --- mods -------------------------------------------------------------------------------------------------------
 
 std::vector<std::size_t> GameApp::new_game_maps() const {

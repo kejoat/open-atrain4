@@ -96,8 +96,6 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
      "THIS GAME USES REMAKE RULES OR MODS AND CANNOT BE LOADED IN CLASSIC."},
     {"PATCHES", "PATCHES"},  // owner decision 2026-12-05: the same word in both languages
     {"SPIELREGELN", "GAMEPLAY TWEAKS"},
-    {"ALLE BEHEBEN", "FIX ALL"},
-    {"ALLE AUS", "NONE"},
     {"PROFIL: ALLE FIXES", "PROFILE: ALL FIXES"},
     {"PROFIL: KEINE FIXES", "PROFILE: NO FIXES"},
     {"PROFIL: EIGENE AUSWAHL", "PROFILE: CUSTOM"},
@@ -111,7 +109,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"REGELN", "RULES"},
     {"KARTENEDITOR", "MAP EDITOR"},
     {"KLASSISCH", "CLASSIC"},  // title System menu: restarts the program in Classic mode
-    {"I: INFO ZUR ZEILE   N / B: ZEILE WECHSELN", "I: INFO ON THE ROW   N / B: CHANGE ROW"},
+    {"N / B: REGEL WECHSELN   I: FESTHALTEN   + / -: BLÄTTERN", "N / B: CHANGE RULE   I: PIN   + / -: SCROLL"},
     {"MODS", "MODS"},
     {"MODS KOMMEN MIT EINER SPÄTEREN VERSION.", "MODS WILL COME WITH A LATER VERSION."},
     {"MODS DIESES SPIELS FEHLEN ODER SIND GEÄNDERT:", "MODS OF THIS GAME ARE MISSING OR CHANGED:"},
@@ -134,6 +132,11 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
      "THE MONORAIL STARTS AT PLATFORM 5 OF AN ELEVATED STATION EXPANDED TWICE, OR AT ITS OWN TRACK."},
     {"BESSERE MENÜS", "BETTER MENUS"},
     {"WERT BEGRENZT AUF %1 BIS %2", "VALUE KEPT WITHIN %1 TO %2"},
+    {"ALLES EIN", "ALL ON"},
+    {"NEUES SPIEL", "NEW GAME"},
+    {"MAUS AUF EINER REGEL ZEIGT HIER IHRE BESCHREIBUNG, EIN KLICK AUF IHREN TITEL HÄLT SIE FEST.",
+     "POINT AT A RULE TO SEE ITS DESCRIPTION HERE; CLICK ITS TITLE TO PIN IT."},
+    {"WIRKT NUR BEIM START EINES NEUEN SPIELS", "ACTS ONLY WHEN A NEW GAME STARTS"},
 }};
 
 }  // namespace

@@ -1,0 +1,581 @@
+#include "oa4/app/rule_window.hpp"
+
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <span>
+#include <utility>
+
+#include "oa4/core/log.hpp"
+#include "oa4/ui/title_flow.hpp"
+#include "windows/system_widgets.hpp"
+
+namespace oa4::app {
+
+namespace {
+
+constexpr std::uint32_t kWindowId = 0;
+constexpr std::int32_t kWidth = 408;        // the Optionen window's width
+constexpr std::int32_t kScrollWidth = 428;  // with the scroll column (x 407), like Optionen (ui.md 17)
+constexpr std::int32_t kScrollX = 407;
+constexpr std::int32_t kMinHeight = 340;
+constexpr std::int32_t kScreenMargin = 16;
+// The window from the top: the title (ASC16L, centred), a rule, the scroll area, a rule, the legend, the buttons.
+constexpr std::int32_t kTitleY = 7;
+constexpr std::int32_t kTitleRuleY = 25;
+constexpr std::int32_t kViewY = 29;
+constexpr std::int32_t kLegendLines = 7;
+constexpr std::int32_t kLegendPitch = 10;
+constexpr std::int32_t kButtonH = 18;
+constexpr std::int32_t kBottom = 9;
+// Rows below the scroll area: rule (3 + 1), gap, legend, gap, buttons, frame margin.
+constexpr std::int32_t kBelowView = 4 + 4 + kLegendLines * kLegendPitch + 4 + kButtonH + kBottom;
+constexpr std::int32_t kChrome = kViewY + kBelowView;
+// The content, like Optionen's remake rows: a white heading bar of 13 rows, 2 rows gap, the 18-row buttons, 4 rows gap.
+constexpr std::int32_t kLeft = 8;
+constexpr std::int32_t kRight = 399;  // last column of the rows (the original block's right edge)
+constexpr std::int32_t kRowW = kRight - kLeft + 1;
+constexpr std::int32_t kBarH = 13;
+constexpr std::int32_t kRowH = kBarH + 2 + kButtonH + 4;
+constexpr std::int32_t kGroupH = 26;
+constexpr std::int32_t kContentTop = 4;  // content rows 0..1 are the off-screen window's frame
+constexpr std::int32_t kSkip = 2;        // first content row copied into the scroll area
+constexpr std::int32_t kLeftW = kRowW / 2 - 1;
+constexpr std::int32_t kRightX = kLeft + kRowW / 2;
+constexpr std::int32_t kRightW = kRowW - kRowW / 2;
+// The legend: ASC08S (advance 6, space 3) in the 392 columns of the rows.
+constexpr std::size_t kLegendColumns = 64;
+// The badge of a rule that acts only at a new game: dark box at the bar's right end, white text after a drawn arrow.
+constexpr std::uint8_t kBadgeFill = ui::colour::black;
+constexpr std::uint8_t kBadgeInk = ui::colour::white;
+constexpr std::int32_t kBadgeIcon = 9;  // columns of the circular arrow plus its gap
+
+// Same as Optionen (windows/options.cpp): the advance of ASC08L, space 4.
+std::int32_t caption_width(std::string_view s) {
+    std::int32_t w = 0;
+    for (const char ch : s) {
+        w += ch == ' ' ? 4 : 9;
+    }
+    return w;
+}
+
+formats::FmtRecord rec(char type, std::vector<std::int32_t> numbers, std::string text = {}) {
+    formats::FmtRecord r;
+    r.type = type;
+    r.kind = formats::fmt_kind_of(type);
+    r.numbers = std::move(numbers);
+    r.text = std::move(text);
+    return r;
+}
+
+formats::A4Fmt one_window(std::int32_t w, std::int32_t h, std::vector<formats::FmtRecord> records) {
+    return formats::A4Fmt(std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kWindowId,
+                                                                             .width = static_cast<std::uint32_t>(w),
+                                                                             .height = static_cast<std::uint32_t>(h),
+                                                                             .offset = 0,
+                                                                             .records = std::move(records)}});
+}
+
+// A small circular arrow (⟳, 7 x 7) with its top-left at (x, y): the font has no such glyph.
+void draw_cycle(ui::Canvas& c, std::int32_t x, std::int32_t y, std::uint8_t ink) {
+    static constexpr std::array<std::string_view, 7> kArrow{"..###.#", ".#...##", "#...###", "#......",
+                                                            "#.....#", ".#...#.", "..###.."};
+    for (std::int32_t row = 0; row < 7; ++row) {
+        for (std::int32_t col = 0; col < 7; ++col) {
+            if (kArrow[static_cast<std::size_t>(row)][static_cast<std::size_t>(col)] == '#') {
+                c.pixel(x + col, y + row, ink);
+            }
+        }
+    }
+}
+
+std::int32_t badge_width(std::string_view text) {
+    return 4 + kBadgeIcon + static_cast<std::int32_t>(text.size()) * 6 + 3;  // ASC08S advance 6
+}
+
+render::Rect clip_rows(render::Rect r, std::int32_t top, std::int32_t bottom) {
+    const std::int32_t y1 = std::max(r.y, top);
+    const std::int32_t y2 = std::min(r.y + r.h, bottom);
+    if (y2 <= y1) {
+        return {};
+    }
+    return {r.x, y1, r.w, y2 - y1};
+}
+
+ui::HitEntry box_entry(std::int32_t id, render::Rect r) {
+    return ui::make_box(ui::kHitOffset, id, r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, ui::kFlagHoverGrey);
+}
+
+bool is_rule(const RuleRow& r) noexcept {
+    return r.kind != RowKind::heading && !r.id.empty();
+}
+
+}  // namespace
+
+bool rule_acts_at_new_game_only(std::string_view id) noexcept {
+    // economy::start_new_game is the only reader of tweak.start_capital (issue #137); every other option is read
+    // while the game runs (daily, hourly, on commands, at a load) and the remake extras at once.
+    return id == "tweak.start_capital" || id == "tweak.start_capital.amount";
+}
+
+RuleWindow::RuleWindow(RulePage& page) : page_(&page) {
+    layout();
+}
+
+void RuleWindow::layout() {
+    rows_ = page_->rows();
+    items_.clear();
+    std::int32_t y = kContentTop;
+    for (const RuleRow& r : rows_) {
+        const bool heading = r.kind == RowKind::heading;
+        const std::int32_t h = heading ? kGroupH : kRowH;
+        items_.push_back({.y = y, .h = h, .heading = heading});
+        y += h;
+    }
+    content_h_ = y + kContentTop;
+    for (int* row : {&hovered_, &pinned_, &selected_}) {
+        if (*row >= static_cast<int>(rows_.size())) {
+            *row = -1;
+        }
+    }
+    if (view_h_ > 0) {
+        offset_ = std::clamp(offset_, 0, max_offset());
+    }
+}
+
+render::Size RuleWindow::fit(render::Size canvas) {
+    size_ = size(canvas);
+    view_h_ = size_.h - kChrome;
+    scrolls_ = content_h_ - 2 * kSkip > view_h_;
+    offset_ = std::clamp(offset_, 0, max_offset());
+    return size_;
+}
+
+render::Size RuleWindow::size(render::Size canvas) const {
+    // Room for every number row too (they appear below their switch), so the window keeps its size.
+    std::int32_t content = content_h_ - 2 * kContentTop;
+    if (page_->mode() == RuleMode::tweaks) {
+        for (const sim::OptionInfo& info : sim::option_catalogue()) {
+            const bool shown = std::ranges::any_of(rows_, [&](const RuleRow& r) { return r.info == &info; });
+            if (info.kind == sim::OptionKind::tweak && !info.is_switch() && !shown) {
+                content += kRowH;
+            }
+        }
+    }
+    const std::int32_t room = std::max(kMinHeight, canvas.h - 2 * kScreenMargin);
+    const std::int32_t h = std::clamp(kChrome + content + 2, kMinHeight, room);
+    return {kScrollWidth, std::min(h, std::max(canvas.h, kMinHeight))};
+}
+
+std::int32_t RuleWindow::max_offset() const noexcept {
+    return std::max(0, content_h_ - 2 * kSkip - view_h_);
+}
+
+void RuleWindow::scroll_to(std::int32_t offset) {
+    offset_ = std::clamp(offset, 0, max_offset());
+}
+
+// One stop per item: an item's top lands at the scroll area's top (2 rows of margin); the end is a stop too.
+void RuleWindow::scroll_stops(int stops) {
+    std::vector<std::int32_t> at;
+    for (const Item& it : items_) {
+        const std::int32_t s = std::min(it.y - kContentTop, max_offset());
+        if (at.empty() || s > at.back()) {
+            at.push_back(s);
+        }
+    }
+    if (at.empty()) {
+        return;
+    }
+    int i = 0;
+    while (i + 1 < static_cast<int>(at.size()) && at[static_cast<std::size_t>(i + 1)] <= offset_) {
+        ++i;
+    }
+    if (stops < 0 && at[static_cast<std::size_t>(i)] < offset_) {
+        ++i;  // between two stops: up goes to the one at or above
+    }
+    i = std::clamp(i + stops, 0, static_cast<int>(at.size()) - 1);
+    scroll_to(at[static_cast<std::size_t>(i)]);
+}
+
+void RuleWindow::show_row(int row) {
+    if (row < 0 || static_cast<std::size_t>(row) >= items_.size()) {
+        return;
+    }
+    const Item& it = items_[static_cast<std::size_t>(row)];
+    if (it.y - kContentTop < offset_) {
+        scroll_to(it.y - kContentTop);
+    } else if (it.y + it.h - kSkip - offset_ > view_h_) {
+        scroll_to(it.y + it.h - kSkip - view_h_);
+    }
+}
+
+int RuleWindow::row_of(std::int32_t id) const noexcept {
+    if (id < kRowFirst) {
+        return -1;
+    }
+    const int row = (id - kRowFirst) / 3;
+    return row < static_cast<int>(rows_.size()) ? row : -1;
+}
+
+RuleWindow::RowBoxes RuleWindow::row_boxes(std::size_t row) const {
+    if (row >= items_.size() || items_[row].heading) {
+        return {};
+    }
+    const std::int32_t top = kViewY + items_[row].y - kSkip - offset_;
+    const std::int32_t view_end = kViewY + view_h_;
+    RowBoxes b;
+    b.heading = clip_rows({kLeft, top, kRowW, kBarH}, kViewY, view_end);
+    if (rows_[row].kind == RowKind::number) {
+        b.left = clip_rows({kLeft, top + kBarH + 2, kRowW, kButtonH}, kViewY, view_end);
+    } else {
+        b.left = clip_rows({kLeft, top + kBarH + 2, kLeftW, kButtonH}, kViewY, view_end);
+        b.right = clip_rows({kRightX, top + kBarH + 2, kRightW, kButtonH}, kViewY, view_end);
+    }
+    return b;
+}
+
+render::Rect RuleWindow::button_box(std::int32_t id) const {
+    const std::int32_t y = size_.h - kBottom - kButtonH;
+    const std::int32_t w = 128;
+    if (page_->read_only()) {
+        return id == kOk ? render::Rect{(kWidth - w) / 2, y, w, kButtonH} : render::Rect{};
+    }
+    switch (id) {
+        case kAllOff:
+            return {kLeft, y, w, kButtonH};
+        case kAllOn:
+            return {kLeft + w + 4, y, w, kButtonH};
+        case kOk:
+            return {kRight + 1 - w, y, w, kButtonH};
+        default:
+            return {};
+    }
+}
+
+void RuleWindow::pin(int row) {
+    pinned_ = row >= 0 && static_cast<std::size_t>(row) < rows_.size() && is_rule(rows_[static_cast<std::size_t>(row)])
+                  ? row
+                  : -1;
+    if (pinned_ >= 0) {
+        selected_ = pinned_;
+        show_row(pinned_);
+    }
+}
+
+std::vector<std::string> RuleWindow::describe(int row) const {
+    const RuleRow& r = rows_[static_cast<std::size_t>(row)];
+    const Language lang = page_->language();
+    std::vector<std::string> out;
+    std::string title = to_small_text(r.label);
+    if (rule_acts_at_new_game_only(r.id)) {
+        title += " - " + to_small_text(text(Text::rule_new_game_only, lang));
+    }
+    out.push_back(std::move(title));
+    for (std::string& line : wrap_text(to_small_text(rule_option_detail(r.id, lang)), kLegendColumns)) {
+        if (!line.empty()) {
+            out.push_back(std::move(line));
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> RuleWindow::legend() const {
+    std::vector<std::string> out;
+    const Language lang = page_->language();
+    if (!page_->hint().empty()) {
+        out.push_back(to_small_text(page_->hint()));  // a typed value was kept within its range (#104)
+    }
+    const int row = hovered_ >= 0 ? hovered_ : (pinned_ >= 0 ? pinned_ : selected_);
+    if (row >= 0 && static_cast<std::size_t>(row) < rows_.size() && is_rule(rows_[static_cast<std::size_t>(row)])) {
+        for (std::string& l : describe(row)) {
+            out.push_back(std::move(l));
+        }
+    } else {
+        out.push_back(to_small_text(text(page_->read_only() ? Text::rules_hint_running : Text::rules_hint_new, lang)));
+        if (page_->mode() == RuleMode::fixes && !page_->read_only()) {
+            const FixesProfile p = page_->profile();
+            out.push_back(to_small_text(text(p == FixesProfile::all    ? Text::fixes_profile_all
+                                             : p == FixesProfile::none ? Text::fixes_profile_none
+                                                                       : Text::fixes_profile_custom,
+                                             lang)));
+        }
+        for (std::string& l : wrap_text(to_small_text(text(Text::rules_legend_usage, lang)), kLegendColumns)) {
+            out.push_back(std::move(l));
+        }
+        if (std::ranges::any_of(rows_, [](const RuleRow& r) { return rule_acts_at_new_game_only(r.id); })) {
+            out.push_back(to_small_text(text(Text::rule_new_game_only, lang)) + ": " +
+                          to_small_text(text(Text::rules_badge_note, lang)));
+        }
+        out.push_back(to_small_text(text(Text::rules_hint_keys, lang)));
+    }
+    if (out.size() > static_cast<std::size_t>(kLegendLines)) {
+        out.resize(static_cast<std::size_t>(kLegendLines));
+        std::string& last = out.back();
+        last = last.substr(0, std::min(last.size(), kLegendColumns - 3)) + "...";
+    }
+    return out;
+}
+
+void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& options) {
+    const Language lang = page_->language();
+    std::vector<formats::FmtRecord> records;
+    std::vector<std::size_t> chosen;  // hit-box record indexes of the chosen buttons
+    std::size_t boxes = 0;
+    const auto button = [&](render::Rect r, std::string label, bool is_chosen) {
+        if (is_chosen) {
+            chosen.push_back(boxes);
+        }
+        records.push_back(rec('B', {r.x, r.y, r.w, r.h}, std::move(label)));
+        ++boxes;
+    };
+    for (std::size_t i = 0; i < rows_.size(); ++i) {
+        const RuleRow& r = rows_[i];
+        const Item& it = items_[i];
+        if (it.heading) {
+            continue;  // drawn after the records
+        }
+        const std::string caption = to_small_text(r.label);
+        records.push_back(rec('D', {kLeft, it.y, kRowW, kBarH}));
+        records.push_back(rec('6', {kLeft + std::max(4, (kRowW - caption_width(caption)) / 2), it.y + 3}, caption));
+        if (r.kind == RowKind::number) {
+            records.push_back(rec('E', {kLeft, it.y + kBarH + 2, kRowW, kButtonH}));
+            continue;
+        }
+        const bool on =
+            r.extra != nullptr ? *r.extra : (r.info != nullptr && sim::option_flag(page_->options(), *r.info));
+        button({kLeft, it.y + kBarH + 2, kLeftW, kButtonH}, text(Text::on, lang), on);
+        button({kRightX, it.y + kBarH + 2, kRightW, kButtonH}, text(Text::off, lang), !on);
+    }
+    const formats::A4Fmt fmt = one_window(size_.w, content_h_, std::move(records));
+    const ui::FmtFonts& fonts = desk.resources().fonts;
+    content_.resize({size_.w, content_h_});
+    ui::Canvas off(content_);
+    ui::FmtRenderer(fmt, fonts).draw(off, kWindowId, 0, 0, options);
+    for (const std::size_t index : chosen) {
+        sysui::paint_chosen(off, fonts, fmt.windows().front(), {0, 0}, index);
+    }
+    for (std::size_t i = 0; i < rows_.size(); ++i) {
+        const RuleRow& r = rows_[i];
+        const Item& it = items_[i];
+        if (it.heading) {
+            // The group: its name centred in ASC16L between two rules.
+            if (fonts.asc16l == nullptr) {
+                continue;
+            }
+            const auto w = static_cast<std::int32_t>(r.label.size()) * 8;
+            const std::int32_t x = kLeft + (kRowW - w) / 2;
+            ui::draw_text16(off, *fonts.asc16l, r.label, x, it.y + 6, ui::colour::black);
+            off.box(kLeft, it.y + 13, x - 8, it.y + 13, ui::colour::grey);
+            off.box(x + w + 6, it.y + 13, kRight, it.y + 13, ui::colour::grey);
+            continue;
+        }
+        if (r.kind == RowKind::number && fonts.asc16l != nullptr) {
+            const std::int32_t off_x = ui::FmtRenderer::centred_text_offset(kRowW, r.value.size());
+            ui::draw_text16(off, *fonts.asc16l, r.value, kLeft + off_x + 1, it.y + kBarH + 2 + 3, ui::colour::black);
+        }
+        if (rule_acts_at_new_game_only(r.id) && r.kind != RowKind::number && fonts.asc08s != nullptr) {
+            const std::string badge = to_small_text(text(Text::rule_new_game_only, lang));
+            const std::int32_t w = badge_width(badge);
+            const std::int32_t x = kRight - 1 - w;
+            off.box(x, it.y + 1, kRight - 2, it.y + kBarH - 2, kBadgeFill);
+            draw_cycle(off, x + 3, it.y + 3, kBadgeInk);
+            ui::draw_text8(off, *fonts.asc08s, badge, x + 3 + kBadgeIcon, it.y + 3, kBadgeInk);
+        }
+    }
+}
+
+ui::HitTable RuleWindow::draw(ui::Desktop& desk, const ui::FmtDrawOptions& options, render::Point at) {
+    layout();
+    view_h_ = size_.h - kChrome;
+    scrolls_ = content_h_ - 2 * kSkip > view_h_;
+    offset_ = std::clamp(offset_, 0, max_offset());
+    ui::Canvas& c = desk.canvas();
+    const ui::FmtFonts& fonts = desk.resources().fonts;
+    const Language lang = page_->language();
+    // The frame and the buttons below the legend.
+    std::vector<formats::FmtRecord> chrome;
+    std::vector<std::pair<std::int32_t, render::Rect>> tools;
+    const std::array<std::pair<std::int32_t, Text>, 3> kTools{
+        {{kAllOff, Text::all_off}, {kAllOn, Text::all_on}, {kOk, Text::ok}}};
+    for (const auto& [id, label] : kTools) {
+        if (const render::Rect r = button_box(id); r.w > 0) {
+            chrome.push_back(rec('B', {r.x, r.y, r.w, r.h}, text(label, lang)));
+            tools.emplace_back(id, r);
+        }
+    }
+    const formats::A4Fmt frame = one_window(size_.w, size_.h, std::move(chrome));
+    ui::FmtRenderer(frame, fonts).draw(c, kWindowId, at.x, at.y, options);
+    // Title and rules.
+    const std::string title = text(page_->mode() == RuleMode::fixes ? Text::bug_fixes : Text::gameplay_tweaks, lang);
+    if (fonts.asc16l != nullptr) {
+        const auto w = static_cast<std::int32_t>(title.size()) * 8;
+        ui::draw_text16(c, *fonts.asc16l, title, at.x + (kWidth - w) / 2, at.y + kTitleY, ui::colour::black);
+    }
+    c.box(at.x + kLeft, at.y + kTitleRuleY, at.x + kRight, at.y + kTitleRuleY, ui::colour::grey);
+    const std::int32_t legend_rule = kViewY + view_h_ + 3;
+    c.box(at.x + kLeft, at.y + legend_rule, at.x + kRight, at.y + legend_rule, ui::colour::grey);
+    // The scroll area: rows offset.. of the content, drawn off screen.
+    draw_content(desk, options);
+    const std::int32_t shown = std::min(view_h_, content_h_ - 2 * kSkip - offset_);
+    for (std::int32_t y = 0; y < shown; ++y) {
+        const std::span<const std::uint8_t> row = std::as_const(content_).row(kSkip + offset_ + y);
+        for (std::int32_t x = 2; x <= kScrollX - 2; ++x) {
+            c.pixel(at.x + x, at.y + kViewY + y, row[static_cast<std::size_t>(x)]);
+        }
+    }
+    // The legend.
+    if (fonts.asc08s != nullptr) {
+        std::int32_t y = legend_rule + 5;
+        for (const std::string& line : legend()) {
+            ui::draw_text8(c, *fonts.asc08s, line, at.x + kLeft, at.y + y, ui::colour::black);
+            y += kLegendPitch;
+        }
+    }
+    // Hit boxes: the rows in view, the tools, the scroll column.
+    ui::HitTable hits;
+    for (std::size_t i = 0; i < rows_.size(); ++i) {
+        const RuleRow& r = rows_[i];
+        if (!is_rule(r)) {
+            continue;
+        }
+        const RowBoxes b = row_boxes(i);
+        const auto id = kRowFirst + 3 * static_cast<std::int32_t>(i);
+        if (b.heading.h > 0) {
+            hits.push_back(box_entry(id, b.heading));
+        }
+        if (!r.editable) {
+            continue;
+        }
+        if (b.left.h > 0) {
+            hits.push_back(box_entry(id + 1, b.left));
+        }
+        if (b.right.h > 0) {
+            hits.push_back(box_entry(id + 2, b.right));
+        }
+    }
+    for (const auto& [id, r] : tools) {
+        hits.push_back(box_entry(id, r));
+    }
+    hits.push_back(ui::HitEntry{});
+    const std::int32_t down_y = kViewY + view_h_ - 21;
+    const ui::ScrollColumn column{.up = {kScrollX, kViewY, 13, 21},
+                                  .down = {kScrollX, down_y, 13, 21},
+                                  .track = {kScrollX, kViewY + 21, 13, down_y - kViewY - 21}};
+    if (scrolls_) {
+        ui::add_scroll_column_hits(hits, column, static_cast<std::uint16_t>(kScrollUp),
+                                   static_cast<std::uint16_t>(kScrollDown));
+    }
+    ui::draw_scroll_column(desk, at, column, static_cast<std::size_t>(offset_), static_cast<std::size_t>(view_h_),
+                           static_cast<std::size_t>(std::max(content_h_ - 2 * kSkip, view_h_)));
+    return hits;
+}
+
+RuleWindow::Action RuleWindow::click(std::int32_t id) {
+    const int row = row_of(id);
+    if (row >= 0) {
+        const RuleRow r = rows_[static_cast<std::size_t>(row)];
+        const int part = (id - kRowFirst) % 3;
+        selected_ = row;
+        if (part == 0) {  // the heading pins the description, a second click releases it
+            page_->finish_edit();
+            pinned_ = pinned_ == row ? -1 : row;
+            OA4_LOG_DEBUG("app", "rule page: row {} {}", row, pinned_ >= 0 ? "pinned" : "released");
+        } else if (r.kind == RowKind::number) {
+            page_->activate(r);  // commits another field first, then starts typing
+        } else {
+            page_->finish_edit();
+            const bool on =
+                r.extra != nullptr ? *r.extra : (r.info != nullptr && sim::option_flag(page_->options(), *r.info));
+            if (on != (part == 1)) {
+                page_->activate(r);
+            }
+        }
+        layout();
+        return Action::redraw;
+    }
+    page_->finish_edit();  // a click elsewhere keeps the typed value (#104)
+    switch (id) {
+        case kAllOff:
+            page_->clear_all();
+            break;
+        case kAllOn:
+            page_->all_on();
+            break;
+        case kOk:
+            return Action::close;
+        case kScrollUp:
+        case kScrollDown:
+            scroll_stops(id == kScrollUp ? -1 : 1);
+            break;
+        default:
+            return Action::keep;
+    }
+    layout();
+    return Action::redraw;
+}
+
+RuleWindow::Action RuleWindow::hover(std::int32_t id) {
+    int row = row_of(id);
+    if (row >= 0 && !is_rule(rows_[static_cast<std::size_t>(row)])) {
+        row = -1;
+    }
+    if (row == hovered_) {
+        return Action::keep;
+    }
+    hovered_ = row;
+    return Action::redraw;
+}
+
+RuleWindow::Action RuleWindow::wheel(int notches) {
+    const std::int32_t before = offset_;
+    scroll_stops(-notches);
+    return offset_ == before ? Action::keep : Action::redraw;
+}
+
+RuleWindow::Action RuleWindow::key(std::uint16_t code) {
+    // The next rule row in direction `dir` (nothing chosen yet: from the first or the last row); stays at the ends.
+    const auto step = [&](int dir) {
+        const int n = static_cast<int>(rows_.size());
+        const int from = selected_ >= 0 ? selected_ + dir : (dir > 0 ? 0 : n - 1);
+        for (int i = from; i >= 0 && i < n; i += dir) {
+            if (is_rule(rows_[static_cast<std::size_t>(i)])) {
+                selected_ = i;
+                show_row(i);
+                return;
+            }
+        }
+    };
+    if (page_->editing() && page_->key(static_cast<char>(code))) {
+        layout();
+        return Action::redraw;
+    }
+    switch (code) {
+        case '+':
+        case '=':
+            scroll_stops(3);
+            return Action::redraw;
+        case '-':
+            scroll_stops(-3);
+            return Action::redraw;
+        case 'n':
+        case 'N':
+            step(1);
+            return Action::redraw;
+        case 'b':
+        case 'B':
+            step(-1);
+            return Action::redraw;
+        case 'i':
+        case 'I':
+            if (selected_ < 0) {
+                step(1);
+            }
+            pin(pinned_ == selected_ ? -1 : selected_);
+            return Action::redraw;
+        default:
+            return Action::keep;
+    }
+}
+
+}  // namespace oa4::app

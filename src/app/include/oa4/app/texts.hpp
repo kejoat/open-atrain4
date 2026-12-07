@@ -93,8 +93,6 @@ enum class Text : std::uint8_t {
     classic_save_refused,
     bug_fixes,
     gameplay_tweaks,
-    fix_all,
-    fixes_none,
     fixes_profile_all,
     fixes_profile_none,
     fixes_profile_custom,
@@ -130,6 +128,10 @@ enum class Text : std::uint8_t {
     monorail_start,      // Modern (#134): where a monorail line may start (the original only says "not possible")
     better_menus,        // Optionen caption (#114): tool windows beside the menu, menu clickable meanwhile
     rule_clamped,        // rule pages (#104): %1, %2 = the range a typed value was kept within
+    all_on,              // rule pages (#103): ALLES EIN
+    rule_new_game_only,  // rule pages (#103): the badge of a rule that acts only when a new game starts
+    rules_legend_usage,  // rule pages (#103): how the legend works
+    rules_badge_note,    // rule pages (#103): what the badge means
     count_,
 };
 

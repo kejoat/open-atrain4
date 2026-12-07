@@ -183,19 +183,25 @@ used). Missing files are named in an error window and in the log; nothing is eve
   the window loses focus, and over the F1 overlay. Left click = left button, right click = Esc/cancel, middle button
   drags the map when *Ziehen* is on.
 - **Patches and Gameplay tweaks** (System menu → *Patches* and *Spielregeln / Gameplay tweaks*, roadmap M8.2,
-  decision D2): two separate pages. *Patches* lists all 44
+  decision D2): two separate pages in the look of Optionen (#103, [`spec/ui.md`](spec/ui.md) 17.5): per rule a white
+  heading bar with its name and below it EIN / AUS across the row (the chosen one green) or its value field; a
+  legend below the scrolling list describes the rule under the mouse (what the original does and what the option
+  changes), a click on a rule's heading pins it there (also `I` for the rule chosen with `N` / `B`); a rule that
+  acts only when a new game starts (the start capital) carries a *NEUES SPIEL / NEW GAME* badge in its heading bar;
+  at the bottom *ALLES AUS*, *ALLES EIN* and OK. *Patches* lists all 44
   `fix.*` options by area (economy, land value, transport, construction, city growth, stock market, news, interface;
   the areas are only headings), each with its own switch; the interface fix *Börse aktualisieren* / *Refresh exchange*
   (`fix.ui.boerse_refresh`, an Optionen extra until #100, whose stored value is moved once) redraws the Börse's offered
-  quantity and WERT / GEBÜHR at once after a buy ([`spec/ui.md`](spec/ui.md) 15.1); *Fix all* turns every fix on at once, *None* turns them all off. The page shows the
-  profile (`"fixes_profile"` in `openA4.json`): `all` after *Fix all* (fixes added by a later version are on too,
-  logged at start), `none` after *None*, `custom` after a single toggle (then the per-key values apply and a key the
+  quantity and WERT / GEBÜHR at once after a buy ([`spec/ui.md`](spec/ui.md) 15.1); *ALLES EIN* turns every fix on at once,
+  *ALLES AUS* turns them all off. The legend shows the profile (`"fixes_profile"` in `openA4.json`): `all` after
+  *ALLES EIN* (fixes added by a later version are on too, logged at start), `none` after *ALLES AUS*, `custom` after a single toggle (then the per-key values apply and a key the
   file lacks is off). A file without the key whose 30 or more fixes are all on is read as `all` once. A Classic run
   (KLASSISCH, `--classic`) ignores the profile like every fix (vanilla rules, #87) and never rewrites it.
   *Gameplay tweaks* lists the `tweak.*` options with their number fields (click the number, type digits in DM or
   percent, Backspace; **Enter** keeps the value, clamped to the allowed range with a note when it was outside, and
-  leaves the field, as does a click elsewhere; **Esc** leaves it with the old value; *All off* resets); `-` / `+`
-  scroll the list, arrows + Enter work as in the whole game outside a value field. The
+  leaves the field, as does a click elsewhere; **Esc** leaves it with the old value; *ALLES AUS* resets, *ALLES EIN* turns
+  every tweak on); `-` / `+` and the wheel scroll the list, arrows + Enter work as in the whole game outside a value
+  field. The
   choice applies to the next new game; it is remembered between runs in `openA4.json` (`"rules"`, by id), not per
   save (saves record what their game used). On a fresh install everything is off (= the original's rules).
   A running game shows its options read-only (System menu or Spielinfo) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`

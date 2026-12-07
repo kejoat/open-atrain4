@@ -29,6 +29,7 @@
 #include "oa4/app/mods_page.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
+#include "oa4/app/rule_window.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/app/video_player.hpp"
@@ -320,9 +321,8 @@ public:
     [[nodiscard]] std::vector<std::string_view> game_windows() const { return game_windows_.names(); }
     // The programmed pause and the options of the System-menu windows without a remake feature yet.
     [[nodiscard]] const SystemUiState& system_state() const noexcept { return system_state_; }
-    // Rule pages (tests): the row (index into RulePage::rows()) of the last info box and the first visible row.
-    [[nodiscard]] int rule_detail_row() const noexcept { return detail_shown_; }
-    [[nodiscard]] int rules_first_row() const noexcept { return rules_scroll_; }
+    // The open rule page's window (tests: its layout and legend); null when none was opened.
+    [[nodiscard]] const RuleWindow* rule_window() const noexcept { return rules_window_.get(); }
 
 private:
     friend class AppWindowContext;
@@ -507,13 +507,7 @@ private:
     // Rule options page: editable on the title screen, read-only in a running game.
     void open_rules(RuleMode mode);
     [[nodiscard]] ModalWindow rules_window();
-    [[nodiscard]] std::vector<WindowButton> rules_buttons() const;
-    bool rules_click(std::int32_t id);
     void rules_remember();
-    void rules_scroll(int rows);
-    // Info box of the rule row `row` (index into RulePage::rows()); opens after the rules page closed itself.
-    [[nodiscard]] ModalWindow rule_detail_window(std::size_t row);
-    void rules_select(int step);
     // Replaces caption and buttons of the open window with a freshly built one (labels follow the settings).
     void refresh_window(const ModalWindow& fresh);
     void queue_message(int speaker, int dialog, const std::string& own_text = {}, bool force = false,
@@ -659,14 +653,9 @@ private:
     FixesProfile new_fixes_profile_ = FixesProfile::custom;  // the Patches page choice behind new_rules_' fixes
     sim::RuleOptions rules_view_{};  // copy of the running game's options for the read-only page
     std::unique_ptr<RulePage> rules_page_;
-    int rules_scroll_ = 0;
-    int rules_sel_ = 0;  // row index the keyboard info command ('i') refers to
-    int detail_row_ = -1;
-    int detail_shown_ = -1;  // row of the last info box (tests)                      // row whose info box opens when
-                             // the rules page has closed
-    bool rules_detail_return_ = false;         // the info box is open: closing it reopens the rules page
-    Pending pending_ = Pending::none;          // a window opened from a button handler, after it closed itself
-    RuleMode pending_mode_ = RuleMode::fixes;  // which rule page the pending window opens
+    std::unique_ptr<RuleWindow> rules_window_;  // the open rule page's layout, scroll and legend
+    Pending pending_ = Pending::none;           // a window opened from a button handler, after it closed itself
+    RuleMode pending_mode_ = RuleMode::fixes;   // which rule page the pending window opens
 
     // Bank window state (economy.md 9.2): amount in units, digit cursor (0 = leftmost of 9), term in years.
     std::int32_t bank_amount_ = 0;

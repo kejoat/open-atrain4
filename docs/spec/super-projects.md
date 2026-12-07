@@ -155,7 +155,7 @@ credit showed up in the remake (issue #79, Wien P = (124, 0)). The remake keeps 
 path (fix option off, nothing bought); see 12.
 
 **Remake fix option `fix.construction.super_project_cost`** (owner decision 2026-12-06: the overflow is a bug; off in
-vanilla, part of *Fix all*): the formulas of the table are evaluated in 32 bits, the miscellaneous line from the
+vanilla, part of *ALLES EIN* / Fix all): the formulas of the table are evaluated in 32 bits, the miscellaneous line from the
 unwrapped lines, and the total is the 32-bit sum × multiplier. Ranges (n ≤ 128, land ≤ 15 n, T ≤ 6 n): right of way
 ≤ 2,048, R&D ≤ 3,840, foundations ≤ 42,880, infrastructure ≤ 42,880, miscellaneous ≤ 8,960 – so single lines can pass
 32,767 too (only with T > about 580, i.e. lines almost all over water), but every line stays below 65,536. The record

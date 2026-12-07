@@ -2202,34 +2202,93 @@ TEST_CASE("fixes profile: a Classic run ignores the profile and gives it back to
     CHECK(fixes_on(s.rules) == fix_option_count());
 }
 
-TEST_CASE("rule pages: info box by button and by key, back to the same page", "[app][rules][ui]") {
+namespace {
+
+// The open rule page (#103): row index of option `id`, and the centre of a part of a row (0 heading, 1 EIN or the value
+// field, 2 AUS) or of a tool button, in canvas pixels. The part must be in view.
+std::size_t rule_row(const app::GameApp& a, std::string_view id) {
+    const app::RuleWindow* w = a.rule_window();
+    REQUIRE(w != nullptr);
+    std::size_t i = 0;
+    while (i < w->rows().size() && w->rows()[i].id != id) {
+        ++i;
+    }
+    INFO("rule " << id);
+    REQUIRE(i < w->rows().size());
+    return i;
+}
+
+render::Point centre_of(const app::GameApp& a, render::Rect r) {
+    REQUIRE(r.h > 0);
+    const render::Rect win = a.window_rect();
+    return {win.x + r.x + r.w / 2, win.y + r.y + r.h / 2};
+}
+
+render::Point rule_at(const app::GameApp& a, std::string_view id, int part) {
+    const app::RuleWindow::RowBoxes b = a.rule_window()->row_boxes(rule_row(a, id));
+    return centre_of(a, part == 0 ? b.heading : (part == 1 ? b.left : b.right));
+}
+
+render::Point rule_button(const app::GameApp& a, std::int32_t id) {
+    return centre_of(a, a.rule_window()->button_box(id));
+}
+
+void key(app::GameApp& a, char c) {
+    a.input().key({.key = ui::Key::character, .ch = c});
+    a.frame(0);
+}
+
+}  // namespace
+
+TEST_CASE("rule pages: the legend follows the mouse; a click on a heading or I pins a rule (#103)",
+          "[app][rules][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
     click(a, menu_item(3));  // Patches
     REQUIRE(a.window_name() == "rules");
-    const render::Point w{80, 88};
-
-    click(a, {w.x + 20, w.y + 60});  // info button of the first fix
-    REQUIRE(a.window_name() == "rule_detail");
-    CHECK(a.new_game_rules().vanilla());  // the info button changes nothing
-    a.input().key({.key = ui::Key::escape});
+    const app::RuleWindow& w = *a.rule_window();
+    const std::size_t first = rule_row(a, "fix.economy.saturating_cash");
+    const std::string label = app::to_small_text(w.rows()[first].label);
+    const std::string hint = app::to_small_text(app::text(app::Text::rules_hint_new, a.language()));
+    a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(a.window_name() == "rules");
-    a.input().key({.key = ui::Key::character, .ch = 'i'});
+    CHECK(w.legend().front() == hint);  // nothing under the mouse: the page's hint
+    a.input().mouse_move(rule_at(a, "fix.economy.saturating_cash", 0));
     a.frame(0);
-    CHECK(a.window_name() == "rule_detail");
-    a.input().key({.key = ui::Key::escape});
+    CHECK(w.hovered() == static_cast<int>(first));
+    REQUIRE(w.legend().size() > 2);
+    CHECK(w.legend()[0] == label);
+    CHECK(w.legend()[1].starts_with("ORIGINAL"));
+    a.input().mouse_move(rule_at(a, "fix.economy.saturating_cash", 2));  // its AUS button: still that rule
     a.frame(0);
-    CHECK(a.window_name() == "rules");  // Esc returns to the rules page, not to the System menu
-    a.input().key({.key = ui::Key::character, .ch = 'n'});
+    CHECK(w.legend()[0] == label);
+    a.input().mouse_move({620, 470});
     a.frame(0);
-    a.input().key({.key = ui::Key::character, .ch = 'i'});
+    CHECK(w.legend().front() == hint);
+    // A click on the heading pins it (the rule stays off), a second one releases it.
+    click(a, rule_at(a, "fix.economy.saturating_cash", 0));
+    CHECK(w.pinned() == static_cast<int>(first));
+    CHECK(a.new_game_rules().vanilla());
+    a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(a.window_name() == "rule_detail");
+    CHECK(w.legend()[0] == label);
+    click(a, rule_at(a, "fix.economy.saturating_cash", 0));
+    CHECK(w.pinned() == -1);
+    // Keys: N / B pick the next / previous rule (from the last one clicked), I pins it.
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(w.selected() == static_cast<int>(first));
+    key(a, 'n');
+    key(a, 'i');
+    CHECK(w.pinned() == static_cast<int>(rule_row(a, "fix.economy.stop_upkeep_size")));
+    key(a, 'b');
+    key(a, 'i');
+    CHECK(w.pinned() == static_cast<int>(first));
 }
 
-TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores options by id", "[app][rules][ui]") {
+TEST_CASE("rule pages: the look of Optionen, EIN / AUS, ALLES EIN / AUS, new game stores options by id",
+          "[app][rules][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
@@ -2239,67 +2298,61 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     REQUIRE(a.window_name() == "rules");
     a.input().mouse_move({620, 470});
     a.frame(0);
-
-    // Window at (80,88), 480x304: frame, title bar, first heading row (no button), first fix, tools.
     const render::Framebuffer8& fb = a.framebuffer();
-    const render::Point w{80, 88};
-    CHECK(fb.at({w.x, w.y}) == ui::colour::black);
-    CHECK(fb.at({w.x + 1, w.y + 1}) == ui::colour::dark);
-    CHECK(fb.at({w.x + 3, w.y + 100}) == ui::colour::light_grey);
-    CHECK(fb.at({w.x + 20, w.y + 15}) == ui::colour::white);
-    CHECK(fb.at({w.x + 300, w.y + 35}) == ui::colour::light_grey);  // heading: no value button
-    CHECK(fb.at({w.x + 300, w.y + 60}) == ui::colour::grey);        // first fix
-    CHECK(fb.at({w.x + 12, w.y + 60}) == ui::colour::grey);         // its info button
-    CHECK(fb.at({w.x + 12, w.y + 35}) == ui::colour::light_grey);   // heading: no info button
-    // Scroll arrows: grey buttons with a solid black triangle (tip up at the top, tip down at the bottom).
-    CHECK(fb.at({w.x + 459, w.y + 37}) == ui::colour::black);
-    CHECK(fb.at({w.x + 454, w.y + 42}) == ui::colour::black);
-    CHECK(fb.at({w.x + 452, w.y + 37}) == ui::colour::grey);
-    CHECK(fb.at({w.x + 459, w.y + 222}) == ui::colour::black);
-    CHECK(fb.at({w.x + 454, w.y + 217}) == ui::colour::black);
-    CHECK(fb.at({w.x + 452, w.y + 222}) == ui::colour::grey);
-    CHECK(fb.at({w.x + 300, w.y + 200}) == ui::colour::grey);        // ninth row: the last economy fix
-    CHECK(fb.at({w.x + 300, w.y + 220}) == ui::colour::light_grey);  // tenth row: the next heading
-    CHECK(fb.at({w.x + 40, w.y + 275}) == ui::colour::grey);         // "Fix all"
-    CHECK(fb.at({w.x + 210, w.y + 275}) == ui::colour::grey);        // "None"
-    CHECK(fb.at({w.x + 340, w.y + 275}) == ui::colour::grey);        // OK
+    const render::Rect win = a.window_rect();
+    CHECK(win.w == 428);  // Optionen's width with its scroll column
+    CHECK(fb.at({win.x, win.y}) == ui::colour::black);
+    CHECK(fb.at({win.x + 1, win.y + 1}) == ui::colour::dark);
+    // A rule: the white heading bar with a grey outline, below it EIN (grey) and AUS (green: the rule is off) splitting
+    // the row's full width.
+    const app::RuleWindow::RowBoxes b = a.rule_window()->row_boxes(rule_row(a, "fix.economy.saturating_cash"));
+    CHECK(fb.at({win.x + b.heading.x, win.y + b.heading.y}) == ui::colour::grey);
+    CHECK(fb.at({win.x + b.heading.x + 2, win.y + b.heading.y + 1}) == ui::colour::white);
+    CHECK(b.heading.w == 392);
+    CHECK(b.left.w + b.right.w + 1 == 392);
+    CHECK(fb.at({win.x + b.left.x + 2, win.y + b.left.y + 2}) == ui::colour::grey);
+    CHECK(fb.at({win.x + b.right.x + 2, win.y + b.right.y + 2}) == 0xCB);
+    const render::Rect all_on = a.rule_window()->button_box(app::RuleWindow::kAllOn);
+    CHECK(fb.at({win.x + all_on.x + 2, win.y + all_on.y + 2}) == ui::colour::grey);
 
-    // Single toggle, Fix all, None, then a toggle by the keyboard-independent mouse path again.
-    click(a, {w.x + 300, w.y + 60});
+    // EIN, ALLES EIN, ALLES AUS.
+    click(a, rule_at(a, "fix.economy.saturating_cash", 1));
     CHECK(fixes_on(a.new_game_rules()) == 1);
     CHECK(a.new_game_rules().fix.saturating_cash);
     CHECK(a.settings().rules == a.new_game_rules());  // remembered as the default of the next run
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({win.x + b.left.x + 2, win.y + b.left.y + 2}) == 0xCB);
     {
         app::GameApp again(fx.resources(), fx.config(), a.settings());
         CHECK(again.new_game_rules().fix.saturating_cash);
     }
-    click(a, {w.x + 40, w.y + 278});
+    click(a, rule_at(a, "fix.economy.saturating_cash", 1));  // EIN again: stays on
+    CHECK(a.new_game_rules().fix.saturating_cash);
+    click(a, rule_button(a, app::RuleWindow::kAllOn));
     CHECK(fixes_on(a.new_game_rules()) == fix_option_count());
-    click(a, {w.x + 210, w.y + 278});
+    CHECK(a.settings().fixes_profile == app::FixesProfile::all);
+    click(a, rule_button(a, app::RuleWindow::kAllOff));
     CHECK(a.new_game_rules().vanilla());
     // Keyboard: '+' and '-' scroll the list.
-    a.input().key({.key = ui::Key::character, .ch = '+'});
-    a.frame(0);
-    a.input().key({.key = ui::Key::character, .ch = '-'});
-    a.frame(0);
-    click(a, {w.x + 40, w.y + 278});  // Fix all; OK returns to the System menu
-    click(a, {w.x + 340, w.y + 278});
+    key(a, '+');
+    CHECK(a.rule_window()->offset() > 0);
+    key(a, '-');
+    CHECK(a.rule_window()->offset() == 0);
+    click(a, rule_button(a, app::RuleWindow::kAllOn));  // ALLES EIN; OK returns to the System menu
+    click(a, rule_button(a, app::RuleWindow::kOk));
     CHECK_FALSE(a.window_open());
     CHECK(a.menu_open());
 
-    // The tweaks page: the first switch toggles, "All off" resets it.
+    // The tweaks page: a switch, ALLES AUS resets it and leaves the fixes alone.
     click(a, menu_item(4));  // Spielregeln
     REQUIRE(a.window_name() == "rules");
-    a.input().mouse_move({620, 470});
-    a.frame(0);
-    CHECK(fb.at({w.x + 300, w.y + 35}) == ui::colour::light_grey);  // the Economy heading
-    CHECK(fb.at({w.x + 300, w.y + 55}) == ui::colour::grey);
-    click(a, {w.x + 300, w.y + 60});
+    click(a, rule_at(a, "tweak.bank_always_open", 1));
     CHECK(a.new_game_rules().tweak.bank_always_open);
-    click(a, {w.x + 100, w.y + 278});
+    click(a, rule_button(a, app::RuleWindow::kAllOff));
     CHECK_FALSE(a.new_game_rules().tweak.bank_always_open);
     CHECK(fixes_on(a.new_game_rules()) == fix_option_count());  // the fixes stay
-    click(a, {w.x + 260, w.y + 278});
+    click(a, rule_button(a, app::RuleWindow::kOk));
     CHECK_FALSE(a.window_open());
     CHECK(a.menu_open());
 
@@ -2315,17 +2368,15 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     CHECK(json.find("\"fix.transport.no_self_block\": true") != std::string::npos);
     CHECK(json.find("\"vanilla\": false") != std::string::npos);
 
-    // Running game: the Patches page is read-only.
+    // Running game: the pages are read-only: the buttons show the game's rules but take no clicks, only OK.
     alt_key(a, 's');
     click(a, menu_item(4));  // Patches
     a.frame(0);
     REQUIRE(a.window_name() == "rules");
-    a.input().mouse_move({620, 470});
-    a.frame(0);
-    CHECK(a.framebuffer().at({w.x + 300, w.y + 60}) == ui::colour::light_grey);  // no value button
-    click(a, {w.x + 300, w.y + 60});
+    CHECK(a.rule_window()->button_box(app::RuleWindow::kAllOn).w == 0);
+    click(a, rule_at(a, "fix.economy.saturating_cash", 2));
     CHECK(a.session()->rules().fix.saturating_cash);  // unchanged
-    click(a, {w.x + 240, w.y + 278});                 // OK
+    click(a, rule_button(a, app::RuleWindow::kOk));
     CHECK_FALSE(a.window_open());
 }
 
@@ -2335,17 +2386,14 @@ TEST_CASE("rule pages: Enter commits a value field and leaves it, Esc restores i
     a.set_canvas({640, 480});
     click(a, menu_item(4));  // Spielregeln
     REQUIRE(a.window_name() == "rules");
-    const render::Point w{80, 88};
-    const render::Point monthly{w.x + 300, w.y + 95};  // row 3, under the Economy heading
-    const render::Point amount{w.x + 300, w.y + 115};
     const auto type = [&](std::string_view digits) {
         for (const char c : digits) {
-            a.input().key({.key = ui::Key::character, .ch = c});
-            a.frame(0);
+            key(a, c);
         }
     };
-    click(a, monthly);
+    click(a, rule_at(a, "tweak.monthly_payment", 1));
     REQUIRE(a.new_game_rules().tweak.monthly_payment);
+    const render::Point amount = rule_at(a, "tweak.monthly_payment.amount", 1);
     click(a, amount);
     type("1234560");
     a.input().key({.key = ui::Key::enter});  // the mouse is still over the field: Enter must not restart it
@@ -2365,6 +2413,32 @@ TEST_CASE("rule pages: Enter commits a value field and leaves it, Esc restores i
     CHECK_FALSE(a.window_open());
 }
 
+TEST_CASE("rule pages: only the start capital acts at a new game only and carries the badge (#103, #137)",
+          "[app][rules][ui]") {
+    for (const sim::OptionInfo& o : sim::option_catalogue()) {
+        CAPTURE(o.id);
+        CHECK(app::rule_acts_at_new_game_only(o.id) == o.id.starts_with("tweak.start_capital"));
+    }
+    CHECK_FALSE(app::rule_acts_at_new_game_only(app::kExtraBuildOver));
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    click(a, menu_item(4));  // Spielregeln
+    REQUIRE(a.window_name() == "rules");
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    // The badge: a dark box at the right end of the heading bar, inside it.
+    const render::Rect win = a.window_rect();
+    const app::RuleWindow::RowBoxes start = a.rule_window()->row_boxes(rule_row(a, "tweak.start_capital"));
+    const app::RuleWindow::RowBoxes tax = a.rule_window()->row_boxes(rule_row(a, "tweak.no_tax"));
+    const auto right_end = [&](render::Rect r) { return a.framebuffer().at({win.x + r.x + r.w - 6, win.y + r.y + 2}); };
+    CHECK(right_end(start.heading) == ui::colour::black);
+    CHECK(right_end(tax.heading) == ui::colour::white);
+    a.input().mouse_move(rule_at(a, "tweak.start_capital", 0));
+    a.frame(0);
+    CHECK(a.rule_window()->legend()[0].ends_with(
+        app::to_small_text(app::text(app::Text::rule_new_game_only, a.language()))));
+}
 TEST_CASE("rule pages: the rule-changing extras are on the tweaks page, also in a running game (#101)",
           "[app][rules][settings]") {
     // The page model: grouped tweaks, the four extras in the construction group, labels and info texts in both
@@ -3153,71 +3227,37 @@ TEST_CASE("Symbolleiste: a stored EIN draws MENUQK from the start, lengthened on
     CHECK(a.game_windows().back() == "tool_tunnel");
 }
 
-namespace {
-
-// Clicks the info button of every visible rule row and checks that the info box shows that row.
-void check_rule_info_buttons(app::GameApp& a, const std::vector<app::RuleRow>& rows) {
-    const render::Point w{80, 88};  // the rules page, centred
-    for (int slot = 0; slot < 10; ++slot) {
-        const auto idx = static_cast<std::size_t>(a.rules_first_row() + slot);
-        if (idx >= rows.size() || rows[idx].id.empty()) {
-            continue;
-        }
-        INFO("slot " << slot << " row " << idx);
-        click(a, {w.x + 20, w.y + 30 + 20 * slot + 10});
-        REQUIRE(a.window_name() == "rule_detail");
-        CHECK(a.rule_detail_row() == static_cast<int>(idx));
-        a.input().key({.key = ui::Key::escape});
-        a.frame(0);
-        REQUIRE(a.window_name() == "rules");
-    }
-}
-
-}  // namespace
-
-TEST_CASE("rule pages: the info button and key I open the box of their own row, also scrolled (owner bug)",
-          "[app][rules][ui]") {
+TEST_CASE("rule pages: the legend shows the rule of each visible row, also scrolled (owner bug)", "[app][rules][ui]") {
     for (const app::RuleMode mode : {app::RuleMode::fixes, app::RuleMode::tweaks}) {
+        CAPTURE(mode == app::RuleMode::fixes);
         Fixture fx;
         app::GameApp a(fx.resources(), fx.config(), app::Settings{});
         a.set_canvas({640, 480});
-        sim::RuleOptions options;
-        app::Extras extras;  // the tweaks page lists the remake extras too (#101)
-        const app::RulePage page(options, a.language(), false, mode, nullptr, &extras);
-        const std::vector<app::RuleRow> rows = page.rows();
         click(a, menu_item(mode == app::RuleMode::fixes ? 3 : 4));
         REQUIRE(a.window_name() == "rules");
-        check_rule_info_buttons(a, rows);
-        // Scrolled by 3 rows ('+').
-        a.input().key({.key = ui::Key::character, .ch = '+'});
-        a.frame(0);
-        if (rows.size() > 10) {
-            CHECK(a.rules_first_row() == 3);
+        const app::RuleWindow& w = *a.rule_window();
+        for (const bool scrolled : {false, true}) {
+            if (scrolled) {
+                key(a, '+');
+                CHECK(w.offset() > 0);
+            }
+            int seen = 0;
+            for (std::size_t i = 0; i < w.rows().size(); ++i) {
+                const app::RuleWindow::RowBoxes b = w.row_boxes(i);
+                if (w.rows()[i].id.empty() || b.heading.h < 13) {
+                    continue;  // a group heading or a rule not wholly in view
+                }
+                INFO("row " << i);
+                a.input().mouse_move(centre_of(a, b.heading));
+                a.frame(0);
+                CHECK(w.hovered() == static_cast<int>(i));
+                CHECK(w.legend()[0].starts_with(app::to_small_text(w.rows()[i].label)));
+                ++seen;
+            }
+            CHECK(seen >= 4);
         }
-        check_rule_info_buttons(a, rows);
-        // Key I: the info box of the marked row; N moves the mark to the next row with an info button.
-        a.input().key({.key = ui::Key::character, .ch = 'i'});
-        a.frame(0);
-        REQUIRE(a.window_name() == "rule_detail");
-        const int marked = a.rule_detail_row();
-        REQUIRE(marked >= 0);
-        CHECK_FALSE(rows[static_cast<std::size_t>(marked)].id.empty());
-        a.input().key({.key = ui::Key::escape});
-        a.frame(0);
-        a.input().key({.key = ui::Key::character, .ch = 'n'});
-        a.frame(0);
-        a.input().key({.key = ui::Key::character, .ch = 'i'});
-        a.frame(0);
-        REQUIRE(a.window_name() == "rule_detail");
-        int next = marked + 1;
-        while (static_cast<std::size_t>(next) < rows.size() &&
-               rows[static_cast<std::size_t>(next)].kind == app::RowKind::heading) {
-            ++next;
-        }
-        CHECK(a.rule_detail_row() == (static_cast<std::size_t>(next) < rows.size() ? next : marked));
     }
 }
-
 TEST_CASE("System menu: Mods opens the mod manager, the map editor only on the title", "[app][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
@@ -3928,22 +3968,22 @@ TEST_CASE("map wheel: zooms between full and half size, scroll mode and the Clas
     }
 }
 
-TEST_CASE("rule pages: the mouse wheel scrolls the list like the arrows", "[app][rules][wheel][ui]") {
+TEST_CASE("rule pages: the mouse wheel scrolls the list one row per notch", "[app][rules][wheel][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
-    sim::RuleOptions options;
-    const app::RulePage page(options, a.language(), false, app::RuleMode::fixes);
-    REQUIRE(page.rows().size() > 10);
     click(a, menu_item(3));
     REQUIRE(a.window_name() == "rules");
-    CHECK(a.rules_first_row() == 0);
-    a.wheel(0, -1, false, {200, 200});  // down: 3 rows, like the down arrow
-    CHECK(a.rules_first_row() == 3);
+    const app::RuleWindow& w = *a.rule_window();
+    REQUIRE(w.scrolls());
+    CHECK(w.offset() == 0);
+    a.wheel(0, -1, false, {200, 200});  // down: one row, like the down arrow
+    const std::int32_t one = w.offset();
+    CHECK(one > 0);
     a.wheel(0, 1, false, {200, 200});
-    CHECK(a.rules_first_row() == 0);
+    CHECK(w.offset() == 0);
     a.wheel(0, 1, false, {200, 200});  // already at the top
-    CHECK(a.rules_first_row() == 0);
+    CHECK(w.offset() == 0);
 }
 
 namespace {

@@ -774,9 +774,9 @@ void RulePage::set_all(bool on) {
             sim::set_option_number(*options_, info.id, sim::option_number(defaults, info));
         }
     }
-    if (extras_ != nullptr && !on) {  // "All off" on the tweaks page: the remake extras too
+    if (extras_ != nullptr) {  // "All off" / "All on" on the tweaks page: the remake extras too
         for (const std::string_view id : {kExtraAutoConnect, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
-            *extra_flag(*extras_, id) = false;
+            *extra_flag(*extras_, id) = on;
         }
     }
 }
@@ -791,6 +791,17 @@ void RulePage::fix_all() {
     }
 }
 
+void RulePage::all_on() {
+    if (mode_ == RuleMode::fixes) {
+        fix_all();
+        return;
+    }
+    finish_edit();
+    if (!read_only_) {
+        set_all(true);
+        OA4_LOG_INFO("app", "gameplay tweaks: all on");
+    }
+}
 void RulePage::clear_all() {
     finish_edit();
     if (!read_only_) {

@@ -107,6 +107,10 @@ void WindowHost::draw(ui::Desktop& desktop) {
     desktop.hover().clear(desktop.canvas());
     ui::Canvas& c = desktop.canvas();
     const ui::FmtFonts& fonts = desktop.resources().fonts;
+    if (w.draw_all) {
+        hits_ = w.draw_all({w.rect.x, w.rect.y});
+        return;
+    }
     if (w.layout) {
         const ui::FmtRenderer renderer(*w.layout, fonts);
         hits_ = renderer.draw(c, 0, w.rect.x, w.rect.y, desktop.window_defaults).hits;
@@ -147,6 +151,7 @@ void WindowHost::open(ui::Desktop& desktop, ModalWindow window) {
     }
     window_ = std::move(window);
     dragging_ = false;
+    hover_id_ = -1;
     draw(desktop);
     OA4_LOG_DEBUG("app", "window '{}' opened", window_->name);
 }
@@ -192,6 +197,13 @@ bool WindowHost::update(ui::Desktop& desktop) {
     }
     const std::array<const ui::HitTable*, 1> tables{&hits_};
     const ui::PollResult r = desktop.poll({.dx = window_->rect.x, .dy = window_->rect.y, .tables = tables});
+    if (const std::int32_t id = r.hover ? r.hover->id : 0; window_->on_hover && id != hover_id_) {
+        hover_id_ = id;
+        apply(desktop, window_->on_hover(id));
+        if (!window_) {
+            return false;
+        }
+    }
     if (r.enter && window_->on_enter && window_->on_enter()) {
         if (window_) {
             draw(desktop);
