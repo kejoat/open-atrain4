@@ -84,7 +84,9 @@ Only the save dialog calls it, always with `is_map` = 0 (the game cannot write m
 Stops CD music, shows the slot list, lets the player change the drive (event 1000) or pick slot 1…10 (events
 1001…1010, slot = event − 1001 in `DS:0x0FCC`). Then: `av_serialize` `55c5:0000` fills the work buffer, the set is
 written, and on success the slot is marked used (`DS:0x0E16 + 2·slot` = 1) and its list line redrawn; on error the
-dialog stays open. Music is restored afterwards. Overwriting an existing slot needs no confirmation in this routine.
+dialog stays open. Music is restored afterwards. Overwriting an existing slot needs no confirmation **(verified:
+DOSBox, #225: slot 1 saved at 10:32, saved again at 11:15 with one click and no question; the list then showed
+11:15)**.
 
 ### 2.5 Slot list `4917:0cf8(…, is_map)`
 
@@ -529,7 +531,7 @@ All items below are still open (2026-12-07 cleanup, #229); the save-overwrite qu
 - Meaning of the many "open" AV variables (most belong to M6/M7), of `DS:28D0…28D5`, and of the AT/AS/SB bytes
   marked open; the vehicle slot classes (30…49 = buses, 50…51 = monorails is a guess from the code).
 - Third byte of the AP/PB key and of the vehicle car positions (level?).
-- Whether the save dialog asks before overwriting (another routine may).
+- Closed 2026-12-08 (#225): the save dialog never asks before overwriting (section on saving above).
 - `DS:1B0A[36]` (not saved, divided on every load) and the AV byte 0 = 0 case for maps with a stale scenario number.
 
 ## Requested in-game checks (DOSBox)

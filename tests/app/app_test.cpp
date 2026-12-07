@@ -942,6 +942,14 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK(a.session()->state().hour <= hour_before);
     a.frame(0);
 
+    // #225 (verified in DOSBox): saving into an occupied slot overwrites it at once, without a question.
+    alt_key(a, 's');
+    click(a, menu_item(2, kMenuX800));
+    REQUIRE(a.list_open());
+    click(a, {ui::system_menu_slot_position(0, kMenuX800).x + 70, 80 + 30});
+    CHECK_FALSE(a.modal_open());
+    CHECK(a.list_rows(ui::system_menu::load_game)[0] != "PL\t1\t01 APR J 001\t00:00");
+
     // An empty slot shows a notice and keeps the list open.
     alt_key(a, 's');
     click(a, menu_item(1, kMenuX800));
