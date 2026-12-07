@@ -4448,8 +4448,8 @@ TEST_CASE("Symbolleiste: EIN swaps the left panels for MENUQK at once, its cells
     CHECK(fb.at({10, 300}) == kC3A);
     // Both sub-menus open (PROJEKT as the lower one), then Optionen > SYMBOLLEISTE EIN (270c:0000 case 0x3F2).
     a.press(app::code::trains);
-    a.press(app::code::project);
-    REQUIRE(has_window(a, "submenu_trains"));
+    a.press(app::code::project);  // Modern: closes BUSSE & ZÜGE (#206)
+    CHECK_FALSE(has_window(a, "submenu_trains"));
     REQUIRE(has_window(a, "submenu_project"));
     a.press(ui::system_menu::options);
     REQUIRE(a.window_name() == "options");
@@ -4504,6 +4504,7 @@ TEST_CASE("right click closes the sub-menu opened last (comfort option); the ori
         add_left_panel_pictures(fx);
         app::Settings s;
         s.extras.right_click_closes_menu = on;
+        s.extras.classic_canvas = true;  // two open sub-menus only exist in Classic (#206)
         app::GameApp a(fx.resources(), fx.config(), s);
         a.set_canvas({640, 480});
         REQUIRE(a.new_game(0));
@@ -4538,6 +4539,41 @@ TEST_CASE("right click closes the sub-menu opened last (comfort option); the ori
         click(a, {300, 150}, ui::Button::right);
         a.frame(0);
         CHECK(a.game_windows() == before);
+    }
+}
+
+TEST_CASE("Modern: opening a left sub-menu closes the other one; Classic keeps both open (#206)", "[app][ui][g1]") {
+    const std::array<std::pair<std::uint16_t, const char*>, 3> menus{{{app::code::trains, "submenu_trains"},
+                                                                      {app::code::build, "submenu_build"},
+                                                                      {app::code::project, "submenu_project"}}};
+    for (const bool classic : {false, true}) {
+        for (const auto& [first, first_name] : menus) {
+            for (const auto& [second, second_name] : menus) {
+                if (first == second) {
+                    continue;
+                }
+                INFO(first_name << " then " << second_name << (classic ? " (Classic)" : " (Modern)"));
+                Fixture fx;
+                add_left_panel_pictures(fx);
+                app::Settings s;
+                s.extras.classic_canvas = classic;
+                app::GameApp a(fx.resources(), fx.config(), s);
+                a.set_canvas({640, 480});
+                REQUIRE(a.new_game(0));
+                a.frame(0);
+                a.press(first);
+                REQUIRE(has_window(a, first_name));
+                a.press(second);
+                if (first != app::code::trains && second != app::code::trains) {
+                    // BAUEN and PROJEKT share the lower panel: the open window just switches its picture.
+                    CHECK(has_window(a, first_name));
+                    CHECK_FALSE(has_window(a, second_name));
+                    continue;
+                }
+                CHECK(has_window(a, second_name));
+                CHECK(has_window(a, first_name) == classic);
+            }
+        }
     }
 }
 

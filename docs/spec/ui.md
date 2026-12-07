@@ -1354,6 +1354,10 @@ rule for every window: a window that opens while the left button is down ignores
 `on_poll`) until the button is released or pressed again (`WindowManager`), so held-mode tools and held-report
 entries never see the click that opened them.
 
+**Remake, Modern only (#206)**: opening a sub-menu (BUSSE & ZÜGE, BAUEN, PROJEKT) closes the other open one first, so only
+one is open (`GameApp::open_registered`); tools and windows opened from inside a menu follow their own close rules. Classic
+keeps the original: the menus stay open side by side.
+
 ## 10. Right panel: vehicle number grid and vehicle info **[new 2026-12-05]** *(code)*
 
 At satellite stage ≥ 2 the lower right panel (`MENUSATB` / `MENUSATC`) holds the TRAIN / BUS choice (0xDC / 0xDD,

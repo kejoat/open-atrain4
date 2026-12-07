@@ -2631,6 +2631,14 @@ bool GameApp::open_registered(const WindowEntry& entry) {
     if (!desk_) {
         return false;
     }
+    if (entry.trigger == Trigger::left_panel && !settings_.extras.classic_canvas) {
+        // Remake (#206, Modern only): one left sub-menu at a time. The original leaves the other one open.
+        for (const std::string_view name : {"submenu_trains", "submenu_build", "submenu_project"}) {
+            if (name != entry.name) {
+                static_cast<void>(game_windows_.close_one(*window_ctx_, name));
+            }
+        }
+    }
     return game_windows_.open(*window_ctx_, entry);
 }
 
