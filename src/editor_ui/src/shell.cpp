@@ -1325,16 +1325,16 @@ DockMinimum EditorShell::dock_minimum() const {
     const auto width = [](const std::string& text) { return ImGui::CalcTextSize(text.c_str()).x; };
     const float chrome = 2.0F * st.WindowPadding.x + st.ScrollbarSize;
     // Tools panel: the longest tool row and the undo/redo toolbar with its count (text metrics, not a fixed width).
-    float tools = 0.0F;
+    float widest = 0.0F;
     for (const ToolInfo& info : tools()) {
-        tools = std::max(tools, width(std::format("{} ({})", t(info.name), info.key)));
+        widest = std::max(widest, width(std::format("{} ({})", t(info.name), info.key)));
     }
     const float bar = width(t(Str::edit_undo)) + width(t(Str::edit_redo)) + 4.0F * st.FramePadding.x + st.ItemSpacing.x;
     // Bottom panels: a header line, the toolbar rows and a few finding rows.
     const float row = ImGui::GetFrameHeightWithSpacing();
     // Findings read about 48 characters per row before they wrap into the next line of the panel.
     const float right = 48.0F * width("n");
-    return {.left = std::max(kDockLeftPoints * k, std::max(tools, bar) + chrome),
+    return {.left = std::max(kDockLeftPoints * k, std::max(widest, bar) + chrome),
             .right = std::max(kDockRightPoints * k, right + chrome),
             .bottom = std::max(kDockBottomPoints * k, 7.0F * row + 2.0F * st.WindowPadding.y)};
 }
