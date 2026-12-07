@@ -1,8 +1,10 @@
 // Spieltakt, window 10: GESCHWINDIGKEIT with the slider LANGSAM ... SCHNELL (ui.md 17). The records draw the frame,
 // the two arrow buttons and the labels; the slider is drawn by code like in the original: 41 cells of 3 x 17 pixels
 // 4 apart between the arrows, tick marks below, the chosen cell black. Cell c sets the speed 2 c (main-loop.md "Game
-// speed"; the grid events are 0x100 + c).
+// speed"; the grid events are 0x100 + c). Modern (#216): a click between two cells takes the nearer one and a held
+// left button drags the value (sysui::DotSlider / SliderDrag, shared with the Optionen volumes).
 #include <algorithm>
+#include <optional>
 
 #include "factories.hpp"
 #include "oa4/app/windows/system_services.hpp"
@@ -27,19 +29,8 @@ constexpr std::uint8_t kCellFill = 0x0B;
 constexpr std::uint8_t kKnob = 0xBB;
 constexpr std::uint8_t kKnobStopped = 0xCC;  // the capture at speed 0 shows the chosen cell in 0xCC (hypothesis)
 
-ui::HitEntry slider_grid() {
-    ui::HitEntry g;
-    g.kind = ui::kHitGridMin;
-    g.columns = kCells;
-    g.cell_w = kCellW;
-    g.gap_x = kCellPitch - kCellW;
-    g.rows = 1;
-    g.cell_h = kCellH;
-    g.gap_y = 0;
-    g.x0 = kCellX;
-    g.y0 = kCellY;
-    return g;
-}
+constexpr sysui::DotSlider kSlider{
+    .x = kCellX, .y = kCellY, .cells = kCells, .cell_w = kCellW, .pitch = kCellPitch, .cell_h = kCellH};
 
 class SpeedWindow final : public GameWindow {
 public:
@@ -53,7 +44,8 @@ public:
         sys_->cover_system_menu();
         set_hit_offset(at_);
         draw_fmt(ctx, kSpeedWindow, at_);
-        add_hit_table({slider_grid(), ui::HitEntry{}});
+        modern_ = !sys_->settings().extras.classic_canvas;
+        add_hit_table({kSlider.grid(ui::kHitGridMin, modern_), ui::HitEntry{}});
         draw_slider(ctx);
         return Step::keep;
     }
@@ -64,6 +56,9 @@ public:
             speed += code == kFaster ? 2 : -2;
         } else if (code >= kCellFirst && code < kCellFirst + kCells) {
             speed = 2 * (code - kCellFirst);
+            if (modern_) {
+                drag_.start(0);  // on_poll follows the held button
+            }
         } else {
             return Step::keep;
         }
@@ -80,6 +75,16 @@ public:
         }
         set_speed(ctx, sys_->settings().speed + 2 * notches);  // the app clamps to 0..80
         return Step::keep;
+    }
+
+    // Modern (#216): while the button stays down after a press on the slider, the speed follows the mouse's column.
+    void on_poll(WindowContext& ctx) override {
+        if (const std::optional<int> cell = drag_.follow(ctx.desktop().input(), kSlider, at_.x)) {
+            if (2 * *cell != sys_->settings().speed) {
+                OA4_LOG_TRACE("app", "speed window: drag to cell {}", *cell);
+                set_speed(ctx, 2 * *cell);
+            }
+        }
     }
 
 private:
@@ -114,6 +119,8 @@ private:
 
     SystemServices* sys_ = nullptr;
     render::Point at_{};
+    bool modern_ = false;  // not the Classic canvas: the nearest-cell grid and the drag (#216)
+    sysui::SliderDrag drag_;
 };
 
 }  // namespace

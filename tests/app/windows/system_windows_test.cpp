@@ -2,12 +2,14 @@
 // window on synthetic A4.FMT data, driven through the window manager like the game does. The programmed pause (window
 // 11 and banner 15) runs in app_test.cpp, which has a running game.
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "../../../src/app/src/windows/system_widgets.hpp"
 #include "../../ui/ui_test_support.hpp"
 #include "oa4/app/windows/bmp_export.hpp"
 #include "oa4/app/windows/options_layout.hpp"
@@ -224,6 +226,115 @@ TEST_CASE("speed window: cells set 2 c, arrows step one cell, both clamp", "[app
     r.ctx.click({400, 300}, ui::Button::right);
     CHECK(r.wm.empty());
     CHECK(r.ctx.fb.at({240, 100}) == 0x33);  // background restored
+}
+
+namespace {
+
+// Press, move with the button held, release (one window poll after each step).
+void press_at(Rig& r, render::Point p) {
+    r.ctx.desk->input().mouse_move(p);
+    r.ctx.desk->input().mouse_button(ui::Button::left, true);
+    r.wm.update(r.ctx);
+}
+void move_to(Rig& r, render::Point p) {
+    r.ctx.desk->input().mouse_move(p);
+    r.wm.update(r.ctx);
+}
+void release(Rig& r) {
+    r.ctx.desk->input().mouse_button(ui::Button::left, false);
+    r.wm.update(r.ctx);
+}
+
+}  // namespace
+
+TEST_CASE("dot slider: the nearest cell of a column, the grid in both modes (#216)", "[app][windows][system][216]") {
+    const app::sysui::DotSlider s{.x = 38, .y = 28, .cells = 41, .cell_w = 3, .pitch = 4, .cell_h = 17};
+    CHECK(s.cell_at(0) == 0);
+    CHECK(s.cell_at(38) == 0);
+    CHECK(s.cell_at(40) == 0);
+    CHECK(s.cell_at(41) == 1);  // the 1-px gap goes to the right cell
+    CHECK(s.cell_at(42) == 1);
+    CHECK(s.cell_at(38 + 4 * 40 + 2) == 40);
+    CHECK(s.cell_at(1000) == 40);
+    const std::vector<ui::HitTable> grids{{s.grid(ui::kHitGridMin, false), ui::HitEntry{}},
+                                          {s.grid(ui::kHitGridMin, true), ui::HitEntry{}}};
+    for (std::int32_t x = 30; x < 210; ++x) {
+        INFO("x " << x);
+        const std::array<const ui::HitTable*, 1> original{&grids[0]};
+        const std::array<const ui::HitTable*, 1> nearest{&grids[1]};
+        const auto o = ui::hit_test(original, {x, 30}, {});
+        const auto n = ui::hit_test(nearest, {x, 30}, {});
+        if (o) {
+            CHECK(o->id == 0x100 + s.cell_at(x));  // a cell keeps its id
+        }
+        CHECK(n.has_value() == (x >= 37 && x <= 38 + 4 * 40 + 2));
+        if (n) {
+            CHECK(n->id == 0x100 + s.cell_at(x));  // the grid and the drag agree
+        }
+    }
+}
+
+TEST_CASE("speed window: Modern takes the nearest cell of a gap and drags while the button is held (#216)",
+          "[app][windows][system][216]") {
+    Rig r;
+    REQUIRE(r.ctx.open("speed"));
+    const auto cell = [](int c) { return render::Point{240 + 38 + 4 * c + 1, 100 + 36}; };
+    r.ctx.click({240 + 38 + 4 * 5 + 3, 100 + 36});  // the gap between cells 5 and 6
+    CHECK(r.ctx.services.settings_.speed == 12);
+    r.ctx.click({240 + 37, 100 + 36});  // just left of cell 0
+    CHECK(r.ctx.services.settings_.speed == 0);
+    // Held: the value follows the column, also off the slider, until the release.
+    press_at(r, cell(10));
+    CHECK(r.ctx.services.settings_.speed == 20);
+    move_to(r, cell(30));
+    CHECK(r.ctx.services.settings_.speed == 60);
+    CHECK(r.ctx.fb.at(cell(30)) == 0xBB);
+    CHECK(r.ctx.fb.at(cell(10)) == 0x0B);
+    move_to(r, {630, 20});  // far right, above the window
+    CHECK(r.ctx.services.settings_.speed == 80);
+    move_to(r, {5, 300});
+    CHECK(r.ctx.services.settings_.speed == 0);
+    move_to(r, cell(12));
+    release(r);
+    CHECK(r.ctx.services.settings_.speed == 24);
+    move_to(r, cell(33));  // released: no more drag
+    CHECK(r.ctx.services.settings_.speed == 24);
+    CHECK(r.wm.size() == 1);
+}
+
+TEST_CASE("speed window: Classic keeps the original's slider, a gap misses and holding does not drag (#216)",
+          "[app][windows][system][216]") {
+    Rig r;
+    r.ctx.services.settings_.extras.classic_canvas = true;
+    REQUIRE(r.ctx.open("speed"));
+    const auto cell = [](int c) { return render::Point{240 + 38 + 4 * c + 1, 100 + 36}; };
+    r.ctx.click({240 + 38 + 4 * 5 + 3, 100 + 36});  // a gap
+    CHECK(r.ctx.services.settings_.speed == 40);
+    press_at(r, cell(10));
+    CHECK(r.ctx.services.settings_.speed == 20);
+    move_to(r, cell(30));
+    CHECK(r.ctx.services.settings_.speed == 20);
+    release(r);
+}
+
+TEST_CASE("options window: the volume sliders take the nearest cell of a gap and drag (#216)",
+          "[app][windows][system][216]") {
+    Rig r(kOptScreen);
+    REQUIRE(r.ctx.open("options"));
+    const render::Point o = kOpt;
+    app::Settings& s = r.ctx.services.settings_;
+    const std::int32_t music = o.y + app::kOptionsVolumeY + 15 + 8;
+    r.ctx.click({o.x + 35 + 4 * 10 + 3, music});  // the gap between cells 10 and 11
+    CHECK(s.music_volume == 22);
+    press_at(r, {o.x + 35 + 4 * 20 + 1, music});
+    CHECK(s.music_volume == 40);
+    move_to(r, {o.x + 35 + 4 * 30 + 1, music + 60});  // below the slider, still held
+    CHECK(s.music_volume == 60);
+    move_to(r, {o.x + 400, music});
+    CHECK(s.music_volume == 100);
+    release(r);
+    move_to(r, {o.x + 35 + 1, music});
+    CHECK(s.music_volume == 100);
 }
 
 TEST_CASE("options window: centred, the original's buttons keep their ids at their new places, chosen = green",

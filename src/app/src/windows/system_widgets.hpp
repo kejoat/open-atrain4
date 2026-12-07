@@ -1,7 +1,9 @@
 #pragma once
 // Drawing helpers shared by the System-menu windows (G10): the look of a chosen button, redrawing an A4.FMT window in
 // place and the extra pieces the original draws by code (ui.md 17). Private to src/app/src/windows.
+#include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -10,6 +12,7 @@
 #include "oa4/ui/canvas.hpp"
 #include "oa4/ui/desktop.hpp"
 #include "oa4/ui/fmt_window.hpp"
+#include "oa4/ui/input.hpp"
 
 namespace oa4::app::sysui {
 
@@ -89,5 +92,72 @@ inline void paint_chosen(ui::Canvas& canvas, const ui::FmtFonts& fonts, const fo
         }
     }
 }
+
+// A dotted slider like Spieltakt's (window 10) and the Optionen volumes (ui.md 17): `cells` cells of cell_w x cell_h,
+// `pitch` apart, the first at (x, y) in the coordinates of the window's hit offset.
+struct DotSlider {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    int cells = 0;
+    std::int32_t cell_w = 3;
+    std::int32_t pitch = 4;
+    std::int32_t cell_h = 17;
+
+    // Left edge of cell 0's catch area in Modern: the gap pixels belong to the nearest cell, a tie (the 1-px gap) to
+    // the right one.
+    [[nodiscard]] constexpr std::int32_t catch_x() const noexcept { return x - (pitch - cell_w + 1) / 2; }
+
+    // The hit grid (ids kind + 246 + cell). The original's: the cells alone, a click in a gap misses. `nearest`
+    // (Modern, #216): every column from catch_x() on belongs to a cell, so a click between two dots selects the nearer
+    // one.
+    [[nodiscard]] ui::HitEntry grid(std::int32_t kind, bool nearest) const noexcept {
+        ui::HitEntry g;
+        g.kind = kind;
+        g.columns = cells;
+        g.cell_w = nearest ? pitch : cell_w;
+        g.gap_x = nearest ? 0 : pitch - cell_w;
+        g.rows = 1;
+        g.cell_h = cell_h;
+        g.gap_y = 0;
+        g.x0 = nearest ? catch_x() : x;
+        g.y0 = y;
+        return g;
+    }
+
+    // The cell nearest to column `px` (same coordinates as x), clamped to the first / last cell; the same cells the
+    // nearest grid reports.
+    [[nodiscard]] constexpr int cell_at(std::int32_t px) const noexcept {
+        if (cells <= 0 || px <= catch_x()) {
+            return 0;
+        }
+        return std::min(cells - 1, static_cast<int>((px - catch_x()) / pitch));
+    }
+};
+
+// Modern (#216): a press on a slider cell starts a drag, and while the left button stays down the value follows the
+// mouse's column (also above, below or beside the slider) until the release.
+class SliderDrag {
+public:
+    // `which`: the slider (a window with several), >= 0.
+    void start(int which) noexcept { which_ = which; }
+    void stop() noexcept { which_ = -1; }
+    [[nodiscard]] int active() const noexcept { return which_; }
+    // The cell of `slider` under the mouse while the drag runs (`origin_x`: canvas x of the slider's coordinates);
+    // nullopt when no drag runs or the button is up (the drag then ends).
+    [[nodiscard]] std::optional<int> follow(const ui::InputRouter& in, const DotSlider& slider,
+                                            std::int32_t origin_x) noexcept {
+        if (which_ < 0) {
+            return std::nullopt;
+        }
+        if (!in.left_down()) {
+            which_ = -1;
+            return std::nullopt;
+        }
+        return slider.cell_at(in.position().x - origin_x);
+    }
+
+private:
+    int which_ = -1;
+};
 
 }  // namespace oa4::app::sysui

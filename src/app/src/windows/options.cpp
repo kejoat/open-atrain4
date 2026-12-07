@@ -378,9 +378,9 @@ constexpr std::uint16_t kMenuItem = 0xA3;
 // The volumes (issue #97; Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands them to
 // the sound board and saves), outside Classic only: right below the MUSIK choices and as wide as the MUSIK block, each
 // a heading bar like the others and a slider like Spieltakt's (window 10, ui.md 17): a - and a + arrow, between them 51
-// cells of 3 x 17 rows, 4 apart, cell c = volume 2 c, the chosen one black (0xCC at 0 = off), ticks below. A click or a
-// drag sets a cell, the arrows step one cell, the wheel over a slider one cell per notch; the keys - / + (music) and
-// , / . (effects) step 10.
+// cells of 3 x 17 rows, 4 apart, cell c = volume 2 c, the chosen one black (0xCC at 0 = off), ticks below. A click (in
+// a gap: the nearer cell) or a drag sets a cell (sysui::DotSlider / SliderDrag like Spieltakt's, #216), the arrows step
+// one cell; the keys - / + (music) and , / . (effects) step 10.
 constexpr std::int32_t kVolumeX = kLeftX;
 constexpr int kCells = 51;
 constexpr std::int32_t kCellX = kVolumeX + kArrowW + 3;
@@ -397,6 +397,10 @@ constexpr std::int32_t kMusicGrid = 10;
 constexpr std::int32_t kEffectsGrid = kMusicGrid + kCells;
 constexpr std::uint16_t kMusicCells = kMusicGrid + 246;
 constexpr std::uint16_t kEffectsCells = kEffectsGrid + 246;
+// A volume slider whose cells start at content row `y` (window relative; the drag needs only the columns).
+constexpr sysui::DotSlider volume_slider(std::int32_t y) noexcept {
+    return {.x = kCellX, .y = y, .cells = kCells, .cell_w = kCellW, .pitch = kCellPitch, .cell_h = kCellH};
+}
 constexpr std::int32_t kContentHeight = kOptionsContentHeight;
 // The window outside Classic *(#147, #158)*: centred on the screen, the whole content when settings_page_room() has
 // room for it (canvases of 637 rows or more); else as tall as that room with the scroll column (the look of the list
@@ -545,7 +549,7 @@ public:
                 } else if (code >= kMusicCells && code < kEffectsCells + kCells) {
                     // A slider cell: sets the volume and starts a drag (on_poll follows the held button).
                     const bool music = code < kEffectsCells;
-                    dragging_ = music ? 0 : 1;
+                    drag_.start(music ? 0 : 1);
                     if (!set_volume(s, music, kCellStep * (code - (music ? kMusicCells : kEffectsCells)))) {
                         return Step::keep;
                     }
@@ -571,17 +575,11 @@ public:
             }
             read_keys(ctx);
         }
-        if (dragging_ < 0) {
-            return;
-        }
-        const ui::InputRouter& in = ctx.desktop().input();
-        if (!in.left_down()) {
-            dragging_ = -1;
-            return;
-        }
-        const int cell = std::clamp((in.position().x - at_.x - kCellX) / kCellPitch, 0, kCells - 1);
-        if (set_volume(sys_->settings(), dragging_ == 0, kCellStep * cell)) {
-            changed(ctx);
+        const int which = drag_.active();
+        if (const std::optional<int> cell = drag_.follow(ctx.desktop().input(), volume_slider(0), at_.x)) {
+            if (set_volume(sys_->settings(), which == 0, kCellStep * *cell)) {
+                changed(ctx);
+            }
         }
     }
     // The wheel over the window, volume sliders included, scrolls the whole content one stop per notch (in Classic and
@@ -1108,16 +1106,7 @@ private:
             if (gy < first || gy + kCellH - 1 > last) {
                 continue;
             }
-            ui::HitEntry g;
-            g.kind = k == 0 ? kMusicGrid : kEffectsGrid;
-            g.columns = kCells;
-            g.cell_w = kCellW;
-            g.gap_x = kCellPitch - kCellW;
-            g.rows = 1;
-            g.cell_h = kCellH;
-            g.x0 = kCellX;
-            g.y0 = gy;
-            hits.push_back(g);
+            hits.push_back(volume_slider(gy).grid(k == 0 ? kMusicGrid : kEffectsGrid, true));
         }
         hits.push_back(ui::HitEntry{});
         if (scrolls_) {
@@ -1252,7 +1241,7 @@ private:
     render::Framebuffer8 content_;     // the whole content, drawn off screen
     std::unique_ptr<formats::A4Fmt> layout_;
     std::vector<std::size_t> chosen_;
-    int dragging_ = -1;  // the slider being dragged (0 music, 1 effects), -1 none
+    sysui::SliderDrag drag_;  // the slider being dragged: 0 music, 1 effects
     // Graphics (#180).
     bool confirm_ = false;                  // BEHALTEN? is shown (it alone takes clicks)
     std::uint64_t generation_ = 0;          // SystemServices::display_generation() when last drawn

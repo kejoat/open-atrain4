@@ -2528,8 +2528,8 @@ heading bar `D` with the centred caption MUSIK-LAUTSTÄRKE / EFFEKTE (MUSIC VOLU
 Spieltakt's: a `-` arrow `B` (x 8, 24 x 17), 51 cells of 3 x 17 at x 35 + 4 c (y 168 / 216; grey 0x0B, the chosen one
 black 0xBB, **0xCC at volume 0** = off, like Spieltakt's stopped cell), ticks below at rows + 19 .. + 20 (+ 21 for every
 fifth cell) and a `+` arrow (x 240). Cell c sets volume 2 c (`Settings::music_volume` / `effects_volume` 0..100; 18.3);
-the cells are grids (kinds 10 and 61, ids 0x100 + c and 0x133 + c) reported also while the button is held, so a drag
-sets them; the arrows (ids 1015 / 1016 music - / +, 1017 / 1018 effects) step one cell; the **mouse wheel** over a slider does not change the volume but scrolls the page like anywhere
+the cells are grids (kinds 10 and 61, ids 0x100 + c and 0x133 + c) whose gaps belong to the nearer cell, and a press
+starts a drag that follows the mouse's column until the release (like Spieltakt in Modern, #216); the arrows (ids 1015 / 1016 music - / +, 1017 / 1018 effects) step one cell; the **mouse wheel** over a slider does not change the volume but scrolls the page like anywhere
 else (issue #182); the keys `-` / `+` (music) and `,` / `.` (effects) 10. The **right column** (x 272, 128 wide, the
 original's sections 48 apart, buttons 63 + 64 wide 18 rows below the bar) next to them: ZEITANZEIGE (y 9; its two
 buttons narrowed from 127 / 128 to 63 / 64, 24 ST. left), RASTER (57), SYMBOLLEISTE (105), TAG/NACHT (153) and
@@ -2610,6 +2610,12 @@ x 38 + 4 c, y 28** (grey 0x0B on the light interior), grid ids 0x100 + c (kind 1
 gaps), speed = 2 c; the chosen cell is black (0xBB; **0xCC at speed 0** in the capture: hypothesis for the rule);
 below each cell a tick at x 39 + 4 c, rows 47-48, row 49 as well for every fifth cell; the chosen cell's tick is drawn
 in the knob colour. The arrows step by one cell (hypothesis: the spec only has the slider event).
+**Remake, Modern only** *(issue #216)*: a click in a gap between two cells (or just left of the first) selects the
+nearer cell (the 1-px gap is a tie and goes to the right one), and while the left button stays down after a press on
+the slider the speed follows the mouse's column, also above, below or beside the slider, until the release. The same
+helper (`sysui::DotSlider` for the nearest-cell grid and column, `sysui::SliderDrag` for the drag; `windows/
+system_widgets.hpp`) runs the Optionen volume sliders. Classic keeps the original's grid (a gap misses, no drag). The
+remake's own windows with a knob slider (`WindowSlider`, `app_window.cpp`) already jump to the nearest value and drag.
 
 **Pause Prog. (11)** *(verified for the pixels: capture `system/08`)*: records 1000 AUS, 1001 EIN, 1002 left, 1003
 right, 1004 up, 1005 down (the cross of four `C` buttons), `T/M/J` label. Code draws the date field at (24, 92)
