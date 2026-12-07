@@ -220,6 +220,8 @@ TEST_CASE("deposit interest is 0.1 % of the lowest cash, truncated toward zero",
     s.min_cash = -5001;  // overdraft: -5001 / 1000 = -5
     economy::deposit_interest(s, ev);
     CHECK(s.cash == 20'007);
+    CHECK(s.interest_income == 7);  // Classic: booked as negative income (Modern no_bankruptcy: expense, #166)
+    CHECK(s.expense_loan_interest == 0);
 
     s.cash = INT32_MAX;
     s.min_cash = 5000;

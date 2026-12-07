@@ -520,10 +520,13 @@ constexpr std::array kDetails{
     Detail{"tweak.no_bankruptcy",
            "ORIGINAL: Fällt die Kasse auf 0 DM oder darunter, ist das Spiel zur nächsten vollen Stunde verloren.\n"
            "ÄNDERUNG: Die Kasse darf ins Minus gehen (bis -10 Mrd. DM). Käufe und Bauten, die Sie nicht bezahlen "
-           "können, lehnt das Spiel weiter ab; die Warnung bei wenig Geld bleibt.",
+           "können, lehnt das Spiel weiter ab; die Warnung bei wenig Geld bleibt. Bei negativem Kontostand werden am "
+           "24. Überziehungszinsen statt Guthabenzinsen fällig (0,1 % des niedrigsten Stands), gebucht als "
+           "Zinsaufwand.",
            "ORIGINAL: When the cash drops to 0 DM or below, the game is lost at the next full hour.\n"
            "TWEAK: The cash may go negative (down to -10 bn DM). Purchases and building you cannot pay are still "
-           "refused; the low-cash warning stays."},
+           "refused; the low-cash warning stays. With a negative balance, day 24 charges overdraft interest instead of "
+           "paying deposit interest (0.1 % of the lowest balance), booked as an interest expense."},
     Detail{"tweak.no_takeover",
            "ORIGINAL: Hält der fremde Investor mehr als die Hälfte der A-IV-Aktien, wird die Firma übernommen und "
            "das Spiel ist verloren.\n"

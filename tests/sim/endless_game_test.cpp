@@ -77,6 +77,31 @@ TEST_CASE("tweak.no_bankruptcy: cash <= 0 keeps the game running, cash stays neg
     CHECK(t.cash == -1'000'000'000);
 }
 
+TEST_CASE("tweak.no_bankruptcy: negative cash pays overdraft interest, booked as interest expense (#166)",
+          "[sim][rules][endless]") {
+    const RuleOptions r = tweak(&TweakOptions::no_bankruptcy);
+    Events ev;
+    GameState s;
+    economy::apply_rule_limits(s, r);
+    s.cash = -282'128;
+    s.min_cash = -282'128;
+    s.interest_income = 40;
+    s.expense_loan_interest = 1'000;
+    economy::deposit_interest(s, ev, r);  // rate x |cash|: -282128 / 1000 = -282 (truncated toward zero)
+    CHECK(s.cash == -282'410);
+    CHECK(s.expense_loan_interest == 1'282);  // an expense, not negative income
+    CHECK(s.interest_income == 40);
+    CHECK(s.min_cash == 0);
+    REQUIRE(ev.size() == 1);
+    CHECK(ev[0].kind == EventKind::interest_paid);
+    CHECK(ev[0].a == -282);
+
+    s.min_cash = 125'000;  // positive balance: ordinary deposit interest income
+    economy::deposit_interest(s, ev, r);
+    CHECK(s.interest_income == 165);
+    CHECK(s.expense_loan_interest == 1'282);
+}
+
 TEST_CASE("tweak.no_bankruptcy: shares are not bought with a negative balance", "[sim][rules][endless]") {
     for (const bool on : {false, true}) {
         CityFixture f;

@@ -172,7 +172,8 @@ const std::array kCatalogue{
               "adds saturate"),
     OA4_TWEAK(no_bankruptcy, "tweak.no_bankruptcy", "economy.md 11",
               "cash <= 0 no longer loses the game: cash may stay negative down to economy.cash.min (-10 bn DM); the "
-              "bank and the affordability tests still refuse; money adds saturate"),
+              "bank and the affordability tests still refuse; on day 24 negative cash costs overdraft interest (lowest "
+              "cash / economy.interest.divisor), booked as interest expense; money adds saturate"),
     OA4_TWEAK(no_takeover, "tweak.no_takeover", "economy.md 11; city-and-market.md 4.5, 7",
               "an outside majority of A-IV shares shows the takeover warning instead of news 0x17 and no longer "
               "loses the game; money adds saturate"),

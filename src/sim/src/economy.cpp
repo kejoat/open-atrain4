@@ -331,7 +331,14 @@ void deposit_interest(GameState& s, Events& events, const RuleOptions& rules) {
                                                 clamp_i32(s.min_cash / rules.params.interest_divisor), {s.min_cash}, s);
     OA4_LOG_DEBUG("sim", "deposit interest: min_cash={} interest={} cash={}", s.min_cash, interest, s.cash);
     s.cash = cash_plain(s, interest, rules.fix.saturating_cash);
-    s.interest_income = money_add(s, s.interest_income, interest);
+    if (interest < 0 && rules.tweak.no_bankruptcy) {
+        // Overdraft interest (#166): only reachable with negative cash; booked as an interest expense (0x137C) so
+        // the report shows it under the expenses instead of as negative income. Classic never gets here.
+        OA4_LOG_DEBUG("sim", "overdraft interest: {} booked as interest expense", -static_cast<std::int64_t>(interest));
+        s.expense_loan_interest = money_add(s, s.expense_loan_interest, -static_cast<std::int64_t>(interest));
+    } else {
+        s.interest_income = money_add(s, s.interest_income, interest);
+    }
     s.min_cash = 0;
     hooks::post(events, rules, {EventKind::interest_paid, interest, 0});
 }

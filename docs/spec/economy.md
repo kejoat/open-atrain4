@@ -354,6 +354,12 @@ interest = `0x117C` / 1000 (0.1 % of the **lowest cash seen at 0:00 since the la
 `0x15E8` += interest (no clamping); `0x117C` = 0. The window covers the 0:00 recomputes from day 25 of the previous
 month to day 24. Matches the manual's 0.1 %/month *(manual)*.
 
+A negative lowest cash gives a negative interest (a charge, truncated toward zero). In the original this cannot
+last (cash ≤ 0 ends the game, section 11); it would be booked as negative income in `0x15E8`. **Remake, Modern with
+`tweak.no_bankruptcy`** *(remake rule, #166)*: the charge is kept as **overdraft interest** (0.1 % of the lowest
+negative cash per month, so endless play does not run up a free overdraft) and booked as an interest expense in
+`0x137C` (report: expenses, interest row) instead of reducing the interest income. Classic is unchanged.
+
 ### 9.6 Dividends (1 July, 10:00) *(verified: oracle 300/300)*
 
 For each company i with held[i] > 0 (field2 = last Saturday's price `+2`): rate r = clamp(((price − field2) mod 65536) / 20 + 18, 8, 28) (unsigned 16-bit
@@ -433,7 +439,7 @@ No other money-based loss exists; negative cash is impossible to keep for more t
 | Option | End condition it removes | What still happens |
 |---|---|---|
 | `tweak.no_win` | step 1 (cash ≥ `economy.win_cash`) | the cash milestones (1 … 17 bn DM) and their messages |
-| `tweak.no_bankruptcy` | cash ≤ 0 in step 2 | cash stays negative down to `economy.cash.min` (−10 bn DM); affordability check (section 2), bank refusals and the low-cash warning 0x35 keep working; the share purchase compares cash signed (the original's unsigned compare would let a negative balance buy) |
+| `tweak.no_bankruptcy` | cash ≤ 0 in step 2 | cash stays negative down to `economy.cash.min` (−10 bn DM); affordability check (section 2), bank refusals and the low-cash warning 0x35 keep working; the share purchase compares cash signed (the original's unsigned compare would let a negative balance buy); on day 24 a negative lowest cash costs **overdraft interest** (0.1 %, section 9.5), booked as interest expense |
 | `tweak.no_takeover` | the takeover's game-over bit | the weekly check ([`city-and-market.md`](city-and-market.md) 4.5) raises the takeover warning instead of news 0x17; news 0x17 from elsewhere (a mod) sets no bit |
 | `tweak.no_year_limit` | the year-999 rollover | at the turn of year 999 the year stays 999 (no wrap to 1, no bit); months, seasons, the fiscal year and taxes go on. Loan due dates are `year << 16 \| month << 8 \| day` compares, so every due date after 999 moves one year closer at each frozen turn of the year (a loan keeps its term); the June news 0x28 after news 0x27 likewise. The 3-digit clock never shows more than 999 |
 
