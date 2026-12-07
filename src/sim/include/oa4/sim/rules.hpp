@@ -118,6 +118,12 @@ struct TweakOptions {
     bool player_portals = false;
     std::int32_t portal_base_fee = 500'000;   // units (5 million DM)
     std::int32_t portal_class_fee = 250'000;  // units per size class 0..4 (2.5 million DM)
+    // Modern only (#190, transport.md 3.8.5f): the land tool's purchase adds a surcharge to a cell that holds a field
+    // (0xB3) or a town house (0xBC / 0xBD); the original prices a cell by its district only. Counts only together with
+    // RuleOptions::modern_construction.
+    bool land_content_surcharge = false;
+    std::int32_t land_field_surcharge = 25;  // percent of the cell's price
+    std::int32_t land_house_surcharge = 50;  // percent of the cell's price
 
     bool operator==(const TweakOptions&) const = default;
 };

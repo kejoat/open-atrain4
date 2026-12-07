@@ -562,7 +562,11 @@ skip the office-hours and day-type refusals (9.1); *no tax* → skip the June-1 
 extra booking at day 1; *start capital* → the new game's cash (12, once at the start); *higher loan limit* → the 7/10
 factor (9.2); *no win / no bankruptcy / no takeover / no year limit* → the end conditions of `check_game_end` and the
 year rollover (11); *higher cash cap* → the clamp of the saturating add (2, 11); *64-bit cash* → the width of cash and
-the values that hold it, the clamp and the save sidecar (11, [`formats/saves.md`](formats/saves.md) 14).
+the values that hold it, the clamp and the save sidecar (11, [`formats/saves.md`](formats/saves.md) 14); *land
+content surcharge* (#190, Modern only) → the land tool's per-cell price ([`transport.md`](transport.md) 3.8.5f): the
+original prices a cell by its district alone (land class and block development, `2142:0b6c`), so an empty lot, a
+field and a town house in one district cost the same *(verified headless, Berlin: 7,500 DM each)*; with the switch a
+field costs `tweak.land_content_surcharge.field.percent` (25) and a town house `.house.percent` (50) more.
 In vanilla mode all of them are off. Their ids (`tweak.*`) and the `fix.*` option of each quirk in section 14 are
 listed in [`../modding/rules.md`](../modding/rules.md).
 

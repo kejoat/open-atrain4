@@ -102,20 +102,24 @@ constexpr std::array kLabels{
     Label{"tweak.player_portals", "Eigene Kartenportale", "Own map-edge portals"},
     Label{"tweak.player_portals.amount", "Grundgebühr", "Base fee"},
     Label{"tweak.player_portals.class.amount", "Je Stadtgrößenstufe", "Per city size class"},
+    Label{"tweak.land_content_surcharge", "Aufpreis bebautes Land", "Surcharge on used land"},
+    Label{"tweak.land_content_surcharge.field.percent", "Feld, Prozent", "Field, percent"},
+    Label{"tweak.land_content_surcharge.house.percent", "Haus, Prozent", "House, percent"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
 struct TweakGroup {
     std::string_view de;
     std::string_view en;
-    std::array<std::string_view, 7> ids;
+    std::array<std::string_view, 8> ids;
 };
 
 // Only the page's grouping and order (#179): the rule keys, saves, the rule hash and replays do not depend on it.
 constexpr std::array kTweakGroups{
     TweakGroup{"Wirtschaft",
                "Economy",
-               {"tweak.bank_always_open", "tweak.higher_cash_cap", "tweak.cash_64bit", "tweak.full_share_volume"}},
+               {"tweak.bank_always_open", "tweak.higher_cash_cap", "tweak.cash_64bit", "tweak.full_share_volume",
+                "tweak.land_content_surcharge"}},
     TweakGroup{"Bau",
                "Construction",
                {kExtraAutoConnect, kExtraStationRails, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
@@ -622,6 +626,19 @@ constexpr std::array kDetails{
            "durch ein Portal.",
            "Surcharge per city size class 0 to 4 (default 2.5 million DM): a big city sends more passengers "
            "through a portal."},
+    Detail{"tweak.land_content_surcharge",
+           "ORIGINAL: Ein Grundstück kostet je nach Stadtviertel gleich viel, ob leer, mit Feld oder mit "
+           "Stadthaus.\n"
+           "ÄNDERUNG (nur Modern): Ein Feld oder ein Stadthaus auf dem Grundstück kostet einen Aufpreis "
+           "(Standard 25 % und 50 %).",
+           "ORIGINAL: A lot costs the same within a district, empty, with a field or with a town house.\n"
+           "TWEAK (Modern only): A field or a town house on the lot costs a surcharge (default 25 % and 50 %)."},
+    Detail{"tweak.land_content_surcharge.field.percent",
+           "Aufpreis für ein Feld in Prozent des Grundstückspreises (0 bis 1000).",
+           "Surcharge for a field in percent of the lot's price (0 to 1000)."},
+    Detail{"tweak.land_content_surcharge.house.percent",
+           "Aufpreis für ein Stadthaus in Prozent des Grundstückspreises (0 bis 1000).",
+           "Surcharge for a town house in percent of the lot's price (0 to 1000)."},
 };
 
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {

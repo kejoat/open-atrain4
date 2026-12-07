@@ -16,6 +16,7 @@
 #include "oa4/sim/city/ships.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/economy.hpp"
+#include "oa4/sim/rules.hpp"
 #include "oa4/sim/transport/commerce.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -45,6 +46,7 @@ constexpr std::uint8_t kOwnLand = 0x01;
 constexpr std::uint8_t kSoil = 0x36;
 constexpr std::uint8_t kHouses = 0xBC;  // town growth's bigger building and small houses (city-and-market.md 1.3)
 constexpr std::uint8_t kSmallHouses = 0xBD;
+constexpr std::uint8_t kField = 0xB3;
 // Flags of the building tools' single-cell test (transport.md 3.8.5b): no track piece (1), storeys rule (0x100).
 constexpr unsigned kHoverCellTest = 0x101;
 
@@ -1800,6 +1802,25 @@ void apply_buy_out(MapLayers& map, const LineBuyOut& buy) {
     claim_land(map, buy.land.cells);
 }
 
+namespace {
+
+// A purchased cell's price with tweak.land_content_surcharge (#190, Modern only): fields and town houses cost more.
+std::int32_t with_content_surcharge(const City& city, std::uint8_t sprite, std::int32_t price) {
+    const RuleOptions& rules = city.net->rules;
+    if (!rules.tweak.land_content_surcharge || !rules.modern_construction) {
+        return price;
+    }
+    std::int32_t percent = 0;
+    if (sprite == kField) {
+        percent = rules.tweak.land_field_surcharge;
+    } else if (sprite == kHouses || sprite == kSmallHouses) {
+        percent = rules.tweak.land_house_surcharge;
+    }
+    return price + static_cast<std::int32_t>(static_cast<std::int64_t>(price) * percent / 100);
+}
+
+}  // namespace
+
 std::optional<std::int32_t> land_hover_price(const City& city, int x, int ys, int view_level) {
     const int l = ground_pick_land(city, x, ys, view_level);
     if (l < 0) {
@@ -1839,7 +1860,7 @@ LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool 
                     }
                     ++n;
                     if (track(city, c, l) == kNoSprite) {
-                        sum += 2 * transport::land_price(*city.net, c.x, c.y, 1, 1);
+                        sum += with_content_surcharge(city, s, 2 * transport::land_price(*city.net, c.x, c.y, 1, 1));
                     }
                     if (write) {
                         set_sprite(city.net->map, c.x, c.y, l, kOwnLand);

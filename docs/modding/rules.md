@@ -261,4 +261,7 @@ rule catalogue version 2, 1482 keys
 | `tweak.player_portals` | tweak | transport.md 4.5a | Modern only: rail track laid to the map edge can be opened as a map-edge portal for a one-time fee (base fee + city size class x class fee); the rail tool's remove mode takes a portal away. A game that built one is marked remake-only | yes |
 | `tweak.player_portals.amount` | number 0..100000000 (with `tweak.player_portals`) | transport.md 4.5a | fixed part of the one-time fee in units of 10 DM | yes |
 | `tweak.player_portals.class.amount` | number 0..100000000 (with `tweak.player_portals`) | transport.md 4.5a | fee per city size class (DS:0x1674, 0..4) in units of 10 DM | yes |
+| `tweak.land_content_surcharge` | tweak | transport.md 3.8.5f; economy.md 13.3 | Modern only: buying a cell that holds a field or a town house costs a surcharge on top of the land price (the original charges the same for empty land, fields and houses) | yes |
+| `tweak.land_content_surcharge.field.percent` | number 0..1000 (with `tweak.land_content_surcharge`) | transport.md 3.8.5f | surcharge on a field cell in percent of its price | yes |
+| `tweak.land_content_surcharge.house.percent` | number 0..1000 (with `tweak.land_content_surcharge`) | transport.md 3.8.5f | surcharge on a town house cell in percent of its price | yes |
 <!-- end of generated part -->

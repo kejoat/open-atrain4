@@ -265,6 +265,34 @@ TEST_CASE("land tool: the hover price before a press (2282:17a6)", "[sim][city][
     CHECK_FALSE(ct::land_hover_price(v.c, 11, 9, 1));
 }
 
+TEST_CASE("land tool: tweak.land_content_surcharge prices fields and town houses higher, Modern only (#190)",
+          "[sim][city][buildings][rules]") {
+    // The original prices a cell by its district only (verified, Berlin: soil, a field and a town house 7,500 DM each).
+    const auto price = [](std::uint8_t sprite, bool tweak, bool modern) {
+        BuildingWorld w;
+        REQUIRE(w.net.map.set_cell_sprite(30, 30, kLevel, sprite));
+        w.net.rules.tweak.land_content_surcharge = tweak;
+        w.net.rules.modern_construction = modern;
+        const ct::LandResult r = ct::land_tool(
+            w.c, w.state, {.sell = false, .x0 = 30, .ys0 = 24, .x1 = 30, .ys1 = 24, .view_level = 15}, false, false);
+        REQUIRE(r.ok());
+        REQUIRE(r.cells == 1);
+        return std::pair{r.price, 2 * tr::land_price(w.net, 30, 30, 1, 1)};
+    };
+    const auto [plain, base] = price(0x00, false, false);
+    REQUIRE(base > 0);
+    CHECK(plain == base * 5 / 4);
+    for (const std::uint8_t content : {std::uint8_t{0xB3}, std::uint8_t{0xBC}, std::uint8_t{0xBD}}) {
+        CAPTURE(content);
+        CHECK(price(content, false, true).first == plain);  // off: the original's price
+        CHECK(price(content, true, false).first == plain);  // Classic: never
+    }
+    CHECK(price(0x00, true, true).first == plain);  // empty land keeps its price
+    CHECK(price(0xB3, true, true).first == (base + base * 25 / 100) * 5 / 4);
+    CHECK(price(0xBC, true, true).first == (base + base * 50 / 100) * 5 / 4);
+    CHECK(price(0xBD, true, true).first == (base + base * 50 / 100) * 5 / 4);
+}
+
 TEST_CASE("building and land commands, demolish", "[sim][city][buildings][cmd]") {
     BuildingWorld w;
     cmd::Controls controls;

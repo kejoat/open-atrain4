@@ -3919,7 +3919,13 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
                 shown += !w.rows()[i].id.empty() && w.row_boxes(i).heading.h == 13 ? 1 : 0;
             }
             int& before = shown_before[page == ui::system_menu::bug_fixes ? 0 : 1];
-            CHECK(shown > before);
+            // 60 more rows can end inside a switch with its two parameter rows (#190's land surcharge): then 540 shows
+            // as many whole rules as 480; 1080 always shows more.
+            if (c.h == 1080) {
+                CHECK(shown > before);
+            } else {
+                CHECK(shown >= before);
+            }
             before = shown;
             a.wheel(0, -10, false, {r.x + 100, r.y + 100});
             CHECK((w.offset() > 0) == w.scrolls());

@@ -200,6 +200,13 @@ const std::array kCatalogue{
               "fixed part of the one-time fee in units of 10 DM", 0, 100'000'000),
     OA4_PARAM(portal_class_fee, "tweak.player_portals.class.amount", "tweak.player_portals", "transport.md 4.5a",
               "fee per city size class (DS:0x1674, 0..4) in units of 10 DM", 0, 100'000'000),
+    OA4_TWEAK(land_content_surcharge, "tweak.land_content_surcharge", "transport.md 3.8.5f; economy.md 13.3",
+              "Modern only: buying a cell that holds a field or a town house costs a surcharge on top of the land "
+              "price (the original charges the same for empty land, fields and houses)"),
+    OA4_PARAM(land_field_surcharge, "tweak.land_content_surcharge.field.percent", "tweak.land_content_surcharge",
+              "transport.md 3.8.5f", "surcharge on a field cell in percent of its price", 0, 1000),
+    OA4_PARAM(land_house_surcharge, "tweak.land_content_surcharge.house.percent", "tweak.land_content_surcharge",
+              "transport.md 3.8.5f", "surcharge on a town house cell in percent of its price", 0, 1000),
 };
 // clang-format on
 

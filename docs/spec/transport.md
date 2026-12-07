@@ -988,7 +988,12 @@ y = s = u + v. Per cell, with sprite S and track piece P at L and a running coun
 - selling: S = 1 and P = 0xFF → n += 1, price += 2·land_price(x, y, 1, 1); applying: S := 0x36 below level 3,
   else 0.
 
-Price = (n > 0 and sum ≤ 0 ? 100 : sum) × 5 / 4. Click: buying: `cash_check_afford(price)`, then cash −= price and
+Price = (n > 0 and sum ≤ 0 ? 100 : sum) × 5 / 4. The content of a cell plays no part: soil, a field (0xB3) and a town
+house (0xBC / 0xBD) in one district cost the same, a cell under a track piece the minimum *(verified headless,
+Berlin, 2026-12-07: 7,500 DM for soil, a field and a town house bought inside a rectangle, 1,250 DM for a road cell;
+a press on a house fails the ground pick, so a house is bought only inside a rectangle that starts elsewhere)*.
+**Remake, Modern only (#190):** `tweak.land_content_surcharge` adds field / house percent to that cell's
+2·land_price before the sum (default 25 / 50 %). Click: buying: `cash_check_afford(price)`, then cash −= price and
 land assets `DS:0x1180` += price; selling (no test): cash += price, land assets −= price if price < (assets / 10)·8,
 else assets /= 8 (*quirk*). Then the walk again with writing.
 
