@@ -12,6 +12,16 @@ on:
         type: number
         required: false
         default: 7
+      windows:
+        description: "Build the Windows installer (ci.yml turns it off outside main, #156)"
+        type: boolean
+        required: false
+        default: true
+      linux:
+        description: "Build the Linux AppImage (ci.yml turns it off when the #75 duplicate skip applies)"
+        type: boolean
+        required: false
+        default: true
       windows-self-hosted:
         description: "Build the installer on the self-hosted Windows runner (ci/runner/README.md)"
         type: boolean
@@ -32,6 +42,7 @@ env:
 jobs:
   package-windows:
     name: Windows installer
+    if: inputs.windows
     runs-on: ${{ inputs.windows-self-hosted && fromJSON('["self-hosted","windows","x64","opena4"]') || 'windows-latest' }}
     env:
       INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
@@ -99,6 +110,7 @@ jobs:
 
   package-linux:
     name: Linux AppImage
+    if: inputs.linux
     runs-on: ${{ inputs.linux-self-hosted && fromJSON('["self-hosted","linux","x64","opena4"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v7

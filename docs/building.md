@@ -762,6 +762,7 @@ An ordinary branch gets CI through a PR or a manual dispatch; integration batche
 | `macos` | full tier only: `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005); Homebrew tools: `ninja pkg-config` |
 | `package` | full tier only, the reusable workflow `package.yml`: **Windows installer** (`windows-release`, Inno Setup, silent install/uninstall smoke test) and **Linux AppImage** (`linux-gcc-release`, `--version` and first-start smoke test), CI artifacts (7 days) |
 
+The **Windows installer** is built only on `main` (push, nightly, manual run on `main` with the full tier), never on `int-batch*` or other branches (#156); after the #75 duplicate skip a push to `main` still builds it, the AppImage is skipped then.
 The package jobs run in the full tier (e.g. `gh workflow run ci.yml --ref <branch> -f full=true`); their artifacts
 are not published. Release builds come from `.github/workflows/release.yml`, which runs only for a pushed `v*` tag
 and creates a **draft** GitHub release from `package.yml`'s packages (the release process: [`release.md`](release.md)).

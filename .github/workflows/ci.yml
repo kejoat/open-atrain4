@@ -56,6 +56,7 @@ jobs:
       full: ${{ steps.tier.outputs.full }}
       windows_presets: ${{ steps.tier.outputs.windows_presets }}
       linux_presets: ${{ steps.tier.outputs.linux_presets }}
+      installer: ${{ steps.tier.outputs.installer }}
       # Self-hosted runners (ci/runner/README.md): only for push, nightly and manual runs of this repository and only
       # while the owner switches them on with the repository variables; pull requests (also from forks) never use them.
       # Both tiers use them: the fast core's windows-debug/linux-gcc-debug and the full tier's sanitizer and package
@@ -81,8 +82,12 @@ jobs:
           else
             windows='["windows-debug"]'; linux='["linux-gcc-debug"]'
           fi
-          echo "tier: full=$full (event $EVENT, branch $BRANCH)"
-          { echo "full=$full"; echo "windows_presets=$windows"; echo "linux_presets=$linux"; } >> "$GITHUB_OUTPUT"
+          # #156: the Windows installer is built only on main (push, nightly, manual run on main), never on
+          # int-batch* or other branches. A pull request's ref is refs/pull/..., so it never matches.
+          installer=false
+          if [ "$full" = true ] && [ "$REF" = refs/heads/main ] && [ "$EVENT" != pull_request ]; then installer=true; fi
+          echo "tier: full=$full installer=$installer (event $EVENT, branch $BRANCH)"
+          { echo "full=$full"; echo "installer=$installer"; echo "windows_presets=$windows"; echo "linux_presets=$linux"; } >> "$GITHUB_OUTPUT"
       # #75: an integration batch is fast-forwarded to main only after its own full run passed on the identical commit;
       # the push to main would run the full tier a second time. Skip the build/test/package jobs then (guard and the
       # website job still run). Only a push to main skips, and only when an earlier run of this workflow on the same
@@ -353,8 +358,12 @@ jobs:
   package:
     name: package
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
+    # #156/#75: the installer must also be built on a push to main that the #75 duplicate skip cleared (the batch run
+    # on int-batch* no longer builds it), so the job runs when code OR installer is set; the AppImage follows code.
+    if: needs.changes.outputs.full == 'true' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.installer == 'true')
     uses: ./.github/workflows/package.yml
     with:
+      windows: ${{ needs.changes.outputs.installer == 'true' }}
+      linux: ${{ needs.changes.outputs.code == 'true' }}
       windows-self-hosted: ${{ needs.changes.outputs.windows_self_hosted == 'true' }}
       linux-self-hosted: ${{ needs.changes.outputs.linux_self_hosted == 'true' }}
