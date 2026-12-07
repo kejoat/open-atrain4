@@ -539,9 +539,12 @@ All items below are still open (2026-12-07 cleanup, #229); the save-overwrite qu
 Still open, #243. Related and done: a save from 1 June 08:00 skips the tax on load, and a load starts at the next full hour without its jobs (economy.md 8, verified 2026-12-06).
 
 1. Save at e.g. 05:30, load: the clock should show 06:00 and that hour's jobs (e.g. 10:00 market event) should not
-   run.
+   run. **Clock part verified (DOSBox, #243):** a save of 19 April 11:15 loaded at 12:00 (hour word 12, clock
+   0 PM); whether that hour's jobs run was not checked.
 2. Save twice with one change each (buy one bus; build one bus stop; set one switch for one train) and diff the files:
    confirms AT slot range, SB layout, AP/PB bits.
 3. Trigger a news event that closes the bank (`DS:253F`), save, load: the bank should be open again (flag reset).
 4. Edit cash in a save with the save editor: the game should load it without complaint (check value unused).
+   **Verified (DOSBox, #243):** `a4save.py cash SAV01 --set 777777770` and Spiel laden: no message, cash
+   `DS:0x1178` = 77,777,777 units.
 5. Delete `MB.DAT` from a save slot and load: the old map layer should stay (error only reported for the last file).

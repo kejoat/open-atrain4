@@ -592,10 +592,13 @@ Still open (2026-12-07 cleanup, #229; tracked in #243 unless named); the outcome
   it, so a game keeps its map's value. Shipped values: German CD MAP01…MAP10 = 1, 3, 2, 2, 1, 2, **11**, 1, 2, 2
   (US CD the same), floppy map01…map05 = 1, 2, 3, 4, 2. Only (low byte mod 10) enters the code (Paris 11 → 1); what
   the designers meant by it (a scenario group for the code contest?) is not visible in the program.
-- What `0x15E0`/`0x15E4` were meant for (shown in the report? never filled).
-- Whether land and share sales produce any income booking (sales gains in the manual) — only subsidiary sales write
-  `0x15DC`.
-- Which news ids set `0x253F`/`0x2547`; initial economy index and phase per map.
+- Closed 2026-12-08 (#243, code scan of every instruction with the operand): `0x15E0`/`0x15E4` are only zeroed (the
+  yearly reset `408a:073a`), saved and loaded; nothing fills or shows them (leftovers). `0x15DC` is written only by
+  that reset, the new-game set-up, the load and the subsidiary sale (`5388:1ab8`) and read by the report (window 77)
+  and the save, so **land and share sales book no income**: they change cash and the asset rows only. `0x253F` is
+  set by news 0x20 (`4d31:0de8`) and cleared by its end handler (`4d31:05b1`) and the event reset (`4d31:014a`);
+  `0x2547` is set by news 0x41 (`4d31:0f0d`) and cleared by the weekly phase rule (`4d31:15d6`) and the event reset,
+  as in city-and-market.md 6.3. Start index and phase per map: city-and-market.md 5.
 - DIP.DAT: exact music values.
 
 ## 16. Requested in-game checks (DOSBox, headless tool or Windows Sandbox)
