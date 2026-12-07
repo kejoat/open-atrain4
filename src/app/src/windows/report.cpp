@@ -38,6 +38,7 @@ struct Panel {
     std::uint32_t fmt_id = 0;
     render::Point at{};       // in the 640x480 screen
     std::int32_t series = 0;  // chart series 3..7
+    bool total_sign = true;   // white-box printer of the title total: 28ad:0108 (sign) or 28ad:012e (no sign)
     Column column{};
     std::array<Row, 7> rows{};
     std::size_t row_count = 0;
@@ -55,8 +56,9 @@ std::int32_t year_total(const sim::History& h) noexcept {
     return h[2][0];
 }
 
-// The five windows with the values of ui.md 12 (DGROUP addresses there). Signs: 73, 76 and the last row of 74 use the
-// signed printer, 74 and 77 the unsigned one; 75 *hypothesis* signed (its values are never negative in practice).
+// The five windows with the values of ui.md 12 (DGROUP addresses there). Signs (verified: oracle, #225): 73 and 76
+// use the signed printers for the total and the rows, the last row of 74 too; the totals and the other rows of 74, 75
+// and 77 use the unsigned ones (a negative value shows without its minus sign).
 std::array<Panel, 5> panels(const sim::GameState& s) {
     using sim::Category;
     const auto inc = [&s](Category c) { return year_total(s.income.at(static_cast<std::size_t>(c))); };
@@ -76,6 +78,7 @@ std::array<Panel, 5> panels(const sim::GameState& s) {
         {.fmt_id = 74,
          .at = {32, 216},
          .series = 4,
+         .total_sign = false,
          .column = column(s.expenses_col),
          .rows = {{{35, exp(Category::trains), false},
                    {54, exp(Category::buses), false},
@@ -88,8 +91,9 @@ std::array<Panel, 5> panels(const sim::GameState& s) {
         {.fmt_id = 75,
          .at = {312, 16},
          .series = 5,
+         .total_sign = false,
          .column = column(s.liabilities),
-         .rows = {{{35, s.loans, true}, {73, s.income_tax, true}, {111, s.wealth_tax, true}}},
+         .rows = {{{35, s.loans, false}, {73, s.income_tax, false}, {111, s.wealth_tax, false}}},
          .row_count = 3},
         {.fmt_id = 76,
          .at = {312, 156},
@@ -100,6 +104,7 @@ std::array<Panel, 5> panels(const sim::GameState& s) {
         {.fmt_id = 77,
          .at = {312, 256},
          .series = 7,
+         .total_sign = false,
          .column = column(s.revenue_col),
          .rows = {{{35, inc(Category::trains), false},
                    {54, inc(Category::buses), false},
@@ -161,7 +166,7 @@ private:
         }
         const std::int32_t x = p.at.x + kValueX;
         ui::draw_number(c, *fonts.asc16l, p.column.at(col), x, p.at.y + kTotalY, kFieldWidth,
-                        ui::number_format::box_signed);
+                        p.total_sign ? ui::number_format::box_signed : ui::number_format::box);
         for (std::size_t i = 0; i < p.row_count; ++i) {
             const Row& r = p.rows.at(i);
             ui::draw_number(c, *fonts.asc16l, r.value, x, p.at.y + r.y, kFieldWidth,

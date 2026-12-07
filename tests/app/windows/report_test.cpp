@@ -232,6 +232,10 @@ TEST_CASE("report: the five windows at Classic 640x480 with charts, totals and r
     s.capital = {};
     s.profit = -5;
     s.expense_misc = -3;  // unsigned printer: no minus sign
+    s.loans = -4;
+    s.liabilities = {};
+    s.liabilities[11] = -6;
+    s.capital[11] = -1;
     Context ctx(game.get());
     app::WindowManager wm;
     const std::vector<std::uint8_t> before = ctx.pixels();
@@ -281,6 +285,13 @@ TEST_CASE("report: the five windows at Classic 640x480 with charts, totals and r
     CHECK(ctx.at(512 - 16, 156 + 73) == ui::kNumberGreyForeground);
     CHECK(ctx.at(232 - 16, 216 + 111) == ui::kNumberGreyBackground);
     CHECK(ctx.at(232 - 8, 216 + 111) == ui::kNumberGreyForeground);
+    // #225 (oracle: the hooks of 52c6 with negative values): 75's rows and the totals of 74, 75 and 77 are unsigned,
+    // the totals of 73 and 76 signed. KREDITE -4 = "40", 75's total -6 = "60", 76's total -1 = "-10".
+    CHECK(ctx.at(512 - 8, 16 + 35) == ui::kNumberGreyForeground);
+    CHECK(ctx.at(512 - 16, 16 + 35) == ui::kNumberGreyBackground);
+    CHECK(ctx.at(512 - 8, 16 + 13) == ui::kNumberBoxForeground);
+    CHECK(ctx.at(512 - 16, 16 + 13) == ui::kNumberBoxBackground);
+    CHECK(ctx.at(512 - 16, 156 + 13) == ui::kNumberBoxForeground);
 
     // Other clicks do nothing; Esc (or a right click) closes all five and restores the screen.
     ctx.desk->input().mouse_move({100, 100});

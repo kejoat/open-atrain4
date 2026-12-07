@@ -1545,7 +1545,7 @@ at once (no separate selection), so its wheel only scrolls; the Spielinfo timeta
 |---|---|---|---|
 | 73 AKTIVA | (32, 16) | BAR, LIEGENSCH., BAUTEN, FAHRZEUGE, FILIALEN, AKTIEN | total `0x1148[col]`; rows `0x1178`, `0x1180`, `0x1184`, `0x1188`, `0x118C`, `0x1190` (signed printer) |
 | 74 AUSLAGEN | (32, 216) | EISENBAHNEN, BUSSE, FILIALEN, INFRASTRUKTUR, PROVISIONEN, ZINSZAHLUNGEN, KURZFRISTIGE GEWINN | total `0x1194[col]`; rows `0x1224`, `0x12B4`, `0x1344`, `0x1374`, `0x1378`, `0x137C` (unsigned), `0x1380` (signed) |
-| 75 VERBINDLICHKEITEN | (312, 16) | KREDITE, ERTRAGSTEUER, VERMÖGENSSTEUER | total `0x1384[col]`; rows `0x13B4`, `0x13B8`, `0x13BC` |
+| 75 VERBINDLICHKEITEN | (312, 16) | KREDITE, ERTRAGSTEUER, VERMÖGENSSTEUER | total `0x1384[col]`; rows `0x13B4`, `0x13B8`, `0x13BC` (unsigned) |
 | 76 KAPITAL | (312, 156) | STAMMKAPITAL, GEWINN | total `0x13C4[col]`; rows from `0x13F4` |
 | 77 ERTRÄGE GST | (312, 256) | ZÜGE, BUSSE, FILIALEN, LIQUIDATIONEN, ZINSEN U. DIVIDENDEN | total `0x13FC[col]`; rows `0x148C`, `0x151C`, `0x15AC` (year income per category, 3.1 of economy.md), `0x15DC`, `0x15E8` (unsigned), at y + 0x23, 0x36, 0x5C, 0x82, 0xA8 |
 
@@ -1565,8 +1565,13 @@ Row positions *(data: the records of 73–77)*: a value sits at the label's y + 
 whose rules step down at x 92 (two-line rows): 73: 0x23, 0x3F, 0x52, 0x65, 0x94, 0xA7; 74: 0x23, 0x36, 0x49, 0x6F,
 0x82, 0xA8, 0xCE; 75: 0x23, 0x49, 0x6F; 76: 0x36, 0x49; 77 as above. All fields are 14 cells wide, so the blank cells
 of the title total cover the end of a long caption ("VERBINDLICHKEITEN" shows as "VERBINDLICH" in the capture)
-*(verified: capture)*. Remake: `src/app/src/windows/report.cpp` (G5), the chart in `windows/month_chart.cpp`; the
-signedness of window 75's rows is not traced (*hypothesis*: signed).
+*(verified: capture)*. Remake: `src/app/src/windows/report.cpp` (G5), the chart in `windows/month_chart.cpp`.
+
+**Signs** *(verified: oracle, #225: the five hooks run in Unicorn with −7, 2,147,483,647 and −2,000,000,000 in the
+rows, the printer calls logged)*: the totals of 73 and 76 use the white-box printer with sign (`28ad:0108`), the
+totals of 74, 75 and 77 the one without (`28ad:012e`); the rows of 73 and 76 and the last row of 74 (KURZFRISTIGE
+GEWINN `0x1380`) are signed (`28ad:00a0`), every other row, **all three rows of 75 included**, unsigned (`28ad:00c4`):
+a negative value there shows without its minus sign (−7 → `70`).
 
 ## 13. Filialen: subsidiaries (event 0x8B, windows 78, 79) **[new 2026-12-05]** *(code; look verified: capture and oracle renders)*
 
