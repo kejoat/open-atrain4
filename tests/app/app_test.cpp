@@ -842,7 +842,8 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK_FALSE(a.modal_open());
     CHECK(a.palette().file == "PLT1.COL");
 
-    // One second at speed 40 = 87 ticks (pacing.hpp).
+    // One second at speed 40 = 87 ticks (pacing.hpp); the start speed is 80, so set 40 first.
+    a.set_speed(40);
     a.frame(1'000'000);
     CHECK(a.session()->ticks() == 87);
 
@@ -929,6 +930,7 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK(a.menu_open());
     CHECK(a.framebuffer().at({kMenuX800 + 2, 2}) == menu_pixel);
     const render::Point at = ui::system_menu_slot_position(kMapSpeedRow, kMenuX800);
+    a.set_speed(40);                    // the start speed 80 has no room to step up
     click(a, {at.x + 215, at.y + 36});  // the right arrow: one cell faster
     CHECK(a.settings().speed == 42);
     click(a, {300, 300}, ui::Button::right);
@@ -3293,7 +3295,7 @@ TEST_CASE("speed window: a click on a slider cell sets the speed, the arrows ste
     REQUIRE(a.window_name() == "speed");
     const render::Point at = ui::system_menu_slot_position(kMapSpeedRow, kMenuX800);
     const auto cell = [&](int c) { return render::Point{at.x + 38 + 4 * c + 1, at.y + 36}; };
-    REQUIRE(a.settings().speed == 40);
+    REQUIRE(a.settings().speed == 80);  // the original's start speed (#208)
 
     click(a, cell(10));
     CHECK(a.settings().speed == 20);
@@ -4777,7 +4779,9 @@ TEST_CASE("System menu: Mods opens the mod manager, the map editor only on the t
 TEST_CASE("System menu: the title hides the rows without a function, the wheel steps the game speed",
           "[app][ui][speed]") {
     Fixture fx;
-    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    app::Settings st;
+    st.speed = 40;  // not 80: the start speed leaves no room to step up
+    app::GameApp a(fx.resources(), fx.config(), st);
     a.set_canvas({640, 480});
     REQUIRE(a.menu_open());
     const int speed = a.settings().speed;
@@ -4813,7 +4817,9 @@ void start_game_800(app::GameApp& g) {
 TEST_CASE("wheel routing: the in-game System menu's Spieltakt row takes the wheel, the map zoom does not (#106)",
           "[app][wheel][ui][speed]") {
     Fixture fx;
-    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    app::Settings st;
+    st.speed = 40;  // not 80: the start speed leaves no room to step up
+    app::GameApp g(fx.resources(), fx.config(), st);
     start_game_800(g);
     alt_key(g, 's');
     REQUIRE(g.menu_open());

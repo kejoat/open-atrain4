@@ -202,14 +202,14 @@ TEST_CASE("speed window: cells set 2 c, arrows step one cell, both clamp", "[app
     Rig r;
     REQUIRE(r.ctx.open("speed"));
     const auto cell = [](int c) { return render::Point{240 + 38 + 4 * c + 1, 100 + 36}; };
-    // The slider is drawn by code: 41 grey cells with light gaps, the chosen one black (default speed 40 = cell 20).
+    // The slider is drawn by code: 41 grey cells with light gaps, the chosen one black (default speed 80 = cell 40).
     CHECK(r.ctx.fb.at(cell(3)) == 0x0B);
     CHECK(r.ctx.fb.at({240 + 38 + 4 * 3 + 3, 100 + 36}) != 0x0B);  // the gap
-    CHECK(r.ctx.fb.at(cell(20)) == 0xBB);
+    CHECK(r.ctx.fb.at(cell(40)) == 0xBB);
     r.ctx.click(cell(5));
     CHECK(r.ctx.services.settings_.speed == 10);
     CHECK(r.ctx.fb.at(cell(5)) == 0xBB);
-    CHECK(r.ctx.fb.at(cell(20)) == 0x0B);
+    CHECK(r.ctx.fb.at(cell(40)) == 0x0B);
     r.ctx.click(cell(40));
     CHECK(r.ctx.services.settings_.speed == 80);
     r.ctx.click({240 + 215, 100 + 36});  // faster than the maximum

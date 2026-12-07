@@ -68,6 +68,11 @@ are very likely right; items marked *(guess)* are interpretations of what a rout
 
 - Speed is `DS:0x0FAA`, range 0…80 (0x50). The speed dialog (`586a:000a` / `586a:0148`) sets it to
   `(slider event − 0x100) × 2` and clamps it to 0…80.
+- **Start value: 80** (the fastest), a static initial value of `DS:0x0FAA` *(verified: headless DOSBox, read at the title
+  menu right after program start)*. Only the speed dialog and fast-forward write it (`1177`/`4e5a0` and the
+  restores at `0x7728`, `0x90e2`); **new game and loading a save do not touch it** (verified: set to 20, new game ->
+  20; set to 34, load a save -> 34), so the speed carries over within a session. The remake starts at 80 too
+  (`kDefaultSpeed`, Classic and Modern) and keeps its stored speed across games.
 - Throttle (step 4): **only when no input event is pending** and speed < 80, the loop spins
   `(80 − speed) × 1000` empty iterations (each does a 32-bit shift of a stack variable). The delay is in CPU
   instructions, so real-time speed depends on the CPU (DOSBox `cycles`). At speed 80 there is no delay.

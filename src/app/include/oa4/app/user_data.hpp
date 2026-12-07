@@ -118,7 +118,7 @@ void apply_classic_run(Extras& e) noexcept;
 void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept;
 
 inline constexpr int kSpeedMax = 80;
-inline constexpr int kDefaultSpeed = 40;  // not in the spec: the original's start value of DS:0x0FAA is unknown
+inline constexpr int kDefaultSpeed = 80;  // the original starts at 80 (static DS:0x0FAA); new game and load keep the speed (#208)
 
 // The player's mod selection (M8.11, design 8.2 / D3 (c)): which installed mods are on, in which order, and the
 // default values of their settings for the next new game. Same variant as scripting::SettingValue.
