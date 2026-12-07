@@ -2708,10 +2708,12 @@ Fahrpläne (train 1) are identical to the oracle's pictures of the Berlin snapsh
 
 The two rule pages of the System menu (and of Spielinfo's PATCHES / SPIELREGELN) list the rule options of
 [`../modding/rules.md`](../modding/rules.md): *Patches* every `fix.*` option under a heading per area, *Spielregeln*
-the `tweak.*` options under the headings WIRTSCHAFT, BAU, SPIELENDE, SPIELABLAUF and last MOGELN (ECONOMY,
-CONSTRUCTION, GAME END, GAME, CHEATS; #179: MOGELN holds monthly payment, start money, higher loan limit, no tax, no
+the `tweak.*` options under the headings WIRTSCHAFT, STRECKEN, GEBÄUDE, SPIELENDE, SPIELABLAUF and last MOGELN
+(ECONOMY, ROUTES, BUILDINGS, GAME END, GAME, CHEATS; at most seven entries per group, so BAU / CONSTRUCTION was
+split into lines and buildings, owner decision 2026-12-07; #179: MOGELN holds monthly payment, start money, higher loan limit, no tax, no
 bankruptcy and no takeover, VOLLE AKTIENMENGEN moved to WIRTSCHAFT; only the page order, the keys stay), a number field
-below its switch while that is on. The BAU group also holds the five
+below its switch while that is on. STRECKEN (ramps, station with rails, own portals, easier tunnels, S-Bahn on any platform) and GEBÄUDE (demolish
+the town, build over, project builds over, project on map, unlimited catalogue) also hold the five
 **rule-changing remake extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, BAHNHOF MIT GLEISEN (#116),
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF KARTE. They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
 (never greyed there, #148); a Classic run lists none.
@@ -2719,7 +2721,7 @@ below its switch while that is on. The BAU group also holds the five
 **Look** *(issue #103, owner decisions 2026-12-07: variant B, badge in the heading bar; code
 `app/rule_window.hpp`)*: the window has the look of Optionen (section 17): the frame of an `A4.FMT` window, centred,
 as tall as the content needs within Optionen's room (the canvas less the 16-row top bar and the 32-row bottom bar,
-#158; at least 340), **408 wide** like Optionen when everything fits (1080 rows: Spielregeln) and **428 wide** with the
+#158; at least 340), **408 wide** like Optionen when everything fits (1200 rows: Spielregeln) and **428 wide** with the
 scroll column when it does not, then as tall as the room (480 rows: 432; 1080 rows: Patches, the longer page, 1032
 rows and scrolls the rest): the page title
 (PATCHES / SPIELREGELN, ASC16L, centred) over a rule, then the scroll area, then, outside it, the legend and the

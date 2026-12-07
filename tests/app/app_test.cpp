@@ -2580,6 +2580,10 @@ TEST_CASE("Spielregeln: MOGELN / CHEATS is the last group, the page lists the sa
         REQUIRE_FALSE(groups.empty());
         CHECK(groups.back() == app::to_game_text(lang == app::Language::de ? "Mogeln" : "Cheats"));
         CHECK(std::ranges::count(groups, app::to_game_text(lang == app::Language::de ? "Börse" : "Stock market")) == 0);
+        // The construction tweaks are split into lines and buildings (owner decision 2026-12-07), no old BAU group.
+        CHECK(std::ranges::count(groups, app::to_game_text(lang == app::Language::de ? "Strecken" : "Routes")) == 1);
+        CHECK(std::ranges::count(groups, app::to_game_text(lang == app::Language::de ? "Gebäude" : "Buildings")) == 1);
+        CHECK(std::ranges::count(groups, app::to_game_text(lang == app::Language::de ? "Bau" : "Construction")) == 0);
         CHECK(last == std::vector<std::string>{"tweak.monthly_payment", "tweak.start_capital",
                                                "tweak.higher_loan_limit", "tweak.no_tax", "tweak.no_bankruptcy",
                                                "tweak.no_takeover"});
@@ -3036,7 +3040,7 @@ TEST_CASE("rule pages layout: two columns without overlaps, every heading fits i
     CHECK(heading_y("tweak.higher_loan_limit") == off);
     CHECK(off > 0);
 }
-TEST_CASE("rule pages: the demolish-town switch is a construction tweak, titled in the large font (#191)",
+TEST_CASE("rule pages: the demolish-town switch is a buildings tweak, titled in the large font (#191)",
           "[app][rules]") {
     for (const app::Language lang : {app::Language::de, app::Language::en}) {
         CAPTURE(app::language_code(lang));
@@ -3053,7 +3057,7 @@ TEST_CASE("rule pages: the demolish-town switch is a construction tweak, titled 
                 heading = r.label;
             } else if (r.id == "tweak.demolish_town") {
                 found = true;
-                CHECK(heading == app::to_game_text(lang == app::Language::de ? "Bau" : "Construction"));
+                CHECK(heading == app::to_game_text(lang == app::Language::de ? "Gebäude" : "Buildings"));
                 CHECK(r.editable);
             }
         }
@@ -3925,9 +3929,10 @@ void check_options_fit(app::GameApp& a, render::Size c) {
 }  // namespace
 
 TEST_CASE("settings pages use the canvas height and scroll only when they do not fit (#158)", "[app][options][ui]") {
-    // 480 rows scroll (432 rows of room); 1080 rows show everything at once; the bottom bar always stays free.
+    // 480 rows scroll (432 rows of room); 1200 rows show everything at once (Spielregeln outgrew 1080 with the
+    // construction groups of batch 35); the bottom bar always stays free.
     const std::array<render::Size, 3> canvases{
-        {render::Size{640, 480}, render::Size{960, 540}, render::Size{1920, 1080}}};
+        {render::Size{640, 480}, render::Size{960, 540}, render::Size{1920, 1200}}};
     std::array<int, 2> shown_before{};  // rules wholly in view per page on the previous (smaller) canvas
     for (const render::Size c : canvases) {
         CAPTURE(c.w, c.h);
@@ -3939,13 +3944,13 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
         a.frame(0);
         const render::Point mouse{c.w - 4, c.h - 4};
         CHECK(app::settings_page_room(c.h) == c.h - 48);
-        // Optionen: 432 rows at 480 (scrolls), 492 at 540 (scrolls by 97 rows), the whole 589 rows at 1080.
+        // Optionen: 432 rows at 480 (scrolls), 492 at 540 (scrolls by 97 rows), the whole 589 rows at 1200.
         a.press(ui::system_menu::options);
         REQUIRE(a.window_name() == "options");
         a.input().mouse_move(mouse);
         a.frame(0);
         check_options_fit(a, c);
-        CHECK((opt_size(c).h == kOptH) == (c.h == 1080));
+        CHECK((opt_size(c).h == kOptH) == (c.h == 1200));
         const render::Point o = opt_origin(c);
         a.wheel(0, -10, false, {o.x + 300, o.y + 40});  // to the end; nothing moves when everything fits
         a.input().mouse_move(mouse);
@@ -3955,7 +3960,7 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
         REQUIRE_FALSE(a.window_name() == "options");
         // Patches and Spielregeln: 428 x 432 with the scroll column at 480; a scrolling page fills the room, more rules
         // in view the taller the canvas; one that fits is as tall as its content, 408 wide without the column, every
-        // rule in view and the wheel moves nothing (Spielregeln at 1080; Patches has more rows than 1080 hold).
+        // rule in view and the wheel moves nothing (Spielregeln at 1200).
         for (const std::uint16_t page : {ui::system_menu::bug_fixes, ui::system_menu::gameplay_tweaks}) {
             CAPTURE(page);
             open_rule_page(a, page, mouse);
@@ -3970,7 +3975,7 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
                 CHECK(w.scrolls());
                 CHECK(r.h == 432);
             }
-            if (c.h == 1080 && page == ui::system_menu::gameplay_tweaks) {
+            if (c.h == 1200 && page == ui::system_menu::gameplay_tweaks) {
                 CHECK_FALSE(w.scrolls());
             }
             int shown = 0;
@@ -3979,8 +3984,8 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
             }
             int& before = shown_before[page == ui::system_menu::bug_fixes ? 0 : 1];
             // 60 more rows can end inside a switch with its two parameter rows (#190's land surcharge): then 540 shows
-            // as many whole rules as 480; 1080 always shows more.
-            if (c.h == 1080) {
+            // as many whole rules as 480; 1200 always shows more.
+            if (c.h == 1200) {
                 CHECK(shown > before);
             } else {
                 CHECK(shown >= before);
@@ -4046,7 +4051,7 @@ TEST_CASE("settings pages at 960x540 leave the bottom bar free (#158)", "[app][o
 
 TEST_CASE("a canvas change lays an open settings page out again (#158)", "[app][options][ui]") {
     const render::Size small{640, 480};
-    const render::Size tall{1920, 1080};
+    const render::Size tall{1920, 1200};
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas(small);
@@ -7639,7 +7644,7 @@ TEST_CASE("land tool: two clicks on a free and on an owned lot keep the Umsatz b
             REQUIRE(after.size() == before.size());
             std::size_t changed = 0;
             for (std::size_t i = 0; i < after.size(); ++i) {
-                changed += after[i] != before[i] ? 1 : 0;
+                changed += after[i] != before[i] ? 1U : 0U;
             }
             CHECK(changed == 0);
         }

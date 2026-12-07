@@ -114,7 +114,7 @@ constexpr std::array kLabels{
 struct TweakGroup {
     std::string_view de;
     std::string_view en;
-    std::array<std::string_view, 10> ids;
+    std::array<std::string_view, 7> ids;  // at most seven entries per group (owner decision 2026-12-07)
 };
 
 // Only the page's grouping and order (#179): the rule keys, saves, the rule hash and replays do not depend on it.
@@ -123,11 +123,15 @@ constexpr std::array kTweakGroups{
                "Economy",
                {"tweak.bank_always_open", "tweak.higher_cash_cap", "tweak.cash_64bit", "tweak.full_share_volume",
                 "tweak.land_content_surcharge"}},
-    TweakGroup{"Bau",
-               "Construction",
-               {kExtraAutoConnect, kExtraStationRails, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
-                "tweak.unlimited_catalogue", "tweak.player_portals", "tweak.demolish_town",
-                "tweak.monorail_any_platform", "tweak.flexible_tunnels"}},
+    // The construction tweaks in two groups of at most seven (owner decision 2026-12-07): lines and buildings.
+    TweakGroup{"Strecken",
+               "Routes",
+               {kExtraAutoConnect, kExtraStationRails, "tweak.player_portals", "tweak.flexible_tunnels",
+                "tweak.monorail_any_platform"}},
+    TweakGroup{
+        "Gebäude",
+        "Buildings",
+        {"tweak.demolish_town", kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap, "tweak.unlimited_catalogue"}},
     TweakGroup{"Spielende", "Game end", {kPresetEndless, "tweak.no_win", "tweak.no_year_limit"}},
     TweakGroup{"Spielablauf", "Game", {"tweak.real_time_rng"}},
     TweakGroup{"Mogeln",
