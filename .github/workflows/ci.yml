@@ -391,3 +391,27 @@ jobs:
       linux: ${{ needs.changes.outputs.code == 'true' }}
       windows-self-hosted: ${{ needs.changes.outputs.windows_self_hosted == 'true' }}
       linux-self-hosted: ${{ needs.changes.outputs.linux_self_hosted == 'true' }}
+
+  # #186: single verdict over the REQUIRED jobs. macOS is best effort (ADR 0005): when no hosted runner arrives the job is
+  # cancelled and, although continue-on-error is set, GitHub then reports the whole run as "failure". The merge script
+  # therefore checks this job ("gate (required jobs)") instead of the run conclusion; macOS only shows up as a notice.
+  gate:
+    name: gate (required jobs)
+    if: always()
+    needs: [changes, website, guard, format, windows, linux, package, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verdict
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key)=\(.value.result)"'
+          bad="$(echo "$NEEDS" | jq -r '[to_entries[] | select(.key != "macos") | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(" ")')"
+          mac="$(echo "$NEEDS" | jq -r '.macos.result')"
+          {
+            echo "### CI verdict"
+            echo "- required jobs: $([ -z "$bad" ] && echo OK || echo "FAILED: $bad")"
+            echo "- macOS (best effort, not required): $mac"
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$mac" in success|skipped) ;; *) echo "::warning title=macOS best effort::macOS job ended as '$mac' (not required)";; esac
+          [ -z "$bad" ]
