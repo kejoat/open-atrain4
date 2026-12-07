@@ -81,8 +81,12 @@ are very likely right; items marked *(guess)* are interpretations of what a rout
 - Speed has **no effect on simulation results**: the same work happens per tick at every speed. Exceptions that are
   not simulation: the day/holiday music changes in `sim_clock_advance`/`sim_hourly` happen only when speed ≤ 61
   (0x3D).
-- **Fast-forward mode** (`1177:0844`, entered by some command when `DS:0x0E8E` = −1): stores speed+1 in
-  `DS:0x0EC8` and sets speed to 80; Esc (or the hourly end check) restores the old speed. While active, the
+- **Fast-forward mode** (SCHNELLGANG, `1177:0e0e`): `1177:0844(w)` is the right panel's button dispatcher (events
+  0x96…0x9C of window 0, 0xCB…0xD1 of window 1, called by the panel handler `3df6:13c4`); its case 0x9C / 0xD1 (the
+  hourglass of either panel) enters fast-forward **only when no tool is open** (`DS:0x0E8E` = −1): it stores
+  speed+1 in `DS:0x0EC8` and sets speed to 80; Esc (or the hourly end check) restores the old speed **(verified:
+  DOSBox, #225: the hourglass at speed 80 set `0x0EC8` = 81, Esc cleared it; with the tunnel tool open,
+  `0x0E8E` = 20, the same click left it 0 while the panel still highlighted)**. While active, the
   hourly start-of-hour event and the event polling differ slightly, and `DS:0x762C` counts ticks (this counter
   feeds the random generator, see [`rng.md`](rng.md)).
 
@@ -290,7 +294,8 @@ The patched code disassembles as intended (capstone) and the game plays normally
 
 ## Open questions / to verify in DOSBox
 
-- Which command enters fast-forward mode (`1177:0844`, `DS:0x0E8E` = -1)? Open, #225.
+- Closed 2026-12-08 (#225): fast-forward is entered by the hourglass buttons 0x9C / 0xD1 with no tool open (see
+  *Fast-forward mode* above).
 - Closed 2026-12-06: `4fa9:0360` = the airport planes (transport.md 4.13). Known before: `5051:0dee/0e66` = super projects, `1b60:0002` = factory production, `4178:000c` = growth stage of sprite 0xB8: see [`city-and-market.md`](city-and-market.md).
 - Closed: outcome codes of `check_game_end` (won 3, lost 2; takeover and year 999 set the game-over bit): [`economy.md`](economy.md) 11.
 - Extended memory (EMS logical pages outside the page frame) was not compared in the determinism test (snapshots
