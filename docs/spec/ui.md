@@ -1494,7 +1494,14 @@ population factor and each field's position.
 2. `STOCK.VOC`; the whole screen (640 × 480) is saved (`winbg_save`, id 0x1800), palette `PLTJ.COL` loaded, picture
    `STOCK.256` drawn opaque at (0, 0) over the whole screen, the palette faded in. *(Remake, wider canvases: the
    640 × 480 screen is drawn in the centred dialog area; `PLTJ.COL` applies only there and to the message box, the
-   map screen around it keeps its palette at 50 % brightness, ADR 0007.)*
+   map screen around it keeps its palette at 50 % brightness, ADR 0007. Modern shows that area **alone**, scaled to
+   the window height with black bars left and right (issue #131, `render/focus_view.hpp`): enlarged by the largest
+   whole number that fits (nearest neighbour) and stretched the rest of the way with linear filtering (none at an
+   exact fit, e.g. ×3 at 1440 lines); the mouse maps back into the area (the bars clamp to its edge) and the
+   pointer, drawn in the canvas, scales with it. Message boxes open inside the area at the original's (224, 336)
+   with the wait table over its top-left 640 × 400 (`ui::Desktop::screen_area`). Of the other bottom-bar screens
+   none is full screen in the original — Umsatz is a bar, Bericht, Filialen, Wachstum and Bank are windows over the
+   map screen (sections 11–15.2) — so they keep the map around them. Classic is unchanged.)*
 3. Window 81 (company list, 272 × 192) at (32, 100) and window 82 (INFO / trade, 288 × 192) at (304, 100), hit origin
    (32, 176).
 4. Event loop (press mode, tables: both windows, base of 82 = 9): each round the scroll bar (`337a:00b4`, `337a:022a`,

@@ -51,9 +51,9 @@ bool draw_edge_fill(const formats::IndexedImage& picture, const formats::Palette
 bool fill_canvas_outside(const formats::IndexedImage* picture, Framebuffer8& canvas, Rect area, EdgeBand band,
                          std::uint8_t black_index);
 
-// The window as Window::present shows it: `backdrop` where it is given (else black), the canvas scaled by
-// where.scale (nearest neighbour) at where.dest on top. For screenshots (--window-shot) and tests; whole-number
-// scales only (a smooth presentation gives black).
+// The window as Window::present shows it: `backdrop` where it is given (else black), the canvas scaled to where.dest
+// (nearest neighbour) on top. For screenshots (--window-shot) and tests; exact for whole-number scales (a stretched,
+// linearly filtered presentation is shown unfiltered).
 void compose_window(const Rgba32Image* backdrop, const Rgba32Image& canvas, Size output, const Presentation& where,
                     Rgba32Image& out);
 

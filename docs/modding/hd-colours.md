@@ -31,7 +31,7 @@ What you see on screen is then:
 - **Daylight:** the anchor's colour plus the detail, which is exactly the colour you drew.
 - **Palette changes:** the anchor takes whatever colour the current palette gives that index (night blue, autumn
   brown, winter white, the stock exchange palette, a fade to black). The pixel **moves with its anchor**.
-- **Darker anchor** (night, fade, the dimmed map around the stock exchange): the detail is darkened by the same
+- **Darker anchor** (night, fade): the detail is darkened by the same
   ratio, so your fine details stay visible but never glow in the dark, and a black screen stays black.
 - **Brighter or other-coloured anchor** (winter snow, morning light): the detail is added unchanged.
 
@@ -171,8 +171,8 @@ uses the original sprites. Art is never scaled by uneven factors.
    night; 1, 2 morning; 4, 5, 6 evening) and `--palette` a palette file: `PLT1.COL` spring and summer, `PLT2.COL`
    autumn, `PLT3.COL` winter. Compare the four pictures: indexed art changes like the original sprites; true-colour art
    follows its anchor. `map render` shows map sprites only; pictures are checked in the game.
-3. **In the game:** HD art shows when the screen is at least 2× (see [HD art](hd-art.md#in-the-game)); in the game you also see the dimmed map around the stock
-   exchange and the fades.
+3. **In the game:** HD art shows when the screen is at least 2× (see [HD art](hd-art.md#in-the-game)); in the game you also see the night
+   palettes and the fades.
 
 ## See also
 

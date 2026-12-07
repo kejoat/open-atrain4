@@ -1335,6 +1335,7 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     if (!desk_) {
         return;
     }
+    update_screen_area();
     if (mods_poll_ && *mods_poll_ && (*mods_poll_)() && windows_.is_open()) {
         windows_.redraw(*desk_);  // the Online page's worker finished or made progress
     }
@@ -1925,6 +1926,7 @@ void GameApp::notify(Text text_id) {
 void GameApp::show_next_message() {
     Notice n = std::move(notices_.front());
     notices_.pop_front();
+    update_screen_area();
     if (n.picture.empty() || (!n.wait && !n.message)) {
         if (n.message) {
             flow_.show_message(*desk_, *n.message);
@@ -2276,6 +2278,27 @@ GameApp::PaletteLayers GameApp::palette_layers() const {
     }
     out.outside_percent = black_outside ? 0 : kOutsideBrightness;
     return out;
+}
+
+std::optional<render::FocusView> GameApp::focus_view() const {
+    const render::Rect area = layout_.dialog_area;
+    if (settings_.extras.classic_canvas || screen_ != Screen::map || !desk_ || area.empty() ||
+        canvas_.size() == render::Size{area.w, area.h}) {
+        return std::nullopt;
+    }
+    // Of the bottom bar's screens only the Börse is full screen in the original (STOCK.256 over the whole 640x480
+    // screen, ui.md 15.1); Umsatz, Bericht, Filialen, Wachstum and Bank are windows over the map screen.
+    if (game_windows_.contains("stock_market")) {
+        return render::FocusView{.area = area, .display = {area.w, area.h}};
+    }
+    return std::nullopt;
+}
+
+void GameApp::update_screen_area() {
+    if (desk_) {
+        const std::optional<render::FocusView> focus = focus_view();
+        desk_->set_screen_area(focus ? std::optional<render::Rect>{focus->area} : std::nullopt);
+    }
 }
 
 PaletteChoice GameApp::screen_palette() const {

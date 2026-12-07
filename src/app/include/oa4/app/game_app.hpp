@@ -39,6 +39,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/edge_fill.hpp"
+#include "oa4/render/focus_view.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/hd_canvas.hpp"
 #include "oa4/render/hd_map.hpp"
@@ -214,6 +215,10 @@ public:
         int outside_percent = 100;
     };
     [[nodiscard]] PaletteLayers palette_layers() const;
+    // Modern on a canvas wider than 640x480: the part of the canvas shown alone, scaled to the window height, while
+    // one of the original's full-screen screens is up (render/focus_view.hpp; the Börse, #131). Nothing in Classic,
+    // on the 640x480 canvas or on the map screen itself.
+    [[nodiscard]] std::optional<render::FocusView> focus_view() const;
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
     // A MUX video plays (title screen): the canvas shows it with video_palette().
     [[nodiscard]] bool video_playing() const noexcept { return video_ != nullptr; }
@@ -360,6 +365,8 @@ private:
     // animation without frames (logged).
     ui::PictureShow::Animation news_animation_options(const std::string& file);
     void close_picture_show();
+    // The desktop's screen area (message boxes) follows focus_view(): inside a full-screen screen shown alone.
+    void update_screen_area();
     // Puts the canvas outside the picture's area back as cover_outside found it; false when the canvas changed size
     // meanwhile (then the map screen is drawn anew).
     bool restore_outside();

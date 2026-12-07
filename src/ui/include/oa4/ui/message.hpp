@@ -69,6 +69,7 @@ struct VoiceHooks {
 class MessageBox {
 public:
     static constexpr std::uint32_t kWindowId = 24;
+    // Relative to Desktop::screen_area() (the whole canvas, or the area of a full-screen screen shown alone).
     static constexpr std::int32_t kY = 336;
     static constexpr std::int32_t kWidthOffset = 416;  // X = screen width - 416
 

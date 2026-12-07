@@ -51,8 +51,7 @@ Each pixel of true-colour art is tied to the **nearest colour of the reference p
 palette `PLT1.COL` number 3) and keeps its exact difference to it:
 
 - In daylight your colours are shown exactly.
-- At night, in a fade or in the dimmed map around the stock exchange the pixel follows its palette colour, and your
-  detail darkens with it.
+- At night or in a fade the pixel follows its palette colour, and your detail darkens with it.
 - When a season makes the palette colour brighter or changes its hue (snow), your detail is added on top unchanged; a
   reddish detail on grass stays reddish on snow.
 - Vehicle liveries work: the livery colours are swapped on the tied palette colour.

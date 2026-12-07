@@ -165,21 +165,23 @@ void compose_window(const Rgba32Image* backdrop, const Rgba32Image& canvas, Size
             out.bytes[i] = 0xFF;
         }
     }
-    const std::int32_t s = where.scale;
-    if (where.smooth || s < 1 || canvas.size.w <= 0 || canvas.size.h <= 0 ||
+    if (canvas.size.w <= 0 || canvas.size.h <= 0 || where.dest.empty() ||
         canvas.bytes.size() != canvas.pitch() * static_cast<std::size_t>(canvas.size.h)) {
         return;
     }
+    // Nearest neighbour from dest back to the image (exact for whole-number scales; a stretched presentation, which
+    // the window filters linearly, is shown unfiltered).
     const std::int32_t x0 = std::max(where.dest.x, 0);
     const std::int32_t y0 = std::max(where.dest.y, 0);
-    const std::int32_t x1 = std::min(where.dest.x + canvas.size.w * s, out.size.w);
-    const std::int32_t y1 = std::min(where.dest.y + canvas.size.h * s, out.size.h);
+    const std::int32_t x1 = std::min(where.dest.x + where.dest.w, out.size.w);
+    const std::int32_t y1 = std::min(where.dest.y + where.dest.h, out.size.h);
     for (std::int32_t y = y0; y < y1; ++y) {
-        const std::uint8_t* src =
-            canvas.bytes.data() + static_cast<std::size_t>((y - where.dest.y) / s) * canvas.pitch();
+        const auto sy = static_cast<std::size_t>(std::int64_t{y - where.dest.y} * canvas.size.h / where.dest.h);
+        const std::uint8_t* src = canvas.bytes.data() + sy * canvas.pitch();
         std::uint8_t* px = out.bytes.data() + static_cast<std::size_t>(y) * pitch + static_cast<std::size_t>(x0) * 4;
         for (std::int32_t x = x0; x < x1; ++x) {
-            std::memcpy(px, src + static_cast<std::size_t>((x - where.dest.x) / s) * 4, 4);
+            const auto sx = static_cast<std::size_t>(std::int64_t{x - where.dest.x} * canvas.size.w / where.dest.w);
+            std::memcpy(px, src + sx * 4, 4);
             px += 4;
         }
     }

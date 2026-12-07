@@ -57,6 +57,7 @@
 #include "oa4/platform/restart.hpp"
 #include "oa4/platform/window.hpp"
 #include "oa4/render/edge_fill.hpp"
+#include "oa4/render/focus_view.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/scaling.hpp"
 #include "oa4/ui/tile_picture.hpp"
@@ -684,10 +685,18 @@ public:
             }
             // With HD layers: one opaque window picture, drawn again and uploaded only where it changed (the
             // canvas over the layers, as hd_layers.hpp describes).
-            const bool flat =
-                hd_composed_ && !where_.smooth && where_.scale > 1 && (composer_.has_map() || composer_.has_pictures());
+            const bool flat = hd_composed_ && !app_.video_playing() && !where_.smooth && where_.scale > 1 &&
+                              (composer_.has_map() || composer_.has_pictures());
             if (flat) {
                 composer_.flatten(rgba, where_.scale, flat_changed_);
+            }
+            // A full-screen screen of the original shown alone (Modern, wider canvas): its part of the canvas (with
+            // the HD art when the window picture has it), enlarged by a whole number for sharp scaling.
+            focus_view_ = app_.focus_view();
+            if (focus_view_) {
+                focus_ = oa4::render::focus_presentation(window.pixel_size(), *focus_view_);
+                oa4::render::crop_scaled(flat ? composer_.window_picture() : rgba, flat ? where_.scale : 1,
+                                         focus_view_->area, focus_.prescale, focus_rgba_);
             }
             update_edge_fill(window);
             const auto after_convert = std::chrono::steady_clock::now();
@@ -698,7 +707,9 @@ public:
             if (overlay_) {
                 draw_overlay(pacer);
             }
-            if (flat) {
+            if (focus_view_) {
+                window.present(focus_rgba_, focus_.image);
+            } else if (flat) {
                 const oa4::render::Rgba32Image& picture = composer_.window_picture();
                 window.present(picture, {.logical = picture.size, .dest = where_.dest, .scale = 1, .smooth = false},
                                &flat_changed_);
@@ -743,7 +754,11 @@ public:
         }
         if (!opts_.window_shot.empty()) {
             oa4::render::Rgba32Image shown;
-            oa4::render::compose_window(edge_fill_shown_, rgba, window.pixel_size(), where_, shown);
+            if (focus_view_) {
+                oa4::render::compose_window(edge_fill_shown_, focus_rgba_, window.pixel_size(), focus_.image, shown);
+            } else {
+                oa4::render::compose_window(edge_fill_shown_, rgba, window.pixel_size(), where_, shown);
+            }
             for (std::size_t i = 3; i < shown.bytes.size(); i += 4) {
                 shown.bytes[i] = 0xFF;
             }
@@ -842,10 +857,15 @@ private:
     }
 
     Point to_canvas(float x, float y) const {
-        const Point p = oa4::render::window_to_logical(
-            where_, {static_cast<std::int32_t>(std::floor(x)), static_cast<std::int32_t>(std::floor(y))});
-        return oa4::render::clamp_to_logical(where_, p);
+        const Point px{static_cast<std::int32_t>(std::floor(x)), static_cast<std::int32_t>(std::floor(y))};
+        if (focus_view_) {
+            return oa4::render::focus_to_canvas(focus_, *focus_view_, px);
+        }
+        return oa4::render::clamp_to_logical(where_, oa4::render::window_to_logical(where_, px));
     }
+
+    // Where the canvas (or the part shown alone) lies in the window.
+    [[nodiscard]] oa4::render::Rect shown_dest() const { return focus_view_ ? focus_.image.dest : where_.dest; }
 
     void handle(const oa4::platform::Event& event, oa4::platform::Window& window) {
         using namespace oa4::platform;
@@ -982,6 +1002,9 @@ private:
     std::vector<oa4::render::Rect> flat_changed_;  // parts of the HD window picture drawn again this frame
     bool hd_composed_ = false;                     // the last convert_frame() went through composer_
     oa4::render::Presentation where_{};
+    std::optional<oa4::render::FocusView> focus_view_;  // the part of the canvas shown alone this frame
+    oa4::render::FocusPresentation focus_{};
+    oa4::render::Rgba32Image focus_rgba_;                        // that part, enlarged by focus_.prescale
     oa4::render::EdgeFill edge_fill_;                            // title edge fill of the bars
     const oa4::render::Rgba32Image* edge_fill_shown_ = nullptr;  // this frame's fill, null = black bars
     bool running_ = true;

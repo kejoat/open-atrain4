@@ -116,7 +116,8 @@ std::optional<ResolvedMessage> resolve_message(const MessageRequest& request, co
 void MessageBox::open(Desktop& desktop, const ResolvedMessage& message, const VoiceHooks* voice) {
     OA4_LOG_SCOPE("MessageBox::open", "title={} portrait={} lines={}", message.title, message.portrait,
                   message.lines.size());
-    origin_ = {desktop.screen_width() - kWidthOffset, kY};
+    const render::Rect screen = desktop.screen_area();
+    origin_ = {screen.x + screen.w - kWidthOffset, screen.y + kY};
     desktop.hide_cursor();
     desktop.open_window(kWindowId, origin_.x, origin_.y);
     {
@@ -138,7 +139,7 @@ void MessageBox::open(Desktop& desktop, const ResolvedMessage& message, const Vo
         }
     }
     desktop.show_cursor();
-    wait_table_ = {make_box(kHitAbsolute, 32, 0, 0, 639, 399)};
+    wait_table_ = {make_box(kHitAbsolute, 32, screen.x, screen.y, screen.x + 639, screen.y + 399)};
     if (one_click_) {
         // The lower part of the box (y >= 400) is outside the original's wait table; one click there closes it too.
         const formats::FmtWindow& w = desktop.resources().fmt->window(kWindowId);

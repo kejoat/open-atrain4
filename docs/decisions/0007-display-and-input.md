@@ -68,6 +68,10 @@ How the map screen applies this (`ui::compute_map_screen_layout`, `render/camera
   the original (the Börse) are drawn into the centred 640×480 area. A window with its own palette (Börse:
   `PLTJ.COL`) gets it only inside that area and its message box; the map screen around it keeps the game's palette,
   dimmed to 50 % (the presentation converts the indexed canvas per region). No background art is invented.
+  *Update 2026-12-07 (owner, issues #131, #110, #95):* Modern presents such full-screen screens (the Börse, news
+  pictures and clips, the intro picture, the MUX videos) **alone**, scaled to the window height with black bars
+  (`render/focus_view.hpp`: whole-number nearest enlargement, the rest linear), so the dimmed map is no longer seen;
+  the canvas and its regions stay as described, Classic is unchanged.
 - The pointer's hotspot can reach every canvas pixel (range 0..w−1, 0..h−1; the original's driver range stopped at
   y 462); the cursor picture is clipped at the canvas edge.
 - The message box keeps the original's rule x = screen width − 416 and sits directly above the bottom bar (layout

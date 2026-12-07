@@ -2,6 +2,7 @@
 // The window system's shared state: framebuffer canvas, software cursor, hover highlight, background stack, input
 // router and the A4.FMT renderer. Every drawing call hides the cursor first and restores it afterwards.
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -50,6 +51,13 @@ public:
     [[nodiscard]] const UiResources& resources() const noexcept { return res_; }
     [[nodiscard]] const FmtRenderer& fmt() const noexcept { return fmt_; }
     [[nodiscard]] std::int32_t screen_width() const noexcept { return canvas_.framebuffer().width(); }
+    // The part of the canvas that stands for the original's screen where a message box opens (x = its right edge -
+    // 416, y 336, the wait table at its top-left): the whole canvas, or the centred 640x480 area while a full-screen
+    // screen is shown alone (Modern on a wider canvas: Börse, news pictures).
+    void set_screen_area(std::optional<render::Rect> area) noexcept { screen_area_ = area; }
+    [[nodiscard]] render::Rect screen_area() const noexcept {
+        return screen_area_.value_or(render::Rect{0, 0, canvas_.framebuffer().width(), canvas_.framebuffer().height()});
+    }
 
     // Draws the window with its background saved under `id` (hover removed, cursor hidden meanwhile).
     DrawnWindow open_window(std::uint32_t id, std::int32_t x, std::int32_t y);
@@ -82,6 +90,7 @@ private:
     InputRouter input_;
     UiResources res_;
     FmtRenderer fmt_;
+    std::optional<render::Rect> screen_area_;
 };
 
 // Hides the cursor for the scope and puts it back as it was.

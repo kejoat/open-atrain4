@@ -3892,6 +3892,69 @@ TEST_CASE("Boerse in widescreen: its palette inside the centred 640x480 area, th
     CHECK(a.palette() == before.screen);
 }
 
+// Issue #131: in Modern the Börse (full screen in the original, ui.md 15.1) is shown alone, its 640x480 area scaled to
+// the window height; the other screens of the bottom bar are windows over the map screen and keep the map around
+// them. Broker messages open inside the area, where the original puts them on its 640x480 screen.
+TEST_CASE("Boerse in Modern widescreen: shown alone at the window height, its messages inside; not in Classic",
+          "[app][stock][focus]") {
+    for (const bool classic : {false, true}) {
+        CAPTURE(classic);
+        Fixture fx;
+        secretary_texts(fx);
+        app::Settings settings;
+        settings.extras.classic_canvas = classic;
+        settings.messages = true;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        start_map_game(a);
+        a.set_canvas(classic ? render::Size{640, 480} : render::Size{1920, 1080});
+        a.frame(0);
+        for (int i = 0; i < 20 && a.modal_open(); ++i) {
+            click(a, {300, 200});
+        }
+        while (a.session()->state().hour < 10) {  // office hours on a working day
+            REQUIRE(a.session()->tick() == sim::Outcome::running);
+        }
+        CHECK_FALSE(a.focus_view().has_value());
+        for (const char* other : {"report", "growth", "bank", "subsidiaries"}) {
+            CAPTURE(other);
+            if (a.open_game_window(other)) {
+                a.frame(0);
+                CHECK_FALSE(a.focus_view().has_value());  // windows over the map screen
+                click(a, {960, 540}, ui::Button::right);
+                a.frame(0);
+            }
+        }
+        REQUIRE(a.open_game_window("stock_market"));
+        a.frame(0);
+        if (classic) {
+            CHECK_FALSE(a.focus_view().has_value());
+            continue;
+        }
+        const render::Rect area{640, 300, 640, 480};
+        REQUIRE(a.focus_view().has_value());
+        CHECK(*a.focus_view() == render::FocusView{.area = area, .display = {640, 480}});
+        CHECK(a.desktop()->screen_area() == area);
+        // A message while the Börse is up (news 9 without its picture: the message alone) opens at the original's
+        // (224, 336) of the area.
+        a.handle_events({{sim::EventKind::news, 9, 0}});
+        a.frame(0);
+        REQUIRE(a.message_open());
+        CHECK(a.desktop()->screen_area() == area);
+        const app::GameApp::PaletteLayers l = a.palette_layers();
+        REQUIRE(l.window_areas.size() >= 2);
+        CHECK(l.window_areas.back().x == area.x + 640 - ui::MessageBox::kWidthOffset);
+        CHECK(l.window_areas.back().y == area.y + ui::MessageBox::kY);
+        click(a, {area.x + 100, area.y + 100});  // the wait table lies over the area's top-left 640x400 too
+        CHECK_FALSE(a.message_open());
+        for (int i = 0; i < 5 && a.modal_open(); ++i) {  // Esc closes the Börse (and anything the click opened)
+            click(a, {960, 540}, ui::Button::right);
+            a.frame(0);
+        }
+        CHECK_FALSE(a.focus_view().has_value());
+        CHECK(a.desktop()->screen_area() == render::Rect{0, 0, 1920, 1080});
+    }
+}
+
 TEST_CASE("intro videos play over the title screen; Esc skips a list, the title follows", "[app][video]") {
     namespace mx = oa4::test::mux;
     Fixture fx;
