@@ -524,6 +524,8 @@ for (`src/save/catalogue_ext.hpp`, `oa4/core/piece_layer.hpp`):
 
 ## Open questions
 
+All items below are still open (2026-12-07 cleanup, #229); the save-overwrite question is in #225, the rest in #243.
+
 - Meaning of the many "open" AV variables (most belong to M6/M7), of `DS:28D0…28D5`, and of the AT/AS/SB bytes
   marked open; the vehicle slot classes (30…49 = buses, 50…51 = monorails is a guess from the code).
 - Third byte of the AP/PB key and of the vehicle car positions (level?).
@@ -531,6 +533,8 @@ for (`src/save/catalogue_ext.hpp`, `oa4/core/piece_layer.hpp`):
 - `DS:1B0A[36]` (not saved, divided on every load) and the AV byte 0 = 0 case for maps with a stale scenario number.
 
 ## Requested in-game checks (DOSBox)
+
+Still open, #243. Related and done: a save from 1 June 08:00 skips the tax on load, and a load starts at the next full hour without its jobs (economy.md 8, verified 2026-12-06).
 
 1. Save at e.g. 05:30, load: the clock should show 06:00 and that hour's jobs (e.g. 10:00 market event) should not
    run.

@@ -1157,6 +1157,8 @@ buffer, `6a1a:5D5A` prepared message text.
 
 ## 7. Open points and in-game checks
 
+Still open (2026-12-07 cleanup, #229): the message-box click and voice question, the follow-vehicle centring and the end code are #225; the hover colours, the digit-key scrolling and the Windows 30-54 redraw need captures (#243).
+
 - Hover colours (0x0B → 0xB7 on buttons and System items, index inversion on the bottom bar) and the top-right corner
   pixel with satellite stage 1: need captures with the cursor over a button.
 - Message box: does a left click at y ≥ 400 really not close it? Does the voice play before the click wait?

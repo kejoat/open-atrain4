@@ -584,8 +584,10 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 
 ## 15. Open questions
 
+Still open (2026-12-07 cleanup, #229; tracked in #243 unless named); the outcome codes of `check_game_end` are answered in 11.
+
 - `4c42:000c` end code: meaning of `DS:0x0FA6`; the code is printed in the CODES window and spoken on request
-  (ui.md 4.4.1).
+  (ui.md 4.4.1) - #225.
 - What `0x15E0`/`0x15E4` were meant for (shown in the report? never filled).
 - Whether land and share sales produce any income booking (sales gains in the manual) — only subsidiary sales write
   `0x15DC`.
@@ -593,6 +595,8 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 - DIP.DAT: exact music values.
 
 ## 16. Requested in-game checks (DOSBox, headless tool or Windows Sandbox)
+
+Only item 4 is done (marked); the rest is open, tracked in #243.
 
 0. **Pre-flight:** check the EXE patch state (`py -3 -I original\tools\a4patch.py status`). The installed `_.EXE`
    carries `bank-open` + `no-tax`; **use the headless tool's vanilla default** (`headless.ps1 start --id N`, a copy of

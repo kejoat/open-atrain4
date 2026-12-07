@@ -338,6 +338,8 @@ from the survey from P (quirk 1), not from the ghost cells.
 
 ## 11. Open
 
+All still open (2026-12-07 cleanup, #229). The P (121, 0) question is #225; the train after a removed tunnel part and a save for the negative total belong to #221; the rest is #243.
+
 - On the Berlin map file and the start snapshot the level rule refuses P (121, 0) with d = 5 (level 4 is blocked
   along the line; oracle and remake agree), while the DOSBox run of 5.1 accepted that pick later in April; not
   explained yet. The remake's round trip used P (108, 0) (design doc 7).

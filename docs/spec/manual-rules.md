@@ -537,50 +537,28 @@ Part B (about 1,900 lines) is general PC memory-management help; no game facts.
 
 ## 12. Open questions for reverse engineering
 
-Rules the manuals mention that we have not yet located in the code (candidates for the next work packages):
+Status after the 2026-12-07 cleanup (#229). Most rules the manuals mention are now located in the specs:
 
-1. **Win condition and score**: nothing numeric in the manuals; find the game-end check beyond year > 999 and cash
-   (check_game_end), exit codes 2 (lost) and 3 (won) in `A4.BAT`, and the contest score formula (ID code and
-   performance code, telephone icon).
-2. **Bankruptcy rules**: negative cash (Sales window), unpaid loan payment, tax exceeding cash. Where is the
-   threshold evaluated and which flag does it set?
-3. **Loan rate formula** (term and economy), minimum loan 10.00, monthly instalment calculation, whether existing
-   loans reduce the 70 % limit, number of loan slots (5 found).
-4. **Tax base**: does the 50 % apply to sales gains (land, shares, subsidiaries) the same way as to operating profit?
-   Where is the Sales window's "taxes" estimate computed (manual says March)?
-5. **Vehicle data tables**: capacity, speed, fare, price, running cost and maintenance of 30 passenger + 10 freight
-   trains, 2 monorails and 10 buses; depreciation rule; location in the data files.
-6. **Schedule engine**: default one-hour stop, PASS/GO/TURN/START/INSERT/DELETE/SUSPEND semantics, platform choice,
-   waiting until next-day departure, SPECIAL months, behaviour of freight vs passengers; file `AS/AT/AP.DAT`?
-7. **Passenger and freight generation, fare and revenue per trip**, station revenue (advertising, shop rent) by size and
-   desirability.
-8. **City growth and classification**: size classes (large city/.../hamlet), type (commercial/industrial/...),
-   growth over 18 years, distribution diagram, influence of large vs small stations; how new buildings choose plots
-   (`town_growth_tick`).
-9. **Raw materials**: warehouses, factory output, import via freight trains and ports; building cost in materials.
-10. **Construction validity rules**: station restrictions (5 straight blocks, no curve/slope/switch), crossing rules,
-    bridge only level 0 over water, tunnels, 3 underground and 13 above levels, no diagonal roads, airport needs 128
-    blocks and one per map, port max 5, subsidiaries max 512, monorail platform-5 rules.
-11. **Super projects**: staged construction, cost estimate components (right-of-way, R&D, foundations, infrastructure,
-    misc), halting when a competitor builds on the path, no cancelling.
-12. **Competitors**: how rival companies buy land, build and halt construction; subsidiary sale/purchase offers and
-    commissions.
-13. **Stock market**: commission rates, weekly volume (4-10 % found), dividend amount, trend model, the 13-week graph
-    and previous-week comparison, orders executed at 15:00/16:00 (main-loop steps 14-15).
-14. **Pause Set** UI and the stored date (`DS:0x0FD2...0x0FD8`): confirm it matches this feature.
-15. **Quick menu, Mesh, Message, Day and Night** option storage (saved in savegame or settings?).
-16. **Vehicle follow/seek** via the satellite and the vehicle info panel (TYPE, SPEED, NOW, PASSENGERS, COST, INCOME).
-17. **Wide display** ("DISPLAY SET NORMAL/WIDE") and dual-map mode: how the original redraws the map and the second
-    satellite, for the modern widescreen port.
-18. **Bank hours vs weekday**: our flag at `[0x619C]` only covers hours; confirm the Monday-Friday and holiday check
-    for bank and stock exchange (message 6+flag).
-19. **Fast-forward**: right-click exit and what happens to pending messages.
-20. **Launcher switches** `/LOW` and `/NV` (Borland launcher), `/C` in `_.EXE` (known); the DE booklet text of error
-    messages (MEMORY 00/01, MOUSE 00/01, VIDEO 00/01, FILE 00/01) as a list of original error codes for the remake's
-    diagnostics.
-21. **Season effects on land colour**, music per season (four tracks) and the day/night palette steps: data in
-    `.COL/.PAL`.
-22. **Level indicator mapping** between level numbers (L12 ... L-3) and height units shown (+48 ... -8).
-23. **BMP export** format of the map screenshot.
+| # | Topic | Answer |
+|---|---|---|
+| 1, 2 | Win condition, bankruptcy | [`economy.md`](economy.md) 11 (cash >= 19 billion DM wins, cash <= 0 loses, takeover and year 999 set the game-over bit); the contest score formula is not located (open, #243) |
+| 3, 4 | Loans, tax base | [`economy.md`](economy.md) 9.2-9.4 and 8 |
+| 5 | Vehicle tables | [`transport.md`](transport.md) 2.3 |
+| 6, 7 | Schedules, passengers, fares, revenue | [`transport.md`](transport.md) 4.6, 4.10, 5.1, 5.2 |
+| 8, 9 | City growth, raw materials | [`city-and-market.md`](city-and-market.md) 1 and 1.8 |
+| 10 | Construction rules | [`transport.md`](transport.md) 3.8 |
+| 11 | Super projects | [`super-projects.md`](super-projects.md) |
+| 12 | Competitors buying land | not located; open, #243 |
+| 13 | Stock market | [`city-and-market.md`](city-and-market.md) 4 |
+| 14 | Pause Set | the stored date `DS:0x0FD2...0x0FD8` is the scheduled date event, [`main-loop.md`](main-loop.md) hourly step 2 *(code, not tried in game)* |
+| 15 | Option storage | [`economy.md`](economy.md) 13.1 (DIP.DAT); the quick-menu option is open (parity list B8, #243) |
+| 16 | Follow vehicle | [`ui.md`](ui.md) 10; centring at zoom 2 and in the dual view open, #225 |
+| 17 | Wide display, dual map | [`ui.md`](ui.md) 4.4.2 |
+| 18 | Bank hours vs weekday | [`economy.md`](economy.md) 9.1 (Monday-Friday working days, 9:00-16:59; same check for the stock exchange) |
+| 19 | Fast-forward exit | open, #225 |
+| 20 | Launcher switches, error texts | switches in the launch table above; the list of original error codes stays open (#243) |
+| 21 | Season music, palette steps | [`ui.md`](ui.md) 18.2 |
+| 22 | Level indicator mapping | not located; open (#243) |
+| 23 | BMP export | [`ui.md`](ui.md) 4.4.3 (verified, #124) |
 
 Not analysed: the code sheet and warning leaflet scans of the German box (copy-protection material, no rules).

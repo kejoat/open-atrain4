@@ -1053,23 +1053,26 @@ the scenario number only changes the start values (`D728`, A-IV share count) and
 
 ## 9. Open questions
 
+Closed (2026-12-07 cleanup, #229): the palette at the first stock prices of a new game (4.2, oracle 2026-12-05, see 10);
+off-map reads beyond the EMS page frame (1.12; accepted difference A2 of the parity list); factory production, every
+news id and the factory demolition in the oracle (#55, section 11); the takeover inputs (#51, 4.5; dates #163); the land
+tool hover price (it is the building tools' preview, 4 x land_price at the ground pick, *verified in the original
+2026-12-06*, [`ui.md`](ui.md) 16, commit 110875c); `1bba:135e` is in [`economy.md`](economy.md) 4.1 *(verified: oracle)*.
+
+Still open (tracked in #243 unless named):
+
 - Exact amounts vehicles add to the growth budget and the material flow of trains/ships (M6, `41ce:04ba`).
 - Sprite meanings (0x00/0xB3/0xBD/0xBC, 0x01/0x05/0x0B), category names, `152e:2b36` footprint test.
-- `5388` trading formulas (`1bba:135e` is described in economy.md 4.1).
-- Whether the Growth window refreshes `0x1676`, `0x16A4…`; persistence of `DS:0x398E` and `DS:0x1078`.
-- The palette in the buffer when a new game's first stock prices run (left by the start/map-selection screens, 4.2).
-- Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), demand hook `1bba:0926`
-  (verified in M6), `1bba:135e`, buy/sell (4.6), the takeover ending (#51).
-- Land tool hover price: one capture shows 12,000 for a single cell, while 2 x land_price x 5/4 gives at most 750 units;
-  the window's preview formula was not checked.
-- Off-map reads beyond the EMS page frame (1.12): configuration-dependent; needs a fixed vanilla substitute.
+- `5388` trading formulas.
+- Whether the Growth window refreshes `0x1676`, `0x16A4...`; persistence of `DS:0x398E` and `DS:0x1078`.
+- Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), buy/sell (4.6).
 
 ## 10. Requested checks
 
-Oracle: done 2026-12-04 for sections 1.2–1.7, 1.9, 1.11.6, 2, 3.2–3.3, 4.2–4.7, 5, 6.2 (steps 1–4), 6.4, 6.5, and
+Oracle: done 2026-12-04 for sections 1.2-1.7, 1.9, 1.11.6, 2, 3.2-3.3, 4.2-4.7, 5, 6.2 (steps 1-4), 6.4, 6.5, and
 2026-12-05 for 1.12, 3.4, 4.2 (palette), 6.3 (listed ids) and the whole-year lock-step of section 11 (see the
-**verified** markers). Remaining oracle work: see the last items of 9.
-In-game (DOSBox, when the Sandbox is free):
+**verified** markers); the news ids and factories in #55.
+In-game (DOSBox), all still open (#243; item 3 is #233):
 1. Watch a station's G (`+4/+5`) rise with traffic and the cells around it change every ~25 h; set G = 0 and watch decline.
 2. Tower storeys appear only with material piles (track sprites 0xFB–0xFE) within 32 cells.
 3. ~~Growth with the map in underground view vs. normal view (quirk 1.11.6).~~ Done with the oracle (#233, 1.11.6).

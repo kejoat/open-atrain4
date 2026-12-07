@@ -2585,7 +2585,7 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
   `DS:0x16A0` is the airport flag set by building tool 22, cleared by its removal; `DS:0x16A2` the port count).
 - Closed 2026-12-05 (SP.0): `DS:0x5830/0x5832` (reduced-map start point of the Super Project pick) and the
   project-line protection ([`super-projects.md`](super-projects.md) 4.2, 7).
-- Still open: the monorail start on a
+- Still open (#243): the monorail start on a
   station's fifth track and full `AP` / `PB` tables were not exercised by the oracle runs
   (3.8.2c); the UI parts of the drag (`454e:184a` preview, cursor picking) are described only as far as they choose
   the cells; off-map reads (cursor rows above the map, walks leaving the map) are left out of the oracle cases.
@@ -2610,10 +2610,12 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
   bridge cells (3.8.2b), the shaft entrance on the ground level, −2 winning in the stage checks and the pseudo tool
   from the template sprite (3.8.4a).
 - Slope edge cases (levels < 3 / tunnels) in the follower: decoded (4.3) but not exercised by the lock-step maps.
-- Lock-step gaps (4.9): PB choices at road junctions, bus stops (incl. nibbles 12/13 in `1f6e:12da`), news 3,
+- Lock-step gaps (4.9, #221): PB choices at road junctions, bus stops (incl. nibbles 12/13 in `1f6e:12da`), news 3,
   Super Project trains, stock on two levels, a damaged DC count (3.6a) – need a save that contains them.
 
 ## 11. Requested in-game checks (DOSBox)
+
+Only item 11 is done; the rest is open, tracked in #243 (2026-12-07 cleanup, #229).
 
 1. Watch one Berlin train for a day: arrival income at each station = fare × max(1, f/4) × load / 100 / 4.
 2. Set a departure time (SCHEDULE) and confirm the stop lasts until that time; TURN reverses at the station; PASS
