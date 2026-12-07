@@ -38,6 +38,7 @@ Deployment is automatic: `.github/workflows/pages.yml` builds and deploys on eve
 | `src/components/Status.astro` | tag marking where a statement comes from: `verified`, `code`, `manual`, `hypothesis`, `planned` |
 | `src/components/Advisor.astro` | message window with an own advisor portrait (`src/assets/advisor/`); Starlight asides get the same look via CSS |
 | `src/components/Screenshot.astro` | a game screenshot in a window frame, hard pixels, always with the credit line |
+| `src/components/MapLightbox.astro` | a scenario's whole map: light preview that opens a lightbox (native `<dialog>`, focus trap, zoom fit / 1:1 / + −, drag and scroll, Esc or a click outside closes); the full 1:1 strips load only on open; credit line on both |
 | `src/components/CatalogItem.astro`, `ShotPlaceholder.astro` | catalogue pages (`src/content/docs/catalogue/`): one item card (fact box, text, strengths / weaknesses); a marked placeholder where a screenshot is still missing |
 | `src/components/PaletteHours.astro`, `YearTimeline.astro`, `MapLayers.astro`, `TickHour.astro` | own SVG diagrams; texts follow the page language |
 | `src/styles/a4.css` | the look (see *Design* below); light and dark theme |
@@ -46,7 +47,7 @@ Deployment is automatic: `.github/workflows/pages.yml` builds and deploys on eve
 | `public/` | favicon (own SVG) and the font licenses (`licenses/`) |
 | `scripts/make-en-screenshots.mjs` | `node scripts/make-en-screenshots.mjs [captureDir]` cuts the same crops from captures of the English edition (`local/captures/en`, DOSBox, git-ignored) into `<name>.en.webp` (< 300 KB); English pages use them, a missing one falls back to the German picture |
 | `scripts/make-screenshots.mjs` | `node scripts/make-screenshots.mjs [captureDir]` crops `original/capture/*-raw.png`; `--ui <dir>` makes the `cat-*` catalogue shots from the UI capture set; lossless WebP (each < 1 MB) |
-| `scripts/make-scenario-pics.mjs` | `node scripts/make-scenario-pics.mjs [captureDir]` makes the scenario pictures (`scen-<map>-*.webp`, banners in `src/assets/banners/scenarios/`) from whole-map renders `openA4-cli map render <MAPnn> --exe <_.EXE> --full --out <captureDir>/<map>-full.png` (default `local/captures/scenarios`, git-ignored) |
+| `scripts/make-scenario-pics.mjs` | `node scripts/make-scenario-pics.mjs [captureDir] [--render <openA4-cli> --data <imported data dir>]` makes the scenario pictures from whole-map renders of your own game data (default `local/captures/scenarios`, git-ignored): the whole map of each page (`src/assets/scenario-maps/<map>.webp` preview plus `<map>-full-<n>.webp` 1:1 strips for the lightbox of `MapLightbox.astro`) from `<map>-start.png`, the in-game picture export at the first second of a new game (`--render` writes them with `save newgame` + `map render --full` and the start palette), and the banners (`src/assets/banners/scenarios/`) and crops (`scen-<map>-*.webp`) from the daylight render `openA4-cli map render <MAPnn> --exe <_.EXE> --full --out <captureDir>/<map>-full.png` |
 | `scripts/check-i18n.mjs` | fails if a page exists in only one language |
 
 ## Design

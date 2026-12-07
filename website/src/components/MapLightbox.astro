@@ -1,0 +1,356 @@
+---
+/*
+ * The whole map of a scenario (issue #207): a light preview on the page that opens the map at full size in a lightbox
+ * (scroll, zoom, drag; Esc or a click outside closes). The full picture, stored as 1:1 strips below the 1 MB file
+ * limit, loads only when the lightbox opens. Files: src/assets/scenario-maps/, made by scripts/make-scenario-pics.mjs
+ * from the remake's whole-map export on your own game data (owner decision for the scenario pages, rule 1).
+ */
+const modules = import.meta.glob<{ default: ImageMetadata }>('../assets/scenario-maps/*.webp', { eager: true });
+const FILES: Record<string, ImageMetadata> = Object.fromEntries(
+	Object.entries(modules).map(([file, m]) => [file.replace(/^.*\/|\.webp$/g, ''), m.default]),
+);
+
+interface Props {
+	/** scenario slug, e.g. "berlin" */
+	map: string;
+	alt: string;
+	caption?: string;
+}
+
+const { map, alt, caption } = Astro.props;
+const preview = FILES[map];
+const strips = Object.keys(FILES)
+	.filter((k) => k.startsWith(`${map}-full-`))
+	.sort((a, b) => Number(a.split('-').pop()) - Number(b.split('-').pop()))
+	.map((k) => FILES[k]!);
+if (!preview || strips.length === 0) throw new Error(`MapLightbox: no pictures for map "${map}"`);
+const fullWidth = strips.reduce((w, s) => w + s.width, 0);
+const fullHeight = strips[0]!.height;
+const de = Astro.locals.starlightRoute.lang === 'de';
+const t = de
+	? { open: 'Ganze Karte groß öffnen', dialog: 'Ganze Karte', close: 'Schließen', zoomIn: 'Vergrößern', zoomOut: 'Verkleinern', fit: 'Einpassen', actual: 'Originalgröße 1:1', loading: 'Karte wird geladen …', hint: 'Klick: 1:1 an dieser Stelle · Ziehen: verschieben · + / − / 0 / 1 · Esc: schließen', large: 'Groß ansehen' }
+	: { open: 'Open the whole map large', dialog: 'Whole map', close: 'Close', zoomIn: 'Zoom in', zoomOut: 'Zoom out', fit: 'Fit to window', actual: 'Actual size 1:1', loading: 'Loading the map …', hint: 'Click: 1:1 at that spot · Drag: pan · + / − / 0 / 1 · Esc: close', large: 'View large' };
+const credit = 'Screenshot: A IV Network$ © Artdink 1995';
+---
+
+<figure class="a4-shot a4-maplb">
+	<button type="button" class="a4-maplb-open not-content" aria-haspopup="dialog">
+		<img src={preview.src} width={preview.width} height={preview.height} alt={alt} loading="eager" decoding="async" />
+		<span class="a4-maplb-badge" aria-hidden="true">⤢ {t.large}</span>
+		<span class="sr-only">{t.open}</span>
+	</button>
+	<figcaption>
+		{caption && <span>{caption}</span>}
+		<span class="a4-credit">{credit}</span>
+	</figcaption>
+	<dialog class="a4-maplb-dialog not-content" aria-label={caption ? `${t.dialog}: ${caption}` : t.dialog} data-width={fullWidth} data-height={fullHeight}>
+		<div class="a4-maplb-bar">
+			<span class="a4-maplb-title">{caption ?? t.dialog}</span>
+			<span class="a4-maplb-tools">
+				<button type="button" data-zoom="out" aria-label={t.zoomOut} title={t.zoomOut}>−</button>
+				<output class="a4-maplb-level" aria-live="polite">100 %</output>
+				<button type="button" data-zoom="in" aria-label={t.zoomIn} title={t.zoomIn}>+</button>
+				<button type="button" data-zoom="fit" title={t.fit}>{de ? 'Einpassen' : 'Fit'}</button>
+				<button type="button" data-zoom="actual" title={t.actual}>1:1</button>
+				<button type="button" class="a4-maplb-close" aria-label={t.close} title={`${t.close} (Esc)`}>✕</button>
+			</span>
+		</div>
+		<div class="a4-maplb-view" tabindex="0" role="group" aria-label={alt}>
+			<div class="a4-maplb-map" style={`aspect-ratio: ${fullWidth} / ${fullHeight}`}>
+				{strips.map((s) => <img data-src={s.src} width={s.width} height={s.height} alt="" style={`width: ${(s.width / fullWidth) * 100}%`} draggable="false" />)}
+			</div>
+			<p class="a4-maplb-loading">{t.loading}</p>
+		</div>
+		<div class="a4-maplb-foot">
+			<span>{t.hint}</span>
+			<span class="a4-credit">{credit}</span>
+		</div>
+	</dialog>
+</figure>
+
+<script>
+	// One handler set per page; every MapLightbox on it works on its own <dialog>.
+	const STEPS = [0.25, 0.33, 0.5, 0.75, 1, 1.5, 2, 3, 4];
+
+	function setup(figure: HTMLElement) {
+		const opener = figure.querySelector<HTMLButtonElement>('.a4-maplb-open')!;
+		const dialog = figure.querySelector<HTMLDialogElement>('dialog')!;
+		const view = dialog.querySelector<HTMLElement>('.a4-maplb-view')!;
+		const map = dialog.querySelector<HTMLElement>('.a4-maplb-map')!;
+		const level = dialog.querySelector<HTMLOutputElement>('.a4-maplb-level')!;
+		const imgs = [...map.querySelectorAll<HTMLImageElement>('img')];
+		const fullWidth = Number(dialog.dataset.width);
+		let zoom = 1;
+
+		const fitZoom = () => Math.min(1, view.clientWidth / fullWidth, view.clientHeight / Number(dialog.dataset.height));
+
+		/** Zoom to `z`, keeping the map point under (cx, cy) of the view (default: its centre) in place. */
+		function setZoom(z: number, cx = view.clientWidth / 2, cy = view.clientHeight / 2) {
+			const fit = fitZoom();
+			z = Math.max(Math.min(fit, STEPS[0]!), Math.min(STEPS[STEPS.length - 1]!, z));
+			const mx = (view.scrollLeft + cx - map.offsetLeft) / zoom;
+			const my = (view.scrollTop + cy - map.offsetTop) / zoom;
+			zoom = z;
+			map.style.width = `${Math.round(fullWidth * z)}px`;
+			map.classList.toggle('is-pixel', z >= 1);
+			view.classList.toggle('is-fit', z <= fit + 1e-6);
+			level.value = `${Math.round(z * 100)} %`;
+			view.scrollLeft = mx * z + map.offsetLeft - cx;
+			view.scrollTop = my * z + map.offsetTop - cy;
+		}
+
+		function step(dir: 1 | -1) {
+			const next = dir > 0 ? STEPS.find((s) => s > zoom + 1e-6) : [...STEPS].reverse().find((s) => s < zoom - 1e-6);
+			setZoom(next ?? zoom);
+		}
+
+		function open() {
+			for (const img of imgs) {
+				if (!img.src && img.dataset.src) img.src = img.dataset.src; // the full map loads only now
+			}
+			Promise.all(imgs.map((img) => img.decode().catch(() => undefined))).then(() => dialog.classList.add('is-loaded'));
+			dialog.showModal();
+			document.documentElement.classList.add('a4-maplb-lock');
+			zoom = 1;
+			setZoom(fitZoom());
+			view.focus();
+		}
+
+		opener.addEventListener('click', open);
+		dialog.addEventListener('close', () => {
+			document.documentElement.classList.remove('a4-maplb-lock');
+			opener.focus();
+		});
+		dialog.querySelector('.a4-maplb-close')!.addEventListener('click', () => dialog.close());
+		dialog.querySelectorAll<HTMLButtonElement>('[data-zoom]').forEach((b) =>
+			b.addEventListener('click', () => {
+				const z = b.dataset.zoom;
+				if (z === 'in') step(1);
+				else if (z === 'out') step(-1);
+				else setZoom(z === 'fit' ? fitZoom() : 1);
+			}),
+		);
+
+		// A click on the backdrop or on the empty view around the map closes; a click on the map zooms to 1:1 there.
+		let drag: { x: number; y: number; left: number; top: number; moved: boolean } | null = null;
+		dialog.addEventListener('click', (e) => {
+			if (e.target === dialog || e.target === view) dialog.close();
+		});
+		map.addEventListener('pointerdown', (e) => {
+			if (e.pointerType !== 'mouse' || e.button !== 0) return; // touch pans with native scrolling
+			drag = { x: e.clientX, y: e.clientY, left: view.scrollLeft, top: view.scrollTop, moved: false };
+			map.setPointerCapture(e.pointerId);
+		});
+		map.addEventListener('pointermove', (e) => {
+			if (!drag) return;
+			const dx = e.clientX - drag.x;
+			const dy = e.clientY - drag.y;
+			if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
+			view.scrollLeft = drag.left - dx;
+			view.scrollTop = drag.top - dy;
+		});
+		map.addEventListener('pointerup', () => {
+			// keep `moved` for the click that follows this pointerup
+			setTimeout(() => (drag = null));
+		});
+		map.addEventListener('click', (e) => {
+			e.stopPropagation();
+			if (drag?.moved) return;
+			const r = view.getBoundingClientRect();
+			setZoom(zoom < 1 - 1e-6 ? 1 : fitZoom(), e.clientX - r.left, e.clientY - r.top);
+		});
+
+		dialog.addEventListener('keydown', (e) => {
+			if (e.key === 'Tab') {
+				// keep the focus inside the lightbox
+				const items = [...dialog.querySelectorAll<HTMLElement>('button, [tabindex="0"]')];
+				const first = items[0]!;
+				const last = items[items.length - 1]!;
+				if (e.shiftKey && document.activeElement === first) {
+					e.preventDefault();
+					last.focus();
+				} else if (!e.shiftKey && document.activeElement === last) {
+					e.preventDefault();
+					first.focus();
+				}
+				return;
+			}
+			if (e.ctrlKey || e.metaKey || e.altKey) return;
+			if (e.key === '+' || e.key === '=') step(1);
+			else if (e.key === '-' || e.key === '_') step(-1);
+			else if (e.key === '0') setZoom(fitZoom());
+			else if (e.key === '1') setZoom(1);
+			else return;
+			e.preventDefault();
+		});
+		window.addEventListener('resize', () => {
+			if (dialog.open && view.classList.contains('is-fit')) setZoom(fitZoom());
+		});
+	}
+
+	document.querySelectorAll<HTMLElement>('.a4-maplb').forEach(setup);
+</script>
+
+<style>
+	.a4-maplb {
+		width: 100%;
+	}
+	.a4-maplb-open {
+		position: relative;
+		display: block;
+		width: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: zoom-in;
+		border-radius: 3px;
+	}
+	.a4-maplb-open img {
+		width: 100%;
+		margin: 0;
+		image-rendering: auto; /* the preview is scaled down: smooth, not blocky */
+	}
+	.a4-maplb-open:focus-visible {
+		outline: 2px solid var(--a4-link);
+		outline-offset: 3px;
+	}
+	.a4-maplb-badge {
+		position: absolute;
+		right: 0.5rem;
+		bottom: 0.5rem;
+		padding: 0.2rem 0.55rem;
+		border-radius: 3px;
+		background: rgb(0 0 0 / 0.7);
+		color: #fff;
+		font: 600 0.75rem/1.4 var(--a4-sans);
+		opacity: 0.85;
+		transition: opacity 0.15s;
+	}
+	.a4-maplb-open:hover .a4-maplb-badge,
+	.a4-maplb-open:focus-visible .a4-maplb-badge {
+		opacity: 1;
+	}
+
+	.a4-maplb-dialog {
+		width: 100vw;
+		max-width: none;
+		height: 100dvh;
+		max-height: none;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: #eee;
+		overflow: hidden;
+	}
+	.a4-maplb-dialog[open] {
+		display: flex;
+		flex-direction: column;
+	}
+	.a4-maplb-dialog::backdrop {
+		background: rgb(8 9 10 / 0.96);
+	}
+	.a4-maplb-bar,
+	.a4-maplb-foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem 1rem;
+		padding: 0.5rem 1rem;
+		background: rgb(0 0 0 / 0.55);
+		font: 0.85rem/1.4 var(--a4-sans);
+	}
+	.a4-maplb-foot {
+		color: #b8b3a8;
+		font-size: 0.75rem;
+	}
+	.a4-maplb-foot .a4-credit {
+		color: #b8b3a8;
+	}
+	.a4-maplb-title {
+		font-weight: 600;
+	}
+	.a4-maplb-tools {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.a4-maplb-tools button {
+		min-width: 2.2rem;
+		height: 2.2rem;
+		padding: 0 0.6rem;
+		border: 1px solid rgb(255 255 255 / 0.25);
+		border-radius: 3px;
+		background: rgb(255 255 255 / 0.08);
+		color: inherit;
+		font: 600 0.85rem/1 var(--a4-sans);
+		cursor: pointer;
+	}
+	.a4-maplb-tools button:hover {
+		background: rgb(255 255 255 / 0.18);
+	}
+	.a4-maplb-tools button:focus-visible,
+	.a4-maplb-view:focus-visible {
+		outline: 2px solid var(--a4-link);
+		outline-offset: -2px;
+	}
+	.a4-maplb-level {
+		min-width: 3.6rem;
+		text-align: center;
+		font-variant-numeric: tabular-nums;
+	}
+	.a4-maplb-close {
+		margin-left: 0.4rem;
+	}
+	.a4-maplb-view {
+		position: relative;
+		flex: 1;
+		display: grid;
+		overflow: auto;
+		overscroll-behavior: contain;
+	}
+	.a4-maplb-map {
+		display: flex;
+		margin: auto; /* centred while smaller than the view, scrollable when larger */
+		cursor: grab;
+		user-select: none;
+	}
+	.a4-maplb-map:active {
+		cursor: grabbing;
+	}
+	.a4-maplb-view.is-fit .a4-maplb-map {
+		cursor: zoom-in;
+	}
+	.a4-maplb-map img {
+		display: block;
+		height: auto;
+		max-width: none;
+		margin: 0;
+		border-radius: 0;
+		image-rendering: auto; /* smooth while scaled down */
+	}
+	.a4-maplb-map.is-pixel img {
+		image-rendering: pixelated; /* the game's hard pixels at 1:1 and above */
+	}
+	.a4-maplb-loading {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		margin: 0;
+		pointer-events: none;
+		font: 0.9rem var(--a4-sans);
+	}
+	.a4-maplb-dialog.is-loaded .a4-maplb-loading {
+		display: none;
+	}
+	:global(html.a4-maplb-lock) {
+		overflow: hidden;
+	}
+	@media (max-width: 40rem) {
+		.a4-maplb-foot > span:first-child {
+			display: none;
+		}
+	}
+</style>
