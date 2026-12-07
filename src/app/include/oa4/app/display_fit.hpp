@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "oa4/app/display_settings.hpp"
 #include "oa4/render/scaling.hpp"
 
 namespace oa4::app {
@@ -27,19 +28,21 @@ inline constexpr std::int32_t kBestFitMinHeight = 480;
     return k;
 }
 
-// Scaling of the game canvas. The map screen uses the native mode at the player's zoom (0 = automatic). The title
-// screen is the fixed 640x480 canvas, drawn at the map screen's whole-number factor (capped by what fits), so the
-// System menu and its windows keep one size on both screens; without this the title took the largest factor that
-// fits (4 on a 2160-pixel monitor) while the map screen used the zoom (e.g. 3). The Classic canvas extra keeps the
-// largest fitting factor for both.
+// Scaling of the game canvas. The map screen uses the native mode at the player's zoom (0 = automatic), or with a
+// FORMAT (Optionen, issue #180) the ratio mode: a canvas of that shape, centred with bars. The title screen is the
+// fixed 640x480 canvas, drawn at the map screen's whole-number factor (capped by what fits), so the System menu and its
+// windows keep one size on both screens; without this the title took the largest factor that fits (4 on a 2160-pixel
+// monitor) while the map screen used the zoom (e.g. 3). The Classic canvas keeps the largest fitting factor for both
+// and ignores the format (ADR 0007: it stays 640x480).
 [[nodiscard]] inline render::ScalingSettings canvas_scaling(render::Size window, bool title, bool classic_canvas,
-                                                            std::int32_t zoom) noexcept {
+                                                            std::int32_t zoom,
+                                                            DisplayFormat format = DisplayFormat::automatic) noexcept {
     render::ScalingSettings s;
     if (classic_canvas) {
         s.mode = render::AspectMode::fixed;
         return s;
     }
-    s.zoom = zoom;
+    s = format_scaling(format, zoom);
     if (title) {
         s.zoom = render::compute_presentation(window, s).scale;
         s.mode = render::AspectMode::fixed;

@@ -267,10 +267,20 @@ used). Missing files are named in an error window and in the log; nothing is eve
   stored rules, mods and extras for the next Modern start (also after settings changes made in the Classic run). A
   game saved in Classic records vanilla rules; loading a save that carries remake rules, mods or extras in Classic is
   refused with a message (the safer choice: it cannot play with other rules than it was saved with); if the
-  restart fails a message box says why); F11 switches between fullscreen and window; `--window <w>x<h>` skips the
+  restart fails a message box says why); F11 switches between fullscreen and window (stored as `fullscreen` since
+  #180); `--window <w>x<h>` skips the
   best fit;
   headless runs never use it. The title screen is always the 640x480 canvas, drawn at the map screen's zoom (capped
   by what fits), so the System menu has the same size on both screens (`app::canvas_scaling`).
+- **Graphics settings** (Optionen, last rows, Modern only; issue #180, ADR 0007, `app/display_settings.hpp`):
+  `openA4.json` keys `fullscreen` (GRAFIK: VOLLBILD / FENSTER, also F11), `display_format` (`"auto"`, `"4:3"`,
+  `"16:9"`, `"16:10"`, `"21:9"`, `"32:9"`: the map screen canvas's shape, ratio mode of `render/scaling.hpp`, the rest
+  of the window black bars) and `resolution` (`"auto"` or e.g. `"2560x1440"`: the window size in pixels, in fullscreen
+  the display mode closest to it; `"auto"` = the window keeps its size / the desktop's mode, borderless). A change
+  applies at once and is written only after BEHALTEN? / KEEP? is answered with JA (J, Enter); without an answer for 10 s
+  it is undone. Unknown values are logged and read as `auto`. A Classic run applies `fullscreen` and `resolution` but
+  keeps its fixed 640x480 canvas (the format is ignored). `--window` and headless runs keep their window size until the
+  player picks a resolution.
 - Keys and mouse as in the original: right click = Esc, Alt-1..9 / Alt-S shortcuts, Right Shift + arrows scroll,
   arrows move the cursor; F1 diagnostics overlay, F11 fullscreen. The mouse wheel zooms the map (remake extra, not
   in the Classic canvas): half size, full size, then 2x and 3x magnification (`openA4.json` `extras.magnify` = the

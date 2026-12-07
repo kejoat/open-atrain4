@@ -714,10 +714,16 @@ public:
         bool started = false;
         WindowGrabber grabber(window);
         oa4::app::MouseConfine confine(grabber);  // #178: the setting, read every frame
+        app_.set_display_info(window.fullscreen_modes(), window.usable_display_size());
+        if (opts_.headless || opts_.window.w > 0) {
+            // A --window size (screenshots) or a headless run keeps its window until the player picks other graphics.
+            applied_display_ = DisplayRequest{app_.settings().fullscreen, app_.settings().resolution};
+        }
         while (running_ && !app_.quit_requested()) {
-            const oa4::render::ScalingSettings scaling =
-                oa4::app::canvas_scaling(window.pixel_size(), app_.on_title_screen(),
-                                         app_.settings().extras.classic_canvas, app_.settings().zoom);
+            sync_display(window);
+            const oa4::render::ScalingSettings scaling = oa4::app::canvas_scaling(
+                window.pixel_size(), app_.on_title_screen(), app_.settings().extras.classic_canvas,
+                app_.settings().zoom, app_.settings().display_format);
             where_ = oa4::render::compute_presentation(window.pixel_size(), scaling);
             app_.set_presentation_scale(where_.smooth ? 0 : where_.scale);
             app_.set_canvas(where_.logical);
@@ -916,6 +922,32 @@ private:
         return true;
     }
 
+    // Optionen's graphics rows and F11 (issue #180): the window follows the settings' fullscreen flag and resolution
+    // whenever they differ from what was applied last (the format needs nothing here: canvas_scaling reads it). The
+    // canvas and the open windows follow in the next frames through the window-size path (set_canvas).
+    struct DisplayRequest {
+        bool fullscreen = false;
+        oa4::render::Size resolution{};
+        friend bool operator==(const DisplayRequest&, const DisplayRequest&) = default;
+    };
+    void sync_display(oa4::platform::Window& window) {
+        const DisplayRequest want{app_.settings().fullscreen, app_.settings().resolution};
+        if (applied_display_ == want) {
+            return;
+        }
+        OA4_LOG_INFO("app", "display: {} at {}", want.fullscreen ? "fullscreen" : "window",
+                     oa4::app::resolution_key(want.resolution));
+        if (want.fullscreen) {
+            static_cast<void>(window.set_fullscreen_mode(want.resolution));
+            window.set_fullscreen(true);
+        } else {
+            window.set_fullscreen(false);
+            window.set_pixel_size(want.resolution);  // AUTO keeps the size the window has
+        }
+        applied_display_ = want;
+        app_.set_display_info(window.fullscreen_modes(), window.usable_display_size());  // the display may differ
+    }
+
     // The title edge fill (render/edge_fill.hpp) for the bars of this frame, in the canvas's screen palette so a
     // palette change reaches both; black bars (and the memory freed) whenever the app offers no picture.
     void update_edge_fill(oa4::platform::Window& window) {
@@ -1063,7 +1095,7 @@ private:
             return;
         }
         if (key.keycode == oa4::platform::keys::f11) {
-            window.set_fullscreen(!window.fullscreen());
+            app_.toggle_fullscreen();  // stored; sync_display switches the window in the next frame
             return;
         }
         if (key.keycode == kF1) {
@@ -1118,6 +1150,7 @@ private:
     std::vector<oa4::render::Rect> flat_changed_;  // parts of the HD window picture drawn again this frame
     bool hd_composed_ = false;                     // the last convert_frame() went through composer_
     oa4::render::Presentation where_{};
+    std::optional<DisplayRequest> applied_display_;     // the window's graphics as last set (nullopt = not yet)
     std::optional<oa4::render::FocusView> focus_view_;  // the part of the canvas shown alone this frame
     oa4::render::FocusPresentation focus_{};
     oa4::render::Rgba32Image focus_rgba_;                        // that part, enlarged by focus_.prescale

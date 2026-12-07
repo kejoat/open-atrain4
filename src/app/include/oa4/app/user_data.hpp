@@ -19,6 +19,7 @@
 #include <variant>
 #include <vector>
 
+#include "oa4/app/display_settings.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/content/image_export.hpp"
 #include "oa4/sim/rules.hpp"
@@ -150,7 +151,11 @@ struct Settings {
     // MENUQK, whose cells start the tools directly (ui.md 9).
     bool quick_menu = false;
     int speed = kDefaultSpeed;  // Spieltakt 0..80
-    bool fullscreen = false;
+    bool fullscreen = false;    // borderless desktop fullscreen, or the display mode `resolution` (F11, Optionen)
+    // Optionen's graphics rows (issue #180, ADR 0007): FORMAT = the map screen canvas's shape (the Classic canvas keeps
+    // 640x480), AUFLÖSUNG = the window size or the fullscreen display mode; {} = AUTO.
+    DisplayFormat display_format = DisplayFormat::automatic;
+    render::Size resolution{};
     int editor_ui_scale = 0;  // map editor panels in percent (75..250); 0 = automatic (display content scale)
     std::string editor_dosbox_drive_c{};  // map editor "Copy to DOSBox" target (a DOSBox drive C folder, UTF-8)
     bool editor_expert = false;           // map editor expert mode (#71); off = the simple mode for players
@@ -175,6 +180,16 @@ struct Settings {
     bool mouse_confine = false;
     friend bool operator==(const Settings&, const Settings&) = default;
 };
+
+// The graphics part of `s` (Optionen, issue #180) and its replacement.
+[[nodiscard]] inline DisplaySettings display_of(const Settings& s) noexcept {
+    return {.fullscreen = s.fullscreen, .format = s.display_format, .resolution = s.resolution};
+}
+inline void set_display(Settings& s, const DisplaySettings& d) noexcept {
+    s.fullscreen = d.fullscreen;
+    s.display_format = d.format;
+    s.resolution = d.resolution;
+}
 
 // The vanilla options stored in DIP.DAT (economy.md 13.1): word 0x04 messages, 0x08 SYMBOLLEISTE, 0x0C clock 12/24,
 // 0x0E day/night.

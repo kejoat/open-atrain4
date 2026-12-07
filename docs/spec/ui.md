@@ -2365,26 +2365,43 @@ ZIEHEN (MITTL. TASTE), VIDEOS / VIDEOS (the CD's MUX videos: intro, win / lose v
 `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title screen stays as if the player
 had skipped the video; Classic plays them whatever is stored; the city-entry clip ENTERING.MUX is the last video of the
 start list, so the switch covers it), NEWS-CLIPS / NEWS ANIMATIONS (until #98 NACHRICHTENFILME; the original's `/NV` as
-a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays them), and last
-MAUS IM FENSTER / MOUSE IN WINDOW (last; issue #178, a host setting: `Settings::mouse_confine`, `"mouse_confine"` in
+a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays them), then
+MAUS IM FENSTER / MOUSE IN WINDOW (issue #178, a host setting: `Settings::mouse_confine`, `"mouse_confine"` in
 `openA4.json`, off by default, honoured in Classic too; keeps the pointer inside the window with SDL's mouse grab,
 released on focus loss, while a native dialog is open and while Ctrl+Alt is held, grabbed again afterwards; exclusive
-fullscreen needs none; logic in `app/mouse_confine.hpp`, logged at DEBUG). Every
+fullscreen needs none; logic in `app/mouse_confine.hpp`, logged at DEBUG), then the **graphics rows** *(issue #180; decided by Claude: in Optionen rather than a sub-window, because they are two drop-downs
+and one pair that fit the rows of two, all settings stay on one page and the scroll rule already covers the height;
+last, because they are set once and not used during play)*: GRAFIK / GRAPHICS (VOLLBILD | FENSTER, FULLSCREEN |
+WINDOW; the stored `fullscreen`, ids 1047 / 1048) in a row of its own, and below them FORMAT / ASPECT RATIO (id 1049)
+and AUFLÖSUNG / RESOLUTION (id 1050), each one grey button as wide as its column showing the value (AUTO, 4:3, ...;
+AUTO or `1920 X 1080`) and a small down arrow (7, 5, 3, 1 black pixels in rows 7..10, 8 columns from its right edge).
+A click opens the **drop-down list**, a window in the look of the list windows (5.4): 194 wide over the button's
+column, a heading bar with the caption, the entries as grey 18-row buttons 19 apart (from y 27), the marked entry
+green like a chosen button (at first the current value), at most 12 rows and no more than Optionen's visible height
+holds, the list windows' scroll column (13 wide, 8 from the right edge, ids 1300 / 1301) when the entries do not
+fit; below the button when there is room, else above it. A click on a row (ids 1200 + row) picks it; the arrows,
+Home / End and Page Up / Down move the mark (the rows follow), Enter picks it; the wheel scrolls a long list one entry
+per notch and moves the mark in a short one; Esc or a right click closes the list only. Picking applies at once and
+opens **BEHALTEN? (n) / KEEP? (n)** (208 x 64, centred over Optionen, the question in ASC16L, JA / NEIN buttons ids
+1400 / 1401): while it is up it alone takes clicks; JA, J / Y and Enter keep, NEIN, N, Esc and a right click undo, ten
+seconds without an answer undo (ADR 0007 amendment #180). A change that lays the map screen out anew opens Optionen
+again scrolled to the end with BEHALTEN? up. Every
 section caption is centred in its bar (#96). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE,
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is
 a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
-are always on in Modern. The content is 408 x 515 rows (the last row's buttons end 11 rows above the bottom). Ids:
+are always on in Modern. The content is 408 x 589 rows (515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
 scrolling, build preview, one-click messages, right click, videos, news animations, better menus, mouse in window, pictures (the ids do not follow the place; the
-pictures row has four buttons, ids + 2 k + mode, so it must stay the last section).
+pictures row has four buttons, ids + 2 k + mode, so it must stay the last section), then the graphics rows 1047..1050
+(`kOptionsFullscreen` .. `kOptionsResolution`).
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in
 `windows/options_layout.hpp`; 480 rows: 432, 540: 492, 1080: 1032). The window is centred and moved up where it would
 reach the bottom bar (`settings_page_y()`), so a page that fills the room sits right under the top bar and ends at
 the bottom bar's top row; no settings page covers either bar (test "settings pages at 960x540 leave the bottom bar
-free"). Optionen shows its whole content when the room holds it (every canvas of 563 rows or more, e.g. 1080; 480 rows
-scroll, 540 rows scroll by 23);
+free"). Optionen shows its whole content when the room holds it (every canvas of 637 rows or more, e.g. 1080; 480 rows
+scroll, 540 rows scroll by 97);
 else it is as tall as the room and **428 wide** with the scroll column
 (the look of the list windows' column, 5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with
 the white thumb of size window / content) at x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel

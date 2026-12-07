@@ -3,7 +3,10 @@
 // the app besides WindowContext: the settings, the System menu under the window, the programmed pause and the original
 // options the remake has no feature for yet. Implemented by GameApp and by test fakes.
 #include <cstdint>
+#include <optional>
+#include <vector>
 
+#include "oa4/app/display_settings.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/render/geometry.hpp"
 
@@ -61,6 +64,25 @@ public:
     virtual void return_to_main_menu() {}
     // The running game changed since it was started, loaded or saved (the main menu button asks before dropping it).
     [[nodiscard]] virtual bool game_unsaved() const { return false; }
+
+    // Graphics rows of Optionen (issue #180). The resolutions AUFLÖSUNG offers for `d` (without AUTO): the display's
+    // modes in fullscreen, the usual window sizes that fit the display in a window, filtered to d.format. Default
+    // (test fakes without a display): the window sizes.
+    [[nodiscard]] virtual std::vector<render::Size> resolutions(const DisplaySettings& d) const {
+        return resolution_choices(window_sizes({}), d.format);
+    }
+    // Applies `next` at once (the canvas and the window follow in the next frame, as on a window resize) and starts
+    // the confirmation; a second change while it runs keeps the first one's state to go back to. Default: stored.
+    virtual void apply_display(const DisplaySettings& next) {
+        set_display(settings(), next);
+        settings_changed();
+    }
+    // Seconds left of the confirmation, nullopt when none runs.
+    [[nodiscard]] virtual std::optional<int> display_confirm_seconds() const { return std::nullopt; }
+    // The player's answer: keep the change, or go back to the settings before it.
+    virtual void confirm_display(bool /*keep*/) {}
+    // Counts every apply, answer and timeout: an open Optionen draws itself again when it changed.
+    [[nodiscard]] virtual std::uint64_t display_generation() const { return 0; }
 };
 
 }  // namespace oa4::app

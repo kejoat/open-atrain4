@@ -339,6 +339,9 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     CHECK(opt_box(picture_button(0)).w > opt_box(picture_button(1)).w);  // unequal widths
     CHECK(opt_box(picture_button(1)).y == opt_box(picture_button(3)).y);
     CHECK(opt_box(picture_button(2)).x > opt_box(picture_button(1)).x);
+    // The ids after the four BILDER buttons are GRAFIK's VOLLBILD and FENSTER (#180), in a row of their own.
+    CHECK(picture_button(3) + 1 == app::kOptionsFullscreen);
+    CHECK(opt_box(app::kOptionsFullscreen).y > opt_box(picture_button(0)).y);
     CHECK(s.extras.picture_format == content::ImageFormat::bmp);
     CHECK_FALSE(s.extras.better_pictures);
     const std::array<content::ImageFormat, 4> formats{content::ImageFormat::bmp, content::ImageFormat::bmp,

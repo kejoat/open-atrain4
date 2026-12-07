@@ -39,6 +39,7 @@ openA4_add_module(app
         src/app_icon.cpp
         src/app_window.cpp
         src/classic_restart.cpp
+        src/display_settings.cpp
         src/first_run.cpp
         src/game_app.cpp
         src/game_app_panel.cpp

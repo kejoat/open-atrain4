@@ -173,6 +173,12 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"NICHT ALLE TEXTE SIND DEUTSCH: DIE DEUTSCHEN SPIELDATEN FEHLEN. DEUTSCHE AUSGABE IMPORTIEREN.",
      "ENGLISH GAME DATA IS MISSING, SO NOT ALL TEXTS ARE IN ENGLISH. IMPORT THE ENGLISH EDITION."},
     {"MAUS IM FENSTER", "MOUSE IN WINDOW"},  // #178
+    {"GRAFIK", "GRAPHICS"},
+    {"VOLLBILD", "FULLSCREEN"},
+    {"FENSTER", "WINDOW"},
+    {"FORMAT", "ASPECT RATIO"},
+    {"AUFLÖSUNG", "RESOLUTION"},
+    {"BEHALTEN? (%1)", "KEEP? (%1)"},
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -310,6 +316,12 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "rule_lock_classic",
     "texts_missing",
     "mouse_confine",
+    "graphics",
+    "fullscreen",
+    "windowed",
+    "display_format",
+    "resolution",
+    "keep_display",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.

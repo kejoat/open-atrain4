@@ -212,6 +212,20 @@ Settings load_settings(const fs::path& file, bool& found) {
         s.day_night = get_bool(j, "day_night", s.day_night);
         s.quick_menu = get_bool(j, "quick_menu", s.quick_menu);
         s.fullscreen = get_bool(j, "fullscreen", s.fullscreen);
+        if (const save::Json* f = j.find("display_format"); f != nullptr && f->kind() == save::Json::Kind::string) {
+            if (const auto format = parse_display_format(f->as_string())) {
+                s.display_format = *format;
+            } else {
+                OA4_LOG_WARN("app", "settings: unknown \"display_format\" '{}'; AUTO is used", f->as_string());
+            }
+        }
+        if (const save::Json* r = j.find("resolution"); r != nullptr && r->kind() == save::Json::Kind::string) {
+            s.resolution = parse_resolution(r->as_string());
+            if (s.resolution == render::Size{} && r->as_string() != "auto") {
+                OA4_LOG_WARN("app", "settings: \"resolution\" '{}' is no size of 640x480 or more; AUTO is used",
+                             r->as_string());
+            }
+        }
         if (const save::Json* zoom = j.find("zoom")) {
             s.zoom = static_cast<int>(std::clamp<std::int64_t>(zoom->as_int(0), 0, 16));
         }
@@ -511,6 +525,8 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("mux_videos", save::Json::boolean(s.mux_videos));
     j.set("mouse_confine", save::Json::boolean(s.mouse_confine));
     j.set("fullscreen", save::Json::boolean(s.fullscreen));
+    j.set("display_format", save::Json::string(std::string{format_key(s.display_format)}));
+    j.set("resolution", save::Json::string(resolution_key(s.resolution)));
     j.set("zoom", save::Json::number(s.zoom));
     save::Json ed = save::Json::object();
     ed.set("ui_scale", save::Json::number(s.editor_ui_scale));

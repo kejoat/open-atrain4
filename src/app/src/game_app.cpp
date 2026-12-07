@@ -106,6 +106,13 @@ public:
     void request_quit() override { app_.flow_.request_quit(); }
     void return_to_main_menu() override { app_.end_to_main_menu(); }
     [[nodiscard]] bool game_unsaved() const override { return app_.game_unsaved(); }
+    [[nodiscard]] std::vector<render::Size> resolutions(const DisplaySettings& d) const override {
+        return app_.resolutions(d);
+    }
+    void apply_display(const DisplaySettings& next) override { app_.apply_display(next); }
+    [[nodiscard]] std::optional<int> display_confirm_seconds() const override { return app_.display_confirm_seconds(); }
+    void confirm_display(bool keep) override { app_.confirm_display(keep); }
+    [[nodiscard]] std::uint64_t display_generation() const override { return app_.display_generation_; }
 
 private:
     GameApp& app_;
@@ -1446,6 +1453,7 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     sync_texts();  // the menu language or Classic may have changed (#169)
     audio_->set_speed(settings_.speed);
     audio_->update(elapsed_us);
+    tick_display_confirm(elapsed_us);
     if (!desk_) {
         return;
     }
@@ -3334,6 +3342,11 @@ void GameApp::settings_changed() {
         return;
     }
     Settings stored = settings_;
+    if (display_confirm_) {
+        // A graphics change is stored only when the player keeps it (BEHALTEN?): a picture the screen cannot show
+        // must not come back at the next start.
+        set_display(stored, display_confirm_->previous);
+    }
     if (settings_.extras.classic_canvas) {
         // Classic is per launch (--classic, KLASSISCH, Optionen): the file keeps the remake's presets.
         bool found = false;
@@ -3342,6 +3355,89 @@ void GameApp::settings_changed() {
     std::string error;
     if (!save_settings(config_.dirs.config_file(), stored, &error)) {
         OA4_LOG_WARN("app", "settings not saved: {}", error);
+    }
+}
+
+// --- graphics (issue #180) ------------------------------------------------------------------------------------------
+
+void GameApp::set_display_info(std::vector<render::Size> fullscreen_modes, render::Size usable) {
+    display_modes_ = std::move(fullscreen_modes);
+    display_usable_ = usable;
+    OA4_LOG_INFO("app", "display: {} fullscreen modes, usable area {}x{}", display_modes_.size(), usable.w, usable.h);
+}
+
+std::vector<render::Size> GameApp::resolutions(const DisplaySettings& d) const {
+    if (d.fullscreen && !display_modes_.empty()) {
+        return resolution_choices(display_modes_, d.format);
+    }
+    return resolution_choices(window_sizes(display_usable_), d.format);
+}
+
+void GameApp::toggle_fullscreen() {
+    settings_.fullscreen = !settings_.fullscreen;
+    // A display mode is no window size (and the reverse): a resolution the other mode does not offer becomes AUTO.
+    settings_.resolution = listed_resolution(settings_.resolution, resolutions(display_of(settings_)));
+    if (display_confirm_) {
+        display_confirm_->previous.fullscreen = settings_.fullscreen;  // F11 is its own answer for this part
+    }
+    OA4_LOG_INFO("app", "F11: {}", settings_.fullscreen ? "fullscreen" : "window");
+    ++display_generation_;
+    settings_changed();
+}
+
+void GameApp::apply_display(const DisplaySettings& next) {
+    const DisplaySettings now = display_of(settings_);
+    if (next == now) {
+        return;
+    }
+    if (!display_confirm_) {
+        display_confirm_ = DisplayConfirm{.previous = now, .remaining_us = 0};
+    }
+    display_confirm_->remaining_us = kDisplayConfirmUs;
+    OA4_LOG_INFO("app", "graphics: {} {} {} -> {} {} {}; waiting {} s for BEHALTEN?",
+                 now.fullscreen ? "fullscreen" : "window", format_key(now.format), resolution_key(now.resolution),
+                 next.fullscreen ? "fullscreen" : "window", format_key(next.format), resolution_key(next.resolution),
+                 kDisplayConfirmUs / 1'000'000);
+    set_display(settings_, next);
+    ++display_generation_;
+    settings_changed();
+}
+
+std::optional<int> GameApp::display_confirm_seconds() const {
+    if (!display_confirm_) {
+        return std::nullopt;
+    }
+    return confirm_seconds(display_confirm_->remaining_us);
+}
+
+void GameApp::confirm_display(bool keep) {
+    if (!display_confirm_) {
+        return;
+    }
+    const DisplaySettings previous = display_confirm_->previous;
+    display_confirm_.reset();
+    if (!keep) {
+        set_display(settings_, previous);
+    }
+    OA4_LOG_INFO("app", "graphics: {} ({} {} {})", keep ? "kept" : "undone",
+                 settings_.fullscreen ? "fullscreen" : "window", format_key(settings_.display_format),
+                 resolution_key(settings_.resolution));
+    ++display_generation_;
+    settings_changed();
+}
+
+void GameApp::tick_display_confirm(std::int64_t elapsed_us) {
+    if (!display_confirm_) {
+        return;
+    }
+    const int before = confirm_seconds(display_confirm_->remaining_us);
+    display_confirm_->remaining_us -= std::max<std::int64_t>(elapsed_us, 0);
+    if (display_confirm_->remaining_us <= 0) {
+        OA4_LOG_WARN("app", "graphics: no answer to BEHALTEN? within {} s, the change is undone",
+                     kDisplayConfirmUs / 1'000'000);
+        confirm_display(false);
+    } else if (confirm_seconds(display_confirm_->remaining_us) != before) {
+        ++display_generation_;  // the countdown in Optionen
     }
 }
 

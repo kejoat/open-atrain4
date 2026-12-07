@@ -3832,7 +3832,7 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
         a.frame(0);
         const render::Point mouse{c.w - 4, c.h - 4};
         CHECK(app::settings_page_room(c.h) == c.h - 48);
-        // Optionen: 432 rows at 480 (scrolls), 492 at 540 (scrolls by 23 rows), the whole 515 rows at 1080.
+        // Optionen: 432 rows at 480 (scrolls), 492 at 540 (scrolls by 97 rows), the whole 589 rows at 1080.
         a.press(ui::system_menu::options);
         REQUIRE(a.window_name() == "options");
         a.input().mouse_move(mouse);
@@ -3980,6 +3980,432 @@ TEST_CASE("a canvas change lays an open settings page out again (#158)", "[app][
     CHECK(a.rule_window()->scrolls());
     CHECK(a.window_rect() == render::Rect{106, 16, app::kOptionsScrollWidth, 432});
     check_frame(a.framebuffer(), a.window_rect());
+}
+
+// --- graphics rows of Optionen (issue #180) ------------------------------------------------------------------------
+
+namespace {
+
+// The canvas and factor of the map screen for `format` in a window of `window` pixels at `zoom`.
+render::Presentation format_canvas(render::Size window, app::DisplayFormat format, std::int32_t zoom) {
+    return render::compute_presentation(window, app::canvas_scaling(window, false, false, zoom, format));
+}
+
+}  // namespace
+
+TEST_CASE("graphics: FORMAT gives the canvas its shape at every window size (#180)", "[app][options][display]") {
+    using F = app::DisplayFormat;
+    struct Case {
+        render::Size window;
+        std::int32_t zoom;
+        F format;
+        render::Size canvas;
+        std::int32_t scale;
+    };
+    // The zoom is the best-fit one (1080 -> 2, 1440 -> 3); a shape that leaves less than 640 x 480 at it lowers it.
+    const std::array<Case, 22> cases{{
+        {{1920, 1080}, 2, F::automatic, {960, 540}, 2},  {{1920, 1080}, 2, F::r4_3, {720, 540}, 2},
+        {{1920, 1080}, 2, F::r16_9, {960, 540}, 2},      {{1920, 1080}, 2, F::r16_10, {864, 540}, 2},
+        {{1920, 1080}, 2, F::r21_9, {1920, 822}, 1},     {{1920, 1080}, 2, F::r32_9, {1920, 540}, 1},
+        {{3440, 1440}, 3, F::automatic, {1146, 480}, 3}, {{3440, 1440}, 3, F::r4_3, {640, 480}, 3},
+        {{3440, 1440}, 3, F::r16_9, {853, 480}, 3},      {{3440, 1440}, 3, F::r16_10, {768, 480}, 3},
+        {{3440, 1440}, 3, F::r21_9, {1120, 480}, 3},     {{3440, 1440}, 3, F::r32_9, {1720, 483}, 2},
+        {{2560, 1440}, 3, F::r4_3, {640, 480}, 3},       {{2560, 1440}, 3, F::r21_9, {1280, 548}, 2},
+        {{1280, 720}, 0, F::automatic, {1280, 720}, 1},  {{1280, 720}, 0, F::r4_3, {960, 720}, 1},
+        {{1280, 720}, 0, F::r16_10, {1152, 720}, 1},     {{1280, 720}, 0, F::r21_9, {1280, 548}, 1},
+        {{1280, 720}, 0, F::r32_9, {1280, 480}, 1},  // 1280 x 360 would be below 480 rows: clamped, cut off
+        {{3840, 2160}, 4, F::r16_9, {960, 540}, 4},      {{3840, 2160}, 4, F::r4_3, {720, 540}, 4},
+        {{3840, 2160}, 4, F::r32_9, {1920, 540}, 2},
+    }};
+    for (const Case& c : cases) {
+        CAPTURE(c.window.w, c.window.h, c.zoom, app::format_label(c.format));
+        const render::Presentation p = format_canvas(c.window, c.format, c.zoom);
+        CHECK(p.logical == c.canvas);
+        CHECK(p.scale == c.scale);
+        // Centred: the bars on both sides differ by at most one pixel.
+        CHECK(std::abs(p.dest.x - (c.window.w - p.dest.x - p.dest.w)) <= 1);
+        CHECK(std::abs(p.dest.y - (c.window.h - p.dest.y - p.dest.h)) <= 1);
+        if (c.format != F::automatic && c.canvas.h > 480) {
+            CHECK(app::fits_format(p.logical, c.format));  // unless the 480-row minimum cut the shape
+        }
+    }
+    // The title stays 640 x 480 at the map screen's factor; the Classic canvas ignores the format.
+    const render::ScalingSettings title = app::canvas_scaling({1920, 1080}, true, false, 2, F::r4_3);
+    CHECK(render::compute_presentation({1920, 1080}, title).logical == render::Size{640, 480});
+    CHECK(render::compute_presentation({1920, 1080}, title).scale == 2);
+    const render::ScalingSettings classic = app::canvas_scaling({3440, 1440}, false, true, 3, F::r21_9);
+    CHECK(render::compute_presentation({3440, 1440}, classic).logical == render::Size{640, 480});
+    CHECK(render::compute_presentation({3440, 1440}, classic).scale == 3);
+}
+
+TEST_CASE("graphics: AUFLOESUNG lists the sizes of the chosen format, largest first (#180)",
+          "[app][options][display]") {
+    using F = app::DisplayFormat;
+    CHECK(app::fits_format({2560, 1080}, F::r21_9));
+    CHECK(app::fits_format({3440, 1440}, F::r21_9));
+    CHECK(app::fits_format({3840, 1600}, F::r21_9));
+    CHECK(app::fits_format({1366, 768}, F::r16_9));
+    CHECK(app::fits_format({1920, 1200}, F::r16_10));
+    CHECK(app::fits_format({5120, 1440}, F::r32_9));
+    CHECK(app::fits_format({1024, 768}, F::r4_3));
+    CHECK_FALSE(app::fits_format({1280, 1024}, F::r4_3));  // 5:4
+    CHECK_FALSE(app::fits_format({1920, 1200}, F::r16_9));
+    CHECK_FALSE(app::fits_format({1920, 1080}, F::r16_10));
+    CHECK_FALSE(app::fits_format({}, F::automatic));
+    for (const render::Size s : app::window_sizes({})) {
+        int formats = 0;
+        for (const F f : app::kDisplayFormats) {
+            formats += f != F::automatic && app::fits_format(s, f) ? 1 : 0;
+        }
+        CAPTURE(s.w, s.h);
+        CHECK(formats == 1);  // every usual size has exactly one format
+    }
+    // A monitor's modes (with a double and a 5:4 one): filtered, each once, largest first.
+    const std::vector<render::Size> modes{{1920, 1080}, {1280, 1024}, {3440, 1440}, {1024, 768},  {1920, 1080},
+                                          {2560, 1080}, {800, 600},   {1280, 720},  {1680, 1050}, {640, 480}};
+    CHECK(app::resolution_choices(modes, F::r21_9) == std::vector<render::Size>{{3440, 1440}, {2560, 1080}});
+    CHECK(app::resolution_choices(modes, F::r16_9) == std::vector<render::Size>{{1920, 1080}, {1280, 720}});
+    CHECK(app::resolution_choices(modes, F::r4_3) == std::vector<render::Size>{{1024, 768}, {800, 600}, {640, 480}});
+    CHECK(app::resolution_choices(modes, F::r16_10) == std::vector<render::Size>{{1680, 1050}});
+    CHECK(app::resolution_choices(modes, F::r32_9).empty());
+    const std::vector<render::Size> all = app::resolution_choices(modes, F::automatic);
+    CHECK(all.size() == 9);
+    CHECK(all.front() == render::Size{3440, 1440});
+    CHECK(all.back() == render::Size{640, 480});
+    // Window sizes: only those that fit the display's usable area (a 1080p screen less its task bar).
+    const std::vector<render::Size> windows = app::window_sizes({1920, 1040});
+    CHECK(std::ranges::find(windows, render::Size{1920, 1080}) == windows.end());
+    CHECK(std::ranges::find(windows, render::Size{1600, 900}) != windows.end());
+    CHECK(std::ranges::all_of(windows, [](render::Size s) { return s.w <= 1920 && s.h <= 1040; }));
+    // A size another mode or format does not list becomes AUTO.
+    CHECK(app::listed_resolution({1920, 1080}, all) == render::Size{1920, 1080});
+    CHECK(app::listed_resolution({1920, 1200}, all) == render::Size{});
+    // Labels and the keys of openA4.json.
+    CHECK(app::resolution_label({}) == "AUTO");
+    CHECK(app::resolution_label({3440, 1440}) == "3440 X 1440");
+    CHECK(app::resolution_key({}) == "auto");
+    CHECK(app::parse_resolution("2560x1080") == render::Size{2560, 1080});
+    CHECK(app::parse_resolution("auto") == render::Size{});
+    CHECK(app::parse_resolution("320x200") == render::Size{});  // below 640 x 480
+    CHECK(app::parse_resolution("19x20x30") == render::Size{});
+    for (const F f : app::kDisplayFormats) {
+        CHECK(app::parse_display_format(app::format_key(f)) == f);
+    }
+    CHECK_FALSE(app::parse_display_format("5:4").has_value());
+}
+
+TEST_CASE("graphics: the settings keep FORMAT, AUFLOESUNG and the screen mode (#180)", "[app][options][display]") {
+    Fixture fx("graphics-settings");
+    const fs::path file = fx.root / "openA4.json";
+    app::Settings s;
+    s.fullscreen = true;
+    s.display_format = app::DisplayFormat::r21_9;
+    s.resolution = {3440, 1440};
+    REQUIRE(app::save_settings(file, s, nullptr));
+    bool found = false;
+    const app::Settings back = app::load_settings(file, found);
+    CHECK(found);
+    CHECK(app::display_of(back) == app::display_of(s));
+    // Defaults (an older file without the keys) and junk: AUTO.
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << R"({"fullscreen": false, "display_format": "5:4", "resolution": "huge"})";
+    }
+    const app::Settings junk = app::load_settings(file, found);
+    CHECK(junk.display_format == app::DisplayFormat::automatic);
+    CHECK(junk.resolution == render::Size{});
+    {
+        std::ofstream out(file, std::ios::binary | std::ios::trunc);
+        out << R"({"speed": 40})";
+    }
+    CHECK(app::display_of(app::load_settings(file, found)) == app::DisplaySettings{});
+}
+
+namespace {
+
+constexpr render::Size kTitle{640, 480};
+
+// Optionen on the 640 x 480 title, scrolled to the end (the graphics rows are the last).
+void open_options_at_end(app::GameApp& a) {
+    click(a, menu_item(2));
+    REQUIRE(a.window_name() == "options");
+    const render::Point o = opt_origin(kTitle);
+    a.wheel(0, -20, false, {o.x + 300, o.y + 40});
+    a.input().mouse_move({630, 470});
+    a.frame(0);
+}
+
+// A point in row `r` of the drop-down list opened from button `id` with `rows` rows (the list sits above the button
+// at the end of the 448-row title window: no room below it).
+render::Point drop_row(std::uint16_t id, int rows, int r) {
+    const render::Point o = opt_origin(kTitle);
+    const render::Rect b = opt_box(id);
+    const std::int32_t h = 27 + rows * 19 - 1 + 9;
+    const std::int32_t y = b.y - opt_end(kTitle) - 1 - h;
+    return {o.x + b.x + 20, o.y + y + 27 + 19 * r + 5};
+}
+
+// The JA / NEIN buttons of BEHALTEN?, centred over the window.
+render::Point confirm_button(render::Size canvas, bool keep) {
+    const render::Point o = opt_origin(canvas);
+    const render::Size s = opt_size(canvas);
+    const render::Point pos{(s.w - 208) / 2, (s.h - 64) / 2};
+    return {o.x + pos.x + (keep ? 16 : 208 - 16 - 84) + 10, o.y + pos.y + 34 + 5};
+}
+
+void press_key(app::GameApp& a, ui::Key k) {
+    a.input().key({.key = k});
+    a.frame(0);
+}
+
+}  // namespace
+
+TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists by mouse, keys and wheel (#180)",
+          "[app][options][display]") {
+    // Last rows of the Modern content: GRAFIK right of NEWS-CLIPS, FORMAT | AUFLÖSUNG below, as wide as their column.
+    const render::Rect news = opt_box(opt_section(kOptNews, true));
+    const render::Rect full = opt_box(app::kOptionsFullscreen);
+    const render::Rect format = opt_box(app::kOptionsFormat);
+    const render::Rect res = opt_box(app::kOptionsResolution);
+    CHECK(full.y == news.y);
+    CHECK(full.x == 206);
+    CHECK(opt_box(app::kOptionsWindowed).x == 206 + 97);
+    CHECK(format.x == 8);
+    CHECK(res.x == 206);
+    CHECK(format.w == 194);
+    CHECK(res.w == 194);
+    CHECK(format.y == res.y);
+    CHECK(format.y + format.h + 11 == app::kOptionsContentHeight);
+    // The captions in the large label font with the real umlaut (composed from O and two dots, #146).
+    const std::vector<formats::FmtRecord> de =
+        app::options_modern_records(app::options_builtin_records(), app::Language::de, content::ImageFormat::bmp,
+                                    {.format = app::DisplayFormat::r21_9, .resolution = {3440, 1440}});
+    const auto has = [](const std::vector<formats::FmtRecord>& recs, char type, std::string_view t) {
+        return std::ranges::any_of(recs, [&](const formats::FmtRecord& r) { return r.type == type && r.text == t; });
+    };
+    CHECK(has(de, '6', "GRAFIK"));
+    CHECK(has(de, '6', "AUFLgSUNG"));
+    CHECK(has(de, '6', "FORMAT"));
+    CHECK(has(de, 'B', "VOLLBILD"));
+    CHECK(has(de, 'B', "FENSTER"));
+    CHECK(has(de, 'B', "21:9"));
+    CHECK(has(de, 'B', "3440 X 1440"));
+    const std::vector<formats::FmtRecord> en =
+        app::options_modern_records(app::options_builtin_records(), app::Language::en);
+    CHECK(has(en, '6', "GRAPHICS"));
+    CHECK(has(en, '6', "ASPECT RATIO"));
+    CHECK(has(en, '6', "RESOLUTION"));
+    CHECK(has(en, 'B', "FULLSCREEN"));
+    CHECK(has(en, 'B', "WINDOW"));
+    CHECK(has(en, 'B', "AUTO"));
+
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas(kTitle);
+    a.set_display_info({}, {});  // no display information: every usual window size
+    open_options_at_end(a);
+    const render::Framebuffer8& fb = a.framebuffer();
+    const render::Point o = opt_origin(kTitle);
+    const std::int32_t end = opt_end(kTitle);
+    CHECK(opt_chosen(fb, o, app::kOptionsWindowed, end));  // a window: FENSTER green
+    CHECK_FALSE(opt_chosen(fb, o, app::kOptionsFullscreen, end));
+    // The drop-down button shows its arrow at the right end.
+    CHECK(fb.at({o.x + format.x + format.w - 8 - 4, o.y + format.y - end + 7}) == ui::colour::black);
+    // FORMAT: the list of six, AUTO marked; Esc closes only the list.
+    click(a, opt_at(o, app::kOptionsFormat, end));
+    REQUIRE(a.window_name() == "options");
+    a.input().mouse_move({630, 470});
+    a.frame(0);
+    CHECK(fb.at(drop_row(app::kOptionsFormat, 6, 0)) == 0xCB);  // AUTO, the current value
+    CHECK(fb.at(drop_row(app::kOptionsFormat, 6, 1)) == ui::colour::grey);
+    press_key(a, ui::Key::escape);
+    REQUIRE(a.window_name() == "options");
+    CHECK(opt_chosen(fb, o, app::kOptionsWindowed, end));  // the content again
+    // Keys: Down twice marks 16:9, Up once 4:3, Enter picks it; BEHALTEN? (10) then waits.
+    click(a, opt_at(o, app::kOptionsFormat, end));
+    a.input().mouse_move({630, 470});
+    press_key(a, ui::Key::down);
+    press_key(a, ui::Key::down);
+    CHECK(fb.at(drop_row(app::kOptionsFormat, 6, 2)) == 0xCB);
+    press_key(a, ui::Key::up);
+    CHECK(fb.at(drop_row(app::kOptionsFormat, 6, 1)) == 0xCB);
+    press_key(a, ui::Key::enter);
+    CHECK(a.settings().display_format == app::DisplayFormat::r4_3);
+    CHECK(a.display_confirm_seconds() == 10);
+    key(a, 'j');  // J = JA
+    // The wheel moves the mark of a short list; a click on a row picks it.
+    click(a, opt_at(o, app::kOptionsFormat, end));
+    a.wheel(0, -3, false, drop_row(app::kOptionsFormat, 6, 0));  // from 4:3 (1) three down: 21:9
+    a.input().mouse_move({630, 470});
+    a.frame(0);
+    CHECK(fb.at(drop_row(app::kOptionsFormat, 6, 4)) == 0xCB);
+    click(a, drop_row(app::kOptionsFormat, 6, 5));  // 32:9
+    CHECK(a.settings().display_format == app::DisplayFormat::r32_9);
+    key(a, 'j');  // J = JA
+    click(a, opt_at(o, app::kOptionsFormat, end));
+    click(a, drop_row(app::kOptionsFormat, 6, 0));  // AUTO
+    CHECK(a.settings().display_format == app::DisplayFormat::automatic);
+    key(a, 'j');  // J = JA
+    // AUFLÖSUNG in a window: AUTO and the usual sizes, more than the list shows (12 rows): it scrolls with its arrows
+    // and the wheel, the keys move the mark and the rows along.
+    click(a, opt_at(o, app::kOptionsResolution, end));
+    a.input().mouse_move({630, 470});
+    a.frame(0);
+    const std::vector<render::Size> sizes =
+        app::resolution_choices(app::window_sizes({}), app::DisplayFormat::automatic);
+    REQUIRE(sizes.size() + 1 > 12);
+    CHECK(fb.at(drop_row(app::kOptionsResolution, 12, 0)) == 0xCB);   // AUTO, at the top
+    a.wheel(0, -2, false, drop_row(app::kOptionsResolution, 12, 3));  // two entries down: AUTO out of sight
+    a.input().mouse_move({630, 470});
+    a.frame(0);
+    CHECK(fb.at(drop_row(app::kOptionsResolution, 12, 0)) == 0xCB);  // the mark kept in view: now the first row
+    click(a, drop_row(app::kOptionsResolution, 12, 1));              // entry 3 = the third size
+    CHECK(a.settings().resolution == sizes[2]);
+    key(a, 'j');
+    click(a, opt_at(o, app::kOptionsResolution, end));
+    a.input().mouse_move({630, 470});
+    press_key(a, ui::Key::end);
+    press_key(a, ui::Key::enter);  // the last entry: the smallest size
+    CHECK(a.settings().resolution == render::Size{640, 480});
+    key(a, 'j');  // J = JA
+    click(a, opt_at(o, app::kOptionsResolution, end));
+    press_key(a, ui::Key::home);
+    press_key(a, ui::Key::enter);
+    CHECK(a.settings().resolution == render::Size{});  // AUTO
+    key(a, 'j');                                       // J = JA
+    // A right click closes the list, a second one Optionen.
+    click(a, opt_at(o, app::kOptionsResolution, end));
+    click(a, {630, 470}, ui::Button::right);
+    REQUIRE(a.window_name() == "options");
+    click(a, {630, 470}, ui::Button::right);
+    CHECK_FALSE(a.window_open());
+}
+
+TEST_CASE("graphics: a change applies at once and is undone without BEHALTEN? (#180)", "[app][options][display]") {
+    Fixture fx;
+    app::AppConfig config = fx.config();
+    config.persist_settings = true;
+    const fs::path file = config.dirs.config_file();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    app::GameApp a(fx.resources(), config, app::Settings{});
+    a.set_canvas(kTitle);
+    a.set_display_info({{2560, 1440}, {1920, 1080}, {1280, 1024}, {1280, 720}}, {2560, 1400});
+    open_options_at_end(a);
+    const render::Point o = opt_origin(kTitle);
+    const std::int32_t end = opt_end(kTitle);
+    bool found = false;
+    // VOLLBILD: at once, the file keeps the old value until the answer.
+    click(a, opt_at(o, app::kOptionsFullscreen, end));
+    CHECK(a.settings().fullscreen);
+    CHECK(a.display_confirm_seconds() == 10);
+    CHECK_FALSE(app::load_settings(file, found).fullscreen);
+    // BEHALTEN? takes every click: the other buttons do nothing meanwhile.
+    click(a, opt_at(o, app::kOptionsWindowed, end));
+    CHECK(a.settings().fullscreen);
+    // The countdown: 3 s later 7 are left, after 10 s the change is undone.
+    a.frame(3'000'000);
+    CHECK(a.display_confirm_seconds() == 7);
+    a.frame(6'900'000);
+    CHECK(a.display_confirm_seconds() == 1);
+    a.frame(200'000);
+    CHECK_FALSE(a.display_confirm_seconds().has_value());
+    CHECK_FALSE(a.settings().fullscreen);
+    REQUIRE(a.window_name() == "options");
+    a.input().mouse_move({630, 470});
+    a.frame(0);
+    CHECK(opt_chosen(a.framebuffer(), o, app::kOptionsWindowed, end));
+    // Fullscreen with a display mode of 16:9: JA keeps both and stores them.
+    click(a, opt_at(o, app::kOptionsFullscreen, end));
+    click(a, confirm_button(kTitle, true));
+    CHECK_FALSE(a.display_confirm_seconds().has_value());
+    CHECK(app::load_settings(file, found).fullscreen);
+    click(a, opt_at(o, app::kOptionsFormat, end));
+    click(a, drop_row(app::kOptionsFormat, 6, 2));  // 16:9
+    click(a, confirm_button(kTitle, true));
+    click(a, opt_at(o, app::kOptionsResolution, end));
+    a.input().mouse_move({630, 470});
+    press_key(a, ui::Key::down);  // AUTO, 2560 x 1440, 1920 x 1080, 1280 x 720 (the 5:4 mode is no 16:9)
+    press_key(a, ui::Key::enter);
+    CHECK(a.settings().resolution == render::Size{2560, 1440});
+    // Two changes in a row go back to the state before the first; NEIN (or Esc) answers at once.
+    click(a, opt_at(o, app::kOptionsFormat, end));  // BEHALTEN? is up: nothing opens
+    press_key(a, ui::Key::escape);
+    CHECK(a.settings().resolution == render::Size{});
+    CHECK(app::load_settings(file, found).display_format == app::DisplayFormat::r16_9);
+    click(a, opt_at(o, app::kOptionsResolution, end));
+    press_key(a, ui::Key::down);
+    press_key(a, ui::Key::enter);
+    click(a, opt_at(o, app::kOptionsWindowed, end));  // ignored: BEHALTEN? is up
+    click(a, confirm_button(kTitle, false));
+    CHECK(a.settings().resolution == render::Size{});
+    CHECK(a.settings().fullscreen);
+    // A format change drops a resolution the new shape does not have.
+    click(a, opt_at(o, app::kOptionsResolution, end));
+    press_key(a, ui::Key::down);
+    press_key(a, ui::Key::enter);
+    a.input().key({.key = ui::Key::character, .ch = 'j'});  // J = JA
+    a.frame(0);
+    CHECK(a.settings().resolution == render::Size{2560, 1440});
+    CHECK_FALSE(a.display_confirm_seconds().has_value());
+    click(a, opt_at(o, app::kOptionsFormat, end));
+    click(a, drop_row(app::kOptionsFormat, 6, 1));  // 4:3: no 2560 x 1440
+    CHECK(a.settings().resolution == render::Size{});
+    press_key(a, ui::Key::enter);  // Enter = JA
+    CHECK_FALSE(a.display_confirm_seconds().has_value());
+    const app::Settings stored = app::load_settings(file, found);
+    CHECK(stored.display_format == app::DisplayFormat::r4_3);
+    CHECK(stored.resolution == render::Size{});
+    CHECK(stored.fullscreen);
+    // F11: stored at once, no question.
+    a.toggle_fullscreen();
+    CHECK_FALSE(a.settings().fullscreen);
+    CHECK_FALSE(a.display_confirm_seconds().has_value());
+    CHECK_FALSE(app::load_settings(file, found).fullscreen);
+}
+
+TEST_CASE("graphics: on the map screen the new canvas lays Optionen out again with BEHALTEN? (#180)",
+          "[app][options][display]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas(kTitle);
+    REQUIRE(a.new_game(0));
+    const render::Size wide{960, 540};
+    a.set_canvas(wide);
+    a.frame(0);
+    a.press(ui::system_menu::options);
+    REQUIRE(a.window_name() == "options");
+    const render::Point o = opt_origin(wide);
+    a.wheel(0, -20, false, {o.x + 300, o.y + 40});
+    click(a, opt_at(o, app::kOptionsFormat, opt_end(wide)));
+    a.input().mouse_move({wide.w - 4, wide.h - 4});
+    press_key(a, ui::Key::down);
+    press_key(a, ui::Key::enter);  // 4:3
+    REQUIRE(a.settings().display_format == app::DisplayFormat::r4_3);
+    // main.cpp: the next frame's canvas has the new shape (a 1920 x 1080 window at zoom 2).
+    const render::Size canvas = format_canvas({1920, 1080}, a.settings().display_format, 2).logical;
+    REQUIRE(canvas == render::Size{720, 540});
+    a.set_canvas(canvas);
+    a.input().mouse_move({canvas.w - 4, canvas.h - 4});
+    a.frame(0);
+    REQUIRE(a.window_name() == "options");
+    CHECK(a.display_confirm_seconds() == 10);
+    check_options_fit(a, canvas);
+    // BEHALTEN? is drawn: its JA button (grey) answers.
+    const render::Point yes = confirm_button(canvas, true);
+    CHECK(a.framebuffer().at(yes) == ui::colour::grey);
+    click(a, yes);
+    CHECK_FALSE(a.display_confirm_seconds().has_value());
+    CHECK(a.settings().display_format == app::DisplayFormat::r4_3);
+    // NEIN goes back: the canvas follows and Optionen opens once more.
+    click(a, opt_at(opt_origin(canvas), app::kOptionsFormat, opt_end(canvas)));
+    a.input().mouse_move({canvas.w - 4, canvas.h - 4});
+    press_key(a, ui::Key::home);
+    press_key(a, ui::Key::enter);  // AUTO
+    a.set_canvas({960, 540});
+    a.frame(0);
+    REQUIRE(a.window_name() == "options");
+    click(a, confirm_button({960, 540}, false));
+    CHECK(a.settings().display_format == app::DisplayFormat::r4_3);
 }
 
 namespace {

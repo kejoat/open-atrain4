@@ -214,6 +214,15 @@ public:
     // The HD layers of the current picture (app/hd_layers.hpp); plane null without HD art.
     [[nodiscard]] HdFrame hd_frame();
 
+    // Graphics rows of Optionen (issue #180). What the platform offers: the fullscreen display modes of the window's
+    // display and its usable area, in pixels (main.cpp at start; without them, e.g. in tests, AUFLÖSUNG lists the usual
+    // window sizes in both modes).
+    void set_display_info(std::vector<render::Size> fullscreen_modes, render::Size usable);
+    // F11: fullscreen on / off, stored at once (no confirmation: F11 again undoes it).
+    void toggle_fullscreen();
+    // A graphics change waits for BEHALTEN? (Optionen): the seconds left before it is undone; nullopt when none waits.
+    [[nodiscard]] std::optional<int> display_confirm_seconds() const;
+
     // One frame: UI, simulation ticks for `elapsed_us` of real time, redraw. `mouse_inside`: the pointer is over the
     // canvas (edge scrolling).
     void frame(std::int64_t elapsed_us, bool mouse_inside = true);
@@ -582,6 +591,11 @@ private:
     void sync_texts();
     // #169: after a switch of the menu language, a note when the original texts are not all in it.
     void announce_missing_texts();
+    // Graphics (issue #180, SystemServices): apply with a running confirmation, the answer, the countdown.
+    void apply_display(const DisplaySettings& next);
+    void confirm_display(bool keep);
+    void tick_display_confirm(std::int64_t elapsed_us);
+    [[nodiscard]] std::vector<render::Size> resolutions(const DisplaySettings& d) const;
     // The stock base-price inputs of the player's data (PLT1..3.COL, BASE.DAT) and the day/night option.
     [[nodiscard]] sim::city::BasePriceSource stock_bases() const;
     void apply_scroll_options();
@@ -721,6 +735,16 @@ private:
     Pending pending_ = Pending::none;           // a window opened from a button handler, after it closed itself
     RuleMode pending_mode_ = RuleMode::fixes;   // which rule page the pending window opens
     Reopen reopen_ = Reopen::none;              // settings page to open again after a canvas change (#158)
+
+    // Graphics (issue #180): the change waiting for BEHALTEN? and the settings to go back to without an answer.
+    struct DisplayConfirm {
+        DisplaySettings previous{};
+        std::int64_t remaining_us = 0;
+    };
+    std::optional<DisplayConfirm> display_confirm_;
+    std::vector<render::Size> display_modes_;  // fullscreen modes of the window's display (pixels)
+    render::Size display_usable_{};            // its usable area (pixels); {} = unknown
+    std::uint64_t display_generation_ = 0;     // counts applies, answers and timeouts (Optionen redraws)
 
     // Bank window state (economy.md 9.2): amount in units, digit cursor (0 = leftmost of 9), term in years.
     std::int32_t bank_amount_ = 0;

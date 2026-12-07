@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "oa4/app/display_settings.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/content/image_export.hpp"
 #include "oa4/formats/texts.hpp"
@@ -15,7 +16,7 @@ namespace oa4::app {
 
 inline constexpr std::int32_t kOptionsWidth = 408;          // the original's width
 inline constexpr std::int32_t kOptionsScrollWidth = 428;    // with the scroll column at x 407
-inline constexpr std::int32_t kOptionsContentHeight = 515;  // the Modern content (last row's buttons + 11)
+inline constexpr std::int32_t kOptionsContentHeight = 589;  // the Modern content (last row's buttons + 11)
 // The settings pages outside Classic (Optionen, Patches, Spielregeln; #158): as tall as their content, at most the
 // room the canvas leaves between the top menu bar (16 rows) and the bottom bar (32 rows; the original's windows never
 // cover it), centred like every window and moved up where that would reach the bottom bar; a taller content scrolls
@@ -36,15 +37,24 @@ inline constexpr std::int32_t kSettingsPageMargin = ui::kBottomBarHeight;  // ro
 inline constexpr std::int32_t kOptionsVolumeY = 153;
 inline constexpr std::int32_t kOptionsVolumePitch = 48;
 
+// The graphics rows (issue #180), the last of the content after the four BILDER buttons (#181): GRAFIK (VOLLBILD |
+// FENSTER) in a row of its own, then the FORMAT and AUFLÖSUNG drop-down buttons (each one button as wide as its column
+// showing the value and a small arrow).
+inline constexpr std::uint16_t kOptionsFullscreen = 1047;
+inline constexpr std::uint16_t kOptionsWindowed = 1048;
+inline constexpr std::uint16_t kOptionsFormat = 1049;
+inline constexpr std::uint16_t kOptionsResolution = 1050;
+
 // Window 93 of the German CD's A4.FMT (ui.md 17), the copy used when the player's file has none.
 [[nodiscard]] std::vector<formats::FmtRecord> options_builtin_records();
 // True when `records` have the shape of the original's window 93 (the Modern layout moves them by index).
 [[nodiscard]] bool options_records_match(const std::vector<formats::FmtRecord>& records);
 // The whole Modern content: the original's records (`original`, see options_records_match) at their new places with
 // centred captions, the volumes' bars and arrows, and the remake's sections in `language` (the BILDER row of four
-// buttons, #181, is the last section).
+// buttons, #181, is the last section); the FORMAT and AUFLÖSUNG buttons (#180) show the values of `display`.
 [[nodiscard]] std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> original,
-                                                                     Language language);
+                                                                     Language language,
+                                                                     const DisplaySettings& display = {});
 // The box of the clickable record with hit id `id` (1000 + its index among the `B` records); empty when none.
 [[nodiscard]] render::Rect options_button_box(const std::vector<formats::FmtRecord>& records, std::uint16_t id);
 

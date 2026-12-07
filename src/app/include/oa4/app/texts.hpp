@@ -155,6 +155,12 @@ enum class Text : std::uint8_t {
     rule_lock_classic,  // rule pages (#148): a Classic game keeps its rules (set_rule: Reason::rules_classic)
     texts_missing,      // #169: menus switched to a language without imported game data
     mouse_confine,      // Optionen caption (#178): the mouse pointer stays inside the game window
+    graphics,           // Optionen (#180): caption of the fullscreen / window pair, first of the graphics rows
+    fullscreen,         // ... its buttons
+    windowed,
+    display_format,  // Optionen (#180): FORMAT drop-down (canvas shape)
+    resolution,      // Optionen (#180): AUFLÖSUNG drop-down (window size / display mode)
+    keep_display,    // Optionen (#180): the confirmation after a graphics change, %1 = seconds left
     count_,
 };
 

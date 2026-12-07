@@ -120,6 +120,9 @@ public:
     [[nodiscard]] PollResult poll(const PollArgs& args);
     // The oldest key not yet polled, unfiltered (the ACCRED form reads the keys itself); nullopt when there is none.
     [[nodiscard]] std::optional<KeyInput> take_key();
+    // The oldest key not yet polled without taking it (a window that reads some keys itself, e.g. the arrows of a
+    // drop-down list, leaves the others to poll); null when there is none.
+    [[nodiscard]] const KeyInput* peek_key() const noexcept { return keys_.empty() ? nullptr : &keys_.front(); }
     // Forgets the button presses since the last poll (they were read with left_pressed_pending()).
     void clear_presses() noexcept {
         left_presses_ = 0;

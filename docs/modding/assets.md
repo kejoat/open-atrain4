@@ -260,6 +260,12 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `rule_lock_classic` | CLASSIC: AS IN THE ORIGINAL, THE RULES HOLD FOR THE WHOLE GAME. | caption |
 | `texts_missing` | ENGLISH GAME DATA IS MISSING, SO NOT ALL TEXTS ARE IN ENGLISH. IMPORT THE ENGLISH EDITION. | caption |
 | `mouse_confine` | MOUSE IN WINDOW | caption |
+| `graphics` | GRAPHICS | caption |
+| `fullscreen` | FULLSCREEN | caption |
+| `windowed` | WINDOW | caption |
+| `display_format` | ASPECT RATIO | caption |
+| `resolution` | RESOLUTION | caption |
+| `keep_display` | KEEP? (%1) | caption |
 
 </details>
 

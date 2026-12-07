@@ -3,16 +3,19 @@
 // issue #147) the window is centred on the screen and ordered by use: MUSIK with the volume sliders below it on the
 // left; ZEITANZEIGE, RASTER, SYMBOLLEISTE, TAG/NACHT and SPRACHE in the right column; then, in rows of two, NACHRICHT
 // and the remake's own options (build preview, wheel, one-click messages, right click closes the sub-menu, the
-// scrollings, the videos and news animations). The rule-changing extras are on the SPIELREGELN page (#101), the Börse
-// refresh is a fix (#100). Should the content not fit the canvas, the window scrolls as a whole with one scroll column
-// along its full height (issue #36): arrows, or the mouse wheel anywhere over the window. The content is drawn off
-// screen and the visible slice is copied into the window. The records come from the player's A4.FMT; without window 93
-// there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record index, so the original's
-// buttons keep the ids of the original wherever they are drawn (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE
-// music, 0x3EF.. grid, SYMBOLLEISTE, message, day and night).
+// scrollings, the videos and news animations), last the graphics rows (#180: GRAFIK, FORMAT and AUFLÖSUNG with their
+// drop-down lists and the BEHALTEN? confirmation). The rule-changing extras are on the SPIELREGELN page (#101), the
+// Börse refresh is a fix (#100). Should the content not fit the canvas, the window scrolls as a whole with one scroll
+// column along its full height (issue #36): arrows, or the mouse wheel anywhere over the window. The content is drawn
+// off screen and the visible slice is copied into the window. The records come from the player's A4.FMT; without window
+// 93 there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record index, so the
+// original's buttons keep the ids of the original wherever they are drawn (economy.md 13.1: 0x3E8 / 0x3E9 clock,
+// 0x3EA..0x3EE music, 0x3EF.. grid, SYMBOLLEISTE, message, day and night).
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -135,14 +138,23 @@ constexpr std::int32_t kArrowW = 24;
 constexpr std::int32_t kCellH = 17;
 constexpr std::int32_t kVolumeW = 256;
 constexpr int kRestCells = 1 + static_cast<int>(kRestSections.size());
-// The pictures row is the fourth row; the cells after it follow in rows of two.
-constexpr int kLastRestRow = (kRestCells - kCellsAbovePictures - 1) / 2 + kCellsAbovePictures / 2 + 1;
-static_assert(kRestY + kRestPitch * kLastRestRow + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
 constexpr std::int32_t kRowW = 2 * kColumnW + kColumnGap;                            // both columns: x 8 .. 399
 constexpr std::array<std::int32_t, kPictureModes> kPictureButtonW{158, 78, 78, 78};  // "BMP (CLASSIC)" needs 118
+// The pictures row is the fourth row (slots 6 and 7); the cells after it follow in rows of two. The graphics rows
+// (#180) start a row of their own after the last cell: GRAFIK (a pair) on the left, FORMAT and AUFLÖSUNG (one
+// drop-down button each) side by side in the row below.
+constexpr int kLastRestSlot = kRestCells - 1 < kCellsAbovePictures ? kRestCells - 1 : kRestCells + 1;
+constexpr int kGraphicsRow = kLastRestSlot / 2 + 1;
+static_assert(kRestY + kRestPitch * (kGraphicsRow + 1) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
 
 Place rest_cell(int cell) {
     const int slot = cell < kCellsAbovePictures ? cell : cell + 2;  // the pictures row takes slots 6 and 7
+    return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
+}
+
+// GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180).
+Place graphics_place(int i) {
+    const int slot = i == 0 ? 2 * kGraphicsRow : 2 * (kGraphicsRow + 1) + i - 1;
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
 
@@ -165,6 +177,10 @@ formats::FmtRecord rec(char type, std::vector<std::int32_t> numbers, std::string
     r.text = std::move(text);
     return r;
 }
+
+// The small arrow of a drop-down button (#180): 7 columns wide, 4 rows, pointing down, `right` columns from the
+// button's right edge.
+constexpr std::int32_t kDropArrowInset = 8;
 
 std::int32_t caption_width(const std::string& s) {
     std::int32_t w = 0;
@@ -259,7 +275,8 @@ bool options_records_match(const std::vector<formats::FmtRecord>& records) {
     return true;
 }
 
-std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang) {
+std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang,
+                                                       const DisplaySettings& display) {
     if (!options_records_match(records)) {
         OA4_LOG_WARN("app", "options: window 93 of A4.FMT has another shape ({} records); the built-in copy is used",
                      records.size());
@@ -314,6 +331,20 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
                     language ? text(Text::language_name, Language::de) : text(t.left, lang),
                     language ? text(Text::language_name, Language::en) : text(t.right, lang));
     }
+    // The graphics rows (#180): ids kOptionsFullscreen / kOptionsWindowed (the pair), kOptionsFormat, kOptionsResolution,
+    // after the four BILDER buttons.
+    add_section(records, graphics_place(0), to_small_text(text(Text::graphics, lang)),
+                text(Text::fullscreen, lang), text(Text::windowed, lang));
+    const std::array<std::pair<Text, std::string>, 2> drops{
+        {{Text::display_format, std::string(format_label(display.format))},
+         {Text::resolution, resolution_label(display.resolution)}}};
+    for (std::size_t i = 0; i < drops.size(); ++i) {
+        const Place p = graphics_place(1 + static_cast<int>(i));
+        const std::string caption = to_small_text(text(drops[i].first, lang));
+        records.push_back(rec('D', {p.x, p.y, p.w, kBarH}));
+        records.push_back(rec('6', {p.x + std::max(4, (p.w - caption_width(caption)) / 2), p.y + 3}, caption));
+        records.push_back(rec('B', {p.x, p.y + p.buttons, p.w, kButtonH}, drops[i].second));
+    }
     return records;
 }
 
@@ -360,7 +391,7 @@ constexpr std::uint16_t kMusicCells = kMusicGrid + 246;
 constexpr std::uint16_t kEffectsCells = kEffectsGrid + 246;
 constexpr std::int32_t kContentHeight = kOptionsContentHeight;
 // The window outside Classic *(#147, #158)*: centred on the screen, the whole content when settings_page_room() has
-// room for it (canvases of 563 rows or more); else as tall as that room with the scroll column (the look of the list
+// room for it (canvases of 637 rows or more); else as tall as that room with the scroll column (the look of the list
 // windows' column, ui.md 5.4) along the full height right of the content (x 407, 7 px after the original's buttons),
 // 9 px from top and bottom, and the window 20 px wider than the original's.
 constexpr std::int32_t kMinHeight = 200;
@@ -371,6 +402,25 @@ constexpr std::uint16_t kScrollUp = 1100;
 constexpr std::uint16_t kScrollDown = 1101;
 // A stop closer than this to the end is dropped (the end itself is a stop): no tiny last step.
 constexpr std::int32_t kMinLastStep = 12;
+
+// The graphics drop-down lists (#180): a window in the look of the game's list windows (frame, heading bar with the
+// caption, grey 18-row buttons 19 apart, the scroll column of the list windows when the entries do not fit), 194 wide
+// over the button's column, below the button when there is room, else above it. Ids: rows kDropRow + visible row, the
+// arrows kDropUp / kDropDown. The confirmation BEHALTEN? (n) with JA / NEIN (kKeep / kUndo) is a small window centred
+// over Optionen.
+constexpr std::uint16_t kDropRow = 1200;
+constexpr std::uint16_t kDropUp = 1300;
+constexpr std::uint16_t kDropDown = 1301;
+constexpr std::uint16_t kKeep = 1400;
+constexpr std::uint16_t kUndo = 1401;
+constexpr std::int32_t kDropW = kColumnW;
+constexpr std::int32_t kDropFirstRow = kTop + kBarH + 5;  // first row's y in the list window
+constexpr std::int32_t kDropPitch = 19;
+constexpr std::int32_t kDropBottom = 9;
+constexpr std::int32_t kDropMargin = 4;  // the list keeps this far inside Optionen's frame
+constexpr int kDropMaxRows = 12;
+constexpr std::int32_t kDropScrollW = 13;
+constexpr render::Size kConfirmSize{208, 64};
 
 // Hit indexes of the original's buttons (record order of window 93).
 constexpr std::uint16_t kClock12 = 1000;
@@ -402,13 +452,42 @@ public:
         }
         sys_->cover_system_menu();
         place(ctx);
+        generation_ = sys_->display_generation();
+        if (!classic_ && sys_->display_confirm_seconds()) {
+            // Opened again after a graphics change laid the screen out anew (#158): the graphics rows (the last) and
+            // BEHALTEN? in view.
+            scroll(ctx, static_cast<int>(stops_.size()));
+        }
         return Step::keep;
     }
 
+    // While BEHALTEN? or a drop-down list is up, Esc (and a right click) answers NEIN or closes the list.
+    [[nodiscard]] bool captures_escape() const noexcept override { return confirm_ || drop_ != Drop::none; }
+
     Step on_event(WindowContext& ctx, std::uint16_t code) override {
+        if (confirm_) {
+            return on_confirm_event(ctx, code);
+        }
+        if (drop_ != Drop::none) {
+            return on_drop_event(ctx, code);
+        }
         Settings& s = sys_->settings();
         SystemUiState& u = sys_->ui_state();
         switch (code) {
+            case kOptionsFullscreen:
+            case kOptionsWindowed: {
+                DisplaySettings next = display_of(s);
+                next.fullscreen = code == kOptionsFullscreen;
+                next.resolution = listed_resolution(next.resolution, sys_->resolutions(next));
+                apply(ctx, next);
+                return Step::keep;
+            }
+            case kOptionsFormat:
+                open_drop(ctx, Drop::format);
+                return Step::keep;
+            case kOptionsResolution:
+                open_drop(ctx, Drop::resolution);
+                return Step::keep;
             case kClock12:
             case kClock24:
                 s.hour12 = code == kClock12;
@@ -468,8 +547,18 @@ public:
         return Step::keep;
     }
 
-    // A drag that started on a slider cell follows the mouse while the left button stays down.
+    // A drag that started on a slider cell follows the mouse while the left button stays down. The graphics rows: a
+    // countdown step, an answer or a timeout draws the window again; a drop-down list and BEHALTEN? read their keys.
     void on_poll(WindowContext& ctx) override {
+        if (!classic_) {
+            if (const std::uint64_t g = sys_->display_generation(); g != generation_) {
+                generation_ = g;
+                drop_ = Drop::none;
+                build(ctx);
+                draw(ctx);
+            }
+            read_keys(ctx);
+        }
         if (dragging_ < 0) {
             return;
         }
@@ -487,7 +576,18 @@ public:
     // when everything fits it does nothing); the volumes change by click, drag and keys only (#182).
     Step on_wheel(WindowContext& ctx, int notches, render::Point at) override {
         const bool over = at.x >= at_.x && at.x < at_.x + size_.w && at.y >= at_.y && at.y < at_.y + size_.h;
-        if (notches == 0 || !over) {
+        if (notches == 0 || !over || confirm_) {
+            return Step::keep;
+        }
+        if (drop_ != Drop::none) {
+            // A list that does not show every entry scrolls one entry per notch; a short one moves the marked entry.
+            if (drop_rows_ < drop_count()) {
+                drop_top_ = std::clamp(drop_top_ - notches, 0, drop_count() - drop_rows_);
+                drop_cursor_ = std::clamp(drop_cursor_, drop_top_, drop_top_ + drop_rows_ - 1);
+            } else {
+                drop_cursor_ = std::clamp(drop_cursor_ - notches, 0, drop_count() - 1);
+            }
+            draw(ctx);
             return Step::keep;
         }
         scroll(ctx, -notches);
@@ -500,6 +600,164 @@ public:
     }
 
 private:
+    enum class Drop : std::uint8_t { none, format, resolution };
+
+    // Graphics (#180): applies at once and starts BEHALTEN?; the screen follows in the next frame (on the map screen a
+    // new canvas lays Optionen out again, opened with BEHALTEN?).
+    void apply(WindowContext& ctx, const DisplaySettings& next) {
+        sys_->apply_display(next);
+        drop_ = Drop::none;
+        build(ctx);
+        draw(ctx);
+        generation_ = sys_->display_generation();
+    }
+
+    Step on_confirm_event(WindowContext& ctx, std::uint16_t code) {
+        bool keep = false;
+        switch (code) {
+            case kKeep:
+            case 'j':
+            case 'y':
+                keep = true;
+                break;
+            case kUndo:
+            case 'n':
+            case ui::event::escape:
+                break;
+            default:
+                return Step::keep;
+        }
+        OA4_LOG_INFO("app", "options: graphics {} (event {:#x})", keep ? "kept" : "undone", code);
+        sys_->confirm_display(keep);
+        build(ctx);
+        draw(ctx);
+        generation_ = sys_->display_generation();
+        return Step::keep;
+    }
+
+    [[nodiscard]] int drop_count() const {
+        return static_cast<int>(drop_ == Drop::format ? kDisplayFormats.size() : drop_sizes_.size());
+    }
+
+    // Opens the FORMAT or AUFLÖSUNG list, the current value marked.
+    void open_drop(WindowContext& ctx, Drop which) {
+        const DisplaySettings d = display_of(sys_->settings());
+        drop_ = which;
+        drop_sizes_.clear();
+        if (which == Drop::format) {
+            drop_cursor_ = static_cast<int>(std::ranges::find(kDisplayFormats, d.format) - kDisplayFormats.begin());
+        } else {
+            drop_sizes_.push_back({});  // AUTO
+            for (const render::Size r : sys_->resolutions(d)) {
+                drop_sizes_.push_back(r);
+            }
+            const auto it = std::ranges::find(drop_sizes_, listed_resolution(d.resolution, drop_sizes_));
+            drop_cursor_ = static_cast<int>(it - drop_sizes_.begin());
+        }
+        // Rows: every entry when Optionen's visible height holds them, at most kDropMaxRows.
+        const int count = drop_count();
+        const int fit = (size_.h - 2 * kDropMargin - kDropFirstRow - kDropBottom + 1) / kDropPitch;
+        drop_rows_ = std::max(1, std::min({count, kDropMaxRows, fit}));
+        drop_top_ = std::clamp(drop_cursor_ - drop_rows_ / 2, 0, std::max(0, count - drop_rows_));
+        // Over the button's column: below it when there is room, else above it, else as low as it fits.
+        const render::Rect b =
+            options_button_box(window_().records, which == Drop::format ? kOptionsFormat : kOptionsResolution);
+        const std::int32_t h = kDropFirstRow + drop_rows_ * kDropPitch - 1 + kDropBottom;
+        std::int32_t y = b.y - offset_ + b.h + 1;
+        if (y + h > size_.h - kDropMargin) {
+            y = b.y - offset_ - 1 - h;
+        }
+        if (y < kDropMargin) {
+            y = std::max(kDropMargin, size_.h - kDropMargin - h);
+        }
+        drop_at_ = {b.x, y};
+        drop_size_ = {kDropW, h};
+        OA4_LOG_DEBUG("app", "options: {} list, {} entries in {} rows at ({}, {})",
+                      which == Drop::format ? "format" : "resolution", count, drop_rows_, drop_at_.x, drop_at_.y);
+        draw(ctx);
+    }
+
+    // Picks entry `i` of the open list and applies it (nothing when it is the current value).
+    void pick(WindowContext& ctx, int i) {
+        DisplaySettings next = display_of(sys_->settings());
+        if (drop_ == Drop::format) {
+            next.format = kDisplayFormats.at(static_cast<std::size_t>(i));
+            // A size of the old shape is no choice of the new one: AUTO.
+            next.resolution = listed_resolution(next.resolution, sys_->resolutions(next));
+        } else {
+            next.resolution = drop_sizes_.at(static_cast<std::size_t>(i));
+        }
+        apply(ctx, next);
+    }
+
+    Step on_drop_event(WindowContext& ctx, std::uint16_t code) {
+        if (code == ui::event::escape) {
+            drop_ = Drop::none;
+            draw(ctx);
+        } else if (code == kDropUp || code == kDropDown) {
+            const int top = std::clamp(drop_top_ + (code == kDropUp ? -1 : 1), 0, drop_count() - drop_rows_);
+            if (top != drop_top_) {
+                drop_top_ = top;
+                drop_cursor_ = std::clamp(drop_cursor_, drop_top_, drop_top_ + drop_rows_ - 1);
+                draw(ctx);
+            }
+        } else if (code >= kDropRow && code < kDropRow + drop_rows_) {
+            pick(ctx, drop_top_ + (code - kDropRow));
+        }
+        return Step::keep;
+    }
+
+    // The keys of a drop-down list (arrows, Home / End, Page Up / Down move the mark, Enter picks it) and of
+    // BEHALTEN? (Enter = JA). Other keys stay for the poll (Esc, J / N / Y).
+    void read_keys(WindowContext& ctx) {
+        ui::InputRouter& in = ctx.desktop().input();
+        while (const ui::KeyInput* k = in.peek_key()) {
+            const bool plain = !k->shift_left && !k->shift_right && !k->ctrl && !k->alt;
+            if (!plain || (drop_ == Drop::none && !(confirm_ && k->key == ui::Key::enter))) {
+                return;
+            }
+            const int count = drop_count();
+            int cursor = drop_cursor_;
+            switch (k->key) {
+                case ui::Key::up:
+                    --cursor;
+                    break;
+                case ui::Key::down:
+                    ++cursor;
+                    break;
+                case ui::Key::home:
+                    cursor = 0;
+                    break;
+                case ui::Key::end:
+                    cursor = count - 1;
+                    break;
+                case ui::Key::page_up:
+                    cursor -= drop_rows_;
+                    break;
+                case ui::Key::page_down:
+                    cursor += drop_rows_;
+                    break;
+                case ui::Key::enter:
+                    break;
+                default:
+                    return;
+            }
+            const ui::KeyInput key = *k;
+            static_cast<void>(in.take_key());
+            if (key.key == ui::Key::enter) {
+                if (confirm_) {
+                    static_cast<void>(on_confirm_event(ctx, kKeep));
+                } else {
+                    pick(ctx, drop_cursor_);
+                }
+                return;
+            }
+            drop_cursor_ = std::clamp(cursor, 0, count - 1);
+            drop_top_ = std::clamp(drop_top_, std::max(0, drop_cursor_ - drop_rows_ + 1), drop_cursor_);
+            draw(ctx);
+        }
+    }
+
     void changed(WindowContext& ctx) {
         sys_->settings_changed();
         build(ctx);
@@ -752,7 +1010,8 @@ private:
             const int offset = k == kPictureSection ? static_cast<int>(picture_mode(s.extras)) : (on ? 0 : 1);
             chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + offset));
         }
-        set_layout(options_modern_records(std::move(records), lang), size_.w, kContentHeight);
+        chosen_.push_back(static_cast<std::size_t>(s.fullscreen ? kOptionsFullscreen : kOptionsWindowed) - 1000);
+        set_layout(options_modern_records(std::move(records), lang, display_of(s)), size_.w, kContentHeight);
     }
 
     void set_layout(std::vector<formats::FmtRecord> records, std::int32_t width, std::int32_t height) {
@@ -797,6 +1056,9 @@ private:
         const Settings& s = sys_->settings();
         draw_slider(off, 0, s.music_volume);
         draw_slider(off, 1, s.effects_volume);
+        for (const std::uint16_t id : {kOptionsFormat, kOptionsResolution}) {
+            draw_drop_arrow(off, options_button_box(window_().records, id));
+        }
         // The frame of the visible window (outline and corner pixels), then the content inside it.
         const formats::A4Fmt frame(
             std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kOptionsWindow,
@@ -854,6 +1116,117 @@ private:
             ui::draw_scroll_column(desk, at_, scroll_column(), static_cast<std::size_t>(offset_),
                                    static_cast<std::size_t>(size_.h), static_cast<std::size_t>(kContentHeight));
         }
+        // Over the content and alone in the hit table: BEHALTEN? (modal), else an open drop-down list.
+        const std::optional<int> seconds = sys_->display_confirm_seconds();
+        confirm_ = seconds.has_value();
+        if (confirm_) {
+            drop_ = Drop::none;
+            draw_confirm(ctx, *seconds);
+        } else if (drop_ != Drop::none) {
+            draw_drop(ctx);
+        }
+    }
+
+    // The small arrow of a drop-down button: 7, 5, 3, 1 black pixels in rows 7..10 of the 18-row button.
+    static void draw_drop_arrow(ui::Canvas& canvas, render::Rect b) {
+        if (b.w <= 0) {
+            return;
+        }
+        const std::int32_t x = b.x + b.w - kDropArrowInset - 7;
+        for (std::int32_t r = 0; r < 4; ++r) {
+            canvas.box(x + r, b.y + 7 + r, x + 6 - r, b.y + 7 + r, ui::colour::black);
+        }
+    }
+
+    // A window drawn in memory at `pos` (Optionen relative): its pixels copied to the screen, its boxes (ids 1000 + i)
+    // as `first_id` + i, moved to `pos`, in a table of their own.
+    ui::HitTable draw_overlay(WindowContext& ctx, std::vector<formats::FmtRecord> records, render::Size size,
+                              render::Point pos, std::uint16_t first_id, std::size_t chosen = SIZE_MAX) {
+        ui::Desktop& desk = ctx.desktop();
+        const formats::A4Fmt fmt(
+            std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kOptionsWindow,
+                                                               .width = static_cast<std::uint32_t>(size.w),
+                                                               .height = static_cast<std::uint32_t>(size.h),
+                                                               .offset = 0,
+                                                               .records = std::move(records)}});
+        const ui::FmtRenderer renderer(fmt, desk.resources().fonts);
+        const render::Point at{at_.x + pos.x, at_.y + pos.y};
+        ui::DrawnWindow drawn = renderer.draw(desk.canvas(), 0, at.x, at.y, sysui::window_options(ctx));
+        if (chosen != SIZE_MAX) {
+            sysui::paint_chosen(desk.canvas(), desk.resources().fonts, fmt.windows().front(), at, chosen);
+        }
+        ui::HitTable hits;
+        for (ui::HitEntry e : drawn.hits) {
+            if (e.kind != ui::kHitOffset) {
+                continue;
+            }
+            e.id = first_id + (e.id - 1000);
+            e.x1 += pos.x;
+            e.x2 += pos.x;
+            e.y1 += pos.y;
+            e.y2 += pos.y;
+            hits.push_back(e);
+        }
+        hits.push_back(ui::HitEntry{});
+        return hits;
+    }
+
+    void draw_confirm(WindowContext& ctx, int seconds) {
+        const Language lang = ctx.language();
+        const render::Size c = kConfirmSize;
+        const render::Point pos{(size_.w - c.w) / 2, (size_.h - c.h) / 2};
+        const std::int32_t button_w = (c.w - 40) / 2;
+        std::vector<formats::FmtRecord> records{
+            rec('B', {16, 34, button_w, kButtonH}, text(Text::answer_yes, lang)),
+            rec('B', {c.w - 16 - button_w, 34, button_w, kButtonH}, text(Text::answer_no, lang))};
+        set_hit_table(draw_overlay(ctx, std::move(records), c, pos, kKeep));
+        // The question in the large font (ASC16L), centred.
+        const std::string question = fill_text(text(Text::keep_display, lang), {std::to_string(seconds)});
+        ui::Desktop& desk = ctx.desktop();
+        if (desk.resources().fonts.asc16l != nullptr) {
+            const auto w = static_cast<std::int32_t>(question.size()) * 8;
+            ui::draw_text16(desk.canvas(), *desk.resources().fonts.asc16l, question, at_.x + pos.x + (c.w - w) / 2,
+                            at_.y + pos.y + 11, ui::colour::black);
+        }
+    }
+
+    void draw_drop(WindowContext& ctx) {
+        const Language lang = ctx.language();
+        const int count = drop_count();
+        const bool scrolls = drop_rows_ < count;
+        const std::int32_t row_w = drop_size_.w - 16 - (scrolls ? kDropScrollW + 7 : 0);
+        const std::string caption =
+            to_small_text(text(drop_ == Drop::format ? Text::display_format : Text::resolution, lang));
+        std::vector<formats::FmtRecord> records{
+            rec('D', {8, kTop, drop_size_.w - 16, kBarH}),
+            rec('6', {8 + std::max(4, (drop_size_.w - 16 - caption_width(caption)) / 2), kTop + 3}, caption)};
+        for (int r = 0; r < drop_rows_; ++r) {
+            const auto i = static_cast<std::size_t>(drop_top_ + r);
+            const std::string label = drop_ == Drop::format ? std::string(format_label(kDisplayFormats.at(i)))
+                                                            : resolution_label(drop_sizes_.at(i));
+            records.push_back(rec('B', {8, kDropFirstRow + kDropPitch * r, row_w, kButtonH}, label));
+        }
+        // The marked entry (the current value, or where the keys moved the mark) green like a chosen button.
+        const int marked = drop_cursor_ - drop_top_;
+        ui::HitTable hits =
+            draw_overlay(ctx, std::move(records), drop_size_, drop_at_, kDropRow,
+                         marked >= 0 && marked < drop_rows_ ? static_cast<std::size_t>(marked) : SIZE_MAX);
+        if (scrolls) {
+            const std::int32_t x = drop_size_.w - 8 - kDropScrollW;
+            const std::int32_t down_y = drop_size_.h - kDropBottom - 21;
+            const ui::ScrollColumn column{.up = {x, kDropFirstRow, kDropScrollW, 21},
+                                          .down = {x, down_y, kDropScrollW, 21},
+                                          .track = {x, kDropFirstRow + 21, kDropScrollW, down_y - kDropFirstRow - 21}};
+            const ui::ScrollColumn moved{
+                .up = {column.up.x + drop_at_.x, column.up.y + drop_at_.y, column.up.w, column.up.h},
+                .down = {column.down.x + drop_at_.x, column.down.y + drop_at_.y, column.down.w, column.down.h},
+                .track = {column.track.x + drop_at_.x, column.track.y + drop_at_.y, column.track.w, column.track.h}};
+            ui::add_scroll_column_hits(hits, moved, kDropUp, kDropDown);
+            ui::draw_scroll_column(ctx.desktop(), {at_.x + drop_at_.x, at_.y + drop_at_.y}, column,
+                                   static_cast<std::size_t>(drop_top_), static_cast<std::size_t>(drop_rows_),
+                                   static_cast<std::size_t>(count));
+        }
+        set_hit_table(std::move(hits));
     }
 
     SystemServices* sys_ = nullptr;
@@ -868,6 +1241,16 @@ private:
     std::unique_ptr<formats::A4Fmt> layout_;
     std::vector<std::size_t> chosen_;
     int dragging_ = -1;  // the slider being dragged (0 music, 1 effects), -1 none
+    // Graphics (#180).
+    bool confirm_ = false;                  // BEHALTEN? is shown (it alone takes clicks)
+    std::uint64_t generation_ = 0;          // SystemServices::display_generation() when last drawn
+    Drop drop_ = Drop::none;                // the open drop-down list
+    std::vector<render::Size> drop_sizes_;  // AUFLÖSUNG's entries, AUTO ({}) first
+    int drop_cursor_ = 0;                   // the marked entry
+    int drop_top_ = 0;                      // the entry in the first row
+    int drop_rows_ = 0;                     // rows shown
+    render::Point drop_at_{};               // the list's top-left, Optionen relative
+    render::Size drop_size_{};
 };
 
 }  // namespace

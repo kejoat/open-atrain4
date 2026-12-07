@@ -53,6 +53,41 @@
   black bars as before when it is off. Algorithm and rules: `render/edge_fill.hpp`, [`spec/ui.md`](../spec/ui.md)
   section 5.
 
+## Amendment 2026-12-07: graphics settings in Optionen (issue #180)
+
+The "Settings" line above is implemented for aspect ratio, window / fullscreen and resolution (code
+`app/display_settings.hpp`, `app::canvas_scaling`, `Game::sync_display` in `main.cpp`; Optionen layout in
+[`spec/ui.md`](../spec/ui.md) section 17; decided by Claude for the owner's request):
+
+- **FORMAT** (`openA4.json` `display_format`: AUTO, 4:3, 16:9, 16:10, 21:9, 32:9) is the shape of the map screen's
+  canvas. AUTO = the native mode (the window's shape, as before). A ratio uses the ratio mode of `render/scaling.hpp`:
+  at the player's whole-number zoom the canvas is as large as the window allows in that shape (full height, else full
+  width), centred; the zoom is lowered while the canvas would fall below 640 × 480, and a shape that still does not
+  fit (32:9 in a 1280 × 720 window) is clamped to 480 rows (the picture is then larger than its shape, never smaller
+  than the UI needs). Examples at the best-fit zoom: 1920 × 1080 → 4:3 720 × 540 ×2, 16:10 864 × 540 ×2, 21:9
+  1920 × 822 ×1; 3440 × 1440 → 16:9 853 × 480 ×3, 21:9 1120 × 480 ×3, 32:9 1720 × 483 ×2. The rest of the window is
+  bars: on the title screen and around the first game's intro picture the existing title edge fill (unchanged, it is
+  computed for any bar), on the map screen black (no picture of its own to mirror; the map screen's frame is never
+  stretched). The title screen stays the fixed 640 × 480 canvas at the map screen's factor.
+- **AUFLÖSUNG / RESOLUTION** (`resolution`: `auto` or `<w>x<h>` pixels) is the window size in a window (AUTO = the
+  size the player gives the window) and the display mode in fullscreen (the mode of the window's display closest to it;
+  AUTO = the desktop's own mode, borderless as before). The list offers the sizes that fit the chosen format: in
+  fullscreen the display's modes, in a window the usual sizes (4:3, 16:10, 16:9, 21:9, 32:9 from 640 × 480 up) that fit
+  the display's usable area. A ratio within 3.5 % counts as the format (21:9 covers 2560 × 1080, 3440 × 1440,
+  3840 × 1600; no size matches two formats). A size the new mode or format does not offer becomes AUTO.
+- **GRAFIK / GRAPHICS** shows the existing `fullscreen` setting as VOLLBILD | FENSTER; F11 toggles it too and is now
+  stored (before #180 only the first start wrote it).
+- **Apply and confirm:** every change applies at once through the window-size path (the canvas changes, open settings
+  pages are laid out again, #158), then BEHALTEN? (10) / KEEP? (10) counts down; JA (J / Y, Enter) keeps it, NEIN
+  (N, Esc, right click) or ten seconds without an answer go back to the settings before the first unconfirmed change.
+  `openA4.json` gets the change only when it is kept, so a picture the screen cannot show never returns at the next
+  start. F11 needs no confirmation (F11 again undoes it).
+- **Classic** (ADR 0007's reference mode, #87): the Classic Optionen is the original's window and has no graphics rows.
+  A Classic run still applies the stored `fullscreen` and `resolution` (they only choose the window), but the canvas
+  stays the fixed 640 × 480 at the largest whole-number factor; `display_format` is ignored.
+- `--window <w>x<h>` and `--headless` keep their window size for the run until the player picks a resolution;
+  `--fullscreen` and `--zoom` override the stored values for the run as before.
+
 ## Consequences (M3.6, 2026-12-04)
 
 How the map screen applies this (`ui::compute_map_screen_layout`, `render/camera.hpp`, `ui/map_scroll.hpp`):

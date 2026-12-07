@@ -524,6 +524,81 @@ bool Window::fullscreen() const {
     return (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_FULLSCREEN) != 0;
 }
 
+std::vector<render::Size> Window::fullscreen_modes() const {
+    std::vector<render::Size> out;
+    const SDL_DisplayID id = SDL_GetDisplayForWindow(impl_->window);
+    int count = 0;
+    SDL_DisplayMode** modes = id != 0 ? SDL_GetFullscreenDisplayModes(id, &count) : nullptr;
+    if (modes == nullptr) {
+        OA4_LOG_DEBUG("platform", "no fullscreen display modes: {}", text_or(SDL_GetError(), ""));
+        return out;
+    }
+    for (int i = 0; i < count; ++i) {
+        const SDL_DisplayMode& m = *modes[i];
+        const float density = std::max(m.pixel_density, 1.0F);
+        const render::Size px{static_cast<std::int32_t>(std::lround(static_cast<float>(m.w) * density)),
+                              static_cast<std::int32_t>(std::lround(static_cast<float>(m.h) * density))};
+        if (px.w > 0 && px.h > 0 && std::ranges::find(out, px) == out.end()) {
+            out.push_back(px);
+        }
+    }
+    SDL_free(static_cast<void*>(modes));
+    std::ranges::sort(out, [](render::Size a, render::Size b) { return a.w != b.w ? a.w > b.w : a.h > b.h; });
+    return out;
+}
+
+render::Size Window::usable_display_size() const {
+    const SDL_DisplayID id = SDL_GetDisplayForWindow(impl_->window);
+    SDL_Rect usable{};
+    if (id == 0 || !SDL_GetDisplayUsableBounds(id, &usable) || usable.w <= 0 || usable.h <= 0) {
+        return {};
+    }
+    const float density = std::max(impl_->density(), 1.0F);
+    return {static_cast<std::int32_t>(std::lround(static_cast<float>(usable.w) * density)),
+            static_cast<std::int32_t>(std::lround(static_cast<float>(usable.h) * density))};
+}
+
+bool Window::set_fullscreen_mode(render::Size pixels) {
+    if (pixels.w <= 0 || pixels.h <= 0) {
+        if (!SDL_SetWindowFullscreenMode(impl_->window, nullptr)) {
+            detail::warn_sdl_error("SDL_SetWindowFullscreenMode", "desktop");
+            return false;
+        }
+        return true;
+    }
+    const SDL_DisplayID id = SDL_GetDisplayForWindow(impl_->window);
+    SDL_DisplayMode mode{};
+    if (id == 0 || !SDL_GetClosestFullscreenDisplayMode(id, pixels.w, pixels.h, 0.0F, true, &mode)) {
+        detail::warn_sdl_error("SDL_GetClosestFullscreenDisplayMode", std::format("{}x{}", pixels.w, pixels.h));
+        static_cast<void>(SDL_SetWindowFullscreenMode(impl_->window, nullptr));
+        return false;
+    }
+    if (!SDL_SetWindowFullscreenMode(impl_->window, &mode)) {
+        detail::warn_sdl_error("SDL_SetWindowFullscreenMode", std::format("{}x{}", mode.w, mode.h));
+        return false;
+    }
+    OA4_LOG_INFO("platform", "fullscreen display mode {}x{} (density {:.2f}, {:.0f} Hz) for {}x{}", mode.w, mode.h,
+                 mode.pixel_density, mode.refresh_rate, pixels.w, pixels.h);
+    return true;
+}
+
+void Window::set_pixel_size(render::Size pixels) {
+    if (pixels.w <= 0 || pixels.h <= 0) {
+        return;
+    }
+    const float density = std::max(impl_->density(), 1.0F);
+    const int w = static_cast<int>(std::lround(static_cast<float>(pixels.w) / density));
+    const int h = static_cast<int>(std::lround(static_cast<float>(pixels.h) / density));
+    if (!SDL_SetWindowSize(impl_->window, w, h)) {
+        detail::warn_sdl_error("SDL_SetWindowSize", std::format("{}x{}", w, h));
+        return;
+    }
+    if (!SDL_SetWindowPosition(impl_->window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED)) {
+        detail::warn_sdl_error("SDL_SetWindowPosition", "centred");
+    }
+    OA4_LOG_INFO("platform", "window size {}x{} points for {}x{} pixels", w, h, pixels.w, pixels.h);
+}
+
 void Window::set_title(std::string_view title) {
     const std::string text{title};
     if (!SDL_SetWindowTitle(impl_->window, text.c_str())) {

@@ -85,6 +85,17 @@ public:
     bool set_vsync(bool enabled);
     void set_fullscreen(bool enabled);
     [[nodiscard]] bool fullscreen() const;
+    // Graphics settings (issue #180). The fullscreen display modes of the window's display in pixels, each size once,
+    // largest first; empty when SDL cannot tell (e.g. the dummy driver).
+    [[nodiscard]] std::vector<render::Size> fullscreen_modes() const;
+    // The usable area of the window's display (without task bars) in pixels; {} when unknown.
+    [[nodiscard]] render::Size usable_display_size() const;
+    // The display mode fullscreen uses: the mode of the window's display closest to `pixels`, or {} = the desktop's
+    // own (borderless fullscreen). False (logged) when the display has no such mode: fullscreen stays borderless.
+    bool set_fullscreen_mode(render::Size pixels);
+    // Window mode: resizes the window to about `pixels` drawable pixels (points = pixels / density), centred on its
+    // display.
+    void set_pixel_size(render::Size pixels);
     void set_title(std::string_view title);
     // Enables TextInputEvent (and the on-screen keyboard/IME where present).
     void set_text_input(bool enabled);
