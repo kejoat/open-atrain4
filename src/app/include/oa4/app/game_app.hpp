@@ -574,6 +574,8 @@ private:
     [[nodiscard]] std::optional<ui::ResolvedMessage> resolve(int speaker, int dialog, const std::string& own_text,
                                                              bool force, std::optional<ui::PortraitRemap> remap) const;
     void queue_own_text(Text text_id, bool force = true, int speaker = kAdvisor);
+    // A system notice without a speaker line (#184): the box shows the text only (the advisor's portrait stays).
+    void queue_plain_message(const std::string& own_text);
     // The mods' message boxes (game_mods.hpp) and, after a load, the missing or changed mods (design 9.1; the full
     // dialog comes with the mod manager, M8.11).
     void queue_mod_messages();

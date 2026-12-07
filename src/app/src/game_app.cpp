@@ -2160,6 +2160,13 @@ void GameApp::queue_message(int speaker, int dialog, const std::string& own_text
     }
 }
 
+void GameApp::queue_plain_message(const std::string& own_text) {
+    if (auto m = resolve(1000 + kAdvisor, 0, own_text, true, std::nullopt)) {
+        m->title.clear();
+        notices_.push_back({.message = std::move(m)});
+    }
+}
+
 void GameApp::queue_own_text(Text text_id, bool force, int speaker) {
     queue_message(1000 + speaker, 0, t(text_id), force);
 }

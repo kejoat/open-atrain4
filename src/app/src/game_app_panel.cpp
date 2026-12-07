@@ -330,7 +330,7 @@ void GameApp::start_map_picture() {
     const std::shared_ptr<const MapRenderKit> kit = res_.painter != nullptr ? res_.painter->render_kit() : nullptr;
     if (!kit) {
         OA4_LOG_WARN("app", "map picture: this build's map painter offers no renderer kit; nothing written");
-        queue_message(1000 + kAdvisor, 0, fill_text(text(Text::picture_failed, language()), {"-"}), true);
+        queue_plain_message(fill_text(text(Text::picture_failed, language()), {"-"}));
         return;
     }
     const PaletteChoice pc = palette();
@@ -372,12 +372,12 @@ void GameApp::poll_map_picture() {
     draw_picture_label();
     if (r.ok) {
         OA4_LOG_INFO("app", "map picture written: {} ({}x{})", r.file.string(), r.width, r.height);
-        queue_message(1000 + kAdvisor, 0,
-                      fill_text(text(Text::picture_saved, language()), {to_game_text(r.file.string())}), true);
+        queue_plain_message(fill_text(text(Text::picture_saved, language()),
+                                      {to_message_value(r.file.filename().string(), 30),
+                                       to_message_value(r.file.parent_path().filename().string(), 20)}));
     } else {
         OA4_LOG_WARN("app", "map picture {} failed: {}", r.file.string(), r.error);
-        queue_message(1000 + kAdvisor, 0,
-                      fill_text(text(Text::picture_failed, language()), {to_game_text(r.file.string())}), true);
+        queue_plain_message(fill_text(text(Text::picture_failed, language()), {to_message_value(r.error, 60)}));
     }
 }
 

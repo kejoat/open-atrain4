@@ -159,7 +159,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"DIE AKTIENKURSE WÜRDEN ZU DEN ANDEREN BASISKURSEN SPRINGEN.",
      "THE SHARE PRICES WOULD JUMP TO THE OTHER BASE PRICES."},
     {"BILDER", "PICTURES"},  // #181: the row of the BMP button's four modes
-    {"BILD GESPEICHERT: %1", "PICTURE SAVED: %1"},
+    {"BILD GESPEICHERT: %1 IM ORDNER %2", "PICTURE SAVED: %1 IN FOLDER %2"},
     {"BILD NICHT GESPEICHERT: %1", "PICTURE NOT SAVED: %1"},
     {"VERBINDUNG NACH AUSSEN BAUEN?", "BUILD A CONNECTION TO THE OUTSIDE?"},
     {"KOSTEN: %1", "COST: %1"},
@@ -532,6 +532,24 @@ std::string to_game_text(std::string_view utf8) {
             ++i;
         }
         out.push_back('?');
+    }
+    return out;
+}
+
+std::string to_message_value(std::string_view utf8, std::size_t max_chars) {
+    std::string out = to_game_text(utf8);
+    constexpr std::string_view kExtra = " .,:;-+()/!?'&%";
+    for (char& c : out) {
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || kExtra.find(c) != std::string_view::npos;
+        if (!ok) {
+            c = '-';
+        }
+    }
+    if (out.size() > max_chars) {
+        out.resize(max_chars > 3 ? max_chars - 3 : max_chars);
+        if (max_chars > 3) {
+            out += "...";
+        }
     }
     return out;
 }

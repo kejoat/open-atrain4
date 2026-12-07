@@ -920,7 +920,9 @@ the label stays the picture's "BMP"):
   an exact part of it). With HD sprite art loaded the largest art scale whose picture stays within 64 million pixels
   is used (3x: 12432 x 3816). The work runs on a worker thread with its own renderer (`app/picture_job.hpp`; copies of
   the map, graphics, tables, palette and HD sprites), the game goes on; the button's label shows `NN%` until the file
-  is written, then a message box names the path. A click while one is running is ignored. The file is
+  is written, then a plain message box (no speaker line, `GameApp::queue_plain_message`) names the file and its folder
+  only (`PICTURE SAVED: <file> IN FOLDER <folder>`; values go through `to_message_value`, which keeps just glyphs the font
+  has, so no backslash; the failure text shows a short reason); the full path is logged at INFO (#184). A click while one is running is ignored. The file is
   `A4MAP-<yyyymmdd>-<hhmmss>[-n].<EXT>` in the export folder (never overwritten). PNG and JPEG (quality 92) come from
   stb_image_write (header only, public domain), BMP is 24 bit; the formats module's own PNG writer stores
   uncompressed and is only for small pictures.

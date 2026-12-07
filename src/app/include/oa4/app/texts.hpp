@@ -145,8 +145,8 @@ enum class Text : std::uint8_t {
     rule_lock_prices,    //   price_base
     picture_format,      // Optionen caption (#181): the row of the BMP button's four modes (BMP (CLASSIC) / BMP / PNG /
                          // JPG)
-    picture_saved,       // #125: %1 = the file's path
-    picture_failed,      // #125: %1 = the file's path
+    picture_saved,       // #125, #184: %1 = the file's name, %2 = its folder's name (never a path)
+    picture_failed,      // #125, #184: %1 = the short reason
     portal_question,     // Modern (#133): the question after track laid to the map edge
     portal_cost,         // ... its second line, %1 = the fee
     answer_yes,          // buttons of the remake's question window
@@ -196,6 +196,11 @@ std::size_t check_mod_texts(mods::ModTexts& texts);
 // UTF-8 to the game's encoding: ASCII letters upper case, Ae/Oe/Ue (either case) -> 'f'/'g'/'h', sharp s -> "SS";
 // other non-ASCII characters become '?'.
 [[nodiscard]] std::string to_game_text(std::string_view utf8);
+
+// A value (file or folder name, reason) for a message text (#184): to_game_text, every character outside A-Z 0-9 and
+// space . , : ; - + ( ) / ! ? ' & % becomes '-' (the font has no backslash, underscore, ...), at most `max_chars`
+// characters (longer: cut, ending in "..."). Never put a whole path into a message; log it instead.
+[[nodiscard]] std::string to_message_value(std::string_view utf8, std::size_t max_chars = 32);
 
 // Game text for the 8-pixel fonts (ASC08L/S): only the sharp s ('i', no glyph there) becomes "SS". Ae/Oe/Ue
 // ('f'/'g'/'h') stay: ui::draw_text8 composes them from A/O/U plus two dots (#146). Use it for every text drawn with

@@ -6197,6 +6197,27 @@ TEST_CASE("remake message texts fit the message box (issue #85)", "[app][texts][
     }
 }
 
+TEST_CASE("picture messages are short, pathless and use only drawable glyphs (issue #184)", "[app][texts][ui]") {
+    using oa4::app::Language;
+    using oa4::app::Text;
+    const std::string path = R"(C:\Users\Some Person\AppData\Local\OpenA4\Export\a4map_20261207-175257.jpg)";
+    const std::string file = oa4::app::to_message_value("A4MAP-20261207-175257-12.JPG", 30);
+    const std::string folder = oa4::app::to_message_value("Ünïcode_Export_Folder_Name_Very_Long", 20);
+    CHECK(folder.size() <= 20);
+    CHECK(oa4::app::to_message_value(path, 200).find('\\') == std::string::npos);
+    CHECK(oa4::app::to_message_value("a_b\\c").find_first_of("\\_") == std::string::npos);
+    const std::string reason = oa4::app::to_message_value(std::string(300, 'x'), 60);
+    CHECK(reason.size() == 60);
+    for (const Language lang : {Language::de, Language::en}) {
+        for (const std::string& f : {oa4::app::fill_text(oa4::app::text(Text::picture_saved, lang), {file, folder}),
+                                     oa4::app::fill_text(oa4::app::text(Text::picture_failed, lang), {reason})}) {
+            INFO(f);
+            CHECK(oa4::ui::message_text_fits(f));
+            CHECK(f.find('\\') == std::string::npos);
+        }
+    }
+}
+
 namespace {
 
 // The other texts of #169 for the fixture: window 84 in English, the rest as the data's.
