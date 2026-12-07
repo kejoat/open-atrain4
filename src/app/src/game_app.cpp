@@ -966,14 +966,18 @@ render::CameraBounds GameApp::bounds() const noexcept {
     if (dual_) {
         return window_bounds(0);
     }
-    const render::Size view =
-        zoom_level_.magnify > 1 ? magnifier().source_size() : render::Size{layout_.map_view.w, layout_.map_view.h};
+    const render::Rect limit = limit_rect(layout_.map_view);
+    const render::Size view = zoom_level_.magnify > 1 ? render::Magnifier{limit, zoom_level_.magnify}.source_size()
+                                                      : render::Size{limit.w, limit.h};
     return render::camera_bounds(view, zoom_level_.zoom);
 }
 
 render::MapViewport GameApp::map_viewport() const noexcept {
     if (zoom_level_.magnify > 1) {
-        return render::make_viewport(camera_, magnifier().source_rect(), views_[0].level, zoom_level_.zoom);
+        render::MapViewport vp =
+            render::make_viewport(camera_, magnifier().source_rect(), views_[0].level, zoom_level_.zoom);
+        vp.world_edge = !settings_.extras.classic_canvas;
+        return vp;
     }
     return window_viewport(0);
 }

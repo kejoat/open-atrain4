@@ -560,7 +560,7 @@ The map view alone as a file, for comparisons with raw DOSBox captures (the PNG 
 
 ```text
 openA4-cli map render <folder> --exe <_.EXE> --out view.png [--view x,y] [--game <dir>] [--cut D] [--zoom 1|2]
-                      [--rotate] [--mesh 0|4] [--palette <PLTn.COL> --bank n] [--from-snapshot <dir>]
+                      [--rotate] [--mesh 0|4] [--world-edge] [--palette <PLTn.COL> --bank n] [--from-snapshot <dir>]
                       [--trace calls.txt] [--scale 1..4] [--mods-dir <dir> [--enable <id>]...]
 ```
 
@@ -572,7 +572,8 @@ shown in that palette (night, seasons).
 `mem_A0000.bin`): the runtime map layers and catalogue, the office-tower and vehicle tables, the camera, the deepest
 level, zoom, 180° flag, the view variables and the current palette then come from the same moment as the capture.
 `--cut` (alias `--level`) sets the deepest visible level, `--zoom 2` the half-size view, `--mesh 0` switches the grid
-off, and `--rotate` draws the 180° picture of the camera `--view` (the mirrored camera is computed and clamped like
+off, `--world-edge` the Modern map edge (#132: only the part the original's camera can show, an earth band below it),
+and `--rotate` draws the 180° picture of the camera `--view` (the mirrored camera is computed and clamped like
 the game does; the output line names the cell actually drawn). `--view` itself is used unclamped.
 
 Without `--data` and `--map` the viewer shows a test pattern: palette ramp in a centred 640×480 frame, 1-pixel checkerboards in the

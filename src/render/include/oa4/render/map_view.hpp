@@ -62,7 +62,20 @@ struct MapViewport {
     // Remake extra (smooth scrolling, render/camera.hpp): the picture moves left/up by this many pixels
     // (0 <= x < 32, 0 <= y < 8). (0, 0) = the original's view.
     Point scroll{};
+    // Remake extra (Modern, issue #132): draw only the part of the map the original's camera limits can ever show
+    // (kWorldPixels, maps.md "Camera limits") and an earth band below its front edge (water colour under water cells).
+    // A view larger than that part (widescreen, half size) then shows a clean edge on the cleared background instead
+    // of the never-shown border cells. false = the original's picture.
+    bool world_edge = false;
 };
+
+// The map pixels the original's camera limits can ever bring into view, at both zooms: x from column 1 to the right
+// end of column 124 (x 32 .. 3999: camera x 1 .. 125 - w / 32 plus the view width), y from the top of row 0 to the
+// middle of row 114 (0 .. 911: camera y 0 .. 115 - h / 8). Map pixel (X, Y) = (cell x * 32 + stagger, row * 8).
+inline constexpr Rect kWorldPixels{32, 0, 3968, 912};
+inline constexpr std::int32_t kWorldEdgeBand = 24;  // depth of the earth band below the front edge (full size)
+// kWorldPixels on the screen of `view` (camera, origin, zoom and pixel scroll applied).
+[[nodiscard]] Rect world_screen_rect(const MapViewport& view) noexcept;
 
 // Game variables the view reads (DGROUP), with their values at the Berlin start.
 struct MapViewState {
@@ -234,7 +247,10 @@ public:
                    std::span<const std::uint32_t> which, Rect clip) const;
 
     // The sprites of the graphics were replaced in place (cosmetic mods): the half-size copies are made again.
-    void graphics_changed() noexcept { half_sprites_.clear(); }
+    void graphics_changed() noexcept {
+        half_sprites_.clear();
+        water_colour_ = 0;
+    }
 
     // Records every draw operation of the next draw() calls into `trace` (nullptr = off).
     void set_trace(std::vector<MapDrawCall>* trace) noexcept { trace_ = trace; }
@@ -251,6 +267,7 @@ private:
     HdMapRecording* hd_record_ = nullptr;
     std::vector<formats::Sprite> half_sprites_;  // shrink_half of every sprite with its WIDE.DAT parity (lazy)
     std::vector<Pixel> overflow_;
+    std::uint8_t water_colour_ = 0;  // MapViewport::world_edge: the water sprite's main colour (lazy, 0 = not yet)
     // DS:0x74DA: while set, water ids 0x34/0x35 are skipped; global in the original, so it carries over between
     // cells and frames.
     bool water_skip_ = true;

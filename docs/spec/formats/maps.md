@@ -321,6 +321,17 @@ satellite panel's x), top t = `5c31:1B18`, bottom b = `6a1a:4B24` (shared by bot
 Check: 220 clamp cases (zoom 1 and 2, values inside and outside the range) run through the original routine give
 exactly these results *(emulated)*. A widescreen remake keeps the formula with its own l, r, t, b.
 
+**What can ever be seen [new 2026-12-07, #132]:** at both zooms the limits stop the view at map pixels x 32 … 3999
+and y 0 … 911 (map pixel = (cell x · 32 + stagger, row · 8)): column 0 and columns 126/127 never show, nor the rows
+below the middle of row 114 (camera 1 … 125 − w/32 and 0 … 115 − h/8 plus the view, e.g. 111 + 14 columns and 60 + 54
+rows at 448 × 432). A view larger than that part (widescreen at half size) gets the minimum camera and shows the
+never-shown border: in the shipped maps those rows hold cut water and walls, which looked like stray pixels below
+the map. Remake, Modern (`MapViewport::world_edge`, `render::kWorldPixels`): only that part is drawn, on the cleared
+background, with a 24-pixel (12 at half size) earth band below its front edge (the bare-ground wall colours 0x1E,
+the last 4 rows 0x1D) that takes the water sprite's colour under columns whose edge cell has water on its ground
+level; the view's bottom for the limits ends at the bottom bar, so the last rows are never behind the centred bar.
+Classic: unchanged (its 640 × 480 view never reaches past that part).
+
 Movement: one step moves the top-left cell by (±s, 0) columns or (0, ±2s) rows, the diagonals by (±s, ±2s), where
 s = the window's movement index `DS:0x1F0C + 2w` (1..99); details of the input in [`../ui.md`](../ui.md) section 4.4.
 On screen a column step is 32 pixels (16 at half size) and a row-pair step 16 pixels (8), so a diagonal step moves

@@ -59,7 +59,17 @@ render::CameraBounds GameApp::window_bounds(int window) const noexcept {
         const PanelGeometry g1 = panel_geometry(1);
         o.dual_shift = g1.x_sat + sat_box_right(g1.stage);
     }
-    return render::camera_limits(window_rect(window), views_[static_cast<std::size_t>(window & 1)].zoom, o);
+    return render::camera_limits(limit_rect(window_rect(window)), views_[static_cast<std::size_t>(window & 1)].zoom, o);
+}
+
+render::Rect GameApp::limit_rect(render::Rect view) const noexcept {
+    // Widescreen (#132): the view runs under the centred bottom bar, but the original's last rows must stay above it,
+    // so the limits are those of a view that ends at the bar. Classic and narrow canvases end there anyway.
+    const std::int32_t bar = layout_.bottom_row.y;
+    if (view.y + view.h > bar) {
+        view.h = std::max<std::int32_t>(0, bar - view.y);
+    }
+    return view;
 }
 
 render::MapViewport GameApp::window_viewport(int window) const noexcept {
@@ -71,6 +81,7 @@ render::MapViewport GameApp::window_viewport(int window) const noexcept {
     }
     render::MapViewport vp = render::make_viewport(camera, rect, v.level, v.zoom, v.rotated);
     vp.origin = {kViewLeft, rect.y};  // both windows draw from (32, 16); the rectangle is only the clip
+    vp.world_edge = !settings_.extras.classic_canvas;  // Modern: a clean map edge (#132)
     return vp;
 }
 

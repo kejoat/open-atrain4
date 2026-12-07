@@ -3,6 +3,7 @@
 #include "oa4/render/map_view.hpp"
 
 #include <algorithm>
+#include <array>
 #include <span>
 #include <sstream>
 #include <string>
@@ -45,6 +46,11 @@ constexpr std::uint16_t kWaterOverlay = 0x3F;
 constexpr std::uint16_t kComposite = 0x1F;
 
 constexpr std::uint8_t kSoilColour = 0x67;
+// The Modern map edge's earth band (#132): the brown of bare ground walls (0x1E, terrain_surface_pixel) and the darker
+// brown below it in the last rows.
+constexpr std::uint8_t kEarth = 0x1E;
+constexpr std::uint8_t kEarthDeep = 0x1D;
+constexpr int kEarthDeepRows = 4;
 
 int floor_div(int a, int b) noexcept {
     const int q = a / b;
@@ -53,6 +59,20 @@ int floor_div(int a, int b) noexcept {
 
 int floor8(int v) noexcept {
     return floor_div(v, 8) * 8;
+}
+
+// The most frequent non-zero pixel of sprite `id` (0 when it has none): the colour of the water sprite.
+std::uint8_t dominant_colour(const std::vector<formats::Sprite>& sprites, std::uint16_t id) {
+    if (id >= sprites.size()) {
+        return 0;
+    }
+    std::array<std::size_t, 256> count{};
+    for (const std::uint8_t v : sprites[id].image.pixels) {
+        ++count[v];
+    }
+    count[0] = 0;
+    const auto it = std::ranges::max_element(count);
+    return *it == 0 ? std::uint8_t{0} : static_cast<std::uint8_t>(it - count.begin());
 }
 
 std::vector<std::uint8_t> read_file(const std::filesystem::path& path, std::uint64_t min_size) {
@@ -128,6 +148,16 @@ CellRange redraw_cells(const MapViewport& view) {
     c.x0 = view.cell_x + rx / 32 - 1;
     c.x1 = std::min(world::kMapSize - 1, view.cell_x + zoom * (x1 / 32) + 1 + (view.scroll.x != 0 ? 1 : 0));
     return c;
+}
+
+Rect world_screen_rect(const MapViewport& view) noexcept {
+    const std::int32_t z = view.zoom == 2 ? 2 : 1;
+    // Screen = origin + (map pixel - camera pixel - scroll) / zoom, rounded down (the scroll can be odd).
+    const auto sx = [&](std::int32_t x) { return view.origin.x + floor_div(x - view.cell_x * 32 - view.scroll.x, z); };
+    const auto sy = [&](std::int32_t y) { return view.origin.y + floor_div(y - view.cell_y * 8 - view.scroll.y, z); };
+    const std::int32_t x0 = sx(kWorldPixels.x);
+    const std::int32_t y0 = sy(kWorldPixels.y);
+    return {x0, y0, sx(kWorldPixels.x + kWorldPixels.w) - x0, sy(kWorldPixels.y + kWorldPixels.h) - y0};
 }
 
 Point cell_screen_position(const MapViewport& view, std::int32_t x, std::int32_t y) {
@@ -323,6 +353,70 @@ public:
             hd_ = nullptr;
             hd_set_ = nullptr;
             rec_->clip = {clip_x0_, clip_y0_, clip_x1_ - clip_x0_, clip_y1_ - clip_y0_};
+        }
+    }
+
+    // Remake extra (MapViewport::world_edge): the band of kWorldEdgeBand rows (half at half size) below the front
+    // edge of `world`, clipped to `outer` (the caller's redraw rectangle): the water colour under columns whose edge
+    // cell has water on its ground level, earth (darker in its last rows) elsewhere. Drawn after the cells; HD gets
+    // the same pixels as blocks.
+    void front_band(Rect outer, Rect world, std::uint8_t water) {
+        const int z = half_ ? 2 : 1;
+        const Rect screen{0, 0, fb_.width(), fb_.height()};
+        const Rect full{world.x, world.y + world.h, world.w, kWorldEdgeBand / z};
+        const Rect band = intersect(intersect(full, outer), screen);
+        if (rec_ != nullptr) {
+            rec_->clip = intersect(outer, screen);  // the draw covered all of `outer`
+        }
+        if (band.empty()) {
+            return;
+        }
+        const int deep_y = full.y + full.h - kEarthDeepRows / z;
+        constexpr int kEdgeRow = (kWorldPixels.y + kWorldPixels.h) / 8;  // 114: its middle is the front edge
+        const int stagger = (kEdgeRow & 1) * 16;
+        const auto wet_at = [&](int x) {
+            const int map_x = (x - view_.origin.x) * z + view_.cell_x * 32 + view_.scroll.x;
+            const int cx = floor_div(map_x + 16 - stagger, 32);
+            if (cx < 0 || cx >= world::kMapSize) {
+                return false;
+            }
+            type_ = type_at(cx, kEdgeRow);
+            const int rows = static_cast<int>(files_.db.size() / world::kDbLevels);
+            return type_ < rows && (db(kGroundLevel) == kWater || db(kGroundLevel) == kWaterB);
+        };
+        const auto fill = [&](Rect r, std::uint8_t c) {
+            r = intersect(r, band);
+            if (r.empty()) {
+                return;
+            }
+            fb_.fill_rect(r, c);
+            if (hd_ != nullptr) {
+                hd_->fill(r, c);
+            }
+            if (rec_ != nullptr) {
+                rec_->ops.push_back({.kind = HdMapOp::Kind::terrain,
+                                     .wall = r.h,
+                                     .wall_index = c,
+                                     .columns = static_cast<std::uint16_t>((1U << static_cast<unsigned>(r.w)) - 1U),
+                                     .at = {r.x, r.y},
+                                     .box = r});
+            }
+        };
+        int x = band.x;
+        while (x < band.x + band.w) {
+            // A run of one kind, at most 16 pixels (the column mask of an HD terrain op).
+            const bool wet = wet_at(x);
+            int end = x + 1;
+            while (end < band.x + band.w && end - x < 16 && wet_at(end) == wet) {
+                ++end;
+            }
+            if (wet) {
+                fill({x, full.y, end - x, full.h}, water);
+            } else {
+                fill({x, full.y, end - x, deep_y - full.y}, kEarth);
+                fill({x, deep_y, end - x, full.y + full.h - deep_y}, kEarthDeep);
+            }
+            x = end;
         }
     }
 
@@ -1045,12 +1139,31 @@ void MapRenderer::draw(Framebuffer8& fb, const world::MapData& map, const MapVie
         }
         OA4_LOG_DEBUG("render", "half-size sprites made for {} ids", half_sprites_.size());
     }
-    CellPainter painter(*this, fb, map, view, state);
+    if (!view.world_edge) {
+        CellPainter painter(*this, fb, map, view, state);
+        if (hd_record_ != nullptr) {
+            hd_record_->ops.clear();
+            painter.record(hd_record_);
+        }
+        painter.run();
+        return;
+    }
+    // Modern edge (#132): the cells only inside the part the original can show, then the band below it.
+    const Rect world = world_screen_rect(view);
+    MapViewport inner = view;
+    inner.redraw = intersect(view.redraw, world);
+    CellPainter painter(*this, fb, map, inner, state);
     if (hd_record_ != nullptr) {
         hd_record_->ops.clear();
         painter.record(hd_record_);
     }
-    painter.run();
+    if (!inner.redraw.empty()) {
+        painter.run();
+    }
+    if (water_colour_ == 0) {
+        water_colour_ = dominant_colour(graphics_.sprites, kWater);
+    }
+    painter.front_band(view.redraw, world, water_colour_ != 0 ? water_colour_ : kEarth);
 }
 
 void MapRenderer::replay_hd(HdCanvas& canvas, const HdSpriteSet* sprites, const HdMapRecording& rec,

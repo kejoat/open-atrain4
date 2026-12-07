@@ -45,7 +45,8 @@ namespace {
 constexpr std::string_view kUsage =
     "usage: map render <folder> --exe <_.EXE> --out <file.png> [--game <dir>] [--view x,y] [--from-snapshot <dir>]\n"
     "                  [--no-layer-check] [--palette <PLTn.COL>] [--bank n] [--cut D] [--zoom 1|2] [--rotate]\n"
-    "                  [--mesh 0|4] [--trace <file.txt>] [--scale 1..4] [--mods-dir <dir> [--enable <id>]...]\n"
+    "                  [--mesh 0|4] [--world-edge] [--trace <file.txt>] [--scale 1..4]\n"
+    "                  [--mods-dir <dir> [--enable <id>]...]\n"
     "  --exe            the unpatched German CD _.EXE (tables of the map view)\n"
     "  --game           game folder with TILE.DAT, T01..T08.X32, MT.X32, TV.DAT, PLT1.COL (default: folder of --exe)\n"
     "  --view           top-left cell of the main map window (default 8,0, or the snapshot's camera)\n"
@@ -62,6 +63,7 @@ constexpr std::string_view kUsage =
     "  --rotate         the 180 degree picture of the camera --view (the mirrored camera is computed and clamped\n"
     "                   like the game does)\n"
     "  --mesh           the mesh option DS:0x0EE2: 4 = grid lines (default), 0 = none\n"
+    "  --world-edge     the Modern map edge: only the part the original can show, an earth band below it\n"
     "  --trace          write every draw call as text (debugging, comparison with draw lists)\n"
     "  --scale          write the picture at 2..4 times the size; sprites with HD art of that scale in the mods are\n"
     "                   drawn from it (full size only), everything else is scaled up pixel by pixel (default 1)\n"
@@ -173,7 +175,7 @@ int run_map_render(const Context& ctx) {
     constexpr std::array<std::string_view, 15> kValues{
         "--exe", "--game", "--view", "--out",   "--from-snapshot", "--palette",  "--bank",  "--level",
         "--cut", "--zoom", "--mesh", "--trace", "--scale",         "--mods-dir", "--enable"};
-    constexpr std::array<std::string_view, 3> kFlags{"--help", "--rotate", "--no-layer-check"};
+    constexpr std::array<std::string_view, 4> kFlags{"--help", "--rotate", "--no-layer-check", "--world-edge"};
     const auto args = parse_args(ctx.args, kValues, kFlags, error);
     if (args && args->has("--help")) {
         out(kUsage);
@@ -258,6 +260,7 @@ int run_map_render(const Context& ctx) {
     if (args->has("--rotate")) {
         view.rotated = true;
     }
+    view.world_edge = args->has("--world-edge");
     const int camera_x = view.cell_x;
     const int camera_y = view.cell_y;
     if (view.rotated) {

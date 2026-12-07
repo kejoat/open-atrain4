@@ -380,6 +380,8 @@ private:
     // its camera limits, the panel positions and the viewport it is drawn with (180-degree camera included).
     [[nodiscard]] render::Rect window_rect(int window) const noexcept;
     [[nodiscard]] render::CameraBounds window_bounds(int window) const noexcept;
+    // The view rectangle the camera limits use: `view` ending at the bottom bar (widescreen, #132).
+    [[nodiscard]] render::Rect limit_rect(render::Rect view) const noexcept;
     [[nodiscard]] PanelGeometry panel_geometry(int window) const noexcept;
     [[nodiscard]] std::int32_t window_right_edge(int window) const noexcept;  // DS:0x0EA4 + 2w
     [[nodiscard]] render::MapViewport window_viewport(int window) const noexcept;

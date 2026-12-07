@@ -31,6 +31,7 @@
 #include "oa4/app/session.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
+#include "oa4/app/windows/map_panel.hpp"
 #include "oa4/content/vfs.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
@@ -44,6 +45,7 @@
 #include "oa4/sim/rules.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/tables.hpp"
+#include "oa4/ui/map_layout.hpp"
 #include "oa4/ui/map_scroll.hpp"
 #include "oa4/ui/message.hpp"
 #include "oa4/world/exe_tables.hpp"
@@ -4074,4 +4076,28 @@ TEST_CASE("remake message texts fit the message box (issue #85)", "[app][texts][
             }
         }
     }
+}
+
+namespace {
+
+void start_wide(app::GameApp& a, render::Size size) {
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.set_canvas(size);
+    a.frame(0);
+}
+
+}  // namespace
+
+TEST_CASE("map edge (#132): a view under the centred bottom bar has the limits of a view ending at the bar",
+          "[app][camera][layout]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {960, 540});
+    for (int i = 0; i < 80; ++i) {
+        a.press(0x32);  // the pad's "down", clamped
+    }
+    // The view runs to y 540 under the bar's sides; the limits use 16..508 (the bar's top): ((16 - 508) / 8) - 1 +
+    // 115 = 53, even 52 (with the whole view it would be 48 and the last rows would lie behind the bar).
+    CHECK(a.camera().cell_y == 52);
 }
