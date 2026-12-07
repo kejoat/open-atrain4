@@ -1548,13 +1548,13 @@ void EditorShell::ui_tools() {
             }
         }
         if (tool_ == Tool::super_project) {
-            if (const auto c = super_project_.ui_panel(lang_, doc_.get(), expert_)) {
+            if (const auto c = super_project_.ui_panel(lang_, doc_.get(), expert_, thumbs_.get())) {
                 run_panel_command(*c, std::string{editor::name(*c)});
             }
         }
         if (tool_ == Tool::scenario) {
             const render::Point view{view_.camera().cell_x, view_.camera().cell_y};
-            if (const auto e = scenario_.ui_panel(lang_, doc_.get(), view)) {
+            if (const auto e = scenario_.ui_panel(lang_, doc_.get(), view, expert_)) {
                 (void)apply_scenario(*e);
             }
         }

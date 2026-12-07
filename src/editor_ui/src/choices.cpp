@@ -7,10 +7,12 @@
 #include <utility>
 
 #include "oa4/editor/ground.hpp"
+#include "oa4/editor/super_project_commands.hpp"
 #include "oa4/editor/tower.hpp"
 #include "oa4/editor_ui/plain.hpp"
 #include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 
 namespace oa4::editor_ui {
 
@@ -215,15 +217,85 @@ std::vector<Choice> station_choices(const tr::Tables& tables, bool bus, Lang lan
     return out;
 }
 
+std::string direction_label(std::int32_t direction, Lang lang) {
+    switch (direction) {
+        case 1:
+            return pick({"links oben", "upper left"}, lang);
+        case 3:
+            return pick({"links unten", "lower left"}, lang);
+        case 5:
+            return pick({"rechts unten", "lower right"}, lang);
+        case 7:
+            return pick({"rechts oben", "upper right"}, lang);
+        default:
+            return {};
+    }
+}
+
+std::pair<float, float> direction_vector(std::int32_t direction) noexcept {
+    switch (direction) {
+        case 1:
+            return {-1.0F, -0.5F};
+        case 3:
+            return {-1.0F, 0.5F};
+        case 5:
+            return {1.0F, 0.5F};
+        case 7:
+            return {1.0F, -0.5F};
+        default:
+            return {0.0F, 0.0F};
+    }
+}
+
 std::vector<Choice> slope_choices(bool road, Lang lang) {
     std::vector<Choice> out;
     for (std::int32_t v = 1; v <= 4; ++v) {
         Choice c;
         c.value = v;
-        c.name = lang == Lang::de ? std::format("Rampe, steigt nach Richtung {}", 2 * v - 1)
-                                  : std::format("Slope rising towards direction {}", 2 * v - 1);
-        c.hint = std::format("{} {}", lang == Lang::de ? "Variante" : "variant", v);
+        c.arrow = 2 * v - 1;
+        c.name = lang == Lang::de ? std::format("Rampe, steigt nach {}", direction_label(c.arrow, lang))
+                                  : std::format("Slope rising to the {}", direction_label(c.arrow, lang));
+        c.hint = std::format("{} {} ({} {})", lang == Lang::de ? "Variante" : "variant", v,
+                             lang == Lang::de ? "Richtung" : "direction", c.arrow);
         c.build.emplace_back(editor::SimCommand{editor::slope_command(road, v, false, kThumbCell, kThumbLevel)});
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+std::vector<Choice> super_project_choices(const sim::transport::Tables& tables, Lang lang) {
+    std::vector<Choice> out;
+    for (std::int32_t project = 0; project < 2; ++project) {
+        Choice c;
+        c.value = project;
+        c.name = project == 0 ? pick({"Hochgeschwindigkeitsbahn", "High-speed rail"}, lang)
+                              : pick({"Schwebebahn", "Maglev"}, lang);
+        c.hint = std::format("{} {}", lang == Lang::de ? "Projekt" : "project", project);
+        c.tip = pick({"Eine Strecke quer über die Karte, die mit dem Bauschritt des Spiels entsteht.",
+                      "A line across the map, built with the game's build step."},
+                     lang);
+        // The first cells of a line through the thumbnail cell (the same pick the tool uses).
+        if (const auto p = tr::pick_through_cell(tables, 1, kThumbCell.x, kThumbCell.y)) {
+            c.build.emplace_back(editor::SetSuperProject{
+                .project = project, .flag = 1, .x = p->x, .y = p->y + tr::kReducedMapFirstRow, .state = 1, .cells = 3});
+        }
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+std::vector<Choice> super_direction_choices(Lang lang) {
+    std::vector<Choice> out;
+    for (std::int32_t flag = 0; flag < 2; ++flag) {
+        Choice c;
+        c.value = flag;
+        c.arrow = flag == 0 ? 3 : 5;
+        c.name = lang == Lang::de ? std::format("Linie nach {}", direction_label(c.arrow, lang))
+                                  : std::format("Line to the {}", direction_label(c.arrow, lang));
+        c.hint = std::format("d = {}", c.arrow);
+        c.tip = pick({"Die Linie läuft schräg über die Karte; die Vorschau zeigt den Verlauf.",
+                      "The line runs diagonally across the map; the preview shows its course."},
+                     lang);
         out.push_back(std::move(c));
     }
     return out;

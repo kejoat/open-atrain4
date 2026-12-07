@@ -8,6 +8,8 @@
 
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/super_project_commands.hpp"
+#include "oa4/editor_ui/choices.hpp"
+#include "oa4/editor_ui/picture_list.hpp"
 #include "oa4/sim/transport/super_project.hpp"
 
 namespace oa4::editor_ui {
@@ -89,18 +91,34 @@ SuperProjectPreview SuperProjectTool::preview(const editor::Document& doc, rende
     return out;
 }
 
-std::optional<editor::Command> SuperProjectTool::ui_panel(Lang lang, const editor::Document* doc, bool expert) {
+std::optional<editor::Command> SuperProjectTool::ui_panel(Lang lang, const editor::Document* doc, bool expert,
+                                                          ThumbnailCache* thumbs) {
     SuperProjectSettings& s = settings_;
     ImGui::TextWrapped("%s", pick(kHint, lang));
     ImGui::TextUnformatted(pick(kProject, lang));
-    ImGui::RadioButton(lang == Lang::de ? "Hochgeschwindigkeitsbahn" : "High-speed rail", &s.project, 0);
-    ImGui::SameLine();
-    ImGui::RadioButton(lang == Lang::de ? "Schwebebahn" : "Maglev", &s.project, 1);
-    ImGui::TextUnformatted(pick(kDirection, lang));
-    // The two diagonal line directions of the game's dialog (direction 3 and 5); the ghost line shows the course.
-    ImGui::RadioButton(expert ? "d = 3" : (lang == Lang::de ? "Linie A" : "Line A"), &s.flag, 0);
-    ImGui::SameLine();
-    ImGui::RadioButton(expert ? "d = 5" : (lang == Lang::de ? "Linie B" : "Line B"), &s.flag, 1);
+    if (!expert && doc != nullptr) {
+        // Simple mode (#93, #71 item 17): the two projects as pictures, the line direction as an arrow each.
+        std::vector<Choice> projects = super_project_choices(doc->network().tables, lang);
+        hide_numbers(projects);
+        if (const int i = picture_list("projects", projects, find_choice(projects, s.project), thumbs); i >= 0) {
+            s.project = projects[static_cast<std::size_t>(i)].value;
+        }
+        ImGui::TextUnformatted(pick(kDirection, lang));
+        std::vector<Choice> directions = super_direction_choices(lang);
+        hide_numbers(directions);
+        if (const int i = picture_list("directions", directions, find_choice(directions, s.flag), nullptr); i >= 0) {
+            s.flag = directions[static_cast<std::size_t>(i)].value;
+        }
+    } else {
+        ImGui::RadioButton(lang == Lang::de ? "Hochgeschwindigkeitsbahn" : "High-speed rail", &s.project, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton(lang == Lang::de ? "Schwebebahn" : "Maglev", &s.project, 1);
+        ImGui::TextUnformatted(pick(kDirection, lang));
+        // The two diagonal line directions of the game's dialog (direction 3 and 5); the ghost line shows the course.
+        ImGui::RadioButton("d = 3", &s.flag, 0);
+        ImGui::SameLine();
+        ImGui::RadioButton("d = 5", &s.flag, 1);
+    }
     if (expert) {
         ImGui::SliderInt(pick(kStage, lang), &s.state, 0, 2);
     } else {

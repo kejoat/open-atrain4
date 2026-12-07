@@ -69,8 +69,8 @@ private:
 void draw_thumbnail(ThumbnailCache& cache, const Thumbnail& t, float x0, float y0, float x1, float y1,
                     float max_scale = 2.0F);
 
-// The tile grid; returns the index of the clicked choice or -1. `selected` is highlighted. Tiles wrap to the panel
-// width. `thumbs` may be null (names only).
+// The tile grid (a choice with an arrow gets its direction arrow drawn on the tile); returns the index of the clicked
+// choice or -1. `selected` is highlighted. Tiles wrap to the panel width. `thumbs` may be null (names only).
 int picture_list(const char* id, std::span<const Choice> choices, int selected, ThumbnailCache* thumbs);
 
 }  // namespace oa4::editor_ui

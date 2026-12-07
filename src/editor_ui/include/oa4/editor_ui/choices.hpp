@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "oa4/editor/catalogue.hpp"
@@ -29,7 +30,14 @@ struct Choice {
     editor::Brush brush{};                 // building picker: the brush a click on the map uses
     bool enabled = true;                   // false: shown greyed (needs the format tier)
     std::string tip{};                     // a plain sentence for the tooltip (#71)
+    std::int32_t arrow = -1;               // game direction 1/3/5/7 drawn as an arrow on the tile (#93); -1 = none
 };
+
+// A diagonal game direction in the player's words as seen on the screen: 1 upper left, 3 lower left, 5 lower right,
+// 7 upper right ("links oben" / "upper left"); other values give an empty string.
+[[nodiscard]] std::string direction_label(std::int32_t direction, Lang lang);
+// The screen vector of the arrow of a game direction (x right, y down, isometric 2:1); (0, 0) for other values.
+[[nodiscard]] std::pair<float, float> direction_vector(std::int32_t direction) noexcept;
 
 // Index of the choice with `value`, or -1.
 [[nodiscard]] int find_choice(const std::vector<Choice>& choices, std::int32_t value) noexcept;
@@ -51,6 +59,12 @@ inline constexpr std::int32_t kTownApartments = 2;
 [[nodiscard]] std::vector<Choice> station_choices(const sim::transport::Tables& tables, bool bus, Lang lang);
 // Slope variants 1..4 of the rail (road = false) or road tool.
 [[nodiscard]] std::vector<Choice> slope_choices(bool road, Lang lang);
+// The two Super Projects (#93): value 0 = high-speed rail, 1 = Schwebebahn / maglev, each with a picture of its
+// first cells (empty on a map the preview cannot build on).
+[[nodiscard]] std::vector<Choice> super_project_choices(const sim::transport::Tables& tables, Lang lang);
+// The two line directions (value = the tool's flag 0 / 1 for direction 3 / 5) as an arrow each; the names say where
+// the line runs on the screen.
+[[nodiscard]] std::vector<Choice> super_direction_choices(Lang lang);
 // Raw track pieces 0x00..0xFE of the format tier's piece mode.
 [[nodiscard]] std::vector<Choice> piece_choices(Lang lang);
 // Tower sprites of the tower tool (0x96..0xA1, 0xA7) with `storeys` for the picture.

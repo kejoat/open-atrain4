@@ -18,6 +18,8 @@ class Document;
 
 namespace oa4::editor_ui {
 
+class ThumbnailCache;
+
 struct SuperProjectSettings {
     std::int32_t project = 1;  // 0 HGV, 1 Schwebebahn
     std::int32_t flag = 1;     // 0: d = 3, 1: d = 5
@@ -47,8 +49,9 @@ public:
                                                               bool remove) const;
     // The settings panel with the chosen project's words, its line length and total; returns the command of the
     // panel's remove button. Simple mode (`expert` false, #71 item 17): the progress as planned / building / finished,
-    // the two line directions by name, no raw record values.
-    [[nodiscard]] std::optional<editor::Command> ui_panel(Lang lang, const editor::Document* doc, bool expert = true);
+    // the projects as pictures and the line directions as arrows (#93), no raw record values.
+    [[nodiscard]] std::optional<editor::Command> ui_panel(Lang lang, const editor::Document* doc, bool expert = true,
+                                                          ThumbnailCache* thumbs = nullptr);
 
 private:
     SuperProjectSettings settings_{};

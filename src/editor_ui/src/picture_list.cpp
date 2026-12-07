@@ -4,6 +4,7 @@
 #include <imgui_internal.h>  // RegisterUserTexture (ImGui 1.92+, still internal)
 
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <limits>
 
@@ -218,6 +219,28 @@ void draw_thumbnail(ThumbnailCache& cache, const Thumbnail& t, float x0, float y
                                          ImVec2(ox + s * static_cast<float>(t.w), oy + s * static_cast<float>(t.h)));
 }
 
+namespace {
+
+// A game direction (direction_vector) as an arrow centred on `centre`; `size` = half its length.
+void draw_arrow(ImDrawList* dl, ImVec2 centre, float size, std::int32_t direction, ImU32 colour) {
+    const auto [vx, vy] = direction_vector(direction);
+    const float len = std::sqrt(vx * vx + vy * vy);
+    if (len == 0.0F) {
+        return;
+    }
+    const ImVec2 dir(vx / len, vy / len);
+    const ImVec2 side(-dir.y, dir.x);
+    const ImVec2 tip(centre.x + dir.x * size, centre.y + dir.y * size);
+    const ImVec2 tail(centre.x - dir.x * size, centre.y - dir.y * size);
+    const float head = size * 0.55F;
+    const ImVec2 base(tip.x - dir.x * head, tip.y - dir.y * head);
+    dl->AddLine(tail, base, colour, std::max(2.0F, size * 0.18F));
+    dl->AddTriangleFilled(tip, ImVec2(base.x + side.x * head * 0.6F, base.y + side.y * head * 0.6F),
+                          ImVec2(base.x - side.x * head * 0.6F, base.y - side.y * head * 0.6F), colour);
+}
+
+}  // namespace
+
 int picture_list(const char* id, std::span<const Choice> choices, int selected, ThumbnailCache* thumbs) {
     int clicked = -1;
     ImGui::PushID(id);
@@ -250,6 +273,14 @@ int picture_list(const char* id, std::span<const Choice> choices, int selected, 
             ImGui::GetWindowDrawList()->AddRect(ImVec2(at.x + 4.0F, at.y + unit),
                                                 ImVec2(at.x + tile.x - 4.0F, at.y + picture_h - 2.0F),
                                                 ImGui::GetColorU32(ImGuiCol_Border), 3.0F);
+        }
+        if (c.arrow >= 0) {
+            // A direction arrow: big in the middle of a picture-less tile, small in the corner over a picture.
+            const bool alone = t == nullptr || t->empty();
+            const float size = alone ? unit * 1.6F : unit * 0.9F;
+            const ImVec2 centre = alone ? ImVec2(at.x + tile.x / 2.0F, at.y + (unit + picture_h) / 2.0F)
+                                        : ImVec2(at.x + tile.x - size - 2.0F, at.y + unit + size * 0.6F);
+            draw_arrow(ImGui::GetWindowDrawList(), centre, size, c.arrow, ImGui::GetColorU32(ImGuiCol_PlotHistogram));
         }
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text);

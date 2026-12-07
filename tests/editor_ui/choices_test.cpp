@@ -91,7 +91,12 @@ TEST_CASE("choices: slopes, pieces and towers", "[editor_ui][choices]") {
         REQUIRE(slopes.size() == 4);
         for (std::int32_t v = 1; v <= 4; ++v) {
             CHECK(editor_ui::find_choice(slopes, v) == v - 1);
-            CHECK(slopes[static_cast<std::size_t>(v - 1)].name.find(std::to_string(2 * v - 1)) != std::string::npos);
+            const Choice& c = slopes[static_cast<std::size_t>(v - 1)];
+            // #93: an arrow picture and the direction in words; the raw number is only the hint.
+            CHECK(c.arrow == 2 * v - 1);
+            CHECK(c.name.find(editor_ui::direction_label(c.arrow, Lang::en)) != std::string::npos);
+            CHECK(c.name.find(std::to_string(2 * v - 1)) == std::string::npos);
+            CHECK(c.hint.find(std::to_string(2 * v - 1)) != std::string::npos);
         }
     }
     const auto pieces = editor_ui::piece_choices(Lang::de);
@@ -171,4 +176,39 @@ TEST_CASE("real exe: the building picker offers every player building (A4_TEST_E
     // The landmarks are player buildings with their names.
     CHECK(std::ranges::any_of(groups[0].choices, [](const Choice& c) { return c.name == "Tower"; }));
     CHECK(std::ranges::any_of(groups[0].choices, [](const Choice& c) { return c.name == "Monuments"; }));
+}
+
+TEST_CASE("choices: direction arrows and the Super Project pictures", "[editor_ui][choices]") {
+    CHECK(editor_ui::direction_label(1, Lang::en) == "upper left");
+    CHECK(editor_ui::direction_label(3, Lang::de) == "links unten");
+    CHECK(editor_ui::direction_label(5, Lang::en) == "lower right");
+    CHECK(editor_ui::direction_label(7, Lang::de) == "rechts oben");
+    CHECK(editor_ui::direction_label(2, Lang::en).empty());
+    // The four diagonals point to four different screen corners; other values have no arrow.
+    for (const int d : {1, 3, 5, 7}) {
+        const auto [x, y] = editor_ui::direction_vector(d);
+        CHECK(x != 0.0F);
+        CHECK(y != 0.0F);
+        CHECK((x < 0.0F) == (d == 1 || d == 3));
+        CHECK((y < 0.0F) == (d == 1 || d == 7));
+    }
+    CHECK(editor_ui::direction_vector(0) == std::pair<float, float>{0.0F, 0.0F});
+
+    auto doc = editor::Document::create_blank(test_tables(), 1, "SUPER");
+    const auto projects = editor_ui::super_project_choices(doc->network().tables, Lang::de);
+    REQUIRE(projects.size() == 2);
+    CHECK(projects[0].name == "Hochgeschwindigkeitsbahn");
+    CHECK(projects[1].name == "Schwebebahn");
+    CHECK(editor_ui::find_choice(projects, 1) == 1);
+    for (const Choice& c : projects) {
+        CHECK_FALSE(c.build.empty());
+        CHECK(builds(*doc, c));
+    }
+    const auto dirs = editor_ui::super_direction_choices(Lang::en);
+    REQUIRE(dirs.size() == 2);
+    CHECK(dirs[0].arrow == 3);
+    CHECK(dirs[1].arrow == 5);
+    CHECK(dirs[0].name == "Line to the lower left");
+    CHECK(dirs[1].name.find("Linie") == std::string::npos);
+    CHECK(editor_ui::find_choice(dirs, 1) == 1);
 }
