@@ -19,7 +19,7 @@ How a building affects your game:
 
 - **Income.** On the first of every month the game works out the yearly turnover of each building from its district, the size of the city, the season and the economy, and books a twelfth of it. Your income statement shows the whole turnover as income and the rest as expense, so what stays with you is the building's **margin**: from 10 % for a factory or a house to 42 % for a skyscraper. <Status kind="code" />
 - **Upkeep.** There is none, apart from tax: a building's book value is part of the base of the wealth tax, 5 % a year, and its profit is taxed at 50 %. <Status kind="code" />
-- **Cost.** The price in the list is the list price of the German CD; the land under the building adds about 12,000 DM at most. The game also uses up **construction material** from the stock within 32 blocks, and refuses to build when there is not enough. **Removing a building costs the same as building it.** <Status kind="code" />
+- **Cost.** The price in the list is the list price of the German CD; the land under the building is added at its land price (the tool window shows it; about 12,000 DM at most per block of land). The game also uses up **construction material** from the stock within 32 blocks, and refuses to build when there is not enough. **Removing a building costs the same as building it.** <Status kind="code" />
 - **The city.** Residences and the donations (parks, woods, churches, schools) help a city grow and raise the rent level of its districts; shops, hotels and offices follow the people you bring in with your stations. <Status kind="manual" />
 - **Limit.** At most **512 subsidiaries** at a time. <Status kind="manual" />
 
@@ -95,10 +95,10 @@ The only building that fits relief land: it goes on a slope, and several can be 
 A water project for wealthy sailors. Good margin, but expensive. A summer rule exists in the program but is never used for the marina: it earns the same all year. <Status kind="verified" />
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 17600000, "margin": {"n": 11, "t": "11 %"}, "sizes": 1}} pics={["buildings-35_wahrzeichen_1"]} name="Tower (monument)" kicker="Culture" facts={[["Price", "17,600,000 DM"], ["Margin", "11 %"], ["Site", "Free ground"], ["Variants", "1 size"]]} pros={["Finished at once, no waiting for rent"]} cons={["Low margin for an 18-million-DM building"]}>
-A monument that is complete at once. It has an average turnover weight and a 12 % margin: it is more a prestige piece than a profit.
+A monument that is complete at once. It has an average turnover weight and an 11 % margin: it is more a prestige piece than a profit.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 18000000, "margin": {"n": 12, "t": "12 %"}, "sizes": 1}} pics={["buildings-36_wahrzeichen_2"]} name="Landmark (monument)" kicker="Culture" facts={[["Price", "18,000,000 DM"], ["Margin", "12 %"], ["Site", "Free ground"], ["Variants", "1 size"]]} pros={["Finished at once"]} cons={["Low margin"]}>
-The second monument of the culture group. Same economics as the tower: finished at once, 12 % margin, a pure prestige investment.
+The second monument of the culture group. Almost the same economics as the tower: finished at once, 12 % margin, a pure prestige investment.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 20000000, "margin": {"n": 38, "t": "38 %"}, "sizes": 1}} pics={["buildings-37_messehalle_1"]} name="Exhibition hall" kicker="Culture" facts={[["Price", "20,000,000 DM"], ["Margin", "38 %"], ["Site", "Free ground"], ["Variants", "1 size"]]} pros={["38 % margin at 20 million DM: one of the better deals"]} cons={["Demand depends on the district around it"]}>
 A big hall for trade fairs. It is the best earner of the culture group with a 38 % margin, and it only needs a developed district to fill it.
@@ -113,7 +113,7 @@ Single-family houses. The cheapest buildings of the game and a good way to seed 
 Luxury homes: the manual says parks, churches and schools allow luxury residences and higher rents. Margin is only 10 %, but they get a summer bonus.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 14000000, "max": 15600000}, "margin": {"n": 38, "t": "38 %"}, "sizes": 5}} pics={["buildings-47_buero_mittel_1", "buildings-48_buero_mittel_2", "buildings-49_buero_mittel_3", "buildings-50_buero_mittel_4", "buildings-51_buero_mittel_5"]} name="Office building (medium)" kicker="Lease building" facts={[["Price", "14,000,000 – 15,600,000 DM"], ["Margin", "38 %"], ["Site", "Free ground; a tall building needs free space above it"], ["Variants", "5 sizes, 24 storeys"]]} pros={["38 % margin; scales with the size you choose"]} cons={["No income until finished; price grows with the number of storeys"]}>
-Medium office towers (24 storeys in the manual). A tower is built in stages of 4 storeys, a crane shows the progress, and you earn rent only once it is complete. A 38 % margin is among the best.
+Medium office towers (24 storeys in the manual). A tower grows one storey at a time, and each storey takes 6 more units of material from the stock nearby, so a tower without material stands still. You earn rent only once it is complete. A 38 % margin is among the best.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 20000000, "max": 21600000}, "margin": {"n": 41, "t": "41 %"}, "sizes": 5}} pics={["buildings-52_buero_hoch_1", "buildings-53_buero_hoch_2", "buildings-54_buero_hoch_3", "buildings-55_buero_hoch_4", "buildings-56_buero_hoch_5"]} name="High-rise (high)" kicker="Lease building" facts={[["Price", "20,000,000 – 21,600,000 DM"], ["Margin", "41 %"], ["Site", "Free ground with free space above it"], ["Variants", "5 sizes, 28 storeys"]]} pros={["41 % margin"]} cons={["Takes longer to finish; rent only when complete"]}>
 The high version (28 storeys in the manual) with a 41 % margin. It takes longer to finish and its list price is about 20 million DM at full height.
@@ -130,10 +130,10 @@ Two sizes, the cheapest buildings in the game. It improves the district around i
 <CatalogItem kind="building" cols={{"price": 21600000, "margin": null, "sizes": null}} pics={["buildings-33_kirch_schul_1", "buildings-34_kirch_schul_2"]} name="Church and school" kicker="Various" facts={[["Price", "21,600,000 DM"], ["Income", "none"], ["Owned", "no (donation)"]]} pros={["Raises the district standard, allows higher rents"]} cons={["Earns nothing itself"]}>
 Two buildings. They are donations as well: no income, but they allow luxury residences and higher rents and stimulate growth.
 </CatalogItem>
-<CatalogItem kind="building" cols={{"price": 16000000, "margin": null, "sizes": null}} pics={["projects-05_flughafen_1"]} name="Airport" kicker="Big Project" facts={[["Price", "16,000,000 DM + land"], ["Limit", "one per map"], ["Needs", "at least 128 free blocks"]]} pros={["The biggest building of the game", "A lasting landmark"]} cons={["Only one per map; once removed it cannot be bought back or sold", "Needs a very large free area and a huge amount of cash"]}>
+<CatalogItem kind="building" cols={{"price": 160000000, "margin": null, "sizes": null}} pics={["projects-05_flughafen_1"]} name="Airport" kicker="Big Project" facts={[["Price", "160,000,000 DM + land"], ["Limit", "one per map"], ["Needs", "at least 128 free blocks"]]} pros={["The biggest building of the game", "A lasting landmark"]} cons={["Only one per map; once removed it cannot be bought back or sold", "Needs a very large free area and a huge amount of cash"]}>
 The biggest building: it needs at least 128 free blocks and exists only once per map. It counts in the airports row of the Growth window. <Status kind="manual" /> <Status kind="code" />
 </CatalogItem>
-<CatalogItem kind="building" cols={{"price": 1600000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Seaport" kicker="Big Project" facts={[["Price", "1,600,000 DM (a tenth of the airport)"], ["Limit", "5 per map"], ["Needs", "water next to the shore (3 x 3)"]]} pros={["Creates jobs and stimulates the local economy", "Receives raw material shipped in from outside the map"]} cons={["Cannot be sold", "Only on water next to the shore", "No more than 5"]}>
+<CatalogItem kind="building" cols={{"price": 16000000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Seaport" kicker="Big Project" facts={[["Price", "16,000,000 DM (a tenth of the airport)"], ["Limit", "5 per map"], ["Needs", "water next to the shore (3 x 3)"]]} pros={["Creates jobs and stimulates the local economy", "Receives raw material shipped in from outside the map"]} cons={["Cannot be sold", "Only on water next to the shore", "No more than 5"]}>
 A harbour that receives raw material from production centres outside the map, so it supplies the warehouse areas around it. The game adds a port ship when you build one. <Status kind="manual" /> <Status kind="code" />
 </CatalogItem>
 </CatalogList>
@@ -150,7 +150,7 @@ A harbour that receives raw material from production centres outside the map, so
 
 - **Residences first.** Apartments are the best-paid homes (36 %) and the manual calls residences crucial for city growth: invest early. <Status kind="manual" />
 - **Then add what the district needs:** lodging and shops in tourist and business areas, offices where the city is already big. Offices have the best margins but bring no rent until complete.
-- **Mind the season.** A golf club earns in March to November, a ski resort in January and February, a marina in June to August. Mix them or keep cash for the off months.
+- **Mind the season.** A golf club earns in March to November, a ski resort in January and February. The marina earns the same all year. Mix them or keep cash for the off months.
 - **Supply material first.** Build a factory (or run freight trains) near your stations, or nothing else gets built.
 - **Expensive is not always better.** The 40-million-DM golf club has a 33 % margin, only a little more than a far cheaper hotel at 27 %, but it needs far more turnover to pay off.
 - **Donations raise the standard** of a district without paying anything: a few parks and a school near apartments allow luxury residences and higher rents. <Status kind="manual" />

@@ -95,7 +95,7 @@ stated. "Ranges" lists `(lo, hi)` pairs seen in the arguments.
 | `1bba:24ca` | 2 | `0xE075 0xE0A9` | from town growth | place a multi-tile building |
 | `stock_prices_daily` `2696:0040` | 20 | `0x16A88 0x16ABE 0x16B0F 0x16B38 0x16B4C 0x16B6A 0x16BC0 0x16C04 0x16C48 0x16C88 0x16CD0 0x16D30 0x16D52 0x16DAB 0x16DD8 0x16DFF 0x16E35 0x16E6E 0x16E96 0x16EBD` | 04:00 on working days | market trend switches `(0, 100)`, `(0, 4)`, `(0, 20)`; per-stock percentage moves e.g. `(100, 110)`, `(90, 100)`, `(85, 99)`, `(101, 115)`, `(0, price/10)`, clamps `(0, 20)`, `(0, 25)`, `(0, 125)` *(code)* |
 | `2696:058a` | 1 | `0x16F07` | no direct caller found | stock market helper |
-| `2696:0602` | 1 | `0x16F95` | Mondays 10:00 | random market event, chance `(0, 3)` = 1 *(code)* |
+| `2696:0602` | 1 | `0x16F95` | Tuesdays 10:00 | random market event, chance `(0, 3)` = 1 *(code)* |
 | `4178:0100` (inside Ghidra's `map_tiles_hourly_scan` body) | 1 | `0x31885` | 22:00 daily | economy index `DS:0x1C00` drift, `(1, 100)` > 90 *(code)* |
 | `4d31:06ac` (`news_variant`) | 9 | `0x3DA58 0x3DA74 0x3DA97 0x3DAB2 0x3DACE 0x3DAEC 0x3DB1A 0x3DB34 0x3DB4E` | whenever a news event is raised (`4d31:0852`); one `(0, 10)` draw for ids with variants | variant picker (the offsets were first attributed to `4d31:04c8`, the countdown-end handler, which draws nothing; see [`city-and-market.md`](city-and-market.md) 6.2) |
 | `4d31:1408`, `4d31:1472`, `4d31:14da` | 2 each | `0x3E72E 0x3E76B`; `0x3E79C 0x3E7D3`; `0x3E804 0x3E83B` | weekly (`4d31:1542`), depending on cash | pick wealth-dependent news events |

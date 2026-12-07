@@ -51,7 +51,7 @@ A few details from the code <Status kind="code" />:
 - The **zoomed-out view** is not stored separately: the game shrinks each sprite to half size on the fly, taking
   every second row and column. Where a pixel pair contains a "light" colour (probably lit windows and lamps), the
   light pixel wins, so lights do not vanish when zooming out.
-- `MT.X32` holds 9 slope masks (triangles, diamond halves) that the ground is built from; `MT.X16` is the half-size version. <Status kind="verified" />
+- `MT.X32` holds 18 slope masks (triangles, diamond halves) that the ground is built from; `MT.X16` is the half-size version. <Status kind="code" />
 
 ## How the map view is built
 
