@@ -13,6 +13,7 @@
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/error.hpp"
 #include "oa4/formats/hd_image.hpp"
+#include "oa4/mods/asset_check.hpp"
 
 namespace oa4::viewer {
 
@@ -156,7 +157,7 @@ const BitmapFont* AssetCache::font(std::string_view file_name) {
     try {
         BitmapFont loaded = load_font(*file);
         if (mods_ != nullptr) {
-            if (auto r = mods_->replacements().font(key, loaded)) {
+            if (auto r = mods_->replacements().font(key, loaded, mods::parse_font_metrics)) {
                 loaded = std::move(*r);
             }
         }
@@ -268,7 +269,7 @@ PcmSound AssetCache::sound(const AssetFile& file) {
 BitmapFont AssetCache::font_file(const AssetFile& file) {
     BitmapFont f = load_font(file);
     if (mods_ != nullptr) {
-        if (auto r = mods_->replacements().font(file.key, f)) {
+        if (auto r = mods_->replacements().font(file.key, f, mods::parse_font_metrics)) {
             return std::move(*r);
         }
     }

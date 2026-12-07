@@ -1,11 +1,13 @@
 #include "oa4/content/replacements.hpp"
 
 #include <algorithm>
+#include <array>
 #include <exception>
 #include <format>
 #include <span>
 #include <utility>
 
+#include "oa4/content/edition.hpp"
 #include "oa4/content/flac.hpp"
 #include "oa4/content/png_decode.hpp"
 #include "oa4/core/log.hpp"
@@ -84,8 +86,157 @@ std::string font_replacement_path(std::string_view file) {
     return std::format("fonts/{}.png", upper(file));
 }
 
+std::string font_metrics_path(std::string_view file) {
+    return std::format("fonts/{}.json", upper(file));
+}
+
 std::vector<std::string> sound_replacement_paths(std::string_view file) {
-    return {std::format("sounds/{}.wav", upper(file)), std::format("sounds/{}.flac", upper(file))};
+    const std::string f = upper(file);
+    return {std::format("sounds/{}.wav", f), std::format("sounds/{}.ogg", f), std::format("sounds/{}.flac", f)};
+}
+
+std::vector<std::string> music_replacement_paths(int number) {
+    const int track = number + 1;
+    return {std::format("music/TRACK{:02}.wav", track), std::format("music/TRACK{:02}.ogg", track),
+            std::format("music/TRACK{:02}.flac", track)};
+}
+
+namespace {
+
+constexpr std::array<GameFont, 4> kGameFonts{{
+    {.file = "ASC16L.M16", .cell_height = 16, .glyph_count = 128},
+    {.file = "ASC16S.M16", .cell_height = 16, .glyph_count = 128},
+    {.file = "ASC08L.M08", .cell_height = 8, .glyph_count = 68},
+    {.file = "ASC08S.M08", .cell_height = 8, .glyph_count = 68},
+}};
+constexpr std::uint32_t kGlyphsPerRow = 16;
+constexpr std::uint32_t kSheetWidth = kGlyphsPerRow * formats::BitmapFont::kCellWidth;
+
+bool cell_empty(const std::vector<std::uint8_t>& rows) {
+    return std::ranges::all_of(rows, [](std::uint8_t r) { return r == 0; });
+}
+
+// Codes of the game's encoding a font of `glyph_count` glyphs holds and the converter knows.
+std::vector<std::uint8_t> known_codes(const GameFont& font) {
+    std::vector<std::uint8_t> out;
+    for (std::uint32_t g = 0; g < font.glyph_count && g < 0xE0; ++g) {
+        const auto code = static_cast<std::uint8_t>(formats::BitmapFont::kFirstCode + g);
+        const std::string utf8 = formats::game_text_to_utf8(std::string(1, static_cast<char>(code)));
+        if (utf8 != "\xEF\xBF\xBD") {  // U+FFFD: a code without a meaning in the game's texts
+            out.push_back(code);
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+std::span<const GameFont> game_fonts() noexcept {
+    return kGameFonts;
+}
+
+const GameFont* find_game_font(std::string_view file) noexcept {
+    const std::string key = vfs_key(file);
+    for (const GameFont& f : kGameFonts) {
+        if (f.file == key) {
+            return &f;
+        }
+    }
+    return nullptr;
+}
+
+FontSheet read_font_sheet(std::span<const std::uint8_t> bytes, const FontMetrics* metrics, const GameFont& font,
+                          const std::string& label) {
+    const std::uint32_t cell_h = font.cell_height;
+    if (cell_h == 0 || font.glyph_count == 0) {
+        throw ContentError(std::format("{}: the font has no glyphs", label));
+    }
+    if (metrics != nullptr && metrics->cell_height != 0 && metrics->cell_height != cell_h) {
+        throw ContentError(
+            std::format("metrics cell_height {}, the game's {} has {}", metrics->cell_height, font.file, cell_h));
+    }
+    const std::uint32_t max_rows = (font.glyph_count + kGlyphsPerRow - 1) / kGlyphsPerRow;
+    const DecodedPng png =
+        decode_png(bytes, label,
+                   {.width = kSheetWidth, .height = 0, .max_pixels = std::uint64_t{kSheetWidth} * max_rows * cell_h});
+    if (png.bit_depth != 1) {
+        throw ContentError(std::format("bit depth {}; a font sheet is a 1-bit PNG", png.bit_depth));
+    }
+    const std::uint32_t height = png.image.height;
+    if (height == 0 || height % cell_h != 0 || height / cell_h > max_rows) {
+        throw ContentError(
+            std::format("size {} x {}; a sheet of {} is {} pixels wide and 1 to {} rows of {} pixels "
+                        "high ({} to {} pixels)",
+                        png.image.width, height, font.file, kSheetWidth, max_rows, cell_h, cell_h, max_rows * cell_h));
+    }
+    const std::uint32_t cells = height / cell_h * kGlyphsPerRow;
+    const auto cell = [&](std::uint32_t c) {
+        std::vector<std::uint8_t> rows(cell_h, 0);
+        const std::uint32_t gx = c % kGlyphsPerRow * formats::BitmapFont::kCellWidth;
+        const std::uint32_t gy = c / kGlyphsPerRow * cell_h;
+        for (std::uint32_t y = 0; y < cell_h; ++y) {
+            std::uint8_t bits = 0;
+            for (std::uint32_t x = 0; x < formats::BitmapFont::kCellWidth; ++x) {
+                if (png.image.pixels[std::size_t{gy + y} * kSheetWidth + gx + x] != 0) {
+                    bits = static_cast<std::uint8_t>(bits | (0x80U >> x));
+                }
+            }
+            rows[y] = bits;
+        }
+        return rows;
+    };
+    FontSheet out;
+    if (metrics != nullptr && metrics->glyphs) {
+        const std::string& chars = *metrics->glyphs;
+        if (chars.size() > cells) {
+            throw ContentError(std::format("metrics list {} characters, the sheet has {} cells", chars.size(), cells));
+        }
+        for (std::uint32_t c = 0; c < chars.size(); ++c) {
+            const auto code = static_cast<std::uint8_t>(chars[c]);
+            const auto glyph = static_cast<std::uint32_t>(code - formats::BitmapFont::kFirstCode);
+            if (code < formats::BitmapFont::kFirstCode || glyph >= font.glyph_count) {
+                throw ContentError(
+                    std::format("metrics character {} (\"{}\") is not in the game's {} (codes 0x20 to "
+                                "0x{:02X})",
+                                c + 1, formats::game_text_to_utf8(chars.substr(c, 1)), font.file,
+                                formats::BitmapFont::kFirstCode + font.glyph_count - 1));
+            }
+            if (!out.glyphs.emplace(glyph, cell(c)).second) {
+                throw ContentError(
+                    std::format("metrics list \"{}\" twice", formats::game_text_to_utf8(chars.substr(c, 1))));
+            }
+        }
+        return out;
+    }
+    for (std::uint32_t c = 0; c < cells && c < font.glyph_count; ++c) {
+        std::vector<std::uint8_t> rows = cell(c);
+        if (c == 0 || !cell_empty(rows)) {
+            out.glyphs.emplace(c, std::move(rows));
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> missing_characters(const FontSheet& sheet, const GameFont& font) {
+    std::vector<std::string> out;
+    for (const std::uint8_t code : known_codes(font)) {
+        if (!sheet.glyphs.contains(static_cast<std::size_t>(code - formats::BitmapFont::kFirstCode))) {
+            out.push_back(formats::game_text_to_utf8(std::string(1, static_cast<char>(code))));
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> missing_umlauts(const FontSheet& sheet, const GameFont& font) {
+    std::vector<std::string> out;
+    for (const char code : std::string_view{"fghi"}) {
+        const auto glyph =
+            static_cast<std::uint32_t>(static_cast<std::uint8_t>(code) - formats::BitmapFont::kFirstCode);
+        if (glyph < font.glyph_count && !sheet.glyphs.contains(glyph)) {
+            out.push_back(formats::game_text_to_utf8(std::string(1, code)));
+        }
+    }
+    return out;
 }
 
 void Replacements::reject(const ReplacementSource& source, std::string reason) {
@@ -191,8 +342,35 @@ std::optional<std::string> check_hd_png(const DecodedPng& png, std::int32_t scal
 }
 
 template <typename Check>
+std::optional<ReplacementSource> Replacements::try_file(const VfsFile& f, std::string_view what, Check& check) {
+    const ReplacementSource source{
+        .mod = f.layer->id(), .layer = f.layer->label(), .path = f.path, .layer_index = f.layer_index};
+    std::vector<std::uint8_t> bytes;
+    if (const auto error = vfs_.read(f, bytes)) {
+        reject(source, *error);
+        return std::nullopt;
+    }
+    std::optional<std::string> problem;
+    try {
+        problem = check(std::span<const std::uint8_t>(bytes), source, f);
+    } catch (const std::exception& e) {
+        problem = e.what();
+    }
+    if (problem) {
+        reject(source, std::move(*problem));
+        return std::nullopt;
+    }
+    ++used_;
+    OA4_LOG_INFO("mods", "{}: {} replaces {}", source.layer, source.path, what);
+    return source;
+}
+
+template <typename Check>
 std::optional<ReplacementSource> Replacements::first_valid(std::string_view path, std::string_view what, Check check,
                                                            std::size_t min_layer) {
+    auto by_label = [&check](std::span<const std::uint8_t> bytes, const ReplacementSource& source, const VfsFile&) {
+        return check(bytes, source.to_string());
+    };
     for (const VfsFile& f : vfs_.find_all(path)) {
         if (f.layer->id() == "base") {
             continue;  // the original itself is no replacement
@@ -201,28 +379,32 @@ std::optional<ReplacementSource> Replacements::first_valid(std::string_view path
             OA4_LOG_DEBUG("mods", "{}: {} not used: a higher layer replaces {} at 1x", f.layer->label(), f.path, what);
             break;  // find_all is top to bottom: every further layer is lower too
         }
-        const ReplacementSource source{
-            .mod = f.layer->id(), .layer = f.layer->label(), .path = f.path, .layer_index = f.layer_index};
-        std::vector<std::uint8_t> bytes;
-        if (const auto error = vfs_.read(f, bytes)) {
-            reject(source, *error);
-            continue;
+        if (auto source = try_file(f, what, by_label)) {
+            return source;
         }
-        std::optional<std::string> problem;
-        try {
-            problem = check(std::span<const std::uint8_t>(bytes), source.to_string());
-        } catch (const std::exception& e) {
-            problem = e.what();
-        }
-        if (problem) {
-            reject(source, std::move(*problem));
-            continue;
-        }
-        ++used_;
-        OA4_LOG_INFO("mods", "{}: {} replaces {}", source.layer, source.path, what);
-        return source;
     }
     return std::nullopt;
+}
+
+std::vector<VfsFile> Replacements::candidates(const std::vector<std::string>& paths) const {
+    std::vector<std::pair<std::size_t, VfsFile>> found;  // (preference, file)
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+        for (VfsFile& f : vfs_.find_all(paths[i])) {
+            if (f.layer->id() != "base") {
+                found.emplace_back(i, std::move(f));
+            }
+        }
+    }
+    std::ranges::stable_sort(found, [](const auto& a, const auto& b) {
+        return a.second.layer_index != b.second.layer_index ? a.second.layer_index > b.second.layer_index
+                                                            : a.first < b.first;
+    });
+    std::vector<VfsFile> out;
+    out.reserve(found.size());
+    for (auto& [pref, f] : found) {
+        out.push_back(std::move(f));
+    }
+    return out;
 }
 
 std::optional<ImageReplacement> Replacements::picture(std::string_view file, const IndexedImage& original,
@@ -354,82 +536,116 @@ std::optional<HdArtReplacement> Replacements::hd_sprite(std::size_t sprite_id, c
 }
 
 std::optional<formats::BitmapFont> Replacements::font(std::string_view file, const formats::BitmapFont& original,
+                                                      const FontMetricsParser& parse_metrics,
                                                       ReplacementSource* source_out) {
-    constexpr std::uint32_t kPerRow = 16;
-    const std::uint32_t cell_w = formats::BitmapFont::kCellWidth;
-    const std::uint32_t cell_h = original.cell_height();
-    const auto glyphs = static_cast<std::uint32_t>(original.glyph_count());
-    const std::uint32_t sheet_w = kPerRow * cell_w;
-    const std::uint32_t sheet_h = (glyphs + kPerRow - 1) / kPerRow * cell_h;
-    std::vector<std::uint8_t> rows;
-    auto source =
-        first_valid(font_replacement_path(file), file,
-                    [&](std::span<const std::uint8_t> bytes, const std::string& label) -> std::optional<std::string> {
-                        const DecodedPng png = decode_png(bytes, label, {.width = sheet_w, .height = sheet_h});
-                        if (png.bit_depth != 1) {
-                            return std::format("bit depth {}; a font sheet is a 1-bit PNG", png.bit_depth);
-                        }
-                        rows.assign(std::size_t{glyphs} * cell_h, 0);
-                        for (std::uint32_t g = 0; g < glyphs; ++g) {
-                            const std::uint32_t gx = g % kPerRow * cell_w;
-                            const std::uint32_t gy = g / kPerRow * cell_h;
-                            for (std::uint32_t y = 0; y < cell_h; ++y) {
-                                std::uint8_t bits = 0;
-                                for (std::uint32_t x = 0; x < cell_w; ++x) {
-                                    if (png.image.pixels[std::size_t{gy + y} * sheet_w + gx + x] != 0) {
-                                        bits = static_cast<std::uint8_t>(bits | (0x80U >> x));
-                                    }
-                                }
-                                rows[std::size_t{g} * cell_h + y] = bits;
-                            }
-                        }
-                        return std::nullopt;
-                    });
+    const std::string key = upper(file);
+    GameFont font{.file = key,
+                  .cell_height = original.cell_height(),
+                  .glyph_count = static_cast<std::uint32_t>(original.glyph_count())};
+    if (const GameFont* known = find_game_font(key); known != nullptr) {
+        font.glyph_count = std::min(font.glyph_count, known->glyph_count);
+    }
+    const std::string metrics_path = font_metrics_path(key);
+    FontSheet sheet;
+    auto check = [&](std::span<const std::uint8_t> bytes, const ReplacementSource& source,
+                     const VfsFile& f) -> std::optional<std::string> {
+        std::optional<FontMetrics> metrics;
+        for (const VfsFile& m : vfs_.find_all(metrics_path)) {
+            if (m.layer != f.layer) {
+                continue;  // metrics belong to the sheet of the same mod
+            }
+            if (!parse_metrics) {
+                return std::format("{} cannot be read here", m.path);
+            }
+            std::vector<std::uint8_t> json;
+            if (const auto error = vfs_.read(m, json)) {
+                return std::format("{}: {}", m.path, *error);
+            }
+            try {
+                metrics = parse_metrics(json, source.layer + ": " + m.path);
+            } catch (const std::exception& e) {
+                return std::format("{}: {}", m.path, e.what());
+            }
+        }
+        sheet = read_font_sheet(bytes, metrics ? &*metrics : nullptr, font, source.to_string());
+        return std::nullopt;
+    };
+    std::optional<ReplacementSource> source;
+    for (const VfsFile& f : vfs_.find_all(font_replacement_path(key))) {
+        if (f.layer->id() == "base") {
+            continue;
+        }
+        if ((source = try_file(f, key, check))) {
+            break;
+        }
+    }
     if (!source) {
         return std::nullopt;
     }
     if (source_out != nullptr) {
         *source_out = *source;
     }
-    return formats::BitmapFont(original.name(), original.variant(), cell_h, std::move(rows));
+    std::vector<std::uint8_t> rows;
+    rows.reserve(original.glyph_count() * original.cell_height());
+    std::size_t replaced = 0;
+    for (std::size_t g = 0; g < original.glyph_count(); ++g) {
+        const auto it = sheet.glyphs.find(g);
+        const std::span<const std::uint8_t> glyph =
+            it != sheet.glyphs.end() ? std::span<const std::uint8_t>(it->second) : original.glyph(g);
+        rows.insert(rows.end(), glyph.begin(), glyph.end());
+        replaced += it != sheet.glyphs.end() ? 1 : 0;
+    }
+    const std::vector<std::string> missing = missing_characters(sheet, font);
+    if (!missing.empty()) {
+        std::string list;
+        for (const std::string& c : missing) {
+            list += c;
+        }
+        OA4_LOG_INFO("mods", "{}: {} has {} glyph(s); the game font's are kept for {} character(s): {}", source->layer,
+                     source->path, replaced, missing.size(), log::untrusted(list, 200));
+    }
+    return formats::BitmapFont(original.name(), original.variant(), original.cell_height(), std::move(rows));
 }
 
 std::optional<SoundReplacement> Replacements::sound(std::string_view file) {
     SoundReplacement out;
-    for (const std::string& path : sound_replacement_paths(file)) {
-        const bool flac = path.ends_with(".flac");
-        auto source = first_valid(
-            path, file,
-            [&](std::span<const std::uint8_t> bytes, const std::string& label) -> std::optional<std::string> {
-                formats::PcmSound s;
-                if (flac) {
-                    // CD format: 16-bit stereo 44.1 kHz; the cap stops a "FLAC bomb" before it fills the memory.
-                    const std::vector<std::uint8_t> pcm =
-                        decode_flac(bytes, std::uint64_t{kMaxSoundSeconds + 1} * kCdSampleRate);
-                    s.sample_rate = kCdSampleRate;
-                    s.channels = 2;
-                    s.samples.resize(pcm.size() / 2);
-                    for (std::size_t i = 0; i < s.samples.size(); ++i) {
-                        s.samples[i] =
-                            static_cast<std::int16_t>(static_cast<std::uint16_t>(pcm[i * 2] | (pcm[i * 2 + 1] << 8U)));
-                    }
-                } else {
-                    s = formats::read_wav(bytes, label);
-                }
-                if (s.sample_rate < 4000 || s.sample_rate > 48000) {
-                    return std::format("{} Hz, allowed 4000..48000", s.sample_rate);
-                }
-                const std::size_t frames = s.samples.size() / s.channels;
-                if (frames == 0) {
-                    return std::string{"no samples"};
-                }
-                if (frames / s.sample_rate > kMaxSoundSeconds) {
-                    return std::format("{} s long, at most {} s", frames / s.sample_rate, kMaxSoundSeconds);
-                }
-                out.sound = std::move(s);
-                return std::nullopt;
-            });
-        if (source) {
+    auto check = [&out](std::span<const std::uint8_t> bytes, const ReplacementSource& source,
+                        const VfsFile& f) -> std::optional<std::string> {
+        const auto kind = sound_file_kind(f.path);
+        if (!kind) {
+            return std::string{"not a .wav, .ogg or .flac file"};
+        }
+        formats::PcmSound s = decode_sound_file(bytes, *kind, source.to_string());
+        if (auto problem = check_sound(s)) {
+            return problem;
+        }
+        out.sound = std::move(s);
+        return std::nullopt;
+    };
+    for (const VfsFile& f : candidates(sound_replacement_paths(file))) {
+        if (auto source = try_file(f, file, check)) {
+            out.source = std::move(*source);
+            return out;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<MusicFile> Replacements::music(int number) {
+    MusicFile out;
+    const std::string what = std::format("music {} (CD track {:02})", number, number + 1);
+    auto check = [&out](std::span<const std::uint8_t> bytes, const ReplacementSource& /*source*/,
+                        const VfsFile& f) -> std::optional<std::string> {
+        const auto kind = sound_file_kind(f.path);
+        if (!kind) {
+            return std::string{"not a .wav, .ogg or .flac file"};
+        }
+        out.kind = *kind;
+        out.bytes.assign(bytes.begin(), bytes.end());
+        return std::nullopt;
+    };
+    for (const VfsFile& f : candidates(music_replacement_paths(number))) {
+        if (auto source = try_file(f, what, check)) {
             out.source = std::move(*source);
             return out;
         }

@@ -2,6 +2,7 @@
 # Also the virtual file system and asset replacements of mods (M8.5). Depends on core and formats; libFLAC (CD audio ->
 # FLAC) and zlib (PNG) stay private.
 find_package(FLAC CONFIG REQUIRED)
+find_package(Vorbis CONFIG REQUIRED)  # Ogg Vorbis sounds of mods (sound_file.cpp)
 find_package(ZLIB REQUIRED)  # PNG decoding of mod art (M8.5); already a libzip dependency
 # stb_image_write.h (public domain / MIT, header only): the PNG and JPEG files of the BMP button (issue #125)
 find_path(STB_INCLUDE_DIR "stb_image_write.h" REQUIRED)
@@ -62,8 +63,9 @@ openA4_add_module(content
         src/vfs.cpp
         src/png_decode.cpp
         src/replacements.cpp
+        src/sound_file.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/builtin_manifests.cpp
     DEPS oa4::core oa4::formats)
 target_include_directories(oa4_content PRIVATE src)
 target_include_directories(oa4_content SYSTEM PRIVATE "${STB_INCLUDE_DIR}")
-target_link_libraries(oa4_content PRIVATE FLAC::FLAC ZLIB::ZLIB)
+target_link_libraries(oa4_content PRIVATE FLAC::FLAC Vorbis::vorbisfile ZLIB::ZLIB)

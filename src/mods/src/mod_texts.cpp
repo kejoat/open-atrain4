@@ -73,8 +73,9 @@ ModTexts ModTexts::load(const content::Vfs& vfs, std::string_view lang) {
             continue;
         }
         for (const JsonMember& group : parsed.value->members) {
-            if (group.key != "fmt" && group.key != "messages" && group.key != "mod") {
-                out.reject(where, group.key, "unknown member; allowed are \"fmt\", \"messages\" and \"mod\"");
+            if (group.key != "fmt" && group.key != "messages" && group.key != "remake" && group.key != "mod") {
+                out.reject(where, group.key,
+                           "unknown member; allowed are \"fmt\", \"messages\", \"remake\" and \"mod\"");
                 continue;
             }
             if (!group.value.is_object()) {
@@ -104,6 +105,17 @@ ModTexts ModTexts::load(const content::Vfs& vfs, std::string_view lang) {
                         continue;
                     }
                     out.mod_[{f.layer->id(), entry.key}] = std::move(text);
+                    continue;
+                }
+                if (group.key == "remake") {
+                    if (entry.key.empty() || entry.key.size() > 64) {
+                        out.reject(where, key, "the key must be a text id such as \"bank_closed\"");
+                        continue;
+                    }
+                    if (!out.remake_.insert_or_assign(entry.key, std::move(text)).second) {
+                        OA4_LOG_INFO("mods", "{}: {} overrides an earlier mod's text", where.layer,
+                                     log::untrusted(key, 128));
+                    }
                     continue;
                 }
                 const std::uint32_t record =
@@ -211,6 +223,35 @@ std::size_t ModTexts::apply(std::string_view file, formats::MessageTable& table)
         OA4_LOG_INFO("mods", "{}: {} text(s) from mods", name, applied);
     }
     return applied;
+}
+
+std::size_t ModTexts::check_messages(const EntryCheck& check) {
+    std::size_t rejected = 0;
+    for (auto it = messages_.begin(); it != messages_.end();) {
+        const std::string key = std::format("{}/{}", it->first.first, it->first.second);
+        if (auto reason = check(key, it->second)) {
+            reject(it->second, "messages/" + key, std::move(*reason));
+            it = messages_.erase(it);
+            ++rejected;
+        } else {
+            ++it;
+        }
+    }
+    return rejected;
+}
+
+std::size_t ModTexts::check_remake(const EntryCheck& check) {
+    std::size_t rejected = 0;
+    for (auto it = remake_.begin(); it != remake_.end();) {
+        if (auto reason = check(it->first, it->second)) {
+            reject(it->second, "remake/" + it->first, std::move(*reason));
+            it = remake_.erase(it);
+            ++rejected;
+        } else {
+            ++it;
+        }
+    }
+    return rejected;
 }
 
 const ModText* ModTexts::mod_text(std::string_view mod_id, std::string_view key) const {

@@ -12,6 +12,7 @@
     "cpptrace",
     "catch2",
     "libflac",
+    "libvorbis",
     "zlib",
     "stb",
     {
