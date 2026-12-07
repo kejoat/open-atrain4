@@ -219,6 +219,7 @@ rule catalogue version 2, 1482 keys
 | `fix.transport.bus_sale` | fix | transport.md 6.1, 8.8 | selling a bus needs no cash | yes |
 | `fix.transport.removal_fee` | fix | transport.md 6.2, 8.10 | removing a vehicle costs the placement fee of the removed vehicle (not the selected one's, not doubled) | yes |
 | `fix.transport.bus_on_monorail` | fix | transport.md 6.2, 8.11 | buses can be placed on road pieces only, not on monorail track | yes |
+| `fix.transport.remove_on_slope` | fix | transport.md 6.2, 8.25 | a vehicle standing on a slope piece can be removed (the original refuses with message 0x39) | yes |
 | `fix.transport.reversal_sprites` | fix | transport.md 4.4, 8.15 | a reversal computes the car sprite codes like a move (masked level, slope fix-up) | yes |
 | `fix.transport.station_stat_cap` | fix | transport.md 4.6, 8.16 | station statistics stop at 30,000 (no escape past 32,767, no creep) | yes |
 | `fix.transport.signed_demand` | fix | transport.md 4.5, 4.6, 8.18 | a negative demand boards nobody: arithmetic halving for buses, signed portal caps | yes |

@@ -2289,6 +2289,14 @@ If the selected vehicle is already on the map, a click on one of its cars toggle
 slot`, `42b4:080a`); closing tool 1 or 6 reverses every marked vehicle of slots 0…49 (`42b4:07e2`); opening clears
 the marks (`42b4:07c6`).
 
+**Slopes, issue #231** *(code; not re-run live in DOSBox)*: both tools refuse slope pieces, so the owner's message is
+the original's behaviour. Placing next to a ramp works; the layout may run onto the ramp. Removal on a slope is
+harmless for the sim (it only clears the record), so Modern allows it (`fix.transport.remove_on_slope`). **Placing on
+a slope stays refused, also in Modern:** the car level byte holds a slope sub-step a = 1…4 (bits 4…7) that `follow`
+advances per cell; the placement starts the layout at a = 0, which is no valid state on a slope cell, and the
+sub-step of a clicked cell cannot be read from the cell alone (it depends on the chain of ramp cells from the flat
+end). A guessed value would shift the level/height of the cars and, after `vehicle_reverse`, hit the 4.4 sprite quirk.
+
 **Remove** (click on a vehicle): the piece must be of kind 1, 2, 6, 10 or 11 (else 0x39) and a vehicle must be there
 (else (0x23, 0x46 / 0x47)); the train tool refuses buses (0x43), the bus tool trains (0x42), and slots 50/51 are
 refused (0x54). Then flags &= 0x24 (bits 2, 5 kept), state 1, bytes 0x02…0x16, 0x18…0x1B and 0x1E…0x2D zeroed (model,
@@ -2391,6 +2399,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
     created; a failed record creation or map rebuild keeps the money (and leaves a station record without platforms)
     (3.8.4b).
 24. Removing a station leaves plain rail (0x41/0x43) in its track rows (3.8.4a).
+25. Slopes: the tools refuse to place **and** to remove a vehicle on a slope piece (kind 4/8; placing: message 0x37 / 0x38,
+    removing: 0x39) (6.2). Modern `fix.transport.remove_on_slope` allows removal only; see the note in 6.2.
 
 ## 9. RNG and determinism (for bit-exact runs)
 

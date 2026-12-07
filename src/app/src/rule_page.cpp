@@ -50,6 +50,7 @@ constexpr std::array kLabels{
     Label{"fix.transport.bus_sale", "Busverkauf ohne Geld", "Sell bus without cash"},
     Label{"fix.transport.removal_fee", "Abbaugebühr Fahrzeug", "Vehicle removal fee"},
     Label{"fix.transport.bus_on_monorail", "Bus nicht auf Monorail", "No bus on monorail"},
+    Label{"fix.transport.remove_on_slope", "Abbau am Hang", "Remove on slopes"},
     Label{"fix.transport.reversal_sprites", "Wagen beim Wenden", "Cars when reversing"},
     Label{"fix.transport.station_stat_cap", "Bahnhofsstatistik", "Station statistics"},
     Label{"fix.transport.signed_demand", "Negative Nachfrage", "Negative demand"},
@@ -289,6 +290,12 @@ constexpr std::array kDetails{
            "BEHEBUNG: Busse gehen nur auf Straßen.",
            "ORIGINAL: Buses can be placed on monorail track.\n"
            "FIX: Buses can be placed on roads only."},
+    Detail{"fix.transport.remove_on_slope",
+           "ORIGINAL: Ein Fahrzeug auf einer Rampe lässt sich nicht entfernen (\"Wählen Sie einen anderen "
+           "Standort\").\n"
+           "BEHEBUNG: Fahrzeuge auf Rampen können entfernt werden. Aufstellen auf Rampen bleibt gesperrt.",
+           "ORIGINAL: A vehicle on a ramp cannot be removed (\"Choose another location\").\n"
+           "FIX: Vehicles on ramps can be removed. Placing on ramps stays blocked."},
     Detail{"fix.transport.reversal_sprites",
            "ORIGINAL: Wendet ein Zug am Hang, zeigen seine Wagen falsche Bilder.\n"
            "BEHEBUNG: Die Wagen sehen beim Wenden aus wie bei der Fahrt.",

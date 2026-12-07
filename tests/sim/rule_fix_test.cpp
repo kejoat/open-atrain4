@@ -332,6 +332,25 @@ TEST_CASE("fix.transport.bus_sale, removal_fee and bus_on_monorail", "[sim][rule
     }
 }
 
+TEST_CASE("fix.transport.remove_on_slope: removing a vehicle standing on a slope", "[sim][rules]") {
+    for (const bool on : {false, true}) {
+        Line l;
+        l.net.rules.fix.remove_on_slope = on;
+        l.state.cash = 5'000'000;
+        REQUIRE(buy_train(l.net, l.state, 0, test::kTrainModel, 2).ok());
+        REQUIRE(place_vehicle(l.net, l.state, 0, l.c[5].x, l.c[5].y, 3, false).ok());
+        l.lay(5, test::kSlope);  // the train now stands on a ramp piece
+        const ActionResult r = remove_vehicle(l.net, l.state, l.c[5].x, l.c[5].y, 3, false, 0);
+        CHECK(r.ok() == on);
+        CHECK(r.refusal == (on ? Refusal::none : Refusal::wrong_piece));
+        CHECK(l.net.vehicles[0].on_map() != on);
+        // placing on a slope stays refused with the fix on
+        REQUIRE(buy_train(l.net, l.state, 1, test::kTrainModel, 2).ok());
+        l.lay(8, test::kSlope);
+        CHECK(place_vehicle(l.net, l.state, 1, l.c[8].x, l.c[8].y, 3, false).refusal == Refusal::slope_or_switch);
+    }
+}
+
 TEST_CASE("fix.transport.reversal_sprites: a reversal computes the codes like a move", "[sim][rules]") {
     for (const bool on : {false, true}) {
         Line l;

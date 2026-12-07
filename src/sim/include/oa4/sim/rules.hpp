@@ -44,6 +44,7 @@ struct FixOptions {
     bool bus_sale = false;                // selling a bus needs no cash (8.8)
     bool removal_fee = false;             // removal fee of the removed vehicle at the placement rate (8.10)
     bool bus_on_monorail = false;         // buses can only be placed on road pieces (8.11)
+    bool remove_on_slope = false;         // vehicles standing on a slope piece can be removed (8.25)
     bool reversal_sprites = false;        // a reversal computes the car sprite codes like a move (8.15)
     bool station_stat_cap = false;        // station statistics stop at 30,000 (8.16)
     bool signed_demand = false;           // negative demand boards nobody: arithmetic halving, signed caps (8.18)

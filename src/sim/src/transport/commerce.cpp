@@ -239,8 +239,9 @@ ActionResult remove_vehicle(Network& net, GameState& state, int x, int y, int le
     OA4_LOG_SCOPE("remove_vehicle", "cell=({}, {}) level={} selected={} cash={}", x, y, level, selected_slot,
                   state.cash);
     const int kind = net.tables.track_kind(net.map.track_sprite(x, y, level));
+    const bool slope_ok = net.rules.fix.remove_on_slope && (kind == kKindRailSlope || kind == kKindRoadSlope);
     if (kind != kKindRail && kind != kKindMonorail && kind != kKindRoad && kind != kKindStation &&
-        kind != kKindStation2) {
+        kind != kKindStation2 && !slope_ok) {
         return refuse(Refusal::wrong_piece);
     }
     const int found = vehicle_at(net, x, y, level);

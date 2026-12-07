@@ -81,6 +81,8 @@ const std::array kCatalogue{
             "removing a vehicle costs the placement fee of the removed vehicle (not the selected one's, not doubled)"),
     OA4_FIX(bus_on_monorail, "fix.transport.bus_on_monorail", "transport.md 6.2, 8.11",
             "buses can be placed on road pieces only, not on monorail track"),
+    OA4_FIX(remove_on_slope, "fix.transport.remove_on_slope", "transport.md 6.2, 8.25",
+            "a vehicle standing on a slope piece can be removed (the original refuses with message 0x39)"),
     OA4_FIX(reversal_sprites, "fix.transport.reversal_sprites", "transport.md 4.4, 8.15",
             "a reversal computes the car sprite codes like a move (masked level, slope fix-up)"),
     OA4_FIX(station_stat_cap, "fix.transport.station_stat_cap", "transport.md 4.6, 8.16",
