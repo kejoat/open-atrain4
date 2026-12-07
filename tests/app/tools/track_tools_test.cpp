@@ -697,3 +697,49 @@ TEST_CASE("track tools: a rail drag to the map edge asks for a portal, yes build
         ctx.click(kBuild);
     }
 }
+
+TEST_CASE("track tools: at the camera limits a rail drag to the top or bottom screen rows asks for a portal (#133)",
+          "[app][tools][portal]") {
+    // The camera at its top (y 0) and its bottom limit for the 432-pixel view (115 - 54, even: 60). At the ground
+    // level 3 the outermost screen rows show map rows 6, 7 and 119, 120; rows 0, 1 and 126, 127 never show.
+    struct Edge {
+        render::Camera camera;
+        sim::transport::Cell start;
+        int dir = 0;
+        int steps = 0;
+        int row = 0;
+        std::uint8_t piece = 0;
+    };
+    for (const Edge e : {Edge{{.cell_x = 30, .cell_y = 0}, {42, 20}, 1, 13, 7, 0x41},
+                         Edge{{.cell_x = 30, .cell_y = 60}, {42, 105}, 3, 14, 119, 0x43}}) {
+        INFO("row " << e.row);
+        ToolContext ctx;
+        ctx.child_windows = true;
+        ctx.camera = e.camera;
+        ctx.world.net.rules.modern_construction = true;
+        ctx.world.net.rules.tweak.player_portals = true;
+        open_fresh(ctx, "tool_rail");
+        const sim::transport::Cell end = ctx.world.step(e.start, e.dir, e.steps);
+        REQUIRE(end.y == e.row);
+        ctx.press(cell_point(e.start, ctx.camera));
+        ctx.move(cell_point(end, ctx.camera));
+        ctx.release();
+        REQUIRE(ctx.issued.size() == 1);
+        REQUIRE(ctx.world.piece(end.x, end.y) == e.piece);
+        REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_rail", "question"});
+        ctx.click({168 + 152 - 8 - 112 + 50, 199 + 54 + 9});  // JA
+        REQUIRE(ctx.issued.size() == 2);
+        const auto* portal = std::get_if<cmd::PortalBuild>(&ctx.issued.back());
+        REQUIRE(portal != nullptr);
+        CHECK(cmd::to_string(*portal) == cmd::to_string(cmd::PortalBuild{.x = end.x, .y = end.y, .level = 3}));
+        CHECK(ctx.world.piece(end.x, end.y) == sim::transport::kPortalPiece);
+        // One row further inland is no longer in the band: no question.
+        const sim::transport::Cell inland = ctx.world.step(e.start, e.dir, e.steps - 1);
+        const std::size_t issued = ctx.issued.size();
+        ctx.press(cell_point(e.start, ctx.camera));
+        ctx.move(cell_point(inland, ctx.camera));
+        ctx.release();
+        CHECK(ctx.issued.size() == issued + 1);
+        CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_rail"});
+    }
+}

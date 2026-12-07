@@ -1,5 +1,6 @@
 // Player-built map-edge portals (issue #133, transport.md 4.5a): placement rules, fee, removal, the command and a train
 // that uses a player portal like a map portal. Synthetic build fixture, no game data.
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 
@@ -62,12 +63,12 @@ TEST_CASE("player portals: placement rules", "[transport][portal]") {
     CHECK(check_portal_build(w.net, edge.x, edge.y, 3) == PortalCheck::disabled);
     switch_on(w);
     CHECK(check_portal_build(w.net, edge.x, edge.y, 3) == PortalCheck::ok);
-    // Row 1 is in the band too; row 2 is not.
-    const Cell row1 = w.step(edge, 3);
-    REQUIRE(row1.y == 1);
-    CHECK(check_portal_build(w.net, row1.x, row1.y, 3) == PortalCheck::ok);
-    const Cell row2 = w.step(edge, 3, 2);
-    CHECK(check_portal_build(w.net, row2.x, row2.y, 3) == PortalCheck::outside);
+    // At the top the band reaches the second screen row of level 3 (row 7 = 2L + 1); row 8 is outside.
+    const Cell row7 = w.step(edge, 3, 7);
+    REQUIRE(row7.y == 7);
+    CHECK(check_portal_build(w.net, row7.x, row7.y, 3) == PortalCheck::ok);
+    const Cell row8 = w.step(edge, 3, 8);
+    CHECK(check_portal_build(w.net, row8.x, row8.y, 3) == PortalCheck::outside);
     CHECK(in_edge_band(0, 64));
     CHECK(in_edge_band(126, 64));
     CHECK(in_edge_band(64, 127));
@@ -103,6 +104,62 @@ TEST_CASE("player portals: placement rules", "[transport][portal]") {
     CHECK(*site == PortalSite{.x = edge.x, .y = edge.y, .level = 3});
     CHECK(drag_portal_site(w.net, edge, {40, 12}, 3) == site);
     CHECK_FALSE(drag_portal_site(w.net, {40, 12}, w.step({40, 12}, 7, 3), 3));
+}
+
+TEST_CASE("player portals: the band at the top and bottom follows the screen rows the view can show",
+          "[transport][portal]") {
+    // Screen row y - 2L: rows 0, 1 and 113, 114 (kLastScreenRow) are the outermost ones the camera brings into view.
+    for (const int level : {0, 3, 6, 11}) {
+        INFO("level " << level);
+        CHECK(in_portal_band(64, 2 * level + 1, level));
+        CHECK_FALSE(in_portal_band(64, 2 * level + 2, level));
+        CHECK(in_portal_band(64, 0, level));  // the edge band itself stays
+        CHECK(in_portal_band(64, 127, level));
+        const int bottom = std::min(113 + 2 * level, 126);
+        CHECK(in_portal_band(64, bottom, level));
+        CHECK_FALSE(in_portal_band(64, bottom - 1, level));
+    }
+    CHECK_FALSE(in_portal_band(2, 64, 3));  // the columns keep the edge band
+    CHECK(in_portal_band(1, 64, 3));
+    CHECK_FALSE(in_portal_band(64, 128, 3));
+    CHECK_FALSE(in_portal_band(-1, 7, 3));
+
+    // Top: a drag at level 3 that ends on map row 7 (screen row 1) offers that cell.
+    BuildWorld w;
+    switch_on(w);
+    w.state.cash = 100'000'000;
+    lay_to_top_edge(w);
+    const Cell top = w.step({40, 12}, 7, 5);
+    REQUIRE(top.y == 7);
+    const auto top_site = drag_portal_site(w.net, {40, 12}, top, 3);
+    REQUIRE(top_site);
+    CHECK(*top_site == PortalSite{.x = top.x, .y = top.y, .level = 3});
+    REQUIRE(portal_build(w.net, w.state, top.x, top.y, 3, false, false).ok());
+    CHECK(w.piece(top.x, top.y) == kPortalPiece);
+
+    // Bottom: a drag at level 3 from row 100 down to row 119 (screen row 113) offers its end.
+    const Cell start{40, 100};
+    const DragResult r =
+        track_drag(w.net, w.state,
+                   {.tool = TrackTool::rail, .x = start.x, .ys = start.y - 6, .view_level = 3, .dir = 5, .steps = 19},
+                   false, true);
+    REQUIRE(r.ok());
+    const Cell bottom = w.step(start, 5, 19);
+    REQUIRE(bottom.y == 119);
+    REQUIRE(w.piece(bottom.x, bottom.y) == kStraight15);
+    const Cell above = w.step(bottom, 1);
+    CHECK(check_portal_build(w.net, above.x, above.y, 3) == PortalCheck::outside);  // row 118, screen row 112
+    const auto bottom_site = drag_portal_site(w.net, start, bottom, 3);
+    REQUIRE(bottom_site);
+    CHECK(*bottom_site == PortalSite{.x = bottom.x, .y = bottom.y, .level = 3});
+    REQUIRE(portal_build(w.net, w.state, bottom.x, bottom.y, 3, false, false).ok());
+    CHECK(w.piece(bottom.x, bottom.y) == kPortalPiece);
+    CHECK(portal_axis(w.net, bottom.x, bottom.y, 3) == 1);
+
+    // Off or Classic: nothing changes at the new rows.
+    switch_on(w, false, true);
+    CHECK(check_portal_build(w.net, above.x, above.y, 3) == PortalCheck::disabled);
+    CHECK_FALSE(drag_portal_site(w.net, start, bottom, 3));
 }
 
 TEST_CASE("player portals: the fee, the booking, the removal and the command", "[transport][portal]") {

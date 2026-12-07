@@ -2206,7 +2206,8 @@ Rules, fee and removal: transport.md 4.5a. With the rule switch `tweak.player_po
 label EIGENE KARTENPORTALE / OWN MAP-EDGE PORTALS, off by default) in a Modern run:
 
 - **Question.** A rail drag (tool 0, straight variant, build mode) that was built and whose end (else start) cell
-  qualifies opens the registered window `question` (the remake's own, `src/app/src/windows/question.cpp`, background id
+  qualifies (transport.md 4.5a: at the top and bottom the two outermost screen rows the camera can show, e.g. map rows
+  6, 7 and 119, 120 at level 3 with the camera at y 0 or at its limit) opens the registered window `question` (the remake's own, `src/app/src/windows/question.cpp`, background id
   2133): a grey window of 304 pixels, centred in the dialog area (`WindowContext::dialog_origin` + the middle of
   640 × 480), the lines VERBINDUNG NACH AUSSEN BAUEN? and KOSTEN: <fee in DM> (BUILD A CONNECTION TO THE OUTSIDE? /
   COST: …) centred in the large font, and two C buttons JA / NEIN (YES / NO, 112 × 18, hit ids 1000 / 1001). Keys J or

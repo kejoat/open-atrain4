@@ -16,8 +16,8 @@ namespace {
 constexpr std::uint8_t kStraightAxis1 = 0x41;  // rail straight along directions 1 / 5
 constexpr std::uint8_t kStraightAxis3 = 0x43;  // ... 3 / 7
 constexpr int kMaxLevel = 11;
-// From a band cell, a line along an axis leaves the map after at most this many steps (x moves by one every two rows).
-constexpr int kExitSteps = 2 * kEdgeBand;
+// Every axis step changes the row, so a line leaves the map after at most this many steps.
+constexpr int kExitSteps = kMapSize;
 constexpr Message kNotPossible{.a = 0x14, .b = 0x4F};  // the drag's "operation not possible"
 constexpr Message kNothingToRemove{.a = 0x14, .b = 0x28};
 constexpr Message kVehicleOnIt{.a = 0x14, .b = 0x63};  // the slope tool's "a vehicle stands on it"
@@ -30,15 +30,15 @@ int axis_of(std::uint8_t piece) noexcept {
     return piece == kStraightAxis3 ? 3 : -1;
 }
 
-// The line from (x, y) in direction d leaves the map before it leaves the edge band.
-bool leaves_map(const Network& net, int x, int y, int d) {
+// The line from (x, y) in direction d at `level` leaves the map before it leaves the portal band.
+bool leaves_map(const Network& net, int x, int y, int level, int d) {
     Cell c{x, y};
     for (int k = 0; k < kExitSteps; ++k) {
         c = neighbour(net.tables, c.x, c.y, d);
         if (!MapLayers::inside(c.x, c.y)) {
             return true;
         }
-        if (!in_edge_band(c.x, c.y)) {
+        if (!in_portal_band(c.x, c.y, level)) {
             return false;
         }
     }
@@ -53,7 +53,7 @@ PortalCheck common_checks(const Network& net, int x, int y, int level) {
     if (!player_portals_on(net.rules)) {
         return PortalCheck::disabled;
     }
-    if (!MapLayers::inside(x, y) || !in_edge_band(x, y) || level < 0 || level > kMaxLevel) {
+    if (level < 0 || level > kMaxLevel || !in_portal_band(x, y, level)) {
         return PortalCheck::outside;
     }
     if (station_cell(net, x, y, level)) {
@@ -88,6 +88,12 @@ bool player_portals_on(const RuleOptions& rules) noexcept {
 bool in_edge_band(int x, int y) noexcept {
     return MapLayers::inside(x, y) &&
            (x < kEdgeBand || y < kEdgeBand || x >= kMapSize - kEdgeBand || y >= kMapSize - kEdgeBand);
+}
+
+bool in_portal_band(int x, int y, int level) noexcept {
+    const int screen_row = y - 2 * level;
+    return in_edge_band(x, y) ||
+           (MapLayers::inside(x, y) && (screen_row < kEdgeBand || screen_row > kLastScreenRow - kEdgeBand));
 }
 
 std::int32_t portal_fee(const RuleOptions& rules, unsigned size_class) noexcept {
@@ -151,7 +157,7 @@ PortalCheck check_portal_build(const Network& net, int x, int y, int level) {
     if (axis < 0) {
         return PortalCheck::not_straight;
     }
-    if (!leaves_map(net, x, y, axis) && !leaves_map(net, x, y, axis + 4)) {
+    if (!leaves_map(net, x, y, level, axis) && !leaves_map(net, x, y, level, axis + 4)) {
         return PortalCheck::no_exit;
     }
     return PortalCheck::ok;

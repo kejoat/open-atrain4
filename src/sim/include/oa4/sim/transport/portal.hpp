@@ -2,7 +2,8 @@
 // Player-built map-edge portals (remake, Modern only, issue #133; docs/spec/transport.md 4.5a). The original has no
 // tool for them: only the shipped maps (and the Super Projects) put the portal piece 0x08 on the map. With the rule
 // switch tweak.player_portals in a Modern run (RuleOptions::modern_construction) a flat straight rail piece in the
-// map's edge band whose line leaves the map can become a portal for a one-time fee; trains then use it exactly like a
+// map's edge band (at the top and bottom widened to the outermost rows the view shows, in_portal_band) whose line
+// leaves the map can become a portal for a one-time fee; trains then use it exactly like a
 // map portal (4.5: drain, wait outside by city size, passengers, freight swap). The rail tool's remove mode takes a
 // portal away again and leaves the straight piece of its line.
 
@@ -20,10 +21,19 @@ namespace oa4::sim::transport {
 inline constexpr std::uint8_t kPortalPiece = 0x08;  // kind -1 (3.1)
 // The two outermost columns and rows: the shipped maps have their portals there (also at x = 126).
 inline constexpr int kEdgeBand = 2;
+// The last screen row the camera limits can bring into view (docs/spec/formats/maps.md "Camera limits": map pixels
+// y 0 .. 911, the middle of row 114, at every view size). A piece at level L is drawn on screen row y - 2L.
+inline constexpr int kLastScreenRow = 114;
 
 // The switch is on and the run is Modern.
 [[nodiscard]] bool player_portals_on(const RuleOptions& rules) noexcept;
+// The map's edge band (x or y 0, 1, 126, 127).
 [[nodiscard]] bool in_edge_band(int x, int y) noexcept;
+// Where a player portal may stand at `level`: the edge band, widened at the top and the bottom to the two outermost
+// screen rows the view can show of that level (screen rows 0, 1 and 113, 114, i.e. y <= 2L + 1 and y >= 113 + 2L).
+// The rows y 0, 1 and 126, 127 themselves are drawn on screen rows -2L .. and 126 - 2L .., which the camera never
+// shows at most levels, so a line could not be dragged there (#133, owner decision 2026-12-07).
+[[nodiscard]] bool in_portal_band(int x, int y, int level) noexcept;
 
 // One-time fee in units of 10 DM: tweak.player_portals.amount + size_class x tweak.player_portals.class.amount (size
 // class DS:0x1674, 0..4), saturating.
@@ -39,9 +49,9 @@ inline constexpr int kEdgeBand = 2;
 enum class PortalCheck : std::uint8_t {
     ok,
     disabled,      // tweak.player_portals off or not a Modern run
-    outside,       // outside the edge band or the levels 0..11
+    outside,       // outside the portal band (in_portal_band) or the levels 0..11
     not_straight,  // build: the piece is no flat straight rail piece along an axis (0x41, 0x43)
-    no_exit,       // build: the line does not leave the map inside the band
+    no_exit,       // build: the line does not leave the map inside the portal band
     station,       // the cell belongs to a train station
     vehicle,       // a vehicle stands on the cell
     no_portal,     // remove: the piece is no portal

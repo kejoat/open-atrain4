@@ -1304,9 +1304,20 @@ each other. The remake lets the player build more (owner 2026-12-07), behind the
 Classic never). Code: `sim/transport/portal.hpp`, command `portal_build`.
 
 - **Where.** A flat straight rail piece along an axis (0x41: directions 1 / 5, 0x43: 3 / 7; no diagonal, curve,
-  switch, slope, bridge, tunnel or road piece) on a cell of the edge band, levels 0…11, whose line leaves the map
-  before it leaves the band (one of its two directions; with the band of two this holds for every axis straight in
-  the band, the test only guards the rule), not a station cell, and no car of any vehicle on that cell and level.
+  switch, slope, bridge, tunnel or road piece) on a cell of the **portal band** (`in_portal_band`), levels 0…11,
+  whose line leaves the map before it leaves the band (one of its two directions; every axis step changes the row, so
+  this holds for every axis straight in the band, the test only guards the rule), not a station cell, and no car of
+  any vehicle on that cell and level.
+- **Portal band (owner decision 2026-12-07).** The edge band, widened at the top and bottom to the two outermost
+  screen rows the view can show of the cell's level: a piece at level L is drawn on screen row y − 2L, and the camera
+  limits (maps.md "Camera limits") show screen rows 0 … 114 at every view size (row 0 and 114 half). So at level L
+  the band is x ≤ 1 or x ≥ 126 (as before), or y ≤ 2L + 1, or y ≥ min(113 + 2L, 126) (constant
+  `kLastScreenRow` = 114); at the ground level 3 of most maps y ≤ 7 and y ≥ 119. The map rows 0, 1 and 126, 127
+  themselves lie on screen rows −2L … and 126 − 2L …, which no camera shows below level 6 (bottom) or above level 0
+  (top), so a line could not be dragged there; the columns can be reached by dragging over the side panels. The
+  portal stands on the row where the line ends rather than on the true edge row: the hidden rows behind it are never
+  seen (and hold cut water and walls in the shipped maps), and the Modern tunnel mouth shows the line entering the
+  tunnel there. The editor's B-PORTAL-EDGE warning keeps the plain edge band (editor maps, not saves).
 - **When.** After a rail drag (tool 0, straight variant) that passed its checks, the end cell of the drag and then its
   start cell are tested; the first that passes is offered: the question "VERBINDUNG NACH AUSSEN BAUEN? / KOSTEN: …"
   (ui.md 16.10). **Yes** issues `portal_build` (x, y, L, remove 0): the piece becomes 0x08. A drag over existing
