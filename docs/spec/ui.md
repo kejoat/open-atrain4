@@ -629,7 +629,11 @@ with s = 1 and s = 3 give exactly these offsets in the emulated routine *(emulat
 
 **Movement index** (`1e19:0004`): events 0xE6 (+) and 0xE7 (−) for window 0, 0xE8/0xE9 for window 1, change
 `DS:0x1F0C + 2w` by one within 1..99; the value is printed right-aligned at (`DS:0x0EA4 + 2w` − 20, 299) on a box
-(`1e19:0094`). The Berlin snapshot has 1 in both windows.
+(`1e19:0094`). The Berlin snapshot has 1 in both windows. **[new 2026-12-07, #123]** The panel picture labels the box
+"×", so the field reads "× 1", "× 2": it is the **scroll step** of the pad, the digit keys and Right Shift + arrows,
+not a zoom; the map zoom is only NORMAL / BREIT of window 20 (0x96) *(verified in DOSBox, Berlin: + gave
+`DS:0x1F0C` = 2, the pad's right arrow then moved the camera x 8 → 10, the key `4` back to 8, zoom `DS:0x0ECA`
+stayed 1)*. Remake: the same; the Modern wheel zoom is a remake extra and does not touch the field.
 
 **Right panel hit table** (`DS:0x2B30`, window 1 at `+0x2BE`; boxes are kind 1, relative to the kind-9 origins)
 *(data, Berlin snapshot)*. The first origin is x_sat (patched per stage), the second is always 592, so the pad and
