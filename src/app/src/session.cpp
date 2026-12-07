@@ -465,6 +465,24 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
             OA4_LOG_INFO("app", "{}: using the rule options stored with the game: {}", folder.string(),
                          list.empty() ? std::string("none (vanilla)") : list);
         }
+        if (save::options_had_retired_cash_cap(sc->options)) {
+            // #213: the 21 bn cap is gone; a game that held more than the original cap keeps it with 64-bit cash.
+            const sim::GameState saved_state = s->set_.av().state;
+            const std::int64_t cap = game_rules.params.cash_max;
+            const bool over = saved_state.cash > cap || saved_state.min_cash > cap ||
+                              std::ranges::any_of(saved_state.cash_hist, [cap](const auto& row) {
+                                  return std::ranges::any_of(row, [cap](std::int64_t v) { return v > cap; });
+                              });
+            if (over && !game_rules.tweak.cash_64bit) {
+                game_rules.tweak.cash_64bit = true;
+                OA4_LOG_INFO("app",
+                             "{}: the retired option tweak.higher_cash_cap was on and the cash exceeds the "
+                             "original cap; tweak.cash_64bit is turned on instead",
+                             folder.string());
+            } else {
+                OA4_LOG_DEBUG("app", "{}: the retired option tweak.higher_cash_cap is ignored", folder.string());
+            }
+        }
     }
     if (tables != nullptr) {
         s->setup_transport(*tables, folder.string(), game_rules.tweak.unlimited_catalogue);

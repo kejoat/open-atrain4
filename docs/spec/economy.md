@@ -445,17 +445,15 @@ No other money-based loss exists; negative cash is impossible to keep for more t
 
 The bits are not cleared, so a save stays readable by the original; `check_game_end` only ignores them. Mods still see
 the vanilla reasons in `game.end_check` (the options act before the hook). With any of the four (or
-`tweak.higher_cash_cap` / `tweak.cash_64bit`) on, **every money add saturates**: the plain i32 adds of section 2 (interest, dividends, tax,
+`tweak.cash_64bit`) on, **every money add saturates**: the plain i32 adds of section 2 (interest, dividends, tax,
 loan repayment), purchases and sales, news cash, the fiscal-year sums (fees, interest income, sales gain) use the clamp
 of the cash bookings, and the balance sheet (section 5) is summed exactly in 64 bits with each stored value clamped to
 the i32 range, so nothing wraps.
 
-`tweak.higher_cash_cap` raises the cash clamp from 2,000,000,000 to **2,147,483,647 units** (21,474,836,470 DM, the i32
-maximum of the AV field): the money fields still fit their 14 cells (`21,474,836,470`). Without the option the clamp is
-the rule key `economy.cash.max` (`economy.cash.min` for the floor), which a mod can set. Raising the win threshold beyond
+The cash clamp is the rule key `economy.cash.max` (`economy.cash.min` for the floor), which a mod can set. Raising the win threshold beyond
 19 bn DM needs no option: switch the win off or patch `economy.win_cash`.
 
-**`tweak.cash_64bit`: 64-bit cash** (issue #152; overrides `tweak.higher_cash_cap`). Cash and the values that hold it
+**`tweak.cash_64bit`: 64-bit cash** (issue #152). Cash and the values that hold it
 are 64-bit in the remake: `cash`, `min_cash` (deposit interest), the cash history (BAR chart), AKTIVA and KAPITAL of
 every fiscal column and the retained profit. Without the option they never leave the i32 range (the bookings clamp to
 `economy.cash.max`, the plain adds wrap like the original's 32-bit registers), so vanilla play is unchanged. With it:
@@ -561,7 +559,7 @@ The original has no economy rule options; the remake's options map to these poin
 skip the office-hours and day-type refusals (9.1); *no tax* → skip the June-1 subtraction (8); *monthly payment* →
 extra booking at day 1; *start capital* → the new game's cash (12, once at the start); *higher loan limit* → the 7/10
 factor (9.2); *no win / no bankruptcy / no takeover / no year limit* → the end conditions of `check_game_end` and the
-year rollover (11); *higher cash cap* → the clamp of the saturating add (2, 11); *64-bit cash* → the width of cash and
+year rollover (11); *64-bit cash* → the width of cash and
 the values that hold it, the clamp and the save sidecar (11, [`formats/saves.md`](formats/saves.md) 14); *land
 content surcharge* (#190, Modern only) → the land tool's per-cell price ([`transport.md`](transport.md) 3.8.5f): the
 original prices a cell by its district alone (land class and block development, `2142:0b6c`), so an empty lot, a

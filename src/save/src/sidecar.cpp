@@ -339,6 +339,10 @@ ModComparison compare_mods(std::span<const SidecarMod> saved, std::span<const Si
     return out;
 }
 
+namespace {
+constexpr std::string_view kRetiredCashCap = "tweak.higher_cash_cap";
+}  // namespace
+
 Json options_to_json(const sim::RuleOptions& options) {
     Json out = Json::object();
     for (const std::string& entry : sim::active_options(options)) {
@@ -351,6 +355,11 @@ Json options_to_json(const sim::RuleOptions& options) {
         }
     }
     return out;
+}
+
+bool options_had_retired_cash_cap(const Json& json) {
+    const Json* v = json.is_object() ? json.find(kRetiredCashCap) : nullptr;
+    return v != nullptr && v->kind() == Json::Kind::boolean && v->as_bool();
 }
 
 sim::RuleOptions options_from_json(const Json& json, std::vector<std::string>* problems) {
@@ -376,6 +385,11 @@ sim::RuleOptions options_from_json(const Json& json, std::vector<std::string>* p
         if (id == "tweak.cash_floor" || id == "tweak.cash_floor.amount") {
             // Retired (issue #137, replaced by tweak.start_capital): the game loads without it.
             OA4_LOG_INFO("save", "OPENA4.JSON options: the retired rule option '{}' is dropped", id);
+            continue;
+        }
+        if (id == kRetiredCashCap) {
+            // Retired (issue #213): the session turns on tweak.cash_64bit when the saved money needs it.
+            OA4_LOG_DEBUG("save", "OPENA4.JSON options: the retired rule option '{}' is not read", id);
             continue;
         }
         const sim::OptionInfo* info = sim::find_option(id);

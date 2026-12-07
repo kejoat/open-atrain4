@@ -90,8 +90,7 @@ The patched RuleSet reaches the simulation in two ways:
 
 `economy.cash.max` / `economy.cash.min` clamp the cash bookings (the saturating add of
 [`../spec/economy.md`](../spec/economy.md) 2; the asset sums of the monthly valuation keep the original's clamp); the
-option `tweak.higher_cash_cap` overrides the maximum with 2,147,483,647 (issue #57), `tweak.cash_64bit` with
-999,999,999,999,999 and 64-bit cash (issue #152).
+option `tweak.cash_64bit` overrides the maximum with 999,999,999,999,999 and 64-bit cash (issue #152).
 
 Rule keys that are **not wired yet** and have no effect: `economy.low_cash_warning` (a message of the user interface),
 `transport.station.stat_cap` (belongs to the 16-bit statistic quirk, `fix.transport.station_stat_cap`) and

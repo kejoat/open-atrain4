@@ -4,7 +4,6 @@
 #include <array>
 #include <charconv>
 #include <format>
-#include <limits>
 
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
@@ -185,13 +184,10 @@ const std::array kCatalogue{
               "the calendar stays at year 999 instead of rolling over to year 1 (which loses the game); months and "
               "seasons go on and dates after 999 (loan due dates) move one year closer every new year; money adds "
               "saturate"),
-    OA4_TWEAK(higher_cash_cap, "tweak.higher_cash_cap", "economy.md 2, 11",
-              "cash is capped at 2,147,483,647 units (21.47 bn DM, the 32-bit maximum, still 14 digits with commas) "
-              "instead of 2,000,000,000; money adds saturate"),
     OA4_TWEAK(cash_64bit, "tweak.cash_64bit", "economy.md 2, 11; saves.md 14",
               "cash is 64-bit and capped at 999,999,999,999,999 units (about 10,000 trillion DM): the full value is kept in "
               "the save's OPENA4.JSON, AV.DAT holds it clamped to 2,147,483,647; money fields abbreviate what does not "
-              "fit (12,345 MRD / 12,345 BN); overrides tweak.higher_cash_cap; money adds saturate"),
+              "fit (12,345 MRD / 12,345 BN); money adds saturate"),
     OA4_TWEAK(player_portals, "tweak.player_portals", "transport.md 4.5a",
               "Modern only: rail track laid to the map edge can be opened as a map-edge portal for a one-time fee "
               "(base fee + city size class x class fee); the rail tool's remove mode takes a portal away. A game that "
@@ -260,14 +256,11 @@ bool RuleOptions::vanilla() const noexcept {
 }
 
 bool RuleOptions::saturating_money() const noexcept {
-    return endless_game_any(*this) || tweak.higher_cash_cap || tweak.cash_64bit;
+    return endless_game_any(*this) || tweak.cash_64bit;
 }
 
 std::int64_t RuleOptions::cash_max() const noexcept {
-    if (tweak.cash_64bit) {
-        return kCashMax64;
-    }
-    return tweak.higher_cash_cap ? std::numeric_limits<std::int32_t>::max() : params.cash_max;
+    return tweak.cash_64bit ? kCashMax64 : params.cash_max;
 }
 
 bool endless_game(const RuleOptions& options) noexcept {
@@ -309,7 +302,7 @@ MidGame option_mid_game(std::string_view id) noexcept {
     if (id == "fix.construction.super_project_cost") {
         return MidGame::unless_planned;  // project_pick stores cost lines in its width, ACCEPT charges in its own
     }
-    if (id == "tweak.cash_64bit" || id == "tweak.higher_cash_cap") {
+    if (id == "tweak.cash_64bit") {
         return MidGame::unless_over_cap;  // off lowers the cash cap: money above it would be cut
     }
     if (id == "tweak.free_building_placement") {

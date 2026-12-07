@@ -26,9 +26,6 @@ TEST_CASE("tweak.cash_64bit: the cap and the saturating 64-bit bookings", "[sim]
     CHECK(r.cash_max() == kCashMax64);
     CHECK(r.saturating_money());
     CHECK(active_options(r) == std::vector<std::string>{"tweak.cash_64bit"});
-    RuleOptions both = r;
-    both.tweak.higher_cash_cap = true;  // cash_64bit overrides the i32 cap
-    CHECK(both.cash_max() == kCashMax64);
     // The practical maximum stays far below the i64 limit and below 2^53 (exact in any JSON reader).
     STATIC_REQUIRE(kCashMax64 < (std::int64_t{1} << 53));
 

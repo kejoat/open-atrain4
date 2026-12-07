@@ -1,5 +1,5 @@
 // Endless game and raised money limits (issues #57, #58): the four game-end switches, the frozen year 999, the
-// saturating money adds and the higher cash cap. Off gives the original's behaviour (economy_test, clock_test).
+// saturating money adds and the 64-bit cash cap. Off gives the original's behaviour (economy_test, clock_test).
 #include <catch2/catch_test_macros.hpp>
 #include <limits>
 
@@ -214,7 +214,7 @@ TEST_CASE("endless play: money adds saturate at the cash limits instead of wrapp
 TEST_CASE("endless play: the balance sheet sums do not wrap", "[sim][rules][endless]") {
     for (const bool endless : {false, true}) {
         RuleOptions r;
-        r.tweak.higher_cash_cap = endless;
+        set_endless_game(r, endless);
         GameState s;
         economy::apply_rule_limits(s, r);
         s.month = 4;
@@ -232,24 +232,24 @@ TEST_CASE("endless play: the balance sheet sums do not wrap", "[sim][rules][endl
     }
 }
 
-TEST_CASE("tweak.higher_cash_cap and economy.cash.max: the clamp of the cash bookings", "[sim][rules][endless]") {
+TEST_CASE("economy.cash.max: the clamp of the cash bookings", "[sim][rules][endless]") {
     GameState s;
     s.cash = 1'999'999'990;
     economy::book_income(s, Category::trains, 100);
     CHECK(s.cash == 2'000'000'000);  // vanilla cap
 
     RuleOptions r;
-    r.tweak.higher_cash_cap = true;
-    CHECK(r.cash_max() == kI32Max);
+    r.tweak.cash_64bit = true;
+    CHECK(r.cash_max() == kCashMax64);
     CHECK(r.saturating_money());
     economy::apply_rule_limits(s, r);
     economy::book_income(s, Category::trains, 100);
     CHECK(s.cash == 2'000'000'100);
-    s.cash = kI32Max - 5;
+    s.cash = kCashMax64 - 5;
     economy::book_income(s, Category::trains, 100);
-    CHECK(s.cash == kI32Max);
+    CHECK(s.cash == kCashMax64);
     economy::book_expense(s, Category::trains, -100);  // a negative expense credits, still clamped
-    CHECK(s.cash == kI32Max);
+    CHECK(s.cash == kCashMax64);
 
     // A mod's rule patch of economy.cash.max now acts on the bookings.
     RuleOptions mod;
@@ -263,10 +263,10 @@ TEST_CASE("tweak.higher_cash_cap and economy.cash.max: the clamp of the cash boo
 
     // Simulation keeps the limits in step with its rules, also after the state was replaced.
     Simulation sim{GameState{}, null_world(), Rng{}, r};
-    CHECK(sim.state().limits.cash_max == kI32Max);
+    CHECK(sim.state().limits.cash_max == kCashMax64);
     sim.state() = GameState{};
     (void)sim.tick();
-    CHECK(sim.state().limits.cash_max == kI32Max);
+    CHECK(sim.state().limits.cash_max == kCashMax64);
 }
 
 TEST_CASE("Endlosspiel preset: all four game-end switches", "[sim][rules][endless]") {

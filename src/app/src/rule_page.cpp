@@ -87,7 +87,6 @@ constexpr std::array kLabels{
     Label{"tweak.real_time_rng", "Echtzeit-Zufall", "Real-time random"},
     Label{"tweak.full_share_volume", "Volle Aktienmengen", "Full share volumes"},
     Label{"tweak.unlimited_catalogue", "Unbegrenzter Katalog", "Unlimited catalogue"},
-    Label{"tweak.higher_cash_cap", "Kasse bis 21 Mrd. DM", "Cash up to 21 bn DM"},
     Label{"tweak.cash_64bit", "Kasse bis 9999 Bio. DM", "Cash up to 9,999 TN DM"},
     Label{kPresetEndless, "Endlosspiel", "Endless game"},
     Label{"tweak.no_win", "Kein Sieg durch Kasse", "No win by cash"},
@@ -121,10 +120,10 @@ struct TweakGroup {
 
 // Only the page's grouping and order (#179): the rule keys, saves, the rule hash and replays do not depend on it.
 constexpr std::array kTweakGroups{
-    TweakGroup{"Wirtschaft",
-               "Economy",
-               {"tweak.bank_always_open", "tweak.higher_cash_cap", "tweak.cash_64bit", "tweak.full_share_volume",
-                "tweak.land_content_surcharge"}},
+    TweakGroup{
+        "Wirtschaft",
+        "Economy",
+        {"tweak.bank_always_open", "tweak.cash_64bit", "tweak.full_share_volume", "tweak.land_content_surcharge"}},
     // The construction tweaks in two groups of at most seven (owner decision 2026-12-07): lines and buildings.
     TweakGroup{"Strecken",
                "Routes",
@@ -530,14 +529,6 @@ constexpr std::array kDetails{
            "nearly all are used, the game refuses further building.\n"
            "TWEAK: There is no limit. Maps and saves with more than 511 kinds are remake-only: the original shows "
            "the fields empty."},
-    Detail{"tweak.higher_cash_cap",
-           "ORIGINAL: Die Kasse hält höchstens 20 Mrd. DM, mehr verfällt.\n"
-           "ÄNDERUNG: Die Grenze liegt bei 21.474.836.470 DM, dem größten Wert, den der Spielstand speichert. "
-           "Geldbeträge laufen nie über, sie bleiben an der Grenze stehen.",
-           "ORIGINAL: The cash holds at most 20 bn DM; anything above is lost. Without the win by cash this limit "
-           "can be reached.\n"
-           "TWEAK: The limit is 21,474,836,470 DM, the largest value the save can hold, still 14 digits with commas. "
-           "Money never wraps around then; it stops at the limit."},
     Detail{"tweak.cash_64bit",
            "ORIGINAL: Die Kasse hält höchstens 20 Mrd. DM, mehr verfällt.\n"
            "ÄNDERUNG: Die Kasse reicht bis 9.999.999.999.999.990 DM. Der Spielstand behält den vollen Betrag; das "

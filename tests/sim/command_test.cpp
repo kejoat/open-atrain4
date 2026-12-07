@@ -623,10 +623,10 @@ TEST_CASE("set_rule: refusals and what a change reaches", "[sim][cmd][rules]") {
     }
     CHECK(f.rules == RuleOptions{.modern_construction = true});  // nothing changed
     // A change acts at once: the simulation's options, the network's copy, the money limits.
-    REQUIRE(apply(make_set_rule("tweak.higher_cash_cap", 1), t).ok());
-    CHECK(f.rules.tweak.higher_cash_cap);
-    CHECK(f.net.rules.tweak.higher_cash_cap);
-    CHECK(f.state.limits.cash_max == std::numeric_limits<std::int32_t>::max());
+    REQUIRE(apply(make_set_rule("tweak.cash_64bit", 1), t).ok());
+    CHECK(f.rules.tweak.cash_64bit);
+    CHECK(f.net.rules.tweak.cash_64bit);
+    CHECK(f.state.limits.cash_max == kCashMax64);
     CHECK(f.state.limits.saturate_all);
     REQUIRE(apply(make_set_rule("tweak.higher_loan_limit.percent", 250), t).ok());
     CHECK(f.rules.tweak.loan_limit_percent == 250);
@@ -645,7 +645,6 @@ TEST_CASE("set_rule: locks that depend on the game's state", "[sim][cmd][rules]"
     const auto lock_of = [&](std::string_view id, std::int32_t v) { return rule_lock(make_set_rule(id, v), t); };
     // Money: switching a cap off is refused while the money is above the lower cap; on is always fine.
     REQUIRE(apply(make_set_rule("tweak.cash_64bit", 1), t).ok());
-    REQUIRE(apply(make_set_rule("tweak.higher_cash_cap", 1), t).ok());
     f.state.cash = 3'000'000'000;  // beyond the i32 range: only 64-bit money holds it
     CHECK(lock_of("tweak.cash_64bit", 0) == RuleLock::money_over_cap);
     const Result off = apply(make_set_rule("tweak.cash_64bit", 0), t);
@@ -656,13 +655,12 @@ TEST_CASE("set_rule: locks that depend on the game's state", "[sim][cmd][rules]"
     f.state.aktiva[3] = 5'000'000'000;  // a wide balance-sheet value alone locks it too
     CHECK(lock_of("tweak.cash_64bit", 0) == RuleLock::money_over_cap);
     f.state.aktiva[3] = 0;
-    f.state.cash = 2'100'000'000;  // fits the i32 field and the higher cap, not economy.cash.max
+    f.state.cash = 2'100'000'000;  // fits the i32 field, not the original cap (economy.cash.max)
+    CHECK(lock_of("tweak.cash_64bit", 0) == RuleLock::money_over_cap);
+    f.state.cash = 1'000;                                                // fits the original cap
+    CHECK(lock_of("fix.economy.saturating_cash", 1) == RuleLock::none);  // other rules leave the cap alone
     CHECK(lock_of("tweak.cash_64bit", 0) == RuleLock::none);
     REQUIRE(apply(make_set_rule("tweak.cash_64bit", 0), t).ok());
-    CHECK(lock_of("tweak.higher_cash_cap", 0) == RuleLock::money_over_cap);
-    CHECK(lock_of("fix.economy.saturating_cash", 1) == RuleLock::none);  // other rules leave the cap alone
-    f.state.cash = 1'000;
-    CHECK(lock_of("tweak.higher_cash_cap", 0) == RuleLock::none);
     // Super Project cost: not while a project is picked but not accepted.
     f.state.super_projects[1].state = 0;
     f.state.super_projects[1].level = 3;

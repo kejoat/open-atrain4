@@ -2613,7 +2613,7 @@ TEST_CASE("rule pages in a running game: a click on a heading pins its descripti
         a.frame(0);
     };
     const std::map<std::string_view, std::string_view> other{
-        {"tweak.bank_always_open", "tweak.higher_cash_cap"},
+        {"tweak.bank_always_open", "tweak.no_tax"},
         {"tweak.start_capital", "tweak.monthly_payment"},
         {"fix.economy.leap_day_loans", "fix.economy.keep_tax_on_load"}};
     for (const auto& [page, id] :

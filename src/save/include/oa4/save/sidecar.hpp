@@ -108,6 +108,10 @@ struct ModComparison {
 // and "no_tax" of release 0.x are read as tweak.bank_always_open / tweak.no_tax.
 [[nodiscard]] sim::RuleOptions options_from_json(const Json& json, std::vector<std::string>* problems = nullptr);
 
+// True when an "options" object has the retired switch tweak.higher_cash_cap (issue #213) on. options_from_json
+// ignores that key; the loader turns on tweak.cash_64bit instead when the saved money exceeds the original cap.
+[[nodiscard]] bool options_had_retired_cash_cap(const Json& json);
+
 // 64-bit money (tweak.cash_64bit, issue #152, saves.md 14): the values that hold cash (cash, min_cash, cash_hist,
 // aktiva, capital, profit) may leave the i32 range of their AV.DAT fields. AV.DAT keeps them clamped to the i32 range
 // (0x7FFFFFFF at most), the sidecar's top-level object "money64" in full. SaveSet writes and applies it.

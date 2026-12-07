@@ -107,10 +107,8 @@ struct TweakOptions {
     bool no_bankruptcy = false;  // cash <= 0 no longer loses: cash may stay negative (down to economy.cash.min)
     bool no_takeover = false;    // an outside majority of A-IV shares raises a warning, not news 0x17 and game over
     bool no_year_limit = false;  // the year stays 999 instead of rolling over to 1 (which ends the game)
-    // Cash cap 2,147,483,647 units (21.47 bn DM, the i32 maximum, still 14 cells) instead of economy.cash.max (#57).
-    bool higher_cash_cap = false;
     // 64-bit cash up to kCashMax64 units (#152): the full value in the save sidecar, AV.DAT clamped to 0x7FFFFFFF;
-    // money fields abbreviate what no longer fits (12,345 MRD). Overrides higher_cash_cap.
+    // money fields abbreviate what no longer fits (12,345 MRD).
     bool cash_64bit = false;
     // Modern only (#133, transport.md 4.5a): track laid to the map edge may be opened as a map-edge portal (piece
     // 0x08) for a one-time fee of portal_base_fee + city size class x portal_class_fee units; the track tool's remove
@@ -168,11 +166,10 @@ struct RuleOptions {
 
     // True when every switch is off (parameters of tweaks that are off do not count).
     [[nodiscard]] bool vanilla() const noexcept;
-    // True when a tweak lets money reach the i32 limits (a game-end switch, higher_cash_cap or cash_64bit): then every
+    // True when a tweak lets money reach the i32 limits (a game-end switch or cash_64bit): then every
     // plain i32 money add of the original saturates instead of wrapping (economy::apply_rule_limits).
     [[nodiscard]] bool saturating_money() const noexcept;
-    // Upper clamp of the saturating cash bookings: economy.cash.max, the i32 maximum with tweak.higher_cash_cap,
-    // kCashMax64 with tweak.cash_64bit.
+    // Upper clamp of the saturating cash bookings: economy.cash.max, kCashMax64 with tweak.cash_64bit.
     [[nodiscard]] std::int64_t cash_max() const noexcept;
     bool operator==(const RuleOptions& other) const {
         return fix == other.fix && tweak == other.tweak && params == other.params;
@@ -211,7 +208,7 @@ enum class MidGame : std::uint8_t {
     price_base,       // the share prices move around the base prices it picks (fix.market.stock_base_prices)
     unless_extended,  // tweak.unlimited_catalogue: on at any time, off only while the catalogue fits DB.DAT
     unless_planned,   // fix.construction.super_project_cost: not while a Super Project is picked but not accepted
-    unless_over_cap,  // tweak.cash_64bit, tweak.higher_cash_cap: off only while the money fits the lower cap
+    unless_over_cap,  // tweak.cash_64bit: off only while the money fits the lower cap
     unless_free_placed,  // tweak.free_building_placement: off only while no freely placed building stands (#195)
 };
 [[nodiscard]] MidGame option_mid_game(std::string_view id) noexcept;

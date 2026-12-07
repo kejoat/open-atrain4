@@ -10,6 +10,7 @@
 
 namespace oa4::save {
 namespace {
+constexpr std::string_view kRetiredCashCap = "tweak.higher_cash_cap";
 constexpr std::int64_t kNotInt = std::numeric_limits<std::int64_t>::min();
 
 // set_rule names its option by id in JSON (readable journals); the command itself carries sim::option_key(id).
@@ -81,6 +82,13 @@ std::vector<sim::cmd::Issued> commands_from_json(const Json& json) {
         last_tick = issued.tick;
         sim::cmd::CommandRecord r;
         r.name = name->as_string();
+        if (const Json* option = e.find("option"); is_rule_option(r.name, "option") && option != nullptr &&
+                                                   option->kind() == Json::Kind::string &&
+                                                   option->as_string() == kRetiredCashCap) {
+            // Retired switch (issue #213): an old journal still replays, without this command.
+            OA4_LOG_WARN("save", "command {}: set_rule of the retired option '{}' is ignored", i, kRetiredCashCap);
+            continue;
+        }
         for (std::size_t k = 0; k < e.keys().size(); ++k) {
             const std::string& key = e.keys()[k];
             const Json& v = e.items()[k];

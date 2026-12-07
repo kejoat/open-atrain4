@@ -158,7 +158,7 @@ enum class Outcome : std::uint8_t { running, won, lost, invalid_state };
 // tick and command, so the bookings that take no RuleOptions follow the rules too. The defaults are the original's.
 struct MoneyLimits {
     std::int64_t cash_min = kCashMin;  // clamp of the saturating bookings (economy.cash.min)
-    // economy.cash.max, the i32 maximum with tweak.higher_cash_cap (#57), kCashMax64 with tweak.cash_64bit (#152)
+    // economy.cash.max, kCashMax64 with tweak.cash_64bit (#152)
     std::int64_t cash_max = kCashMax;
     // The original's plain i32 money adds (purchases, sales, news cash, the balance sheet sums) saturate instead of
     // wrapping: endless play and the higher cap (RuleOptions::saturating_money, #58).
