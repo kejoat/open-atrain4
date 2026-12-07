@@ -161,6 +161,8 @@ enum class Text : std::uint8_t {
     display_format,  // Optionen (#180): FORMAT drop-down (canvas shape)
     resolution,      // Optionen (#180): AUFLÖSUNG drop-down (window size / display mode)
     keep_display,    // Optionen (#180): the confirmation after a graphics change, %1 = seconds left
+    train_outside,   // Modern (#192): note in the train schedule while the train waits outside the map
+    bus_outside,     // ... the same in the bus schedule
     count_,
 };
 

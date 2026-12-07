@@ -224,6 +224,13 @@ private:
         if (!v.on_map()) {
             return;
         }
+        // Modern (#192): a vehicle waiting outside the map has no place on it to show; the original jumps to the
+        // portal at the map edge (verified headless), Classic keeps that.
+        if (ctx.modern_ui() && (v.flags & net::kFlagOutside) != 0) {
+            OA4_LOG_DEBUG("app", "vehicle panel {}: slot {} waits outside the map, the view stays", w,
+                          c.slot_of(c.shown()));
+            return;
+        }
         const net::Car& head = v.cars[0];
         ctx.follow_vehicle_in(w, head.x, head.y, static_cast<int>(head.level & 0x0FU));
     }

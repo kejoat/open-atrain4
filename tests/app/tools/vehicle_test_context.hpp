@@ -137,6 +137,8 @@ public:
     void paint_map(render::Rect /*clip*/) override {}
     [[nodiscard]] const app::VehicleTexts& vehicle_texts() const override { return texts; }
     const sim::transport::Network* network() override { return &world.net; }
+    [[nodiscard]] bool modern_ui() override { return modern; }
+    bool modern = false;  // a Modern run (#192)
 
     cmd::Target target() {
         return {

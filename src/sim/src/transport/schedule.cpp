@@ -624,7 +624,11 @@ private:
         const std::uint8_t y0 = at_[kAtY];
         const std::uint8_t l0 = at_[kAtLevel];
         const std::uint8_t d0 = at_[kAtDir];
-        if (at_[kAtCountdown] == 0) {
+        // Modern run (#192): a train waiting outside the map behind a portal stands at no station, so it is stepped
+        // like a moving one (the step counts its wait down) and its list starts at the first stop after its return.
+        // The original refuses it with error 3 below; its window never offers such a train (ui.md 16.4).
+        const bool outside = net_.rules.modern_construction && (at_[kAtFlags] & kFlagOutside) != 0;
+        if (at_[kAtCountdown] == 0 || outside) {
             bool moved = false;
             for (;;) {
                 do {

@@ -266,6 +266,8 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `display_format` | ASPECT RATIO | caption |
 | `resolution` | RESOLUTION | caption |
 | `keep_display` | KEEP? (%1) | caption |
+| `train_outside` | TRAIN OUTSIDE THE MAP | caption |
+| `bus_outside` | BUS OUTSIDE THE MAP | caption |
 
 </details>
 

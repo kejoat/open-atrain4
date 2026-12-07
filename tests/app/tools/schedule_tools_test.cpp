@@ -7,6 +7,9 @@
 
 #include "../../../src/app/src/tools/vehicle_ui.hpp"
 #include "oa4/sim/transport/commerce.hpp"
+#include "oa4/sim/transport/construction.hpp"
+#include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/portal.hpp"
 #include "oa4/sim/transport/schedule.hpp"
 #include "vehicle_test_context.hpp"
 
@@ -50,6 +53,70 @@ void setup_line(sim::test::BuildWorld& w) {
     v.cars[0] = {.x = static_cast<std::uint8_t>(head.x), .y = static_cast<std::uint8_t>(head.y), .level = 3};
     v.dirs.fill(5);
     v.state = 2;
+}
+
+// #192: a rail line from (40, 12) to the top edge (direction 7) with a player portal on its edge cell (Modern rules)
+// and station 0 on the sixth cell; train slot 0 (one car) drives out through the station into the portal and waits
+// outside the map.
+constexpr tr::Cell kPortalLineStart{.x = 40, .y = 12};
+tr::Cell portal_station(const sim::test::BuildWorld& w) {
+    return w.step(kPortalLineStart, 7, 6);
+}
+void setup_outside(sim::test::BuildWorld& w) {
+    w.state.cash = 100'000'000;
+    w.net.rules.modern_construction = true;
+    w.net.rules.tweak.player_portals = true;
+    const tr::DragResult r = tr::track_drag(w.net, w.state,
+                                            {.tool = tr::TrackTool::rail,
+                                             .x = kPortalLineStart.x,
+                                             .ys = kPortalLineStart.y - 6,
+                                             .view_level = 3,
+                                             .dir = 7,
+                                             .steps = 12},
+                                            false, true);
+    REQUIRE(r.ok());
+    const tr::Cell edge = w.step(kPortalLineStart, 7, 12);
+    REQUIRE(edge.y == 0);
+    REQUIRE(tr::portal_build(w.net, w.state, edge.x, edge.y, 3, false, false).ok());
+    const tr::Cell platform = portal_station(w);
+    const tr::Cell anchor = w.step(platform, 3);  // the platform is the anchor's neighbour in orientation 7
+    w.net.stations.set_byte(0, tr::kStopX, static_cast<std::uint8_t>(anchor.x));
+    w.net.stations.set_byte(0, tr::kStopY, static_cast<std::uint8_t>(anchor.y));
+    w.net.stations.set_byte(0, tr::kStopLevel, 3);
+    w.net.stations.set_byte(0, tr::kStopKind, 7);
+    w.net.stations.set_byte(0, tr::kStationTrack, 0x01);
+    for (std::size_t k = tr::kStopNibbles; k < tr::kStopNibbles + 16; ++k) {
+        w.net.stations.set_byte(0, k, 0xEE);
+    }
+    name_station(w, 0, "PORTAL");
+    REQUIRE(tr::buy_train(w.net, w.state, 0, 18, 2).ok());
+    tr::Vehicle& v = w.net.vehicles[0];
+    const tr::Cell head = w.step(platform, 7, 2);  // past the station, heading for the portal
+    v.flags = tr::kFlagOnMap;
+    v.cars_n = 1;
+    v.cars[0] = {.x = static_cast<std::uint8_t>(head.x), .y = static_cast<std::uint8_t>(head.y), .level = 3};
+    v.dirs.fill(7);
+    v.state = 2;
+    for (int i = 0; i < 40 && w.net.counters.portal_arrivals == 0; ++i) {
+        tr::vehicle_step(w.net, w.state, 0);
+    }
+    REQUIRE(w.net.counters.portal_arrivals == 1);
+    REQUIRE((v.flags & tr::kFlagOutside) != 0);
+    REQUIRE(v.cars[0].y == 0);  // on the portal cell: outside the original's test x, y 1..124
+}
+
+// Runs train 0 back in until its head is two cells past the station inland; returns the station stops on the way.
+std::uint64_t arrivals_on_return(sim::test::BuildWorld& w) {
+    const std::uint64_t before = w.net.counters.arrivals;
+    const tr::Cell past = w.step(portal_station(w), 3, 2);
+    tr::Vehicle& v = w.net.vehicles[0];
+    for (int i = 0; i < 2000 && !(v.cars[0].x == past.x && v.cars[0].y == past.y); ++i) {
+        tr::vehicle_step(w.net, w.state, 0);
+    }
+    REQUIRE((v.flags & tr::kFlagOutside) == 0);
+    REQUIRE(v.cars[0].x == past.x);
+    REQUIRE(v.cars[0].y == past.y);
+    return w.net.counters.arrivals - before;
 }
 
 render::Point button(int x, int y, int w = 10, int h = 6) {
@@ -326,4 +393,69 @@ TEST_CASE("schedule window: every opening shows the first placed vehicle", "[app
     ctx.world.net.vehicles[0].cars[0].x = 0;
     CHECK_FALSE(ctx.open("tool_train_schedule"));
     CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("schedule window: Classic opens nothing for a train waiting outside the map (#192)", "[app][tools][g3]") {
+    // The original (verified headless DOSBox, COMO): a train behind a portal is skipped when the window opens and a
+    // grid click on it does nothing; no message.
+    G3Context ctx;
+    setup_outside(ctx.world);
+    app::tools::schedule_selection() = {};
+    const std::vector<std::uint8_t> before(ctx.fb.pixels().begin(), ctx.fb.pixels().end());
+    CHECK_FALSE(ctx.open("tool_train_schedule"));
+    CHECK(ctx.manager.empty());
+    CHECK(ctx.messages.empty());
+    CHECK(std::vector<std::uint8_t>(ctx.fb.pixels().begin(), ctx.fb.pixels().end()) == before);
+    // The original's route trace (3a59:0528) refuses a stopped vehicle at no station with error 3; the Modern trace
+    // steps it out of its wait instead.
+    ctx.world.net.rules.modern_construction = false;
+    const tr::StopList classic = tr::stop_list(ctx.world.net, 0, ctx.world.state.hour, ctx.world.state.sub_tick);
+    CHECK(classic.result == -2);
+    CHECK(classic.error == 3);
+    ctx.world.net.rules.modern_construction = true;
+    const tr::StopList modern = tr::stop_list(ctx.world.net, 0, ctx.world.state.hour, ctx.world.state.sub_tick);
+    CHECK(modern.result >= 0);
+    CHECK(modern.rows[0].station == 0);
+}
+
+TEST_CASE("schedule window: Modern edits the schedule of a train outside the map; it applies on its return (#192)",
+          "[app][tools][g3]") {
+    G3Context ctx;
+    ctx.modern = true;
+    setup_outside(ctx.world);
+    const tr::StopList trace = tr::stop_list(ctx.world.net, 0, ctx.world.state.hour, ctx.world.state.sub_tick);
+    REQUIRE(trace.rows[0].station == 0);  // the first stop after the return (Modern trace, transport.md 4.10)
+    open_schedule(ctx);
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule"});
+    CHECK(app::tools::schedule_selection().slot == 0);
+    CHECK(ctx.at(16 + 8 + 1, 16 + 54 + 1) == kGreen);  // train 1 chosen
+    // The note: a white bar with a grey outline, 24 letters + 8 wide, centred at the top of the network map (328, 235).
+    const std::int32_t x = 328 + (255 - (8 * 24 + 8)) / 2;
+    CHECK(ctx.at(x, 237) == kGrey);
+    CHECK(ctx.at(x + 1, 238) == kWhite);
+    CHECK(ctx.at(x + 8 * 24 + 8 - 1, 237 + 19) == kGrey);
+    CHECK(ctx.at(x - 1, 238) != kWhite);
+    // Row 0 (station 0) becomes DURCH: an ordinary schedule_stop, accepted.
+    ctx.click(kPass);
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(cmd::to_string(ctx.issued[0]) == cmd::to_string(cmd::ScheduleStop{.slot = 0, .edit = 0, .row = 0}));
+    CHECK(ctx.messages.empty());
+    CHECK((ctx.world.net.stations.byte(0, tr::kStopNibbles) & 0x0F) == 15);
+    CHECK(same_state_as_commands(ctx, ctx.issued, setup_outside));
+    ctx.click({300, 400}, ui::Button::right);
+    REQUIRE(ctx.manager.empty());
+    // Back on the map the train passes the station; without the edit it stops there.
+    CHECK(arrivals_on_return(ctx.world) == 0);
+    sim::test::BuildWorld other;
+    setup_outside(other);
+    CHECK(arrivals_on_return(other) == 1);
+}
+
+TEST_CASE("schedule window: Modern shows no note for a train on the map (#192)", "[app][tools][g3]") {
+    G3Context ctx;
+    ctx.modern = true;
+    setup_line(ctx.world);
+    open_schedule(ctx);
+    const std::int32_t x = 328 + (255 - (8 * 24 + 8)) / 2;
+    CHECK(ctx.at(x + 1, 238) != kWhite);
 }

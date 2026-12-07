@@ -17,6 +17,7 @@
 #include "../windows/factories.hpp"
 #include "../windows/month_chart.hpp"
 #include "oa4/app/session.hpp"
+#include "oa4/app/texts.hpp"
 #include "oa4/app/windows/text_input.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/satellite.hpp"
@@ -89,6 +90,10 @@ constexpr render::Point kNetworkMapAt{328, 235};
 constexpr std::int32_t kCrossRight = 582;   // horizontal line x 328..582
 constexpr std::int32_t kCrossBottom = 355;  // vertical line y 235..355
 constexpr std::uint8_t kCrossColour = 0xB7;
+// The Modern note "outside the map" (#192): a bar 20 high at the top of the 255-pixel network map.
+constexpr std::int32_t kNoteMapWidth = 255;
+constexpr std::int32_t kNotePad = 4;
+constexpr std::int32_t kNoteHeight = 20;
 // The camera of the station picture: top-left cell (x - 13, y - level - 25) of the station's anchor.
 constexpr int kCameraDx = 13;
 constexpr int kCameraDy = 25;
@@ -103,6 +108,18 @@ constexpr int kCameraDy = 25;
 // The test of 2965:01e0 and 36bd:082a: a bought vehicle whose head car stands at x and y 1..124.
 [[nodiscard]] bool placed(const net::Vehicle& v) noexcept {
     return v.model != 0 && v.cars[0].x > 0 && v.cars[0].x < 0x7D && v.cars[0].y > 0 && v.cars[0].y < 0x7D;
+}
+
+// Waiting outside the map behind a map-edge portal (transport.md 4.5): its cars stand on the portal cell.
+[[nodiscard]] bool outside_map(const net::Vehicle& v) noexcept {
+    return v.model != 0 && v.on_map() && (v.flags & net::kFlagOutside) != 0;
+}
+
+// Modern (#192): every bought vehicle on the map has a schedule, also one at or behind a portal in the edge band,
+// which the original's test above refuses (verified headless: no message, the grid click does nothing). Nothing in
+// the window uses the vehicle's position (the pictures show the stops' stations).
+[[nodiscard]] bool selectable(const net::Vehicle& v, bool modern) noexcept {
+    return modern ? v.model != 0 && v.on_map() : placed(v);
 }
 
 [[nodiscard]] std::pair<int, int> game_time(WindowContext& ctx) {
@@ -157,6 +174,7 @@ public:
     Step open(WindowContext& ctx) override {
         OA4_LOG_SCOPE("ScheduleWindow::open", "window={}", fmt_id_);
         const net::Network* n = ctx.network();
+        modern_ = ctx.modern_ui();
         if (n == nullptr || !pick_vehicle(*n)) {
             // Capture notes (INDEX tools): the bus schedule opens nothing without buses.
             OA4_LOG_INFO("app", "schedule window {}: no {} bought, nothing opens", fmt_id_, bus_ ? "bus" : "train");
@@ -202,7 +220,7 @@ public:
         }
         ScheduleSelection& sel = schedule_selection();
         if (const std::optional<int> s = grid_.slot_of(code)) {
-            if (!placed(n->vehicles[static_cast<std::size_t>(*s)])) {
+            if (!selectable(n->vehicles[static_cast<std::size_t>(*s)], modern_)) {
                 return Step::keep;  // 36bd:082a: only a bought vehicle on the map has a schedule
             }
             slot() = *s;
@@ -320,11 +338,12 @@ private:
     }
 
     // ui_get_event 2965:01e0 on event 0x104 / 0x109: every opening shows the first vehicle of the class that is
-    // bought and placed (head car at x and y 1..124), not the one chosen before or in the right panel. False when
-    // there is none: the event is dropped and nothing opens. The scroll top and the selected row stay.
+    // bought and placed (head car at x and y 1..124; Modern: any on the map, #192), not the one chosen before or in
+    // the right panel. False when there is none: the event is dropped and nothing opens. The scroll top and the
+    // selected row stay.
     bool pick_vehicle(const net::Network& n) {
         for (int i = 0; i < grid_.slots(); ++i) {
-            if (placed(n.vehicles[static_cast<std::size_t>(grid_.first_slot() + i)])) {
+            if (selectable(n.vehicles[static_cast<std::size_t>(grid_.first_slot() + i)], modern_)) {
                 slot() = grid_.first_slot() + i;
                 return true;
             }
@@ -598,7 +617,28 @@ private:
                 OA4_LOG_WARN("app", "schedule: network map not drawn ({})", e.what());
             }
         }
+        draw_outside_note(ctx);
         desk.hover().resume(desk.canvas(), hovered);
+    }
+
+    // Modern (#192): while the vehicle waits outside the map, a white bar at the top of the network map says so
+    // ("ZUG AUSSERHALB DER KARTE"), centred, cut to the map's width (a mod's longer text).
+    void draw_outside_note(WindowContext& ctx) const {
+        const net::Vehicle* v = vehicle(ctx, slot());
+        const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
+        if (!modern_ || v == nullptr || !outside_map(*v) || f16 == nullptr) {
+            return;
+        }
+        std::string note = text(bus_ ? Text::bus_outside : Text::train_outside, ctx.language());
+        constexpr auto kMaxChars = static_cast<std::size_t>((kNoteMapWidth - 2 * kNotePad) / 8);  // ASC16L advance 8
+        note.resize(std::min(note.size(), kMaxChars));
+        const auto w = static_cast<std::int32_t>(8 * note.size()) + 2 * kNotePad;
+        const std::int32_t x = kNetworkMapAt.x + dx_ + (kNoteMapWidth - w) / 2;
+        const std::int32_t y = kNetworkMapAt.y + 2;
+        ui::Canvas& canvas = ctx.desktop().canvas();
+        canvas.box(x, y, x + w - 1, y + kNoteHeight - 1, vcolour::white);
+        canvas.outline(x, y, x + w - 1, y + kNoteHeight - 1, vcolour::cell);
+        ui::draw_text16(canvas, *f16, note, x + kNotePad, y + 3, ui::colour::black);
     }
 
     bool bus_;
@@ -608,6 +648,7 @@ private:
     std::int32_t dx_ = 0;               // its shift against kToolWindowAt (#143)
     net::StopList list_{};
     std::optional<std::string> pending_name_;
+    bool modern_ = false;  // a Modern run (#192): vehicles outside the map have a schedule too
 };
 
 // Both choosers open at (232, 74) (36bd:0004 / 36bd:36a2; verified: headless DOSBox captures 2026-12-06).

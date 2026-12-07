@@ -1338,6 +1338,14 @@ passenger train at any map edge. The new passengers pay at the next station by t
 full round of the hourly block update and at load ([`city-and-market.md`](city-and-market.md) 1.9) *(code)*. A
 bigger city sends more passengers through the portals and shortens the wait (0: 255 turns, 4: 152 turns).
 
+**While a train waits outside** its record keeps flag bit 0 (on the map) and all its cars stand on the portal cell.
+The original's ZUG-FAHRPLAN takes only trains whose head is at x and y 1…124, so it skips such a train without a
+message; the right panel's number click moves the view to the portal ([`ui.md`](ui.md) 16.4, 10; *verified: headless
+DOSBox 2026-12-07, COMO*). Its route trace would fail anyway (error 3: stopped at no station, 4.10). **Modern
+(#192)** opens the schedule of a train outside the map as usual, with the note ZUG AUSSERHALB DER KARTE; the trace
+steps it out of its wait (4.10), and the edits are the stations' schedule bits, so the train follows them from its
+first stop after the return. The number click leaves the view alone for it. Classic: as the original.
+
 ### 4.5a Remake: player-built portals (issue #133, Modern only) *(remake; owner request 2026-12-07, numbers decided by Claude)*
 
 The original has no tool for portals: only the shipped maps (and the Super Projects, super-projects.md) put piece
@@ -1599,7 +1607,10 @@ copies the AT record, runs on the record itself and restores it, so the vehicle 
 below. Time base `6a1a:A22E` = hour·6 + sub-tick / 52; the trace's own counter `5c31:D77C` counts its turns.
 
 1. `3a59:0528`: if the vehicle is stopped (countdown ≠ 0) its stop is the station of the stop test (trains: reversed
-   once if the first test fails, error 3 when neither direction stands at a station). Otherwise it is stepped with
+   once if the first test fails, error 3 when neither direction stands at a station; so a train waiting outside the
+   map behind a portal gives error 3. **Modern run (#192, `RuleOptions::modern_construction`)**: such a train (flag
+   bit 3) is stepped like a moving one instead, the step counting its wait down, so its list starts at its first stop
+   after the return). Otherwise it is stepped with
    `3a59:1188` until the stop test hits a station (TURN bit set: reversed) – more than 5,000 steps: error 1; back at
    the start position and direction after having moved: −1 (no stop, empty list). Junction pieces met on the way are
    recorded (below).

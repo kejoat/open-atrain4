@@ -179,6 +179,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"FORMAT", "ASPECT RATIO"},
     {"AUFLÖSUNG", "RESOLUTION"},
     {"BEHALTEN? (%1)", "KEEP? (%1)"},
+    {"ZUG AUSSERHALB DER KARTE", "TRAIN OUTSIDE THE MAP"},
+    {"BUS AUSSERHALB DER KARTE", "BUS OUTSIDE THE MAP"},
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -322,6 +324,8 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "display_format",
     "resolution",
     "keep_display",
+    "train_outside",
+    "bus_outside",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.

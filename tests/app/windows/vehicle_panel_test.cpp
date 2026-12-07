@@ -104,9 +104,11 @@ public:
     [[nodiscard]] std::optional<PanelPlace> split_panel(int window) const override {
         return window == 1 ? dual : (window == 2 ? third : std::nullopt);
     }
+    [[nodiscard]] bool modern_ui() override { return modern; }
 
     std::optional<PanelPlace> dual;             // window 1's panel in the dual view
     std::optional<PanelPlace> third;            // window 2's panel with three views (#187)
+    bool modern = false;                        // a Modern run (#192)
     std::vector<std::array<int, 3>> follows_1;  // follow_vehicle_in(1, ...) calls
     std::vector<std::array<int, 3>> follows_2;  // follow_vehicle_in(2, ...) calls
 
@@ -385,6 +387,27 @@ TEST_CASE("vehicle panel: picking a vehicle on the map moves the view to its hea
     CHECK(c.follows[0] == std::array<int, 3>{70, 50, 3});
     REQUIRE(p.event(0xDD));  // the TRAIN / BUS choice alone moves nothing
     CHECK(c.follows.size() == 1);
+}
+
+TEST_CASE("vehicle panel: a train waiting outside the map is followed only in Classic (#192)",
+          "[app][windows][vehicle-panel]") {
+    Panel p;
+    PanelContext& c = p.ctx;
+    net::Vehicle& v = c.vehicles().vehicles[0];
+    v.flags = static_cast<std::uint8_t>(net::kFlagOnMap | net::kFlagOutside);
+    v.cars[0] = {.x = 126, .y = 54, .level = 4};  // on the portal cell in the edge band
+    // Classic: the original jumps to the portal (verified headless DOSBox, COMO).
+    REQUIRE(p.event(train_event(1)));
+    REQUIRE(c.follows.size() == 1);
+    CHECK(c.follows[0] == std::array<int, 3>{126, 54, 4});
+    // Modern: the view stays; the number is still chosen and its info shown.
+    c.modern = true;
+    REQUIRE(p.event(train_event(1)));
+    CHECK(c.follows.size() == 1);
+    // Back on the map, Modern follows again.
+    v.flags = net::kFlagOnMap;
+    REQUIRE(p.event(train_event(1)));
+    CHECK(c.follows.size() == 2);
 }
 
 TEST_CASE("vehicle panel: window 1's grid in the dual view, with its own codes and choice (3df6:034e(1))",

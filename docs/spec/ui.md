@@ -1413,6 +1413,10 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
   column x − (view columns · zoom) / 2 − 1 + ((32 − view x) / 32) · zoom (`DS:0x4B26 / 0x1B1C / 0x0ECA`) and row
   y − 2 · level − (view rows · zoom) / 2 (`DS:0x4B24 / 0x1B18`, window 0's even for window 1), i.e. one column left of
   the ZU STANDORT centring (13). The map is redrawn only when the view changed. Remake: `WindowContext::follow_vehicle`.
+  A train **waiting outside the map** (flag bit 3, transport.md 4.5) keeps bit 0, so the original jumps to its portal
+  cell at the map edge *(verified: headless DOSBox 2026-12-07, COMO, train 1 behind the east portal: view (90, 56) →
+  (111, 18), info ST: IN BEWG)*. **Modern (#192)** leaves the view where it is for such a vehicle (the number is
+  chosen and its info shown); Classic follows like the original.
 - Vehicle info `1822:2026(kind, x, y, slot, …)`: labels from `DS:0x0BD4` (TYP:, KM/H:, ST:, PASSAGIERE:, GÜTER:,
   KOST:, ERTRAG:) with row offsets `DS:0x3840`, x offsets `DS:0x3838`, widths `DS:0x3848`; values from the AT record
   (`5c31:0x8A00 + 0x40 · slot`, [`transport.md`](transport.md) 4.1): model name (table `DS:0x0A3C` by model), speed class
@@ -2036,7 +2040,20 @@ fresh-game ZUG-FAHRPLAN of the original, pixel for pixel but the cursor; behavio
   the slot `DS:0x109E` (trains) / `DS:0x10A6` (buses, + 30) is set to the **first** bought vehicle whose head car
   stands at x and y 1…124, every time; the right panel's choice plays no part. Without one the event is dropped
   and nothing opens. A grid click (`36bd:082a`) takes a slot only under the same test *(code; verified: the original
-  opens on TRAIN 01 in a fresh COMO game and on TRAIN 02 when train 1 has left the map)*.
+  opens on TRAIN 01 in a fresh COMO game and on TRAIN 02 when train 1 has left the map)*. A train **waiting outside
+  the map** behind a portal (transport.md 4.5) has its cars on the portal cell in the edge band (x or y 0 / 126 /
+  127), so it fails the test: the window skips it, a click on its number does nothing, **no message** *(verified:
+  headless DOSBox 2026-12-07, COMO, train 1 held behind the east portal at (126, 54): the window opened on TRAIN 02,
+  the click on 1 changed nothing, `DS:0x109E` stayed 1)*. A portal at x or y 1 passes the test (quirk, *code*;
+  kept in Classic).
+- **Modern (#192): trains outside the map.** The test becomes "bought and on the map" (record bit 0), so the window
+  opens on such a train and its number can be chosen; every button works as usual (the stop list is the Modern route
+  trace, which steps the train out of its wait from the portal, transport.md 4.10, and the edits are the station records' schedule bits, so they apply when the
+  train comes back). While it waits outside (flag bit 3), a note bar sits at the top of the network map: white
+  (0xBF) with a 0x0B outline, 20 high, 8 · letters + 8 wide, centred over the 255-pixel map, the text (remake texts
+  `train_outside` / `bus_outside`: ZUG AUSSERHALB DER KARTE / TRAIN OUTSIDE THE MAP, BUS …) in ASC16L black from
+  (+4, +3), cut to 30 letters. Nothing in the window uses the vehicle's position (the pictures show the stops'
+  stations), so no button needs disabling; the right panel's follow skips such a vehicle (10). Classic: unchanged.
 - Number grid `P` 0–3: title box columns × 20 − 1 by 20 (0x0B outline, 0xBF fill), title and dashes as in section 10.
 - **Vehicle part** (`36bd:11c8`): load box `1822:1df0(model, 33, 122)` = box (x, y + 2)–(x + 80, y + 17) in 0xBF and
   the class title of `DS:0x0BB8` (PASSAGIERE 1…30, S-BAHN 31…32, GÜTER 33…42, BUS 43…52, `----------` for an empty
