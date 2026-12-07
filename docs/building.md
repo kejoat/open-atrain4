@@ -738,7 +738,7 @@ An ordinary branch gets CI through a PR or a manual dispatch; integration batche
 | `format` | `clang-format --dry-run --Werror` over `src/` and `tests/` with a pinned **clang-format 21.1** (pip), same major as local development |
 | `windows` | `build.ps1` with `windows-debug` (full tier also `windows-asan`) |
 | `linux` | `build.sh` with `linux-gcc-debug` (full tier also `linux-clang-sanitize`) (Ubuntu 24.04, with the SDL3 window-system packages); the sanitizer build also builds the libFuzzer targets and runs their `fuzz-smoke.*` ctests |
-| `macos` | full tier only: `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005); Homebrew tools: `ninja pkg-config autoconf autoconf-archive automake libtool`, with libtool's `gnubin` folder in the PATH (libsodium's port runs `autoreconf`, which needs the plain `libtoolize`) |
+| `macos` | full tier only: `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005); Homebrew tools: `ninja pkg-config` |
 | `package` | full tier only, the reusable workflow `package.yml`: **Windows installer** (`windows-release`, Inno Setup, silent install/uninstall smoke test) and **Linux AppImage** (`linux-gcc-release`, `--version` and first-start smoke test), CI artifacts (7 days) |
 
 The package jobs run in the full tier (e.g. `gh workflow run ci.yml --ref <branch> -f full=true`); their artifacts

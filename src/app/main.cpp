@@ -864,9 +864,6 @@ private:
         return oa4::render::clamp_to_logical(where_, oa4::render::window_to_logical(where_, px));
     }
 
-    // Where the canvas (or the part shown alone) lies in the window.
-    [[nodiscard]] oa4::render::Rect shown_dest() const { return focus_view_ ? focus_.image.dest : where_.dest; }
-
     void handle(const oa4::platform::Event& event, oa4::platform::Window& window) {
         using namespace oa4::platform;
         if (std::holds_alternative<QuitEvent>(event)) {
