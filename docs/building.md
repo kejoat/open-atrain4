@@ -516,7 +516,7 @@ tool's command from map cells like the editor's tools do: `rail`, `road`, `tunne
 remove mode), `slope` (`"road"`, `"variant"` 1–4, `"at"`, `"level"`), `station` (`"bus"`, `"type"` 0–7, `"at"` = the
 tool's cursor cell, `"level"`), `stage` (EXPAND / REDUCE of the station at `"at"`, `"expand"`) and `place` (vehicle
 `"slot"` at `"at"`, `"level"` optional). With `--exe` the game's tables are used (needed for the construction tools
-to build what the game builds). A refused line prints the command and the reason and nothing is saved, unless
+to build what the game builds). `"tool"` lines follow the editor's tier rule (`--strictness game_rules`, the default; `format_only` as in the editor's settings): EXPAND and REDUCE of a small station (type 0 to 3) are refused, as in the GUI. A refused line prints the command and the reason and nothing is saved, unless
 `--keep-going`; the result is saved like *Save as* (an original map is never written, E8). `map export` then writes
 the `MAPnn` folder. CTests `cli.map-edit` and `cli.map-edit-refused` run it on the blank template.
 

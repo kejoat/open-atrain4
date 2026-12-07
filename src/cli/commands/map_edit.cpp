@@ -1,5 +1,6 @@
 // map edit <folder> | --blank [--profile N] [--name NAME] --script <file> --out <folder> [--exe <_.EXE>] [--force]
-//          [--keep-going]: runs an editor script on a document and saves it (Save as, E8). Builds test maps for the
+//          [--keep-going] [--strictness game_rules|format_only]: runs an editor script on a document and saves it (Save
+//          as, E8). Builds test maps for the
 // DOSBox acceptance (roadmap M9.13) and bug reports without the GUI; `map export` then writes the MAPnn folder.
 //
 // Script: one JSON object per line; empty lines and lines starting with '#' are skipped. Every line is one undo step.
@@ -10,6 +11,9 @@
 //   {"tool": "station", "bus": false, "type": 1, "at": [x, y], "level": 3}  cursor cell of the station tool
 //   {"tool": "stage", "at": [x, y], "level": 3, "expand": true}    EXPAND / REDUCE the station there
 //   {"tool": "place", "slot": 0, "at": [x, y], "level": 3}          vehicle placement; "level" optional (vehicle_level)
+// "tool" lines follow the editor's tier rule like the GUI tools (editor::tier_refusal): with the default strictness
+// "game_rules" EXPAND / REDUCE of a small station is refused; `--strictness format_only` allows REDUCE there (the same
+// as the editor's Settings). "cmd" lines are journal commands and are not checked here.
 // Exit code 0 = saved, 1 = a line was refused (nothing saved unless --keep-going) or saving failed, 2 = usage,
 // 3 = the source or the script cannot be read.
 #include <array>
@@ -163,7 +167,8 @@ void print_summary(const editor::Document& doc) {
 
 int run_map_edit(const Context& ctx) {
     std::string error;
-    constexpr std::array<std::string_view, 5> kValues{"--script", "--out", "--exe", "--profile", "--name"};
+    constexpr std::array<std::string_view, 6> kValues{"--script",  "--out",  "--exe",
+                                                      "--profile", "--name", "--strictness"};
     constexpr std::array<std::string_view, 3> kFlags{"--blank", "--force", "--keep-going"};
     const auto args = parse_args(ctx.args, kValues, kFlags, error);
     const bool blank = args && args->has("--blank");
@@ -185,6 +190,15 @@ int run_map_edit(const Context& ctx) {
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("cli", "map edit: cannot read the tables of {}: {}", *exe, e.what());
             return kExitSource;
+        }
+    }
+    editor::Strictness strictness = editor::Strictness::game_rules;
+    if (const auto s = args->value("--strictness")) {
+        if (*s == "format_only") {
+            strictness = editor::Strictness::format_only;
+        } else if (*s != "game_rules") {
+            OA4_LOG_ERROR("cli", "map edit: --strictness is game_rules or format_only, not '{}'", *s);
+            return kExitUsage;
         }
     }
     std::error_code ec;
@@ -224,9 +238,12 @@ int run_map_edit(const Context& ctx) {
         }
         std::optional<editor::Command> command;
         std::string problem;
+        std::string refusal;
+        bool is_tool_line = false;
         try {
             const save::Json j = save::Json::parse(line);
             if (j.is_object()) {
+                is_tool_line = j.find("tool") != nullptr;
                 command = line_command(*doc, j, problem);
             } else {
                 problem = "a line must be one JSON object";
@@ -238,7 +255,12 @@ int run_map_edit(const Context& ctx) {
             OA4_LOG_ERROR("cli", "map edit: {} line {}: {}", log::path_str(script_path), line_no, problem);
             return kExitSource;
         }
-        const editor::Result r = doc->execute(*command);
+        editor::Result r;
+        if (is_tool_line && !(refusal = editor::tier_refusal(doc->network(), *command, strictness)).empty()) {
+            r = {.refusal = editor::Refusal::invalid_argument, .message = refusal};
+        } else {
+            r = doc->execute(*command);
+        }
         if (r.ok()) {
             ++applied;
             continue;

@@ -1,4 +1,4 @@
-# M9.13 DOSBox acceptance map: blank template, profile 3: hill, lake, double-track line with two stations (EXPAND) and two trains, road with two bus stops and a bus, schedules, four office towers, a factory, start camera.
+# M9.13 DOSBox acceptance map: blank template, profile 3: hill, lake, double-track line with two large stations (EXPAND; the game has no stages for small ones) and two trains, road with two bus stops and a bus, schedules, four office towers, a factory, start camera.
 # Apply: openA4-cli map edit <source> --script neustadt.jsonl --out <folder> --exe <_.EXE> (docs/design/map-editor.md 9).
 {"cmd": "set_map_name", "name": "M913 NEUSTADT"}
 {"cmd": "set_start_camera", "window": 0, "x": 36, "y": 12, "zoom": 1, "level": 15}
@@ -7,8 +7,8 @@
 {"cmd": "terrain", "tool": "raise", "x": 95, "y": 95, "radius": 3, "strength": 8, "height": 12}
 {"cmd": "terrain", "tool": "water", "x": 20, "y": 100, "radius": 5, "strength": 4, "height": 8}
 {"tool": "rail", "from": [40, 29], "to": [60, 69], "level": 3}
-{"tool": "station", "bus": false, "type": 1, "at": [40, 30], "level": 3}
-{"tool": "station", "bus": false, "type": 1, "at": [58, 66], "level": 3}
+{"tool": "station", "bus": false, "type": 5, "at": [40, 30], "level": 3}
+{"tool": "station", "bus": false, "type": 5, "at": [58, 66], "level": 3}
 {"tool": "rail", "from": [41, 28], "to": [61, 68], "level": 3}
 {"tool": "stage", "at": [40, 30], "level": 3, "expand": true}
 {"tool": "stage", "at": [58, 66], "level": 3, "expand": true}

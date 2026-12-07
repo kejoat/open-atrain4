@@ -188,6 +188,13 @@ TEST_CASE("transport tools: a small station keeps its size (#66)", "[editor_ui][
     CHECK(doc.network().stations.byte(0, 0x3A) == 0x75);
     REQUIRE(shell.transport_click(row, true));
     CHECK(doc.network().stations.byte(0, 0x3A) == 0x01);
+    // #240: `map edit` scripts build the command with stage_command and ask the same tier_refusal as the GUI tool.
+    const auto scripted = editor::stage_command(doc.network(), editor::MapCell{row.x, row.y}, 3, true);
+    REQUIRE(scripted.has_value());
+    CHECK_FALSE(
+        editor::tier_refusal(doc.network(), editor::SimCommand{*scripted}, editor::Strictness::game_rules).empty());
+    CHECK_FALSE(editor::tier_refusal(doc.network(), editor::SimCommand{*scripted}, editor::Strictness::format_only)
+                    .empty());  // EXPAND stays refused in both tiers
     s.strictness = editor::Strictness::game_rules;
     CHECK(editor::tier_refusal(doc.network(),
                                editor::SimCommand{sim::cmd::StationStage{.station = 0, .expand = 0, .view_level = 3}},
