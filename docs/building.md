@@ -132,16 +132,16 @@ used). Missing files are named in an error window and in the log; nothing is eve
   Uhr 24/12 h, Tag und Nacht, Sprache DE/EN), a dividing rule, then the remake's (ADR 0008, all off by default):
   (Classic is not an option: it is chosen per launch with `--classic` or the title's KLASSISCH, #92; Spielinfo shows
   its "modified rules" strip only outside a Classic run) Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN),
-  Ziehen (middle button), Bauvorschau (on by default; off in a Classic run), *Titelrand füllen* / *Fill title edges*
-  (on by default, off in a Classic run: the bars beside the title screen show its picture's mirrored, stretched edges
-  instead of black, [`spec/ui.md`](spec/ui.md) section 5), *Nachricht 1 Klick* / *One click messages* (on by default,
+  Ziehen (middle button), Bauvorschau (on by default; off in a Classic run), *Nachricht 1 Klick* / *One click messages* (on by default,
   off in a Classic run: a message box closes on the first click, also while its voice plays,
   [`spec/ui.md`](spec/ui.md) section 3), *Nachrichtenfilme* / *News animations* (on by default like the original; AUS =
   the original's `/NV`, a Classic run leaves it alone). The rule-changing extras are on the *Spielregeln / Gameplay
   tweaks* page (below). The two volume rows (music, effects) come last. Always on outside Classic, without a row
   (#99): the **full edge areas**, i.e. the map screen's System button, the left ZÜGE/BUSSE and BAUEN/PROJEKT strips (and
   their open sub-menus) react up to the screen edge, x 0 / y 0 ([`spec/ui.md`](spec/ui.md) section 1; a stored
-  `"full_system_button"` from before is ignored with a log line).
+  `"full_system_button"` from before is ignored with a log line), and the **title edge fill** (#102): the bars
+  beside the title screen show its picture's mirrored, stretched edges instead of black ([`spec/ui.md`](spec/ui.md)
+  section 5; news pictures keep black sides; a stored `"title_edge_fill"` is ignored with a log line).
   The whole window content scrolls with one scroll column along the window's full height (its arrows, or the mouse
   wheel anywhere over the window); on a taller screen the window grows down to the bottom bar and shows more, up to
   everything. With Klassisch on, Optionen is the original's window alone (no remake options, no scroll column); there

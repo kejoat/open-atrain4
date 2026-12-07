@@ -1,9 +1,9 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
 // NACHRICHT, TAG/NACHT; chosen button green with white text). In the Classic canvas that is all. Otherwise the content
 // continues below a rule with the remake's own options in the same look (on/off sections in rows of two: language,
-// scrolling, build preview, title edge fill, one-click messages, the full edge areas, right click closes the sub-menu,
-// the Börse refresh, the videos and news animations; then the volume row; the rule-changing extras are on the
-// SPIELREGELN page, #101), and the window scrolls as a whole with one scroll column along its full height (issue #36,
+// scrolling, build preview, one-click messages, right click closes the sub-menu, the videos and news animations; then
+// the volume row; the rule-changing extras are on the SPIELREGELN page, #101, the Börse refresh is a fix, #100), and
+// the window scrolls as a whole with one scroll column along its full height (issue #36,
 // owner decision): arrows, or the mouse wheel anywhere over the window. The content is drawn off screen and the visible
 // slice is copied into the window, so any new section simply appears in the list. The records come from the player's
 // A4.FMT; without window 93 there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record
@@ -47,20 +47,18 @@ enum class Section : std::uint8_t {
     wheel,
     drag_scrolling,
     ghost_preview,
-    title_edge_fill,
     one_click_messages,
     right_click_menu,
     mux_videos,
     news_animations,
     better_menus,
 };
-// The Börse refresh is the fix fix.ui.boerse_refresh on the Patches page (#100); the full edge areas are always on
-// outside Classic (#99).
-constexpr std::array kSections{Section::language,        Section::smooth_scrolling,   Section::edge_scrolling,
-                               Section::wheel,           Section::drag_scrolling,     Section::ghost_preview,
-                               Section::title_edge_fill, Section::one_click_messages, Section::right_click_menu,
-                               Section::mux_videos,      Section::news_animations,
-                               Section::better_menus};
+// The Börse refresh is the fix fix.ui.boerse_refresh on the Patches page (#100); the full edge areas (#99) and the
+// title edge fill (#102) are always on outside Classic.
+constexpr std::array kSections{
+    Section::language,       Section::smooth_scrolling, Section::edge_scrolling,     Section::wheel,
+    Section::drag_scrolling, Section::ghost_preview,    Section::one_click_messages, Section::right_click_menu,
+    Section::mux_videos,     Section::news_animations,  Section::better_menus};
 constexpr int kExtraSections = static_cast<int>(kSections.size());
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 // The last row of the content holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
@@ -384,9 +382,6 @@ private:
             case Section::ghost_preview:
                 x.ghost_preview = left;
                 break;
-            case Section::title_edge_fill:
-                x.title_edge_fill = left;
-                break;
             case Section::one_click_messages:
                 x.one_click_messages = left;
                 break;
@@ -448,8 +443,6 @@ private:
                     return {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off};
                 case Section::ghost_preview:
                     return {Text::ghost_preview, e.ghost_preview, Text::on, Text::off};
-                case Section::title_edge_fill:
-                    return {Text::title_edge_fill, e.title_edge_fill, Text::on, Text::off};
                 case Section::one_click_messages:
                     return {Text::one_click_messages, e.one_click_messages, Text::on, Text::off};
                 case Section::right_click_menu:

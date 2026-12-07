@@ -125,7 +125,6 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"MOD %1 NICHT GELADEN: %2", "MOD %1 NOT LOADED: %2"},
     {"BAUVORSCHAU", "BUILD PREVIEW"},
     {"HIER NICHT MÖGLICH.", "NOT POSSIBLE HERE."},
-    {"TITELRAND FÜLLEN", "FILL TITLE EDGES"},
     {"NACHRICHT 1 KLICK", "ONE CLICK MESSAGES"},
     {"RECHTSKLICK MENÜ ZU", "R-CLICK CLOSES MENU"},
     {"NACHRICHTENFILME", "NEWS ANIMATIONS"},

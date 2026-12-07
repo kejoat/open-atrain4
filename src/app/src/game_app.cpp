@@ -230,7 +230,7 @@ public:
     [[nodiscard]] std::int32_t menu_right() override { return app_.left_menu_right(); }
     void menu_tables(std::vector<const ui::HitTable*>& out) override {
         app_.left_menu_hits_ =
-            ui::left_panel_hits(app_.layout_, app_.settings_.quick_menu, app_.settings_.extras.full_system_button,
+            ui::left_panel_hits(app_.layout_, app_.settings_.quick_menu, !app_.settings_.extras.classic_canvas,
                                 !app_.settings_.extras.classic_canvas);
         out.push_back(&app_.left_menu_hits_);
     }
@@ -522,7 +522,7 @@ bool GameApp::wants_classic_canvas() const noexcept {
 }
 
 const formats::IndexedImage* GameApp::edge_fill_picture() {
-    if (!settings_.extras.title_edge_fill || !desk_ || video_) {
+    if (settings_.extras.classic_canvas || !desk_ || video_) {  // always on in Modern (#102)
         return nullptr;
     }
     if (screen_ == Screen::map) {
@@ -1992,7 +1992,7 @@ void GameApp::cover_outside(const formats::IndexedImage& image, const PaletteCho
             }
         }
     }
-    const formats::IndexedImage* fill = intro && settings_.extras.title_edge_fill ? &image : nullptr;
+    const formats::IndexedImage* fill = intro && !settings_.extras.classic_canvas ? &image : nullptr;  // Modern (#102)
     outside_saved_ = canvas;
     outside_area_ = area;
     outside_saved_tags_.clear();

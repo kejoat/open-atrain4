@@ -77,10 +77,6 @@ struct Extras {
     // SP.4 (docs/design/super-project.md 4): the super-project dialog also picks its line through a cell of the main
     // map (and R turns the direction). Same rules and command as the dialog's reduced map; off by default (ADR 0008).
     bool project_map = false;
-    // Owner decision 2026-12-06: the bars around the title screen show its picture's mirrored, stretched edges
-    // (render/edge_fill.hpp) instead of black. Display only. Like the ghost preview: on by default, off in a
-    // Classic run.
-    bool title_edge_fill = true;
     // Comfort option (owner request 2026-12-06), like the ghost preview on by default, off in a Classic run: a message
     // box closes on the first click, also while its voice plays (ui.md 3). (The full edge hit areas of the System
     // button and the left strips, ui.md 1, are no option since #99: always on outside Classic.)

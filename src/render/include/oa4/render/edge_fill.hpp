@@ -1,5 +1,5 @@
 #pragma once
-// Remake extra "fill title edges" (Optionen: TITELRAND FUELLEN; owner decision 2026-12-06, approach A2 "edge
+// Remake "fill title edges" (always on in Modern since #102; owner decision 2026-12-06, approach A2 "edge
 // stretch"): the bars around a full-screen 640x480 picture are filled from the picture itself instead of black. The
 // canvas stays as it is (integer-scaled, byte-identical, same place, same hit areas); only the window pixels outside
 // it are drawn here. Per axis every window position maps to one source column / row: inside the picture the normal

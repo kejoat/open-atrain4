@@ -268,8 +268,7 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) != ui::colour::white);
     // The wheel anywhere over the window scrolls it (here over the original's part); the end is content row 222:
     // stops 0, 48, 96, 144, 200, 222.
-    r.wm.wheel(r.ctx, -1, {o.x + 300, o.y + 50});
-    r.wm.wheel(r.ctx, -1, {o.x + 300, o.y + 50});
+    r.wm.wheel(r.ctx, -1, {o.x + 300, o.y + 50});  // one stop: not at the end yet
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) != ui::colour::white);
     r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});  // kept at the end
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) == ui::colour::white);
@@ -287,7 +286,6 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
         [&s] { return s.extras.wheel == app::WheelMode::zoom; },
         [&s] { return s.extras.drag_scrolling; },
         [&s] { return s.extras.ghost_preview; },
-        [&s] { return s.extras.title_edge_fill; },
         [&s] { return s.extras.one_click_messages; },
         [&s] { return s.extras.right_click_closes_menu; },
         [&s] { return s.mux_videos; },

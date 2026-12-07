@@ -1645,7 +1645,7 @@ TEST_CASE("first new game on a widescreen canvas: the greeting's picture covers 
         res.tables = &tables;
         app::Settings settings;
         settings.messages = true;
-        settings.extras.title_edge_fill = edge;
+        settings.extras.classic_canvas = !edge;  // the edge fill is Modern's (#102)
         app::GameApp a(res, fx.config(), settings);
         a.set_canvas({960, 540});
         REQUIRE(a.new_game(0));
@@ -2689,7 +2689,6 @@ enum OptSection : int {
     kOptWheel,
     kOptDrag,
     kOptGhost,
-    kOptTitleFill,
     kOptOneClick,
     kOptRightClick,
     kOptVideos,
@@ -2791,7 +2790,6 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     a.wheel(0, -5, false, {o.x + 300, o.y + 40});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(chosen(kOptTitleFill, true, end));                            // title edge fill on (default)
     CHECK(chosen(kOptOneClick, true, end));                             // one-click messages on (default)
     CHECK(chosen(kOptRightClick, true, end));                           // right click closes the sub-menu on
     CHECK(chosen(kOptVideos, true, end));                               // VIDEOS on (default)
@@ -2805,11 +2803,6 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 339 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 8 + 57, o.y + 339}) == ui::colour::grey);  // the value bar's outline
     CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 339 + 1}) == ui::colour::white);
-    click(a, at(kOptTitleFill, false, end));  // title edge fill OFF
-    CHECK_FALSE(a.settings().extras.title_edge_fill);
-    CHECK(a.edge_fill_picture() == nullptr);
-    click(a, at(kOptTitleFill, true, end));  // and ON again
-    CHECK(a.settings().extras.title_edge_fill);
     click(a, at(kOptOneClick, false, end));
     CHECK_FALSE(a.settings().extras.one_click_messages);
     click(a, at(kOptRightClick, false, end));
@@ -2836,7 +2829,6 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 336 + 2, o.y + 123 + 2}) == 0xCB);
     // There is no Classic row (#92): Classic is chosen per launch (KLASSISCH / --classic), never from Optionen.
     CHECK_FALSE(a.settings().extras.classic_canvas);
-    CHECK(a.settings().extras.title_edge_fill);
     for (const char ch : {'k', 'K', 'c', 'C'}) {
         a.input().key({.key = ui::Key::character, .ch = ch});
         a.frame(0);
@@ -3432,12 +3424,11 @@ TEST_CASE("settings: Classic is never stored, an old stored Classic choice does 
     bool found = false;
     {
         std::ofstream out(dir / "old.json");
-        out << R"({"extras":{"classic_canvas":true,"ghost_preview":false,"title_edge_fill":false}})";
+        out << R"({"extras":{"classic_canvas":true,"ghost_preview":false}})";
     }
     app::Settings s = app::load_settings(dir / "old.json", found);
     CHECK_FALSE(s.extras.classic_canvas);
     CHECK(s.extras.ghost_preview);
-    CHECK(s.extras.title_edge_fill);
     // Even a Settings value with Classic on never writes it: the next start is Modern.
     app::apply_classic_run(s.extras);
     REQUIRE(app::save_settings(dir / "new.json", s, nullptr));
@@ -3455,7 +3446,6 @@ TEST_CASE("Classic for one run (--classic): settings written during it keep the 
     app::apply_classic_run(s.extras);
     CHECK(s.extras.classic_canvas);
     CHECK_FALSE(s.extras.ghost_preview);
-    CHECK_FALSE(s.extras.title_edge_fill);
     CHECK_FALSE(s.extras.one_click_messages);
     app::GameApp a(fx.resources(), config, s);
     a.set_canvas({640, 480});
@@ -3470,7 +3460,6 @@ TEST_CASE("Classic for one run (--classic): settings written during it keep the 
     CHECK(stored.music_volume == 90);
     CHECK_FALSE(stored.extras.classic_canvas);  // the next plain start is the remake
     CHECK(stored.extras.ghost_preview);
-    CHECK(stored.extras.title_edge_fill);
     CHECK(stored.extras.one_click_messages);
 }
 
@@ -3839,34 +3828,27 @@ TEST_CASE("settings: the ghost preview (P2) is on in the remake, off in the Clas
     CHECK_FALSE(read(R"({"extras":{"ghost_preview":false}})"));
 }
 
-TEST_CASE("settings: the title edge fill is on in the remake, off in the Classic reference, and persists",
+TEST_CASE("settings: the title edge fill is no setting since #102; a stored key is ignored and not written",
           "[app][settings][edge_fill]") {
     const fs::path dir = temp_dir("edge_fill_settings");
     bool found = false;
-    CHECK(app::Settings{}.extras.title_edge_fill);
-    app::Settings s;
-    s.extras.title_edge_fill = false;
-    REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
-    CHECK(app::load_settings(dir / "openA4.json", found) == s);
-    const auto read = [&](const char* json) {
-        {
-            std::ofstream out(dir / "old.json");
-            out << json;
-        }
-        return app::load_settings(dir / "old.json", found).extras.title_edge_fill;
-    };
-    CHECK(read(R"({"extras":{}})"));
-    CHECK(read(R"({"extras":{"classic_canvas":true}})"));  // a stored Classic choice is dropped (issue #47)
-    CHECK(read(R"({"extras":{"classic_canvas":true,"title_edge_fill":false}})"));
-    CHECK_FALSE(read(R"({"extras":{"title_edge_fill":false}})"));
+    {
+        std::ofstream out(dir / "old.json");
+        out << R"({"extras":{"title_edge_fill":false,"smooth_scrolling":true}})";
+    }
+    const app::Settings s = app::load_settings(dir / "old.json", found);
+    CHECK(s.extras.smooth_scrolling);
+    REQUIRE(app::save_settings(dir / "new.json", s, nullptr));
+    std::ifstream in(dir / "new.json");
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    CHECK(text.find("title_edge_fill") == std::string::npos);
 }
-
-TEST_CASE("title edge fill: the title picture while the title shows it; the canvas is the same with it on or off",
+TEST_CASE("title edge fill: the title picture in Modern while the title shows it, none in Classic (#102)",
           "[app][edge_fill]") {
     const auto title_canvas = [](bool fill, bool& has_picture) {
         Fixture fx;
         app::Settings settings;
-        settings.extras.title_edge_fill = fill;
+        settings.extras.classic_canvas = !fill;  // always on in Modern, never in Classic
         app::GameApp a(fx.resources(), fx.config(), settings);
         a.set_canvas({640, 480});
         a.frame(0);
@@ -3889,11 +3871,10 @@ TEST_CASE("title edge fill: the title picture while the title shows it; the canv
     };
     bool on = false;
     bool off = true;
-    const std::vector<std::uint8_t> with_fill = title_canvas(true, on);
-    const std::vector<std::uint8_t> without = title_canvas(false, off);
+    (void)title_canvas(true, on);
+    (void)title_canvas(false, off);
     CHECK(on);
     CHECK_FALSE(off);
-    CHECK(with_fill == without);  // the fill only touches the window bars, never a canvas pixel
 }
 
 TEST_CASE("map wheel: zooms between full and half size, scroll mode and the Classic canvas do not",

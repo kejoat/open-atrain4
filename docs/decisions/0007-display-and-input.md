@@ -49,7 +49,7 @@
 - The bars around the 640×480 title screen (and the System menu over it) are filled with the title picture's own
   edges, approach "A2 edge stretch": the logo-free outer strip (179 columns, 96 rows) is mirrored at the picture edge
   and stretched more toward the window edge. The canvas stays integer-scaled and byte-identical in the centre; hit
-  areas and mouse mapping do not change. Remake extra Optionen → TITELRAND FÜLLEN (on by default, off in Classic);
+  areas and mouse mapping do not change. Remake title edge fill (always on in Modern since #102, black bars in Classic);
   black bars as before when it is off. Algorithm and rules: `render/edge_fill.hpp`, [`spec/ui.md`](../spec/ui.md)
   section 5.
 

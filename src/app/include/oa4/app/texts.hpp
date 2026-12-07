@@ -122,7 +122,6 @@ enum class Text : std::uint8_t {
     mod_not_loaded,      // %1 = mod, %2 = reason
     ghost_preview,       // P2: Optionen caption
     ghost_refused,       // P2: reason box when the refusal has no message of the original
-    title_edge_fill,     // Optionen caption: the title picture's edges fill the bars (render/edge_fill.hpp)
     one_click_messages,  // Optionen caption: a message box closes on the first click
     right_click_menu,    // Optionen caption: a right click closes the open left sub-menu
     news_animations,     // Optionen caption: the news show their RE_<n>.FLC animation (off = the original's /NV)

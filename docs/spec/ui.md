@@ -454,8 +454,8 @@ NACHRICHT off there is no greeting and the title fades straight to the newspaper
 all: title, fade to black, then the map screen is built in front of the player (frame and side panels first, the map
 drawn row by row, the bottom bar last). **Remake, widescreen:** while the intro or a news picture is up, the whole canvas
 uses the picture's palette and the area outside the centred 640 × 480 picture shows, for the intro, the title edge fill
-(`render::fill_canvas_outside`, same mapping as the window bars of 5 at the canvas's pixel size; black with *Titelrand
-füllen* off) and, for news pictures, black (their own edges are black). That black is true black: the presentation
+(`render::fill_canvas_outside`, same mapping as the window bars of 5 at the canvas's pixel size; black in
+Classic) and, for news pictures, black (their own edges are black). That black is true black: the presentation
 converts the canvas outside the picture at 0 % brightness, whatever colour the cover's palette index has in the
 picture's palette (issue #135: the animated airport news showed it bright green). The canvas outside the picture is saved before
 it is covered and put back (pixels and HD layer tags) when the picture closes, before the secretary's message box of
@@ -464,7 +464,7 @@ they were (issue #121: a deferred redraw painted over the box, which showed blac
 pixel test against a run that shows the message without a picture, closed by a left and a right click). **Modern**
 shows the picture's 640 × 480 area (news pictures, the animated news with their clip, the intro picture) **alone at
 the full window height** (issue #110; the focus view of 15.1: whole-number enlargement, the rest linear, black bars),
-the intro's greeting over it at the original's (224, 336) of the picture, and with *Titelrand füllen* the title edge
+the intro's greeting over it at the original's (224, 336) of the picture, and the title edge
 fill in the window's bars around the intro picture (the fill's formula with the stretched scale, `ScaleRatio`). Classic
 (canvas = 640 × 480) is unchanged.
 
@@ -930,10 +930,11 @@ canvas, window 29 left of the panel column. The BMP box of window 1's panel is d
    + newspaper (section 3); the System menu then gets event 0xFE/0xFD, draws the map screen (`ui_draw_frame(1)`), the
    map windows and the hourly palette.
 
-**Remake extra: title edge fill** *(owner decision 2026-12-06, approach "A2 edge stretch" of the title mockups;
-Optionen → TITELRAND FÜLLEN / FILL TITLE EDGES, `openA4.json` `extras.title_edge_fill`)*. The title screen is the
-fixed 640 × 480 canvas at a whole-number factor (ADR 0007), so wider or taller windows have bars. With the extra on
-(the default in the remake; a Classic run, `--classic` or the title's KLASSISCH, turns it off) the bars show the title picture
+**Remake: title edge fill** *(owner decision 2026-12-06, approach "A2 edge stretch" of the title mockups; always on in
+Modern since #102, before the Optionen row TITELRAND FÜLLEN / FILL TITLE EDGES; a stored
+`extras.title_edge_fill` is ignored with a log line)*. The title screen is the
+fixed 640 × 480 canvas at a whole-number factor (ADR 0007), so wider or taller windows have bars. In Modern
+(a Classic run, `--classic` or the title's KLASSISCH, has black bars) the bars show the title picture
 `OVER05.256` itself: per axis every window column / row maps to one source column / row; in a bar the outer **179
 columns / 96 rows** of the picture (they keep 10 px away from the logo, bbox x 191–450, y 175–373) are mirrored at the
 picture edge, 1:1 at the canvas's pixel size at the seam and stretched more toward the window edge (quadratic, the band
@@ -2189,17 +2190,16 @@ session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
 of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
-the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: twelve on/off
+the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: eleven on/off
 sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language,
-smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
-picture's edges in the bars, section 5, on by default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
+smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
 RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
 video, every other NETMUX clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title
 screen stays as if the player had skipped the video; Classic plays them whatever is stored; the city-entry clip
 ENTERING.MUX is the last video of the start list, so the switch covers it), NACHRICHTENFILME / NEWS ANIMATIONS (the
 original's `/NV` as a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays
 them). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN)
-are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is a fix on the Patches page since #100; the full edge areas (section 1) are always on in Modern since #99; the last section is BESSERE MENÜS / BETTER MENUS (16.1, issue #114; on by default,
+are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102) are always on in Modern; the last section is BESSERE MENÜS / BETTER MENUS (16.1, issue #114; on by default,
 off with the Classic canvas). The last row of the content
 (y 209 + 37 x rows = 542) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
 VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+`; it scrolls with the rest. The content is 408 x
@@ -2220,7 +2220,7 @@ it and are cut to the visible rows. When everything fits (a canvas of at least y
 zoom 1) there is no scroll column and the window is 408 wide. **There is no Classic row** *(#92, owner rule "Classic
 is chosen per launch and always identical to the original")*: Classic is KLASSISCH on the title (restarts with
 vanilla rules, no mods) or `--classic`; a running Modern session cannot switch to it mid-game (that would keep its rules
-and mods), it ends through Beenden > HAUPTMENÜ first. A Classic run turns the build preview, the title edge fill and the
+and mods), it ends through Beenden > HAUPTMENÜ first. A Classic run turns the build preview, the title edge fill (always on in Modern) and the
 comfort options (one-click messages, right click closes the sub-menu) and the full edge areas off and shows
 the original's 408 x 200 window alone; a stored setting without their keys reads them as not Classic.
 Spielinfo (section 8.1) in a Classic run also shows window 5 alone: the "modified rules" strip with PATCHES /

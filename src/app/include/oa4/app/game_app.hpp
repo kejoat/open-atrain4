@@ -157,10 +157,10 @@ public:
 
     // The title screen is always the Classic 640x480 canvas; the map screen too with the Classic extra.
     [[nodiscard]] bool wants_classic_canvas() const noexcept;
-    // The picture whose edges fill the bars around the canvas (Optionen > TITELRAND FUELLEN, render/edge_fill.hpp,
+    // The picture whose edges fill the bars around the canvas (Modern only, no option since #102; render/edge_fill.hpp,
     // band kTitleEdgeBand, converted through palette_layers().window, else .screen): OVER05 while the title screen
     // shows it, the System menu, its windows and messages included, and while the first game's intro shows it alone
-    // on the map screen (focus_view()). Null (black bars) with the extra off, on the map screen otherwise, while a
+    // on the map screen (focus_view()). Null (black bars) in Classic, on the map screen otherwise, while a
     // video plays, during a picture show or a window with its own palette on the title, and when the picture is not
     // 640x480.
     [[nodiscard]] const formats::IndexedImage* edge_fill_picture();
