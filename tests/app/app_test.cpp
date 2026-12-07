@@ -6803,7 +6803,7 @@ TEST_CASE("dual view (#185): scrolling in small steps never draws map pixels int
                 }
                 CHECK(in_panels == 0);
                 // Each view is filled up to its edges: no black strip left of a panel column.
-                for (const auto [x0, x1] : {std::pair{32, col.x}, std::pair{col.x + col.w, l.satellite_x}}) {
+                for (const auto& [x0, x1] : {std::pair{32, col.x}, std::pair{col.x + col.w, l.satellite_x}}) {
                     CHECK(ColumnPainter::is_map(a.framebuffer().at({x0, 56})));
                     CHECK(ColumnPainter::is_map(a.framebuffer().at({x1 - 1, 56})));
                 }
@@ -7069,8 +7069,8 @@ TEST_CASE("three views (#187): scrolling in small steps never draws map pixels i
                 }
                 CHECK(in_panels == 0);
                 // Each view is filled up to its edges: no black strip beside a panel column.
-                for (const auto [x0, x1] : {std::pair{32, col2.x}, std::pair{col2.x + col2.w, col1.x},
-                                            std::pair{col1.x + col1.w, l.satellite_x}}) {
+                for (const auto& [x0, x1] : {std::pair{32, col2.x}, std::pair{col2.x + col2.w, col1.x},
+                                             std::pair{col1.x + col1.w, l.satellite_x}}) {
                     CHECK(ColumnPainter::is_map(a.framebuffer().at({x0, 56})));
                     CHECK(ColumnPainter::is_map(a.framebuffer().at({x1 - 1, 56})));
                 }
