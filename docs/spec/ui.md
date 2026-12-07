@@ -780,7 +780,21 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
 - 0x9B (window 0, only when on): `DS:0x0EAA` = 0, `3df6:0096(0, 2)` (bounds, map; no panel, no satellite), the
   strip of window 1's panel is drawn as map, window 0's marker is moved, `5c31:0326` = 0.
 - 0xCF / 0xD0 (window 1's two dual buttons): `DS:0x0EA6` −/+ 32 within 320…448, then `3df6:0096(1, 3)` and window
-  0's marker.
+  0's marker. **[new 2026-12-07, #126]** Why two buttons: each panel has the same picture with a split icon (upper,
+  y 367–383) and a single-view icon (lower, 385–401). In window 0's panel they switch the dual view on (0x9A, only
+  when off: a second press does nothing) and off (0x9B, only when on). In window 1's panel the same two places are
+  0xCF / 0xD0 and only **step the divider** 32 pixels left / right (5 positions 320…448), they never end the dual
+  view; the split stays in `DS:0x0EA6` across off / on (and in the save, AV 0x66). So at 448 window 1's single-view
+  button does nothing until the split button has moved the divider left *(verified in DOSBox, Berlin: window 1's
+  upper button 352 → 320, the lower one 320 → 352 → … → 448, once more 448; window 0's lower button ended the view,
+  the upper one restarted it at 448; window 0's upper button while on: no change)*. The main loop polls window 1's
+  table only while the cursor is inside its panel (x `6a1a:4B28` … `DS:0x0EA6` − 1).
+- **Remake, Modern [new 2026-12-07, #126, #127]:** window 1's panel is placed by its centre as a fraction of the map
+  area (`GameApp::split()`; centred by default, so both views are equally wide on every canvas), its lower picture is
+  lengthened down to the bottom bar like window 0's, both views keep at least 128 pixels; its single-view button
+  always ends the dual view, its split button moves the panel 32 pixels left, and a left press on an empty part of
+  the panel column (no button, box or grid) drags it (remembered for the session, not saved; AV 0x66 keeps the
+  Classic value). Window 1 has no HD map (its pixels are untagged). Classic: exactly the original (`DS:0x0EA6`).
 - **[changed 2026-12-06] Map clicks and tools work in window 1** *(code + verified in DOSBox, COMO)*: the cell under
   the mouse (`1e54:04a6`, and `1e54:05d4` back to the screen) uses the camera and zoom of window `5c31:0326`, which is
   1 in dual mode. The tool session polls window 1's panel table `DS:0x2DEE` in place of the empty table `DS:0x0DF4`

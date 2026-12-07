@@ -3,6 +3,10 @@
 // (ANZEIGE, 180 degrees, EBENE, CODES), the dual view and SCHNELLGANG. Written from the spec (clean room, ADR 0009).
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <filesystem>
+#include <memory>
+#include <span>
 #include <string>
 
 #include "oa4/app/game_app.hpp"
@@ -27,9 +31,47 @@ constexpr std::int32_t kViewLeft = 32;  // DS:0xA0CC: left edge of a map window,
 
 // --- geometry ---------------------------------------------------------------------------------------------------
 
+std::int32_t GameApp::split() const noexcept {
+    if (settings_.extras.classic_canvas) {
+        return split_;  // DS:0x0EA6: 320..448 in steps of 32 (the save keeps it)
+    }
+    // Modern (#126, #127): window 1's panel is placed by its centre as a fraction of the map area (centred by
+    // default), so the layout follows any canvas; both views keep a usable width.
+    const std::int32_t left = kViewLeft;
+    const std::int32_t right = layout_.satellite_x;
+    const std::int32_t width = ui::satellite_panel_width(views_[1].stage);
+    const auto centre = static_cast<std::int32_t>(std::lround(left + wide_split_ * (right - left)));
+    std::int32_t x = centre - width / 2;
+    const std::int32_t lo = left + kDualMinView;
+    const std::int32_t hi = right - kDualMinView - width;
+    x = lo <= hi ? std::clamp(x, lo, hi) : left + (right - left - width) / 2;
+    return x + width;
+}
+
+void GameApp::set_wide_split(std::int32_t panel_left) {
+    const std::int32_t left = kViewLeft;
+    const std::int32_t right = layout_.satellite_x;
+    const std::int32_t width = ui::satellite_panel_width(views_[1].stage);
+    if (right <= left) {
+        return;
+    }
+    const double ratio =
+        std::clamp(static_cast<double>(panel_left + width / 2 - left) / static_cast<double>(right - left), 0.0, 1.0);
+    if (ratio == wide_split_) {
+        return;
+    }
+    const std::int32_t before = split();
+    wide_split_ = ratio;
+    if (split() != before) {
+        OA4_LOG_DEBUG("app", "dual view: window 1's panel moved to x {} (split {})", split() - width, split());
+        clear_satellite_hover();
+        redraw_dual_panel();
+    }
+}
+
 std::int32_t GameApp::window_right_edge(int window) const noexcept {
     if (window == 1) {
-        return split_;
+        return split();
     }
     return layout_.satellite_x + ui::satellite_panel_width(views_[0].stage);
 }
@@ -46,7 +88,7 @@ render::Rect GameApp::window_rect(int window) const noexcept {
         return {kViewLeft, v.y, panel_geometry(1).x_sat - kViewLeft, v.h};
     }
     if (dual_) {
-        return {split_, v.y, layout_.satellite_x - split_, v.h};  // 3df6:1ef0: window 0 starts at DS:0x0EA6
+        return {split(), v.y, layout_.satellite_x - split(), v.h};  // 3df6:1ef0: window 0 starts at DS:0x0EA6
     }
     return v;
 }
@@ -95,8 +137,20 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
     const ui::CursorPause pause(*desk_);
     if (pictures) {  // 3df6:034e: MENUSAT<stage> and MENUSAT<A|B|C> (window 0's come with the frame)
         desk_->draw_picture("MENUSAT" + std::to_string(g.stage) + ".256", g.x_sat, 16);
-        desk_->draw_picture(std::string{"MENUSAT"} + static_cast<char>('A' + g.stage - 1) + ".256", g.x_sat,
-                            ui::kLowerPanelY);
+        const std::string lower = std::string{"MENUSAT"} + static_cast<char>('A' + g.stage - 1) + ".256";
+        const std::int32_t extra = layout_.bottom_row.y - (ui::kLowerPanelY + ui::kPanelHeight);
+        const formats::IndexedImage* image =
+            desk_->resources().pictures != nullptr ? desk_->resources().pictures->picture(lower) : nullptr;
+        if (window == 1 && extra > 0 && image != nullptr) {
+            // Widescreen (#126): window 1's panel reaches the bottom bar like window 0's (its last row repeated).
+            ui::draw_picture_extended(desk_->canvas(), *image,
+                                      {.at = {g.x_sat, ui::kLowerPanelY},
+                                       .extra = {0, extra},
+                                       .split = {0, ui::kPanelHeight},
+                                       .source = {0, ui::kPanelHeight - 1}});
+        } else {
+            desk_->draw_picture(lower, g.x_sat, ui::kLowerPanelY);
+        }
         sats_[static_cast<std::size_t>(window & 1)].lose_overlays();  // the picture covers marker and hover
     }
     MapWindowView& v = views_[static_cast<std::size_t>(window & 1)];
@@ -242,7 +296,18 @@ bool GameApp::panel_event(std::uint16_t code) {
                     return true;
             }
         case PanelAction::Kind::split:
-            // 1177:0bb4: DS:0x0EA6 +- 32 within 320..448, then window 1's panel and both views anew.
+            if (!settings_.extras.classic_canvas) {
+                // Modern (#126): the [] button (0xD0) always ends the dual view; the split button (0xCF) moves the
+                // panel one step left like the original (it can also be dragged, #127).
+                if (a->arg > 0) {
+                    set_dual(false);
+                } else {
+                    set_wide_split(panel_geometry(1).x_sat - kSplitStep);
+                }
+                return true;
+            }
+            // 1177:0bb4: DS:0x0EA6 +- 32 within 320..448, then window 1's panel and both views anew. At the limits
+            // nothing changes (so the [] button 0xD0 does nothing at 448, ui.md 4.4.2).
             split_ = std::clamp(split_ + a->arg * kSplitStep, kSplitMin, kSplitMax);
             OA4_LOG_INFO("app", "dual view split at x {}", split_);
             clear_satellite_hover();
@@ -486,7 +551,7 @@ void GameApp::store_view_state() {
     m.views = views_;
     m.views[0].camera = camera_;
     m.dual = dual_;
-    m.split = split_;
+    m.split = split_;  // the Classic value; the Modern panel position is remembered for the session only
     session_->set_map_windows(m);
     session_->set_tool_choices(tools::building_choices());
 }

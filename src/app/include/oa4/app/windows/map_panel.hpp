@@ -26,6 +26,7 @@ inline constexpr std::int32_t kDefaultSplit = 352;  // DS:0x0EA6 at a new game (
 inline constexpr std::int32_t kSplitMin = 320;      // events 0xCF / 0xD0 move the split by 32 within 320..448
 inline constexpr std::int32_t kSplitMax = 448;
 inline constexpr std::int32_t kSplitStep = 32;
+inline constexpr std::int32_t kDualMinView = 128;        // Modern: the narrowest map view of either window (#127)
 inline constexpr std::uint8_t kMovementIndexBox = 0x0C;  // 1e19:0094: the box and the cell background
 
 // One map window's view settings (DS:0x0E94 + 2w and the words next to it).

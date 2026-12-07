@@ -4080,6 +4080,15 @@ TEST_CASE("remake message texts fit the message box (issue #85)", "[app][texts][
 
 namespace {
 
+// The satellite and train panel pictures in plain colours: 41 for MENUSAT<stage>, 42 for MENUSAT<A|B|C>.
+void add_panel_pictures(Fixture& fx) {
+    for (int stage = 1; stage <= 3; ++stage) {
+        const auto w = static_cast<std::uint32_t>(ui::satellite_panel_width(stage));
+        fx.pics.add("MENUSAT" + std::to_string(stage) + ".256", w, 216, 41);
+        fx.pics.add(std::string{"MENUSAT"} + static_cast<char>('A' + stage - 1) + ".256", w, 216, 42);
+    }
+}
+
 void start_wide(app::GameApp& a, render::Size size) {
     a.set_canvas({640, 480});
     REQUIRE(a.new_game(0));
@@ -4100,4 +4109,57 @@ TEST_CASE("map edge (#132): a view under the centred bottom bar has the limits o
     // The view runs to y 540 under the bar's sides; the limits use 16..508 (the bar's top): ((16 - 508) / 8) - 1 +
     // 115 = 53, even 52 (with the whole view it would be 48 and the last rows would lie behind the bar).
     CHECK(a.camera().cell_y == 52);
+}
+
+TEST_CASE("dual view (#126): the Modern layout over 4:3, 16:9, 16:10, 21:9 and 32:9 canvases", "[app][dual][layout]") {
+    constexpr std::array<render::Size, 6> kSizes{
+        {{640, 480}, {1024, 768}, {1920, 1080}, {1680, 1050}, {2560, 1080}, {3840, 1080}}};
+    for (const render::Size size : kSizes) {
+        INFO(size.w << "x" << size.h);
+        Fixture fx;
+        add_panel_pictures(fx);
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        start_wide(a, size);
+        a.press(app::panel::dual_on);
+        a.frame(0);
+        REQUIRE(a.dual_view());
+        const ui::MapScreenLayout l = ui::compute_map_screen_layout(size, a.map_window(0).stage);
+        const std::int32_t split = a.dual_split();
+        const std::int32_t panel = split - ui::satellite_panel_width(a.map_window(1).stage);
+        // Both views keep a usable width and the middle panel column sits in the middle between them.
+        CHECK(panel - 32 >= app::kDualMinView);
+        CHECK(l.satellite_x - split >= app::kDualMinView);
+        CHECK(std::abs((panel - 32) - (l.satellite_x - split)) <= 1);
+        // The column is drawn with its full height, down to the bottom bar.
+        CHECK(a.framebuffer().at({panel + 1, 20}) == 41);
+        CHECK(a.framebuffer().at({panel + 1, l.bottom_row.y - 1}) == 42);
+        // The split button of window 1 moves the column one step left; [] always ends the dual view in Modern.
+        a.press(app::panel::split_left);
+        CHECK(a.dual_split() <= split);
+        a.press(app::panel::split_right);
+        a.frame(0);
+        CHECK_FALSE(a.dual_view());
+    }
+}
+
+TEST_CASE("dual view: Classic keeps DS:0x0EA6 = 352 and moves it by 32 within 320..448", "[app][dual][classic]") {
+    Fixture fx;
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(fx.resources(), fx.config(), classic);
+    start_wide(a, {640, 480});
+    a.press(app::panel::dual_on);
+    REQUIRE(a.dual_view());
+    CHECK(a.dual_split() == 352);
+    a.press(app::panel::dual_on);  // window 0's split button while split: nothing (0x9A only when off)
+    CHECK(a.dual_split() == 352);
+    for (int i = 0; i < 5; ++i) {
+        a.press(app::panel::split_right);  // window 1's lower button: the divider right, up to 448
+    }
+    CHECK(a.dual_split() == 448);
+    CHECK(a.dual_view());  // at 448 the [] button of window 1 does nothing
+    a.press(app::panel::split_left);
+    CHECK(a.dual_split() == 416);
+    a.press(app::panel::dual_off);  // window 0's lower button ends the dual view
+    CHECK_FALSE(a.dual_view());
 }

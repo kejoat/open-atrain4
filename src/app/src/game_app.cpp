@@ -1118,6 +1118,9 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
         if (res_.painter != nullptr && session_) {
             res_.painter->draw(fb, session_->map_data(), window_viewport(1));
         }
+        if (on_canvas && hd_on_) {
+            layers_.fill(window_rect(1), ui::kNoTag);  // window 1 has no HD map: its 8-bit picture shows (#126)
+        }
     }
     times_.map_ns +=
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();

@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -237,7 +238,8 @@ public:
         return views_[static_cast<std::size_t>(window & 1)];
     }
     [[nodiscard]] bool dual_view() const noexcept { return dual_; }
-    [[nodiscard]] std::int32_t dual_split() const noexcept { return split_; }
+    // The x where window 0 starts in the dual view (DS:0x0EA6 in Classic; Modern: from the panel position, #126).
+    [[nodiscard]] std::int32_t dual_split() const noexcept { return split(); }
     // SCHNELLGANG (event 0x9C, window 27) is running: only Esc / a right click ends it.
     [[nodiscard]] bool fast_forward() const noexcept { return fast_forward_; }
     // The satellite part of panel w as drawn (marker and hover rectangle; tests).
@@ -402,6 +404,14 @@ private:
     void camera_changed(int window, bool marker);
     void set_view_settings(int window, const WindowContext::MapViewSettings& s);
     void set_dual(bool on);
+    // DS:0x0EA6, or in Modern the split from wide_split_ (window 1's panel centred by default, #126).
+    [[nodiscard]] std::int32_t split() const noexcept;
+    // Modern: moves window 1's panel so that its left edge is near `panel_left` (clamped; remembered for the
+    // session) and redraws the dual view when the split changed.
+    void set_wide_split(std::int32_t panel_left);
+    // Modern (#127): a left press on an empty part of window 1's panel column starts dragging it, the held button
+    // moves it, the release ends it. True while the drag has the mouse.
+    bool split_drag(std::span<const ui::HitTable* const> tables);
     // Layout, view rectangles, camera clamps and hit tables after a panel or dual-view change.
     void relayout_map_windows();
     // The map screen layout with the view ending above an open Umsatz bar (view_cut_; Classic and narrow canvases,
@@ -602,6 +612,9 @@ private:
     std::array<SatelliteView, kMapWindows> sats_{};
     bool dual_ = false;                   // DS:0x0EAA
     std::int32_t split_ = kDefaultSplit;  // DS:0x0EA6
+    double wide_split_ = 0.5;             // Modern: centre of window 1's panel as a fraction of the map area
+    bool split_drag_ = false;             // Modern: window 1's panel column is being dragged (#127)
+    std::int32_t split_grab_ = 0;         // cursor x - panel x when the drag started
     int panel_window_ = 0;                // the window whose panel opened the current map-window window
     std::int32_t view_cut_ = 0;           // rows the Umsatz bar takes off the map view (6a1a:4B24 = 448 - cut)
     bool fast_forward_ = false;
