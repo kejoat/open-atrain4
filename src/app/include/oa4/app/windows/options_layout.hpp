@@ -9,12 +9,21 @@
 #include "oa4/content/image_export.hpp"
 #include "oa4/formats/texts.hpp"
 #include "oa4/render/geometry.hpp"
+#include "oa4/ui/map_layout.hpp"
 
 namespace oa4::app {
 
 inline constexpr std::int32_t kOptionsWidth = 408;          // the original's width
 inline constexpr std::int32_t kOptionsScrollWidth = 428;    // with the scroll column at x 407
 inline constexpr std::int32_t kOptionsContentHeight = 515;  // the Modern content (last row's buttons + 11)
+// The settings pages outside Classic (Optionen, Patches, Spielregeln; #158): as tall as their content, at most the
+// room the canvas leaves below the top menu bar (16 rows) and above a bottom margin of the same 16 rows, centred on the
+// canvas; a taller content scrolls (scroll column only then). So a page that fits keeps at least 16 rows above and
+// below, and the room grows with the canvas (480 rows: 448, the room since #147; 1080 rows: 1048).
+inline constexpr std::int32_t kSettingsPageMargin = 16;
+[[nodiscard]] constexpr std::int32_t settings_page_room(std::int32_t canvas_h) noexcept {
+    return canvas_h - ui::kTopBarHeight - kSettingsPageMargin;
+}
 // The volume sliders (#97) under MUSIK: bars at y kOptionsVolumeY + k * kOptionsVolumePitch, x 8, 256 wide.
 inline constexpr std::int32_t kOptionsVolumeY = 153;
 inline constexpr std::int32_t kOptionsVolumePitch = 48;

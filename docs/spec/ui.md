@@ -2287,8 +2287,13 @@ are always on in Modern. The content is 408 x 515 rows (the last row's buttons e
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
 scrolling, build preview, one-click messages, right click, videos, news animations, better menus, better pictures, picture format (the ids do not follow the
 place; the picture format has only the left button, so it must stay the last section).
-**Size** *(decided by Claude)*: the whole content when the canvas has room for it with 16 rows above and below (every
-canvas of 547 rows or more; a screen of 480 rows scrolls); else as tall as that room and **428 wide** with the scroll column
+**Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
+Modern only)*: the **room** is the canvas less the top menu bar (16 rows) and a **bottom margin of 16 rows**
+(`settings_page_room()`, `kSettingsPageMargin` in `windows/options_layout.hpp`; the 16 match the top bar and the spacing
+the page had since #147, so 480 rows keep their 448). The window is centred, so a page that fits keeps at least 16 rows
+above and below; it covers the upper half of the bottom bar only when it fills the room. Optionen shows its whole
+content when the room holds it (every canvas of 547 rows or more, e.g. 1080; 480 rows scroll, 540 rows scroll by 7);
+else it is as tall as the room and **428 wide** with the scroll column
 (the look of the list windows' column, 5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with
 the white thumb of size window / content) at x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel
 anywhere else over the window** does the same (one stop per notch: every section bar row lands at y 9, then the end; a
@@ -2296,7 +2301,11 @@ stop within 12 rows of the end is dropped). The content is drawn off screen and 
 window's frame; hit boxes move with it and are cut to the visible rows (a slider takes clicks only when it is wholly in
 view). The layout tests (`tests/app/app_test.cpp`, "Optionen layout") check that no boxes overlap, every box is inside
 x 8..399, every caption fits its bar with the composed umlaut dots (2 rows above the 8-pixel text, #146) inside it,
-every button label fits its button, and that the window is centred on 4:3, 16:9 and 21:9 screens.
+every button label fits its button, and that the window is centred on 4:3, 16:9 and 21:9 screens. **A canvas change**
+(window resize, zoom) while Optionen, Patches or Spielregeln is open rebuilds the screen and opens the page again,
+laid out for the new canvas (Optionen over the System menu when that was under it; a rule page keeps its pinned rule
+and its scroll offset, kept inside the new range) *(#158; tests "settings pages use the canvas height ..." and "a
+canvas change lays an open settings page out again")*.
 **There is no Classic row** *(#92, owner rule "Classic
 is chosen per launch and always identical to the original")*: Classic is KLASSISCH on the title (restarts with
 vanilla rules, no mods) or `--classic`; a running Modern session cannot switch to it mid-game (that would keep its rules
@@ -2465,8 +2474,11 @@ CONSTRUCTION, GAME END, GAME), a number field below its switch while that is on.
 (never dimmed there, #148); a Classic run lists none.
 
 **Look** *(issue #103, owner decisions 2026-12-07: variant B, badge in the heading bar; code
-`app/rule_window.hpp`)*: the window has the look of Optionen (section 17): the frame of an `A4.FMT` window, 428 wide,
-centred, as tall as the content needs within the canvas less 16 rows above and below (at least 340): the page title
+`app/rule_window.hpp`)*: the window has the look of Optionen (section 17): the frame of an `A4.FMT` window, centred,
+as tall as the content needs within Optionen's room (the canvas less the 16-row top bar and the 16-row bottom margin,
+#158; at least 340), **408 wide** like Optionen when everything fits (1080 rows: Spielregeln) and **428 wide** with the
+scroll column when it does not, then as tall as the room (480 rows: 448; 1080 rows: Patches, the longer page, 1048
+rows and scrolls the rest): the page title
 (PATCHES / SPIELREGELN, ASC16L, centred) over a rule, then the scroll area, then, outside it, the legend and the
 buttons. In the scroll area each group's name stands centred between two rules (ASC16L); each rule is one Optionen
 section, **in two columns** *(issue #147)* of 194 (x 8 and 206, like Optionen's rows of two): a white heading bar `D`
@@ -2479,7 +2491,7 @@ never moves the rules below. A rule that **acts only while a new game is set
 up** carries a badge inside the right end of its heading bar: a black box with a white circular arrow (7 x 7, drawn,
 the fonts have no ⟳) and NEUES SPIEL / NEW GAME (ASC08S). Per the code only `tweak.start_capital` qualifies (read by
 `economy::start_new_game` alone); every other option acts whenever a game runs with it, the remake extras at once.
-The scroll column is Optionen's (x 407, ids 1100 / 1101), one stop per item; the wheel scrolls one stop per notch,
+The scroll column is Optionen's (x 407, ids 1100 / 1101), shown only when the rows do not fit, one stop per item; the wheel scrolls one stop per notch,
 `+` / `-` three. **Legend** (ASC08S under a rule, 10 rows per line so the composed umlaut dots (#146) never touch the
 line above; as many lines as the longest description of any rule in German or English needs, plus the clamp note of a
 value field: `RuleWindow::legend_capacity()`, a test hovers every rule of both pages in both languages and requires

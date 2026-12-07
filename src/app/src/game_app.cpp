@@ -584,6 +584,15 @@ void GameApp::set_canvas(render::Size size) {
 void GameApp::rebuild_desktop() {
     const render::Size size = canvas_.size();
     const render::Point cursor = desk_ ? desk_->input().position() : render::Point{420, 300};
+    // A settings page sized for the old canvas opens again at the new size (#158); the rule page keeps its state.
+    Reopen reopen = Reopen::none;
+    if (desk_ && screen_ == Screen::map) {
+        if (windows_.window() != nullptr && windows_.window()->name == "rules" && rules_window_) {
+            reopen = Reopen::rules;
+        } else if (game_windows_.top_name() == "options") {
+            reopen = flow_.covered() ? Reopen::options_over_menu : Reopen::options;
+        }
+    }
     desk_ = std::make_unique<ui::Desktop>(canvas_, res_.ui, res_.cursor);
     if (hd_on_) {
         layers_.reset(size);
@@ -627,6 +636,30 @@ void GameApp::rebuild_desktop() {
         }
     } else {
         full_redraw_ = true;
+        reopen_ = reopen;
+    }
+}
+
+void GameApp::reopen_settings_page() {
+    const Reopen page = std::exchange(reopen_, Reopen::none);
+    if (page == Reopen::none) {
+        return;
+    }
+    if (!desk_ || screen_ != Screen::map || modal_open()) {
+        OA4_LOG_DEBUG("app", "canvas changed: the settings page stays closed (another window took the screen)");
+        return;
+    }
+    OA4_LOG_INFO("app", "canvas changed: {} opened again for {}x{}", page == Reopen::rules ? "rule page" : "Optionen",
+                 canvas_.width(), canvas_.height());
+    if (page == Reopen::rules) {
+        open_window(rules_window());  // fit() lays it out for the new canvas, the scroll offset kept inside
+        return;
+    }
+    if (page == Reopen::options_over_menu) {
+        flow_.open_menu(*desk_);
+    }
+    if (const WindowEntry* e = find_window(Trigger::system_menu, ui::system_menu::options)) {
+        open_registered(*e);
     }
 }
 
@@ -1387,6 +1420,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     if (full_redraw_) {
         draw_full_map_screen();
     }
+    reopen_settings_page();
     if (modal_open()) {
         armed_tool_ = 0;  // a pressed tool cell is dropped when something else takes the input
     }

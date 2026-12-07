@@ -4,11 +4,11 @@
 // label font, or the small one when the name does not fit), below it EIN / AUS splitting the column (the chosen one
 // green, white text) or the white value field of a number, which stands in the cell right of its switch. Rules that
 // act only while a new game is set up carry a "NEUES SPIEL" badge inside their heading bar. In a running game the rules
-// that change only for a new game (#148) are dimmed and take no clicks; the legend says why. The rows scroll with one
-// scroll column; below them, outside the scroll area, a legend in the small font, as tall as the longest description
-// needs, shows the description of the rule under the mouse (or of the pinned one: a click on its heading pins it, a
-// second click releases it), then ALLES AUS / ALLES EIN / OK. The model is a RulePage; this class only lays out, draws
-// and routes the events. The window draws itself (frame included).
+// that change only for a new game (#148) are dimmed and take no clicks; the legend says why. Rows that do not fit
+// scroll with one scroll column (shown only then, #158); below them, outside the scroll area, a legend in the small
+// font, as tall as the longest description needs, shows the description of the rule under the mouse (or of the pinned
+// one: a click on its heading pins it, a second click releases it), then ALLES AUS / ALLES EIN / OK. The model is a
+// RulePage; this class only lays out, draws and routes the events. The window draws itself (frame included).
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -64,9 +64,9 @@ public:
     // field) or the hints shown with nothing under the mouse, whichever is more.
     [[nodiscard]] static std::size_t legend_capacity();
 
-    // The window's size on a canvas: 428 wide (the scroll column at x 407, like Optionen), as tall as the content needs
-    // (the cells of hidden number rows are kept free), at most the canvas height less 16 rows above and below, at least
-    // 340 rows.
+    // The window's size on a canvas: as tall as the content needs (the cells of hidden number rows are kept free), at
+    // most settings_page_room() (the canvas less the top bar and a 16-row bottom margin, #158), at least 340 rows;
+    // 408 wide like Optionen, 428 with the scroll column (x 407) when the content does not fit.
     [[nodiscard]] render::Size size(render::Size canvas) const;
     // size() for the canvas, kept for draw() and the layout queries.
     render::Size fit(render::Size canvas);

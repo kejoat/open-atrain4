@@ -2659,7 +2659,7 @@ TEST_CASE("rule pages layout: two columns without overlaps, every heading fits i
             app::RulePage page(opts, lang, false, mode, nullptr, &ex);
             RuleWindow w(page);
             const render::Size size = w.fit({640, 4000});  // tall enough to show every row at once
-            CHECK(size.w == 428);
+            CHECK(size.w == app::kOptionsWidth);           // everything fits: no scroll column (#158)
             REQUIRE_FALSE(w.scrolls());
             std::vector<render::Rect> boxes;
             for (std::size_t i = 0; i < w.rows().size(); ++i) {
@@ -3069,9 +3069,10 @@ constexpr std::int32_t kOptCellX = 35;
 constexpr std::int32_t kOptMusicCellsY = app::kOptionsVolumeY + 15;
 constexpr std::int32_t kOptEffectsCellsY = app::kOptionsVolumeY + app::kOptionsVolumePitch + 15;
 
-// The window's size on a canvas: the whole content, else the room less 16 rows above and below with the scroll column.
+// The window's size on a canvas: the whole content, else the room (the canvas less the top bar and the bottom margin,
+// #158) with the scroll column.
 render::Size opt_size(render::Size canvas) {
-    const std::int32_t room = canvas.h - 32;
+    const std::int32_t room = app::settings_page_room(canvas.h);
     return room >= kOptH ? render::Size{kOptW, kOptH} : render::Size{app::kOptionsScrollWidth, room};
 }
 
@@ -3483,6 +3484,145 @@ TEST_CASE("Optionen, Patches and Spielregeln are centred on every screen and fit
             }
         }
     }
+}
+
+namespace {
+
+// The rule page of `page` opened on the map screen, drawn with the mouse outside it.
+void open_rule_page(app::GameApp& a, std::uint16_t page, render::Point mouse) {
+    a.press(page);
+    REQUIRE(a.window_name() == "rules");
+    a.input().mouse_move(mouse);
+    a.frame(0);
+}
+
+// Optionen at `c`: its frame where opt_origin / opt_size say, the scroll column (right of x 408) only when it scrolls.
+void check_options_fit(app::GameApp& a, render::Size c) {
+    const render::Point o = opt_origin(c);
+    const render::Size s = opt_size(c);
+    const bool scrolls = s.h < kOptH;
+    CHECK((s.w == app::kOptionsScrollWidth) == scrolls);
+    check_frame(a.framebuffer(), {o.x, o.y, s.w, s.h});
+    CHECK(o.y >= ui::kTopBarHeight);
+    CHECK(c.h - (o.y + s.h) >= app::kSettingsPageMargin);
+}
+
+}  // namespace
+
+TEST_CASE("settings pages use the canvas height and scroll only when they do not fit (#158)", "[app][options][ui]") {
+    // 480 rows scroll as since #147 (448 rows of room); 1080 rows show everything at once, at least the margin below.
+    const std::array<render::Size, 3> canvases{
+        {render::Size{640, 480}, render::Size{960, 540}, render::Size{1920, 1080}}};
+    std::array<int, 2> shown_before{};  // rules wholly in view per page on the previous (smaller) canvas
+    for (const render::Size c : canvases) {
+        CAPTURE(c.w, c.h);
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.set_canvas(c);
+        a.frame(0);
+        const render::Point mouse{c.w - 4, c.h - 4};
+        CHECK(app::settings_page_room(c.h) == c.h - 32);
+        // Optionen: 448 rows at 480 (scrolls), 508 at 540 (scrolls by 7 rows), the whole 515 rows at 1080.
+        a.press(ui::system_menu::options);
+        REQUIRE(a.window_name() == "options");
+        a.input().mouse_move(mouse);
+        a.frame(0);
+        check_options_fit(a, c);
+        CHECK((opt_size(c).h == kOptH) == (c.h == 1080));
+        const render::Point o = opt_origin(c);
+        a.wheel(0, -10, false, {o.x + 300, o.y + 40});  // to the end; nothing moves when everything fits
+        a.input().mouse_move(mouse);
+        a.frame(0);
+        CHECK(opt_chosen(a.framebuffer(), o, opt_section(kOptNews, true), opt_end(c)));  // the last row, in view
+        click(a, mouse, ui::Button::right);
+        REQUIRE_FALSE(a.window_name() == "options");
+        // Patches and Spielregeln: 428 x 448 with the scroll column at 480; a scrolling page fills the room, more rules
+        // in view the taller the canvas; one that fits is as tall as its content, 408 wide without the column, every
+        // rule in view and the wheel moves nothing (Spielregeln at 1080; Patches has more rows than 1080 hold).
+        for (const std::uint16_t page : {ui::system_menu::bug_fixes, ui::system_menu::gameplay_tweaks}) {
+            CAPTURE(page);
+            open_rule_page(a, page, mouse);
+            const app::RuleWindow& w = *a.rule_window();
+            const render::Rect r = a.window_rect();
+            CHECK(r.y >= ui::kTopBarHeight);
+            CHECK(c.h - (r.y + r.h) >= app::kSettingsPageMargin);
+            check_frame(a.framebuffer(), r);
+            CHECK(r.w == (w.scrolls() ? app::kOptionsScrollWidth : app::kOptionsWidth));
+            CHECK((r.h == app::settings_page_room(c.h)) == w.scrolls());
+            if (c.h == 480) {
+                CHECK(w.scrolls());
+                CHECK(r.h == 448);
+            }
+            if (c.h == 1080 && page == ui::system_menu::gameplay_tweaks) {
+                CHECK_FALSE(w.scrolls());
+            }
+            int shown = 0;
+            for (std::size_t i = 0; i < w.rows().size(); ++i) {
+                shown += !w.rows()[i].id.empty() && w.row_boxes(i).heading.h == 13 ? 1 : 0;
+            }
+            int& before = shown_before[page == ui::system_menu::bug_fixes ? 0 : 1];
+            CHECK(shown > before);
+            before = shown;
+            a.wheel(0, -10, false, {r.x + 100, r.y + 100});
+            CHECK((w.offset() > 0) == w.scrolls());
+            a.input().key({.key = ui::Key::escape});
+            a.frame(0);
+            REQUIRE_FALSE(a.window_open());
+        }
+    }
+}
+
+TEST_CASE("a canvas change lays an open settings page out again (#158)", "[app][options][ui]") {
+    const render::Size small{640, 480};
+    const render::Size tall{1920, 1080};
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas(small);
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    // Optionen over the System menu: both open again, Optionen at the new size; and back.
+    alt_key(a, 's');
+    REQUIRE(a.menu_open());
+    a.press(ui::system_menu::options);
+    REQUIRE(a.window_name() == "options");
+    for (const render::Size c : {tall, small}) {
+        CAPTURE(c.h);
+        a.set_canvas(c);
+        a.input().mouse_move({c.w - 4, c.h - 4});
+        a.frame(0);
+        REQUIRE(a.window_name() == "options");
+        CHECK(a.menu_open());
+        check_options_fit(a, c);
+    }
+    click(a, {600, 470}, ui::Button::right);
+    REQUIRE_FALSE(a.window_name() == "options");
+    a.frame(0);
+    CHECK(a.menu_open());  // the menu has the input again, as before the change
+    click(a, {600, 470}, ui::Button::right);
+    a.frame(0);
+    REQUIRE_FALSE(a.modal_open());
+    // A rule page keeps its state: scrolled at 480, everything in view at 1080, scrolling again at 480.
+    open_rule_page(a, ui::system_menu::gameplay_tweaks, {630, 470});
+    key(a, '+');
+    REQUIRE(a.rule_window()->offset() > 0);
+    a.set_canvas(tall);
+    a.input().mouse_move({tall.w - 4, tall.h - 4});
+    a.frame(0);
+    REQUIRE(a.window_name() == "rules");
+    CHECK_FALSE(a.rule_window()->scrolls());
+    CHECK(a.rule_window()->offset() == 0);
+    CHECK(a.window_rect().w == app::kOptionsWidth);
+    CHECK(tall.h - (a.window_rect().y + a.window_rect().h) >= app::kSettingsPageMargin);
+    check_frame(a.framebuffer(), a.window_rect());
+    a.set_canvas(small);
+    a.input().mouse_move({630, 470});
+    a.frame(0);
+    REQUIRE(a.window_name() == "rules");
+    CHECK(a.rule_window()->scrolls());
+    CHECK(a.window_rect() == render::Rect{106, 16, app::kOptionsScrollWidth, 448});
+    check_frame(a.framebuffer(), a.window_rect());
 }
 
 namespace {

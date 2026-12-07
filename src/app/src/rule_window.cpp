@@ -7,6 +7,7 @@
 #include <span>
 #include <utility>
 
+#include "oa4/app/windows/options_layout.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/ui/title_flow.hpp"
 #include "windows/system_widgets.hpp"
@@ -20,7 +21,6 @@ constexpr std::int32_t kWidth = 408;        // the Optionen window's width
 constexpr std::int32_t kScrollWidth = 428;  // with the scroll column (x 407), like Optionen (ui.md 17)
 constexpr std::int32_t kScrollX = 407;
 constexpr std::int32_t kMinHeight = 340;
-constexpr std::int32_t kScreenMargin = 16;
 // The window from the top: the title (ASC16L, centred), a rule, the scroll area, a rule, the legend, the buttons.
 constexpr std::int32_t kTitleY = 7;
 constexpr std::int32_t kTitleRuleY = 25;
@@ -268,15 +268,18 @@ render::Size RuleWindow::fit(render::Size canvas) {
     view_h_ = size_.h - chrome();
     scrolls_ = content_h_ - 2 * kSkip > view_h_;
     offset_ = std::clamp(offset_, 0, max_offset());
+    OA4_LOG_DEBUG("app", "rule page: canvas {}x{}, window {}x{}, {} of {} content rows in view{}", canvas.w, canvas.h,
+                  size_.w, size_.h, view_h_, content_h_ - 2 * kSkip, scrolls_ ? ", scrolls" : "");
     return size_;
 }
 
 render::Size RuleWindow::size(render::Size canvas) const {
-    // The rows the scroll area copies (kSkip..), the cells of hidden numbers included (layout()).
+    // The rows the scroll area copies (kSkip..), the cells of hidden numbers included (layout()); the room grows with
+    // the canvas (#158), the scroll column (and its 20 columns) only when the content does not fit.
     const std::int32_t content = content_h_ - 2 * kSkip;
-    const std::int32_t room = std::max(kMinHeight, canvas.h - 2 * kScreenMargin);
-    const std::int32_t h = std::clamp(chrome() + content, kMinHeight, room);
-    return {kScrollWidth, std::min(h, std::max(canvas.h, kMinHeight))};
+    const std::int32_t room = std::max(kMinHeight, settings_page_room(canvas.h));
+    const std::int32_t h = std::min(std::clamp(chrome() + content, kMinHeight, room), std::max(canvas.h, kMinHeight));
+    return {content > h - chrome() ? kScrollWidth : kWidth, h};
 }
 
 std::int32_t RuleWindow::max_offset() const noexcept {
@@ -516,7 +519,8 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
 ui::HitTable RuleWindow::draw(ui::Desktop& desk, const ui::FmtDrawOptions& options, render::Point at) {
     layout();
     view_h_ = size_.h - chrome();
-    scrolls_ = content_h_ - 2 * kSkip > view_h_;
+    // Only a window laid out with the scroll column shows it (fit()); the content's height does not change meanwhile.
+    scrolls_ = content_h_ - 2 * kSkip > view_h_ && size_.w == kScrollWidth;
     offset_ = std::clamp(offset_, 0, max_offset());
     ui::Canvas& c = desk.canvas();
     const ui::FmtFonts& fonts = desk.resources().fonts;
@@ -593,9 +597,9 @@ ui::HitTable RuleWindow::draw(ui::Desktop& desk, const ui::FmtDrawOptions& optio
     if (scrolls_) {
         ui::add_scroll_column_hits(hits, column, static_cast<std::uint16_t>(kScrollUp),
                                    static_cast<std::uint16_t>(kScrollDown));
+        ui::draw_scroll_column(desk, at, column, static_cast<std::size_t>(offset_), static_cast<std::size_t>(view_h_),
+                               static_cast<std::size_t>(content_h_ - 2 * kSkip));
     }
-    ui::draw_scroll_column(desk, at, column, static_cast<std::size_t>(offset_), static_cast<std::size_t>(view_h_),
-                           static_cast<std::size_t>(std::max(content_h_ - 2 * kSkip, view_h_)));
     return hits;
 }
 

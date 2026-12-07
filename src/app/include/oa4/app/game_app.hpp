@@ -345,8 +345,12 @@ private:
     // Map screen.
     void enter_map_screen();
     void enter_title_screen();
-    // A new Desktop on canvas_ (menus and windows dropped); the title screen or the map screen is drawn again.
+    // A new Desktop on canvas_ (menus and windows dropped); the title screen or the map screen is drawn again. A
+    // settings page open on the map screen (Optionen, Patches, Spielregeln) opens again after the redraw (#158).
     void rebuild_desktop();
+    // The settings page that was open when the canvas changed, laid out for the new canvas (Optionen over the System
+    // menu when the menu was under it); nothing when something else took the screen meanwhile.
+    void reopen_settings_page();
     // HD art (D6 (b)): whether layers are on, the map's art scale, the HD map drawn with the next map picture.
     void update_hd_mode();
     [[nodiscard]] std::int32_t map_art_scale() const noexcept;
@@ -688,6 +692,7 @@ private:
 
     // Rule options page state.
     enum class Pending : std::uint8_t { none, rules_from_info };
+    enum class Reopen : std::uint8_t { none, options, options_over_menu, rules };
     sim::RuleOptions new_rules_{};                           // chosen for the next new game
     FixesProfile new_fixes_profile_ = FixesProfile::custom;  // the Patches page choice behind new_rules_' fixes
     sim::RuleOptions rules_view_{};  // copy of the running game's options for the read-only page
@@ -695,6 +700,7 @@ private:
     std::unique_ptr<RuleWindow> rules_window_;  // the open rule page's layout, scroll and legend
     Pending pending_ = Pending::none;           // a window opened from a button handler, after it closed itself
     RuleMode pending_mode_ = RuleMode::fixes;   // which rule page the pending window opens
+    Reopen reopen_ = Reopen::none;              // settings page to open again after a canvas change (#158)
 
     // Bank window state (economy.md 9.2): amount in units, digit cursor (0 = leftmost of 9), term in years.
     std::int32_t bank_amount_ = 0;

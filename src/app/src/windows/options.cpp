@@ -344,11 +344,10 @@ constexpr std::int32_t kEffectsGrid = kMusicGrid + kCells;
 constexpr std::uint16_t kMusicCells = kMusicGrid + 246;
 constexpr std::uint16_t kEffectsCells = kEffectsGrid + 246;
 constexpr std::int32_t kContentHeight = kOptionsContentHeight;
-// The window outside Classic *(#147)*: centred on the screen, the whole content when the canvas has room for it with
-// 16 rows above and below (every canvas of 480 rows or more); else as tall as that room with the scroll column (the
-// look of the list windows' column, ui.md 5.4) along the full height right of the content (x 407, 7 px after the
-// original's buttons), 9 px from top and bottom, and the window 20 px wider than the original's.
-constexpr std::int32_t kScreenMargin = 16;
+// The window outside Classic *(#147, #158)*: centred on the screen, the whole content when settings_page_room() has
+// room for it (canvases of 547 rows or more); else as tall as that room with the scroll column (the look of the list
+// windows' column, ui.md 5.4) along the full height right of the content (x 407, 7 px after the original's buttons),
+// 9 px from top and bottom, and the window 20 px wider than the original's.
 constexpr std::int32_t kMinHeight = 200;
 constexpr std::int32_t kScrollX = 407;
 constexpr std::int32_t kScrollMargin = 9;
@@ -511,7 +510,7 @@ private:
             at_ = sys_->menu_window_position(kMenuItem, size_);
         } else {
             const std::int32_t canvas_h = ctx.desktop().canvas().framebuffer().height();
-            const std::int32_t h = std::clamp(canvas_h - 2 * kScreenMargin, kMinHeight, kContentHeight);
+            const std::int32_t h = std::clamp(settings_page_room(canvas_h), kMinHeight, kContentHeight);
             scrolls_ = h < kContentHeight;
             size_ = {scrolls_ ? kScrollWidth : kWidth, h};
             at_ = sys_->menu_window_position(0, size_);  // 0 = centred (#147)
