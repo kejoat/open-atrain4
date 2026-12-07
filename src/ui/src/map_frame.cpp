@@ -148,20 +148,20 @@ constexpr std::int32_t kIconBoxX0 = 105;  // icon box inside
 constexpr std::int32_t kIconBoxX1 = 121;
 constexpr std::int32_t kLabelTop = 6;  // the row labels' top below the row's top (Grundstück: rows 194..200 of 188)
 
-// The remake's own icon (#140): a demolition excavator seen from the side, bucket at the left, the boom rising from the
-// cab, the cab with its window on the right and the crawler track below; 1-pixel lines like the column's icons.
-constexpr std::array<std::string_view, 12> kDemolishIcon{"...###......",  //
-                                                         "..#...#.....",  //
-                                                         ".#.....#....",  //
-                                                         ".#......#...",  //
-                                                         "###......#..",  //
-                                                         "#.#....#####",  //
-                                                         ".#.....#.#.#",  //
-                                                         ".......#####",  //
-                                                         "...#########",  //
-                                                         "..#........#",  //
-                                                         "..#.#.#.#..#",  //
-                                                         "...########."};
+// The remake's demolish icon: the owner's pixel-art excavator with a wrecking ball (#205), redrawn by hand at 12x12
+// (assets/ui/demolish/); 1-pixel lines like the column's icons.
+constexpr std::array<std::string_view, 12> kDemolishIcon{"..##........",  //
+                                                         ".#.#.#......",  //
+                                                         ".#.#..##....",  //
+                                                         ".#.#....##..",  //
+                                                         ".#.#......#.",  //
+                                                         "...#...#####",  //
+                                                         ".##....#.#.#",  //
+                                                         "####...#####",  //
+                                                         "####...#####",  //
+                                                         ".##..#######",  //
+                                                         ".....#.....#",  //
+                                                         ".....#######"};
 
 // The rows of the quick panel's right column that move with the PROJEKT label (canvas rows: the picture at y 16).
 constexpr std::int32_t kQuickLabelTop = 309;     // picture row 293: the label's area under the Schwebebahn cell

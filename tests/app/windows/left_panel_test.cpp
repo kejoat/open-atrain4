@@ -1,8 +1,10 @@
 // Left panel sub-menus (docs/roadmap/game-ui.md G1, ui.md 9) on synthetic pictures at Classic 640x480: drawing, hover,
 // toggling and the tool events 0x100 + k of every grid cell.
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -360,6 +362,25 @@ TEST_CASE("left panel: the PROJEKT label moves one cell pitch down with the demo
     CHECK(p.px(6, 16 + 303) == 0x57);  // the left column (BAUEN) stays
     // The moved area stays inside the picture above its lengthened bottom edge (MENUQK split row 430).
     CHECK(16 + 389 + ui::kQuickLabelShift < 16 + 430);
+}
+
+TEST_CASE("left panel: the demolish icon is the owner's excavator, 12x12 in ink on the cell (#205)",
+          "[app][windows][g1][demolish]") {
+    static constexpr std::array<std::string_view, 12> kIcon{
+        "..##........", ".#.#.#......", ".#.#..##....", ".#.#....##..", ".#.#......#.", "...#...#####",
+        ".##....#.#.#", "####...#####", "####...#####", ".##..#######", ".....#.....#", ".....#######"};
+    Panels p;
+    p.desk->hide_cursor();
+    const ui::MapScreenLayout l = ui::compute_map_screen_layout({640, 480}, 3);
+    ui::draw_left_panels(*p.desk, l, {.quick_panel = true});
+    ui::draw_quick_demolish(p.desk->canvas());
+    const render::Rect& c = ui::kQuickDemolishCell;
+    for (std::int32_t y = 0; y < 12; ++y) {
+        for (std::int32_t x = 0; x < 12; ++x) {
+            const bool ink = kIcon[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] == '#';
+            CHECK(p.px(c.x + 1 + x, c.y + 2 + y) == (ink ? 0x0A : 0xFC));
+        }
+    }
 }
 
 TEST_CASE("left panel: Modern adds the demolish row as BAUEN's last row where the panel is long enough (#81, #140)",
