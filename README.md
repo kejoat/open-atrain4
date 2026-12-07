@@ -3,6 +3,12 @@
 <p align="center"><img src="website/src/assets/screenshots/remake-map-widescreen.webp" alt="OpenA4 running the map Como in 1920x1080 widescreen: menus at the left, the city map filling the window, vehicle panel at the right, report buttons at the bottom" width="800"></p>
 <p align="center"><sub>Screenshot: A IV Network$ © Artdink 1995 (German edition, running in OpenA4 at 1920x1080)</sub></p>
 
+<p align="center">
+<a href="https://ko-fi.com/kejoat"><img src="https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white" alt="Support on Ko-fi"></a>
+<a href="https://paypal.me/kejoat"><img src="https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white" alt="Donate via PayPal"></a>
+</p>
+<p align="center"><sub>Donations are voluntary and support development. The game stays free.</sub></p>
+
 ## What is OpenA4?
 
 OpenA4 is a free, open-source remake of the 1995 railway-tycoon game **A-Train IV** (*A IV Network$*, US title

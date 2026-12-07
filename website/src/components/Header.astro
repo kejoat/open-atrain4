@@ -26,6 +26,7 @@ const sections = sidebar.flatMap((e) => {
 	return href ? [{ label: e.label, href, current: hasCurrent(e) }] : [];
 });
 const home = page(lang, '/');
+const support = page(lang, '/reference/support/');
 const isHome = !sections.some((s) => s.current) && Astro.url.pathname === home;
 ---
 
@@ -46,5 +47,7 @@ const isHome = !sections.some((s) => s.current) && Astro.url.pathname === home;
 		<a href={home} aria-current={isHome ? 'page' : undefined}>{de ? 'Startseite' : 'Front page'}</a>
 		{sections.map((s) => <a href={s.href} aria-current={s.current ? 'true' : undefined}>{s.label}</a>)}
 		<a href="https://github.com/kejoat/open-atrain4" class="b3-ext">GitHub</a>
+		{/* GitHub Sponsors: add <a href="https://github.com/sponsors/kejoat"> to the support page when approved */}
+		<a href={support} class="b3-support">{de ? 'Unterstützen' : 'Support'}</a>
 	</nav>
 </div>
