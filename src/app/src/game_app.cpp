@@ -1471,8 +1471,10 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         }
     }
     if (modal_open()) {
+        bar_drag_ = -1;
         return;
     }
+    update_bar_drag();
     update_satellite_hover();
     map_dirty_ = scroller_.update(camera_, elapsed_us / 1000, desk_->input().position(), mouse_inside, canvas_.size(),
                                   bounds()) ||
@@ -2301,15 +2303,19 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
         }
         return;
     }
-    // Remake extra (issue #76): the wheel over the SPIELTAKT row of the System menu steps the speed like its arrows.
-    if (!settings_.extras.classic_canvas && flow_.menu_item_at(at) == ui::system_menu::speed) {
-        if (const int notches = ui::take_wheel_notches(modal_rest_, dy); notches != 0) {
-            set_speed(settings_.speed + 2 * notches);
-            settings_changed();
+    // Below this point nothing modal is open. The topmost element under the pointer gets the wheel (#106, #130):
+    // the System menu (Spieltakt row, remake extra #76), else the map view; panels, bars, tool windows and the
+    // satellite ignore it.
+    if (flow_.active() && !flow_.covered()) {
+        if (!settings_.extras.classic_canvas && flow_.menu_item_at(at) == ui::system_menu::speed) {
+            if (const int notches = ui::take_wheel_notches(modal_rest_, dy); notches != 0) {
+                set_speed(settings_.speed + 2 * notches);
+                settings_changed();
+            }
         }
         return;
     }
-    if (screen_ != Screen::map || modal_open()) {
+    if (screen_ != Screen::map || modal_open() || !wheel_over_map(at)) {
         return;
     }
     if (settings_.extras.wheel == WheelMode::zoom && !settings_.extras.classic_canvas) {
@@ -2317,15 +2323,32 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
         const ui::MapZoom level = ui::step_map_zoom(zoom_level_, notches, settings_.extras.max_magnify);
         if (level != zoom_level_) {
             const render::Rect view = layout_.map_view;
-            const bool inside = at.x >= view.x && at.y >= view.y && at.x < view.x + view.w && at.y < view.y + view.h;
-            // Around the mouse over the map, else around the middle of the view.
-            const render::Point anchor =
-                inside ? render::Point{at.x - view.x, at.y - view.y} : render::Point{view.w / 2, view.h / 2};
-            set_zoom_level(level, anchor);
+            // Around the mouse over the map view.
+            set_zoom_level(level, {at.x - view.x, at.y - view.y});
         }
         return;
     }
     map_dirty_ = scroller_.wheel(camera_, dx, dy, shift, bounds()) || map_dirty_;
+}
+
+bool GameApp::wheel_over_map(render::Point at) const {
+    const render::Rect view = dual_ ? window_rect(1) : layout_.map_view;
+    const render::Rect view0 = layout_.map_view;
+    const auto inside = [at](const render::Rect& r) {
+        return at.x >= r.x && at.y >= r.y && at.x < r.x + r.w && at.y < r.y + r.h;
+    };
+    // The view reaches under the bottom bar row in widescreen; the bar (gaps included) is on top.
+    if ((!inside(view) && !inside(view0)) || inside(layout_.bottom_row)) {
+        return false;
+    }
+    // Something drawn over the view (a non-modal window, a panel) is hit first in the tables the clicks use.
+    std::vector<const ui::HitTable*> tables;
+    game_windows_.collect_tables(tables);
+    for (const ui::HitTable& h : map_hits_) {
+        tables.push_back(&h);
+    }
+    const std::optional<ui::HitResult> hit = ui::hit_test(tables, at, {0, 0});
+    return !hit || hit->id == code::map_view;
 }
 
 void GameApp::set_zoom_level(ui::MapZoom level, render::Point anchor) {

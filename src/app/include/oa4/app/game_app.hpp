@@ -445,6 +445,12 @@ private:
     // The hover rectangle follows the cursor over a satellite map box.
     void update_satellite_hover();
     void clear_satellite_hover();
+    // Scroll bar under a satellite: sets window w's pan from the cursor column; the drag (Modern only) keeps doing it
+    // while the button is held (#129).
+    // True when the wheel at `at` belongs to the map view: inside it and no element on top.
+    [[nodiscard]] bool wheel_over_map(render::Point at) const;
+    void set_sat_scroll(int window, std::int32_t x);
+    void update_bar_drag();
     // A camera change of window w: clamp, redraw that window's map (1e19:0104) and, with `marker`, move the marker.
     void camera_changed(int window, bool marker);
     void set_view_settings(int window, const WindowContext::MapViewSettings& s);
@@ -671,8 +677,9 @@ private:
     int panel_window_ = 0;                // the window whose panel opened the current map-window window
     std::int32_t view_cut_ = 0;           // rows the Umsatz bar takes off the map view (6a1a:4B24 = 448 - cut)
     bool fast_forward_ = false;
-    int fast_forward_speed_ = 0;                 // DS:0x0EC8 - 1: the speed before SCHNELLGANG
-    int synced_view_level_ = -1;                 // the level last sent with SetViewLevel (-1: none yet)
+    int fast_forward_speed_ = 0;  // DS:0x0EC8 - 1: the speed before SCHNELLGANG
+    int synced_view_level_ = -1;  // the level last sent with SetViewLevel (-1: none yet)
+    int bar_drag_ = -1;           // window whose satellite scroll bar is being dragged, -1 = none (Modern only)
     std::optional<render::Point> hover_cursor_;  // cursor at the last satellite hover update
     std::uint16_t drawn_hour_ = 0xFFFF;          // hour of the clock in the date bar
     std::uint64_t drawn_ticks_ = 0;              // session ticks of the last map picture

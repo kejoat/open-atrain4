@@ -3687,6 +3687,108 @@ TEST_CASE("System menu: the title hides the rows without a function, the wheel s
     CHECK(c.settings().speed == classic_speed);
 }
 
+// A running game on an 800x600 canvas with every opening message closed.
+void start_game_800(app::GameApp& g) {
+    g.set_canvas({640, 480});
+    REQUIRE(g.new_game(0));
+    g.set_canvas({800, 600});
+    g.frame(0);
+    for (int i = 0; i < 30 && g.modal_open(); ++i) {
+        click(g, {400, 300});
+    }
+    REQUIRE_FALSE(g.modal_open());
+}
+
+TEST_CASE("wheel routing: the in-game System menu's Spieltakt row takes the wheel, the map zoom does not (#106)",
+          "[app][wheel][ui][speed]") {
+    Fixture fx;
+    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    start_game_800(g);
+    alt_key(g, 's');
+    REQUIRE(g.menu_open());
+    const int speed = g.settings().speed;
+    const auto zoom = g.map_zoom();
+    g.wheel(0, 1, false, menu_item(kMapSpeedRow, kMenuX800));
+    CHECK(g.settings().speed == speed + 2);
+    g.wheel(0, -1, false, menu_item(kMapSpeedRow, kMenuX800));
+    CHECK(g.settings().speed == speed);
+    g.wheel(0, -1, false, menu_item(kMapInfoRow, kMenuX800));  // another row
+    g.wheel(0, -1, false, {300, 300});                         // the map behind the menu
+    CHECK(g.settings().speed == speed);
+    CHECK(g.map_zoom() == zoom);
+}
+
+TEST_CASE("wheel routing: the map zoom works only over the map view (#130)", "[app][wheel][ui]") {
+    Fixture fx;
+    app::Settings no_magnify;
+    no_magnify.extras.max_magnify = 1;
+    app::GameApp g(fx.resources(), fx.config(), no_magnify);
+    start_game_800(g);
+    const render::Rect view = g.magnifier().view;
+    REQUIRE(view.w > 0);
+    CAPTURE(view.x, view.y, view.w, view.h);
+    const render::SatelliteGeometry sat = g.satellite_view(0).geometry();
+    const std::vector<render::Point> elsewhere{
+        {400, 6},                                        // the System button
+        {400, 592},                                      // the bottom bar
+        {(sat.x1 + sat.x2) / 2, (sat.y1 + sat.y2) / 2},  // the satellite map
+        {(sat.x1 + sat.x2) / 2, sat.bar_y1 + 2},         // its scroll bar
+        {2, 100},                                        // left of the view
+    };
+    for (const render::Point p : elsewhere) {
+        CAPTURE(p.x, p.y);
+        g.wheel(0, -1, false, p);
+        CHECK(g.map_zoom() == ui::kMapZoomFull);
+    }
+    g.wheel(0, -1, false, {view.x + view.w / 2, view.y + view.h / 2});
+    CHECK(g.map_zoom() == ui::kMapZoomHalf);
+}
+
+TEST_CASE("satellite scroll bar: the thumb follows a pressed pointer in the remake, a click only in Classic (#129)",
+          "[app][ui][satellite]") {
+    for (const bool classic : {false, true}) {
+        CAPTURE(classic);
+        Fixture fx;
+        world::GameTables tables = market_tables();
+        tables.satellite.panel_width = {48, 96, 160};
+        tables.satellite.thumb_step = {12, 4, 2};
+        tables.satellite.thumb_left = {1, 7, 31};
+        tables.satellite.thumb_right = {3, 7, 31};
+        app::AppResources res = fx.resources();
+        res.tables = &tables;
+        app::Settings settings;
+        settings.extras.classic_canvas = classic;
+        app::GameApp g(res, fx.config(), settings);
+        g.set_canvas({640, 480});
+        REQUIRE(g.new_game(0));
+        g.frame(0);
+        for (int i = 0; i < 30 && g.modal_open(); ++i) {
+            click(g, {300, 200});
+        }
+        REQUIRE_FALSE(g.modal_open());
+        REQUIRE(g.satellite_view(0).drawn());
+        const render::SatelliteGeometry sat = g.satellite_view(0).geometry();
+        const std::int32_t y = sat.bar_y1 + 2;
+        g.input().mouse_move({sat.x1 + 2, y});
+        g.input().mouse_button(ui::Button::left, true);
+        g.frame(0);
+        const int pressed = g.map_window(0).sat_scroll;
+        g.input().mouse_move({sat.x2 - 2, y});  // dragged to the right end, button still down
+        g.frame(0);
+        const int dragged = g.map_window(0).sat_scroll;
+        g.input().mouse_button(ui::Button::left, false);
+        g.frame(0);
+        g.input().mouse_move({sat.x1 + 2, y});  // released: no further scrolling
+        g.frame(0);
+        if (classic) {
+            CHECK(dragged == pressed);
+        } else {
+            CHECK(dragged > pressed);
+        }
+        CHECK(g.map_window(0).sat_scroll == dragged);
+    }
+}
+
 TEST_CASE("System menu: KLASSISCH only on the remake's title screen", "[app][ui][classic]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
@@ -4396,6 +4498,7 @@ TEST_CASE("map wheel: beyond full size the view is magnified 2x and 3x around th
     a.frame(0);
     const render::Rect view = a.magnifier().view;
     REQUIRE(view.w > 0);
+    CAPTURE(view.x, view.y, view.w, view.h);
     const render::Point mouse{400, 250};
     // Down to half size, then up through full, 2x and 3x; one more notch stays at 3x.
     a.wheel(0, -1, false, mouse);

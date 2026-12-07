@@ -237,6 +237,32 @@ void GameApp::clear_satellite_hover() {
     }
 }
 
+void GameApp::set_sat_scroll(int w, std::int32_t x) {
+    SatelliteView& sv = sats_[static_cast<std::size_t>(w & 1)];
+    MapWindowView& v = views_[static_cast<std::size_t>(w & 1)];
+    if (!sv.drawn() || res_.tables == nullptr) {
+        return;
+    }
+    const int scroll = render::satellite_scroll_at(sv.geometry(), res_.tables->satellite, x);
+    if (scroll != v.sat_scroll) {  // 3df6:1d02: rows and marker anew
+        v.sat_scroll = scroll;
+        const ui::CursorPause pause(*desk_);
+        sv.clear_hover(canvas_);
+        draw_panel(w, false);
+    }
+}
+
+void GameApp::update_bar_drag() {
+    if (bar_drag_ < 0) {
+        return;
+    }
+    if (!desk_->input().left_down() || modal_open() || (bar_drag_ == 1 && !dual_)) {
+        bar_drag_ = -1;
+        return;
+    }
+    set_sat_scroll(bar_drag_, desk_->input().position().x);
+}
+
 // --- events -----------------------------------------------------------------------------------------------------
 
 void GameApp::camera_changed(int window, bool marker) {
@@ -494,13 +520,10 @@ bool GameApp::panel_event(std::uint16_t code) {
             if (!sv.drawn() || res_.tables == nullptr) {
                 return true;
             }
-            const int scroll =
-                render::satellite_scroll_at(sv.geometry(), res_.tables->satellite, desk_->input().position().x);
-            if (scroll != v.sat_scroll) {  // 3df6:1d02: rows and marker anew
-                v.sat_scroll = scroll;
-                const ui::CursorPause pause(*desk_);
-                sv.clear_hover(canvas_);
-                draw_panel(w, false);
+            set_sat_scroll(w, desk_->input().position().x);
+            // Remake extra (#129): the thumb follows the pointer while the button stays down; Classic only clicks.
+            if (!settings_.extras.classic_canvas && desk_->input().left_down()) {
+                bar_drag_ = w;
             }
             return true;
         }
