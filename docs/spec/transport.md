@@ -1037,16 +1037,40 @@ charges what the window shows), **removal** = the remove click's price (the buil
 that id; towers of tool 18 scaled to their built storeys), then the new building's price and land price with the
 replaced cells counted as own land (sprite 1, as after a removal). Booked like those steps: commission to fees,
 the rest of the purchase and the removal as subsidiary expense, then the building as usual. Refused (message
-(0x14, 0x39)): the player's own buildings (remove them with the tool), multi-cell buildings (factories, Vergnügung,
-Stadion, Aquarium, golf, ski slope, Messehalle, the big towers, tool-15 objects, airport, port: the map does not say
-which cells belong to one building), stations, track, water – everything else stays as in 3.8.5b. Nothing changes
+(0x14, 0x39)): the player's own buildings (remove them with the tool), stations, track, water – everything else
+stays as in 3.8.5b.
+
+**P1b, multi-cell town buildings** (issue #22, 2026-12-07; same extra and gesture). The class-0 buildings with a
+market category – Vergnügung 0xAA / 0xAB (category 1), Stadion 0xAC (2), the leisure buildings 0xAE / 0xAF (9),
+Messehalle 0xB2 (14) – are bought **whole**. Their cells all hold the id and the map view draws the piece by map
+position (maps.md), so the building tools put them only on the cursor grid (ui.md 16.3, `1e54:0818`); that grid is
+what tells the cells of one building apart: `city::footprint_cells` takes the anchor that lies on the grid of the id's
+tool and variant (`cursor_snap`), whose footprint area (3.8.5a) covers the cell and holds the id on every cell. When no
+anchor makes a whole building (a broken or shifted one) the extra leaves the cell to the vanilla validation (refused).
+*Checked on the maps' own data* (local test `[p1b][real]`, MAP01 and MAP02 new games): every such building of the
+maps lies on the grid (165 cells found whole) but one leisure building 0xAE of MAP02 at (75…76, 78…81), which has
+lost two of its eight cells and stays protected.
+A new building that touches any cell of such a building buys all of its cells, also those outside the new building's
+area (they become own land). **Price**: P1's rules over the whole building – the purchase is the market offer
+(value + commission) × 100 of **every cell** summed (only the piece the turnover counts, 3.2 `152e:2b36`, has a
+turnover; the other cells value at none, which the base term of 3.4 dominates, so the price grows with the size),
+the commission summed the same way, and the **removal once**: the remove click's price of its tool and variant (one
+remove click takes the whole footprint for one build price, 3.8.5c). Refused with −30 when a subsidiary of its
+category stands on **any** of its cells (built: the anchor; bought on the market: the piece the market lists), with
+−32 when any of its cells has a track piece on its level. Booked and marked as P1 (`book_bought`, `clear_bought` over
+`ReplacedBuilding::cells`). Still refused (the market never sells them or the map does not say which cells belong
+together): factories (category 0, piece-built), the big towers 0xA2…0xA6 (category 20, never offered; their extra
+cells hold the id like the anchor), tool-15 objects (no category; tool 15 removes the map's own anyway, 3.8.5g item 3),
+ski slopes, the water projects, the airport and the port (no category). The Super Projects' line buy-out keeps
+P1's single-cell rule (super-projects.md 12). Nothing changes
 unless the whole replacement succeeds (the command runs on a copy first). A game in which it was used is marked
 remake-only in `OPENA4.JSON` (`"remake_extras": ["build_over"]`). The tool's price box shows the total, also for a
 cash refusal (the command's amount; #78, ui.md 16.3). The Super Projects' extra *Projekt überbauen*
 buys out the buildings on a project line with the same rules and prices ([`super-projects.md`](super-projects.md) 12).
-*Design choices decided by Claude, pending owner review (2026-12-05):* only single-cell buildings with a market
-category are replaceable (multi-cell ones refused); the purchase charges value + commission (the window's figure, not
-the original buy's value only); the save is marked remake-only when the extra was used, not merely switched on. Its
+*Design choices decided by Claude, pending owner review (2026-12-05):* only buildings with a market category are
+replaceable (single-cell ones; P1b 2026-12-07 adds the whole class-0 multi-cell ones, priced per cell with one removal);
+the purchase charges value + commission (the window's figure, not the original buy's value only); the save is marked
+remake-only when the extra was used, not merely switched on. Its
 Optionen section is the last row of the remake's scrolling list (ui.md 17).
 
 #### 3.8.5h Remake tool ABREISSEN / DEMOLISH (issue #81, Modern only) *(remake; decided by Claude for the owner's request 2026-12-06)*
@@ -1064,18 +1088,21 @@ mode's pick (`top_level`, 3.8.5b) and the cell c = (x, ys + 2 L):
    is removed by the original's remove click (3.8.5b–d) of that tool and variant: the same price (3.8.5c; a tool-18
    tower at its built storeys `(MA & 7) + 1`, as the build-over removal), cash test, booking, map, subsidiary and
    counters. The result equals the building's own tool in ENTFERNEN mode on its anchor cell. Nothing is marked.
-2. **A town building**: a single-cell building with a market category (`replaceable_sprite`, 3.8.5g P1) that the
-   player does not own. Bought and removed at the build-over price: **purchase** (value + commission) × 100 of a
-   market offer for the cell plus **removal** (the remove click's price of its tool and variant), the same helpers as
-   `building_replace` (`price_replaced`, `book_bought`: commission to fees, the rest and the removal as subsidiary
-   expense; `clear_bought`: the cell becomes own land, sprite 1, a tower's `MA` cleared). Refused, before anything
-   changes: a track piece on its level (−32, message (0x14, 0x39)); the cash below the total (message 0x0C, the total
+2. **A town building**: a single-cell building with a market category (`replaceable_sprite`, 3.8.5g P1) or a whole
+   multi-cell one (`replaceable_multi_sprite`, P1b, issue #22: from any of its cells, outline and ghost on all of
+   them) that the player does not own (`city::town_building`). Bought and removed at the build-over price: **purchase** (value + commission) × 100 of a
+   market offer for the cell (a multi-cell one: summed over its cells) plus **removal** (the remove click's price of
+   its tool and variant, once), the same helpers as `building_replace` (`town_building`, `book_bought`: commission to
+   fees, the rest and the removal as subsidiary expense; `clear_bought`: its cells become own land, sprite 1, a tower's
+   `MA` cleared). Refused, before anything changes: a track piece on its level (on any of its cells; −32, message
+   (0x14, 0x39)); the cash below the total (message 0x0C, the total
    is the command's amount so the price box shows it). A game that bought one is marked remake-only like build over
    (`CityState::demolish_used`, `"remake_extras": ["demolish"]` in `OPENA4.JSON`).
 3. **Anything else** refuses without changing anything: a building of the tools' kinds the player does not own and the
-   extra cannot buy (multi-cell, factories, landmarks of the map) with the remove click's own message −9 (0x14, 0x2E)
-   (without the original's quirk of booking first: the tool never runs the click on them); ground and water with
-   (0x14, 0x28).
+   extra cannot buy (factories, the big towers, tool-15 objects, a multi-cell building with a subsidiary of the
+   player on a cell other than its anchor or one the map does not show whole, landmarks of the map) with the remove
+   click's own message −9 (0x14, 0x2E) (without the original's quirk of booking first: the tool never runs the click
+   on them); ground and water with (0x14, 0x28).
 
 **Every other object (issue #119).** The tool picks its command with `sim::cmd::plan_demolish` (`demolish.hpp`):
 a building found by `city::demolish_target` (own, town, or refused with −9) wins when its level is at least the level
@@ -1100,8 +1127,8 @@ the first candidate's message, or (0x14, 0x28). The Super Projects keep their ow
 `city::demolish_target` is the same search without the click (the tool's outline, ghost footprint and price);
 `free` (the ghost's free run) skips the cash test and the booking. *Design choices decided by Claude, pending owner
 review (2026-12-06):* the own path keeps the original's rules exactly (it is the remove click), the town path is the
-build-over price for one building; the tool does not offer multi-cell town buildings (the map does not say which cells
-belong to one building, as for build over).
+build-over price for one building; multi-cell town buildings with a market category go whole since P1b (issue #22,
+2026-12-07), the others stay refused (as for build over).
 
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 

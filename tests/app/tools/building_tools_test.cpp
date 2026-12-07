@@ -1342,3 +1342,106 @@ TEST_CASE("building tools: with Ctrl held the hover removal gives way to the too
     CHECK(ctx.issued.empty());
     CHECK(ctx.manager.empty());
 }
+
+// --- remake extra P1b: multi-cell town buildings bought whole (#22) ---
+
+namespace {
+
+// A town amusement park (0xAA, 2 x 2, nobody's) on the block of screen cell (40, 36) (#118: anchor (40, 42)).
+const std::array<sim::transport::Cell, 4> kPark{{{40, 42}, {40, 43}, {39, 43}, {40, 44}}};
+
+void town_park(ToolContext& ctx) {
+    ctx.world.c.tables.set_u8(ct::kDsCategoryValue + 2 * 1, 10);  // category 1 has a market value
+    for (const sim::transport::Cell c : kPark) {
+        REQUIRE(ctx.world.net.map.set_cell_sprite(c.x, c.y, 3, 0xAA));
+    }
+}
+
+}  // namespace
+
+TEST_CASE("building tools: build over a 2 x 2 town park buys it whole; the ghost is the result (#22)",
+          "[app][tools][g2c][ghost][p1b]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    town_park(ctx);
+    ctx.world.pile(46, 40);
+    open_hotel(ctx);
+    ctx.build_over = true;
+    const sim::transport::Cell site = kPark.back();  // a cell that is not the park's anchor
+    ctx.move(cell_point(site));
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    const cmd::BuildingReplace over{.tool = 12, .variant = 0, .x = site.x, .ys = site.y - 6, .view_level = 15};
+    const cmd::Result total = cmd::validate(over, ctx.target());
+    REQUIRE(total.ok());
+    // Building, land, the park's market offer on all four cells and its removal once.
+    CHECK(total.amount > 2 * 2 * kPrice * 1000);
+    CHECK(price_ink_columns(ctx, kPriceRow) == digit_cells(total.amount));
+
+    // Short of cash: the total stays in the box and the red ghost shows the whole park gone.
+    const std::int32_t cash = ctx.world.state.cash;
+    ctx.world.state.cash = 10;
+    ctx.move(cell_point(kTown));
+    ctx.move(cell_point(site));
+    CHECK(price_ink_columns(ctx, kPriceRow) == digit_cells(total.amount));
+    for (const sim::transport::Cell c : kPark) {
+        INFO(c.x << ", " << c.y);
+        CHECK(ink_at_cell(ctx, c, kRefusedInk) > 20);
+    }
+    ctx.world.state.cash = cash;
+    ctx.move(cell_point(kTown));
+    ctx.move(cell_point(site));
+    REQUIRE(ctx.last.result.ok());
+
+    // The click buys and clears the whole park; the built picture is the ghost's.
+    const app::MapPreview ghost = ctx.last;
+    const world::MapData before = app::network_map_data(ctx.world.net, ctx.av, "test");
+    ctx.click(cell_point(site));
+    REQUIRE_FALSE(ctx.issued.empty());
+    REQUIRE(std::holds_alternative<cmd::BuildingReplace>(ctx.issued.back()));
+    CHECK(ctx.messages.empty());
+    CHECK(ctx.world.state.cash == cash - total.amount);
+    for (const sim::transport::Cell c : kPark) {
+        CHECK(ctx.world.sprite(c.x, c.y) == (c == site ? 0xF0 : 1));
+    }
+    app::MapPreview built;
+    app::render_preview(built, before, app::network_map_data(ctx.world.net, ctx.av, "test"), *ctx.map_viewport(),
+                        ctx.map_magnifier(), kView, paint_cells);
+    REQUIRE(built.has_picture());
+    CHECK(built.area == ghost.area);
+    int differ = 0;
+    for (std::int32_t y = ghost.area.y; y < ghost.area.y + ghost.area.h; ++y) {
+        for (std::int32_t x = ghost.area.x; x < ghost.area.x + ghost.area.w; ++x) {
+            const render::Point p{x - ghost.area.x, y - ghost.area.y};
+            differ += ghost.after.at(p) != built.after.at(p) ? 1 : 0;
+        }
+    }
+    CHECK(differ == 0);
+}
+
+TEST_CASE("demolish tool: a 2 x 2 town park goes whole from any cell, outlined and priced whole (#22)",
+          "[app][tools][g2c][demolish][ghost][p1b]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    town_park(ctx);
+    const sim::transport::Cell from = kPark[2];
+    const sim::city::DemolishResult plan =
+        sim::city::demolish_target(ctx.world.c, ctx.world.state, from.x, from.y - 6, 15);
+    REQUIRE(plan.target == sim::city::DemolishTarget::town);
+    REQUIRE(plan.cells.size() == 4);
+    REQUIRE(ctx.open("tool_demolish"));
+    ctx.move(cell_point(from));
+    CHECK(price_ink_columns(ctx, kDemolishPriceRow) == digit_cells(plan.total));
+    for (const sim::transport::Cell c : kPark) {
+        INFO(c.x << ", " << c.y);
+        CHECK(ink_at_cell(ctx, c, kOkInk) > 20);  // the green ghost on every cell of the park
+    }
+    const std::int32_t cash = ctx.world.state.cash;
+    ctx.click(cell_point(from));
+    CHECK(ctx.messages.empty());
+    CHECK(ctx.world.state.cash == cash - plan.total);
+    for (const sim::transport::Cell c : kPark) {
+        CHECK(ctx.world.sprite(c.x, c.y) == 1);
+    }
+    CHECK(ctx.world.c.state.demolish_used);
+}

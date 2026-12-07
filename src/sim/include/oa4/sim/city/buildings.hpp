@@ -123,20 +123,38 @@ bool building_at(const City& city, int x, int y, int level, BuildingRequest& out
 inline constexpr int kReplaceOwn = -30;    // a replaced cell holds the player's own building (remove it first)
 inline constexpr int kReplaceTrack = -32;  // a replaced cell has a track piece on the building's level
 
-// A single-cell building with a market category (city-and-market.md 3.2): the only kind the extra replaces.
+// A single-cell building with a market category (city-and-market.md 3.2) that the extra replaces.
 [[nodiscard]] bool replaceable_sprite(int sprite) noexcept;
+// P1b (issue #22): a multi-cell building whose cells all hold its id and that has a market category - Vergnügung
+// 0xAA / 0xAB (category 1), Stadion 0xAC (2), the two leisure buildings 0xAE / 0xAF (9), Messehalle 0xB2 (14). The
+// extra buys such a building whole when footprint_cells finds it.
+[[nodiscard]] bool replaceable_multi_sprite(int sprite) noexcept;
+// The cells of the whole class-0 building (every cell its id, transport.md 3.8.5a) that covers map cell (x, y) at
+// `level`, anchor first, in the walk order of its footprint: the anchor lies on the building tools' cursor grid
+// (cursor_snap of its tool and variant, so its first cell holds the first piece of the map view's position rule,
+// maps.md) and every cell of its area holds the id. Empty when the cell holds no such id or no anchor makes the
+// building whole (a broken or shifted one: the map does not say which cells belong to it then).
+[[nodiscard]] std::vector<transport::Cell> footprint_cells(const City& city, int x, int y, int level);
 
 struct ReplacedBuilding {
-    int x = 0;  // map cell
+    int x = 0;  // map cell (a multi-cell building: its anchor)
     int y = 0;
     int level = 0;  // the building's level
     int sprite = 0;
     int category = -1;
-    std::int32_t purchase = 0;    // (value + commission) x 100 of a market offer for the cell
-    std::int32_t commission = 0;  // commission x 100 (booked to fees)
-    std::int32_t removal = 0;     // the remove click's price of the building
+    std::int32_t purchase = 0;    // (value + commission) x 100 of a market offer for the cell, summed over `cells`
+    std::int32_t commission = 0;  // commission x 100 (booked to fees), summed like the purchase
+    std::int32_t removal = 0;     // the remove click's price of the building (once, also for a multi-cell one)
+    std::vector<transport::Cell> cells{};  // P1b: every cell of a multi-cell building; empty = the one cell (x, y)
     bool operator==(const ReplacedBuilding&) const = default;
 };
+// A town building the extra may buy at map cell (x, y) on `level` (a cell of a single-cell replaceable_sprite or of
+// a whole replaceable_multi_sprite building), priced: purchase and commission summed over its cells, the remove
+// click's price once. `refusal` = kReplaceOwn when the player owns it (a subsidiary of its category on one of its
+// cells, or a marked tower), kReplaceTrack when one of its cells has a track piece on that level, else 0. nullopt when
+// there is nothing the extra may buy there. The one helper behind building_replace and the demolish tool's town path.
+[[nodiscard]] std::optional<ReplacedBuilding> town_building(const City& city, const GameState& state, int x, int y,
+                                                            int level, int& refusal);
 
 struct ReplaceResult {
     BuildingResult build{};  // the building click (vanilla fields); refusals of the extra use codes -30 / -32
@@ -150,8 +168,9 @@ struct ReplaceResult {
 
 // A building tool click that may replace buildings the player does not own (build mode, land classes 0, 1, 2, 7):
 // the level is the vanilla pick, or the level of a replaceable building under the cursor; every replaceable
-// building in the area is bought at its market valuation, removed at its removal price and its cell becomes own land
-// (sprite 1); then the vanilla validation, price and click run. Without replaceable cells it is building_tool(...,
+// building in the area (town_building; a multi-cell one whole, also its cells outside the area) is bought at its
+// market valuation, removed at its removal price and its cells become own land (sprite 1); then the vanilla
+// validation, price and click run. Without replaceable cells it is building_tool(...,
 // apply = true). Refuses the player's own buildings and cells with track. A refusal after the cells were cleared
 // leaves them cleared: callers run it on a copy first (the command layer does). Sets CityState::build_over_used when
 // at least one building was replaced.
@@ -162,7 +181,8 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
 // The building a click would put up if its site were clear: the red ghost of a building tool the game refuses for its
 // site (a town building, a landmark, a station), where even the free click has no picture. Every cell of the area at
 // the ground pick's level whose sprite the build mode does not keep (anything but ground, fields, houses, water and
-// cells below the ground) becomes own land, a tower there loses its storeys, then the free click runs. Track, water,
+// cells below the ground) becomes own land, a tower there loses its storeys, a whole multi-cell building there
+// (footprint_cells, issue #22) with all its cells, then the free click runs. Track, water,
 // slopes and the levels above still refuse as in building_tool. Remove mode and the ski and water classes: the free
 // click alone. Display only: callers run it on a copy, never on the game's state.
 BuildingResult building_sketch(City& city, GameState& state, const BuildingRequest& req);
@@ -176,9 +196,9 @@ inline constexpr int kRemoveNotOwned = -9;
 // What the general demolish tool does at the cursor (screen cell x, ys at the view level; the building's level is the
 // top occupied level there, the remove mode's pick).
 enum class DemolishTarget : std::uint8_t {
-    none,  // nothing it may remove: ground, track, a station, water, a multi-cell building of the town
+    none,  // nothing it may remove: ground, track, a station, water, a town building the market never sells
     own,   // one of the player's buildings: the remove click of its own tool and variant
-    town,  // a single-cell building with a market category the player does not own: bought out and removed
+    town,  // a building with a market category the player does not own (town_building): bought out and removed
 };
 
 struct DemolishResult {
@@ -200,8 +220,9 @@ struct DemolishResult {
 // anchor cell, a tool-15 object, the airport, a port - are found from any of their cells (the kinds whose sprite or
 // pieces the cell shows, then the anchor whose remove validation passes and whose area covers the cell; a ski slope
 // only from its own cell) and removed by building_tool in remove mode with the original's rules, price and booking; a
-// tool-18 tower is priced at its built storeys. A replaceable_sprite the player does not own is bought and removed as
-// building_replace prices it (purchase + removal, booked the same way, the cell becomes own land,
+// tool-18 tower is priced at its built storeys. A town building the player does not own (town_building: a
+// replaceable_sprite, or a whole replaceable_multi_sprite building from any of its cells) is bought and removed as
+// building_replace prices it (purchase + removal, booked the same way, its cells become own land,
 // CityState::demolish_used is set); a track piece on its level refuses with kReplaceTrack. Anything else refuses: a
 // building of the tools' kinds that is not the player's with the remove click's message (-9), the rest (ground,
 // track, stations, water) with (0x14, 0x28). `free`: no cash test, no booking (the free run of the ghost).

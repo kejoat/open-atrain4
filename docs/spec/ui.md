@@ -1796,7 +1796,8 @@ building's own sprite at its real footprint (normal where it fits, red where ref
 building, a landmark, a station – as if the site were clear, `sim::city::building_sketch`), see
 [`../design/ghost-preview.md`](../design/ghost-preview.md). With *Überbauen (Shift)* on and Shift held the price box
 shows the `building_replace` total (building + land + purchase + removal of the replaced buildings,
-[`transport.md`](transport.md) 3.8.5g), also when the cash cannot pay it; Shift down / up re-checks the cursor cell
+[`transport.md`](transport.md) 3.8.5g; a multi-cell town building touched by the new one is bought whole, P1b, and the
+ghost shows all its cells cleared, also the red one of a cash refusal), also when the cash cannot pay it; Shift down / up re-checks the cursor cell
 without a mouse move. Without the extras the hover is the original's: outline, the build price where the item fits,
 "-" elsewhere.
 
@@ -2079,16 +2080,17 @@ entry, so the vanilla screens stay pixel-identical.
   right click ends it like every tool.
 - **Cursor.** What the click would take away is chosen by `sim::cmd::plan_demolish` (transport.md 3.8.5h): the
   topmost object at the cursor, a building, a station (all its cells), a bus stop, a slope or one connection of a
-  track piece. Its outline (all cells of a building or station, also when the mouse is on any of its cells; the cursor
-  cell where there is nothing); the price box shows the price of the object's own remove click: the building's own
-  ENTFERNEN price for the player's building, purchase + removal for a town building, the station / bus-stop tool's
-  removal price, the slope's, the track drag's (one cell: its land part); also when the cash is short (as the
-  build-over total, #78; the track drag reports no price on a cash refusal and shows `-`); `-` where the click would be
-  refused. With BAUVORSCHAU the object is tinted **green** (`GhostStyle::remove_ok`: what goes) or **red** (refused:
-  the free run's picture, or the footprint where even that has none). Refusals show the message of that object's own
-  tool only on the click (no hover box, #77): a building the player does not own and the tool cannot buy
-  (multi-cell, factories, landmarks) the remove click's (0x14, 0x2E) *Dieses Gebäude gehört nicht der AIV-Gruppe*,
-  ground and water (0x14, 0x28).
+  track piece. Its outline (all cells of a building or station, also when the mouse is on any of its cells, also a
+  multi-cell town building bought whole (P1b, #22); the cursor cell where there is nothing); the price box shows the
+  price of the object's own remove click: the building's own ENTFERNEN price for the player's building, purchase +
+  removal for a town building, the station / bus-stop tool's removal price, the slope's, the track drag's (one cell:
+  its land part); also when the cash is short (as the build-over total, #78; the track drag reports no price on a cash
+  refusal and shows `-`); `-` where the click would be refused. With BAUVORSCHAU the object is tinted **green**
+  (`GhostStyle::remove_ok`: what goes) or **red** (refused: the free run's picture, or the footprint where even that
+  has none). Refusals show the message of that object's own tool only on the click (no hover box, #77): a building
+  the player does not own and the tool cannot buy (factories, the big towers, landmarks, a multi-cell building it
+  cannot buy whole) the remove click's (0x14, 0x2E) *Dieses Gebäude gehört nicht der AIV-Gruppe*, ground and water
+  (0x14, 0x28).
 - **Click**: the plan's command, the object's own tool in remove mode with its rules, price, booking and messages:
   `building_demolish {x, ys, view_level}` for buildings, `station_tool` with `remove` 1 (bus 0 / 1) for a station or
   bus stop, `track_slope` remove for a slope, `track_drag` remove with `steps` 0 for a track, road, bridge or monorail

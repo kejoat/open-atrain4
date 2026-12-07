@@ -19,7 +19,9 @@ decision 2026-12-05: post-1.0 extras may be built now).
   click. Only track on the level, water and slopes still give the red footprint. The price box keeps the original's
   `-` there.
 - **Build over** (P1, Optionen *Überbauen (Shift)* on, Shift held; [`../spec/transport.md`](../spec/transport.md)
-  3.8.5g): the replacement as it would stand (normal when it goes through, red when refused). The tool window's own
+  3.8.5g): the replacement as it would stand (normal when it goes through, red when refused). A multi-cell town
+  building the new one touches is bought whole (P1b, #22), so the ghost shows all its cells cleared, also those
+  outside the new building; `building_sketch` clears it whole for the red picture too. The tool window's own
   price box (the white field under BAUEN / ENTFERNEN) shows the **total** – building, land, purchase and removal of
   the replaced buildings – also when the cash cannot pay it (the vanilla box shows `-` for a cash refusal). Pressing or
   releasing Shift updates the cursor cell at once, without moving the mouse. With the extra off (the default) Shift

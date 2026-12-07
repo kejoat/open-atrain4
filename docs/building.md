@@ -143,10 +143,12 @@ used). Missing files are named in an error window and in the log; nothing is eve
   road or track end that has no side toward it, [`spec/transport.md`](spec/transport.md) 3.8.3a), *Nachrichtenfilme* /
   *News animations* (on by default like the original; AUS = the original's `/NV`, a Classic run leaves it alone), and the
   rule-changing *Überbauen (Shift)* / *Build over (Shift)*: with it on, holding **Shift** while placing a building lets
-  the building tools replace single-cell buildings the player does not own (hotels, shops, houses, office towers,
-  landmarks of the city or the map); the price box then shows the total (building + buying the replaced buildings at
-  their market value + their removal + land), also when the cash cannot pay it, as soon as Shift goes down. Own
-  buildings, multi-cell buildings, stations and track stay protected
+  the building tools replace buildings the player does not own: single-cell ones (hotels, shops, houses, office
+  towers, landmarks of the city or the map) and, whole, the town's amusement parks, stadiums, leisure buildings and
+  exhibition halls (all their cells are bought, also those outside the new building); the price box then shows the
+  total (building + buying the replaced buildings at their market value, per cell for the big ones + their removal +
+  land), also when the cash cannot pay it, as soon as Shift goes down. Own buildings, factories, the big towers,
+  parks and other public objects, airport, port, stations and track stay protected
   ([`spec/transport.md`](spec/transport.md) 3.8.5g). A game in which it was used is marked remake-only (load list,
   `OPENA4.JSON`). Next to it the rule-changing *Projekt überbauen* / *Project builds over*: a Super Project (HGV,
   Schwebebahn) buys out the same kind of buildings on its line at the same price and removes them at ANNEHMEN, so a
@@ -165,8 +167,9 @@ used). Missing files are named in an error window and in the log; nothing is eve
   Symbolleiste directly below the Schwebebahn icon (the PROJEKT label moves down a cell) and as the last row of the BAUEN text menu (on a 640 × 480
   canvas the text menu has no room for it; the Symbolleiste cell is always there). The player's own buildings go with
   their own tool's ENTFERNEN rules and price, also when the mouse is on any cell of a factory or the airport; a town
-  building (hotel, shop, house, office tower of the city) is bought out at its market value and removed, the same price
-  as *Überbauen*, and the game is then marked remake-only. The tool window's price box shows the price before the
+  building (hotel, shop, house, office tower of the city; an amusement park, stadium, leisure building or exhibition
+  hall whole, from any of its cells) is bought out at its market value and removed, the same price as *Überbauen*, and
+  the game is then marked remake-only. The tool window's price box shows the price before the
   click (also when the cash is short), Bauvorschau tints the building green or red; a refusal shows the original's
   message on the click. Own track, roads, bridges and monorail go one connection per click (a straight piece as a
   whole), tunnels as a whole from the underground view, stations, bus stops and slopes as a whole, each with its own

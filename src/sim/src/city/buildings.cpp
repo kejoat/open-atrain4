@@ -161,6 +161,18 @@ void walk_area(const City& city, Cell start, int rows, int cells, F&& f) {
     }
 }
 
+// Cell c moved `a` steps along direction 3 (negative: 7) and `b` steps along direction 5 (negative: 1), the two axes
+// of walk_area.
+Cell offset(const City& city, Cell c, int a, int b) {
+    for (int i = 0; i < std::abs(a); ++i) {
+        c = step(city, c, a > 0 ? 3 : 7);
+    }
+    for (int i = 0; i < std::abs(b); ++i) {
+        c = step(city, c, b > 0 ? 5 : 1);
+    }
+    return c;
+}
+
 // The ground pick (1f6e:075a): the highest level l <= min(view, 11) whose map cell (x, ys + 2l), rows <= 127, has a
 // track piece, a DB sprite or lies inside the terrain.
 int ground_pick(const City& city, int x, int ys, int view) {
@@ -1141,6 +1153,47 @@ bool replaceable_sprite(int sprite) noexcept {
            (sprite >= 0xF8 && sprite <= 0xFA);
 }
 
+bool replaceable_multi_sprite(int sprite) noexcept {
+    return sprite == 0xAA || sprite == 0xAB || sprite == 0xAC || sprite == 0xAE || sprite == 0xAF || sprite == 0xB2;
+}
+
+std::vector<Cell> footprint_cells(const City& city, int x, int y, int level) {
+    const Cell at{.x = x, .y = y};
+    if (!MapLayers::inside(x, y)) {
+        return {};
+    }
+    BuildingRequest r;
+    if (!building_at(city, x, y, level, r)) {
+        return {};
+    }
+    const BuildingKind kind = building_kind(city, r.tool, r.variant, r.group);
+    const std::uint8_t s = sprite(city, at, level);
+    if (kind.cls != BuildingClass::footprint || kind.id != s) {
+        return {};
+    }
+    const auto [rows, n] = footprint_byte(city, kind.id - 0xA8);
+    const CursorSnap snap = cursor_snap(city, r.tool, r.variant);
+    // Aligned anchors tile the map in blocks of the building's size, so at most one of them covers `at`.
+    for (int b = 0; b < rows; ++b) {
+        for (int a = 0; a < n; ++a) {
+            const Cell p = offset(city, at, -a, -b);
+            const transport::Cell screen{.x = p.x, .y = p.y - 2 * level};
+            if (!MapLayers::inside(p.x, p.y) || snap_cursor(screen.x, screen.y, snap) != screen) {
+                continue;
+            }
+            std::vector<Cell> cells;
+            walk_area(city, p, rows, n, [&](Cell c, int /*i*/) { cells.push_back(c); });
+            const bool whole = std::ranges::all_of(
+                cells, [&](Cell c) { return MapLayers::inside(c.x, c.y) && sprite(city, c, level) == s; });
+            if (whole && std::ranges::any_of(cells, [&](Cell c) { return c == at; })) {
+                return cells;
+            }
+        }
+    }
+    OA4_LOG_DEBUG("city", "footprint_cells: no whole building {:#04x} covers ({}, {}) L{}", s, x, y, level);
+    return {};
+}
+
 namespace {
 
 constexpr Message kMsgNotBuildable{.a = 0x14, .b = 0x39};
@@ -1236,7 +1289,54 @@ ReplacedBuilding price_replaced(const City& city, const GameState& state, Cell c
             .removal = removal_price(city, c, level)};
 }
 
+// The bought building b covers map cell c.
+bool covers(const ReplacedBuilding& b, Cell c) {
+    if (b.cells.empty()) {
+        return b.x == c.x && b.y == c.y;
+    }
+    return std::ranges::any_of(b.cells, [&](Cell p) { return p == c; });
+}
+
 }  // namespace
+
+std::optional<ReplacedBuilding> town_building(const City& city, const GameState& state, int x, int y, int level,
+                                              int& refusal) {
+    refusal = 0;
+    const Cell at{.x = x, .y = y};
+    if (!MapLayers::inside(x, y)) {
+        return std::nullopt;
+    }
+    const std::uint8_t s = sprite(city, at, level);
+    if (replaceable_sprite(s)) {
+        refusal = replace_refusal(city, at, level, s);
+        return price_replaced(city, state, at, level, s);
+    }
+    if (!replaceable_multi_sprite(s)) {
+        return std::nullopt;
+    }
+    std::vector<Cell> cells = footprint_cells(city, x, y, level);
+    if (cells.empty()) {
+        return std::nullopt;  // a broken building: the vanilla validation refuses it
+    }
+    // The player's subsidiary may stand on the anchor (built) or on the piece the market lists (bought there).
+    if (std::ranges::any_of(cells, [&](Cell c) { return has_subsidiary(city, s, c); })) {
+        refusal = kReplaceOwn;
+    } else if (std::ranges::any_of(cells, [&](Cell c) { return track(city, c, level) != kNoSprite; })) {
+        refusal = kReplaceTrack;
+    }
+    // P1's price applied to the whole building: the market offer of every cell (only the piece the turnover reads
+    // has a turnover, city-and-market.md 3.2; the others value at none), the remove click once (one click removes
+    // the whole footprint for the tool's build price, 3.8.5c).
+    ReplacedBuilding b = price_replaced(city, state, cells.front(), level, s);
+    for (std::size_t i = 1; i < cells.size(); ++i) {
+        const OfferFigures f =
+            cell_offer_figures(city, state, cells[i].x, cells[i].y, static_cast<unsigned>(b.category));
+        b.purchase = wrap_add(b.purchase, wrap32(static_cast<std::int64_t>(f.value + f.commission) * 100));
+        b.commission = wrap_add(b.commission, wrap32(static_cast<std::int64_t>(f.commission) * 100));
+    }
+    b.cells = std::move(cells);
+    return b;
+}
 
 ReplaceResult building_replace(City& city, GameState& state, const BuildingRequest& req) {
     OA4_LOG_SCOPE("building_replace", "tool={} variant={} group={} at=({}, {}) view={} cash={}", req.tool, req.variant,
@@ -1251,7 +1351,8 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
         if (level < 0) {
             // The vanilla pick refuses a building under the cursor; the extra takes its level if it can replace it.
             const int l0 = ground_pick(city, req.x, req.ys, req.view_level);
-            if (l0 >= 0 && replaceable_sprite(sprite(city, {.x = req.x, .y = req.ys + 2 * l0}, l0))) {
+            int code = 0;
+            if (l0 >= 0 && town_building(city, state, req.x, req.ys + 2 * l0, l0, code).has_value()) {
                 level = l0;
             }
         }
@@ -1259,16 +1360,17 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
     if (level >= 3) {
         const Cell at{.x = req.x, .y = req.ys + 2 * level};
         for (const Cell p : area_cells(city, kind, at)) {
-            if (!MapLayers::inside(p.x, p.y) || std::ranges::any_of(out.replaced, [&](const ReplacedBuilding& b) {
-                    return b.x == p.x && b.y == p.y;
-                })) {
+            if (!MapLayers::inside(p.x, p.y) ||
+                std::ranges::any_of(out.replaced, [&](const ReplacedBuilding& b) { return covers(b, p); })) {
                 continue;
             }
-            const std::uint8_t s = sprite(city, p, level);
-            if (!replaceable_sprite(s)) {
+            int code = 0;
+            std::optional<ReplacedBuilding> b = town_building(city, state, p.x, p.y, level, code);
+            if (!b) {
                 continue;  // the vanilla validation decides
             }
-            if (const int code = replace_refusal(city, p, level, s); code != 0) {
+            const int s = b->sprite;
+            if (code != 0) {
                 out.build.code = code;
                 out.build.message = kMsgNotBuildable;
                 out.build.id = kind.id;
@@ -1280,10 +1382,9 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
                               code);
                 return out;
             }
-            const ReplacedBuilding b = price_replaced(city, state, p, level, s);
-            out.purchase = wrap_add(out.purchase, b.purchase);
-            out.removal = wrap_add(out.removal, b.removal);
-            out.replaced.push_back(b);
+            out.purchase = wrap_add(out.purchase, b->purchase);
+            out.removal = wrap_add(out.removal, b->removal);
+            out.replaced.push_back(std::move(*b));
         }
     }
     if (out.replaced.empty()) {
@@ -1336,6 +1437,14 @@ BuildingResult building_sketch(City& city, GameState& state, const BuildingReque
                 occ == 0x84 || occ == 0x85 || occ == 0xFE) {
                 continue;
             }
+            // A whole multi-cell building goes with all its cells (issue #22: the bought one of a build over).
+            if (const std::vector<Cell> whole = footprint_cells(city, p.x, p.y, level); !whole.empty()) {
+                for (const Cell q : whole) {
+                    set_sprite(city.net->map, q.x, q.y, level, kOwnLand);
+                    ++cleared;
+                }
+                continue;
+            }
             if (tower_sprite(s)) {
                 city.net->map.ma[MapLayers::index(p.x, p.y)] = 0;
             }
@@ -1350,18 +1459,6 @@ BuildingResult building_sketch(City& city, GameState& state, const BuildingReque
 }
 
 namespace {
-
-// Cell c moved `a` steps along direction 3 (negative: 7) and `b` steps along direction 5 (negative: 1), the two axes
-// of walk_area.
-Cell offset(const City& city, Cell c, int a, int b) {
-    for (int i = 0; i < std::abs(a); ++i) {
-        c = step(city, c, a > 0 ? 3 : 7);
-    }
-    for (int i = 0; i < std::abs(b); ++i) {
-        c = step(city, c, b > 0 ? 5 : 1);
-    }
-    return c;
-}
 
 // Side lengths (rows along 5, cells along 3) of the area a building of `kind` covers from its anchor; {1, 1} for the
 // one-cell classes.
@@ -1523,8 +1620,9 @@ void demolish_detect(City& city, const GameState& state, int x, int ys, int view
         out.total = out.remove.build + out.remove.land;
         return;
     }
-    const std::uint8_t s = sprite(city, at, out.level);
-    if (!replaceable_sprite(s) || owned_by_player(city, at, s)) {
+    int code = 0;
+    std::optional<ReplacedBuilding> town = town_building(city, state, at.x, at.y, out.level, code);
+    if (!town || code == kReplaceOwn) {
         // A building of the player's kinds that is not the player's: the remove click's own refusal (13ea).
         BuildingRequest any;
         const bool building = building_at(city, at.x, at.y, out.level, any);
@@ -1532,12 +1630,12 @@ void demolish_detect(City& city, const GameState& state, int x, int ys, int view
         return;
     }
     out.target = DemolishTarget::town;
-    out.cells = {at};
-    if (track(city, at, out.level) != kNoSprite) {
+    out.cells = town->cells.empty() ? std::vector<Cell>{at} : town->cells;  // a multi-cell one whole (#22)
+    if (code == kReplaceTrack) {
         refuse(kReplaceTrack, kMsgNotBuildable);
         return;
     }
-    out.bought = price_replaced(city, state, at, out.level, s);
+    out.bought = std::move(*town);
     out.total = wrap_add(out.bought.purchase, out.bought.removal);
 }
 
@@ -1592,14 +1690,17 @@ DemolishResult building_demolish(City& city, GameState& state, int x, int ys, in
 
 void clear_bought(MapLayers& map, const std::vector<ReplacedBuilding>& replaced) {
     for (const ReplacedBuilding& b : replaced) {
-        if (!MapLayers::inside(b.x, b.y)) {
-            OA4_LOG_WARN("city", "build over: bought cell ({}, {}) outside the map skipped", b.x, b.y);
-            continue;
+        const std::vector<Cell> one{{.x = b.x, .y = b.y}};
+        for (const Cell c : b.cells.empty() ? one : b.cells) {
+            if (!MapLayers::inside(c.x, c.y)) {
+                OA4_LOG_WARN("city", "build over: bought cell ({}, {}) outside the map skipped", c.x, c.y);
+                continue;
+            }
+            if (tower_sprite(b.sprite)) {
+                map.ma[MapLayers::index(c.x, c.y)] = 0;  // a tower loses its storeys
+            }
+            set_sprite(map, c.x, c.y, b.level, kOwnLand);
         }
-        if (tower_sprite(b.sprite)) {
-            map.ma[MapLayers::index(b.x, b.y)] = 0;  // a tower loses its storeys
-        }
-        set_sprite(map, b.x, b.y, b.level, kOwnLand);
     }
 }
 

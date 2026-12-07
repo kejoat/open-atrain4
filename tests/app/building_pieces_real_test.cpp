@@ -229,3 +229,54 @@ TEST_CASE("multi-cell buildings: ghost = built = the original's pieces on flat l
     }
     CHECK(built_total >= 14);
 }
+
+// Issue #22 (build over P1b) on the maps' own town buildings: footprint_cells gives every cell of a whole multi-cell
+// building with a market category the same cells, from whichever cell it starts; the maps' buildings stand on the
+// cursor grid (on MAP01 / MAP02 all but one: a leisure building 0xAE of MAP02 at (75..76, 78..81) has lost two of its
+// eight cells and stays protected, as a broken building must).
+TEST_CASE("multi-cell town buildings of the maps are found whole from every cell (#22)",
+          "[app][real][buildings][p1b]") {
+    const std::string exe = env("A4_TEST_EXE");
+    const std::string maps = env("A4_TEST_MAPS");
+    if (exe.empty() || maps.empty()) {
+        SKIP("A4_TEST_EXE or A4_TEST_MAPS not set");
+    }
+    const world::GameTables tables = world::read_exe_tables(formats::FileSource(exe));
+    std::istringstream list(maps);
+    int whole = 0;
+    int broken = 0;
+    for (std::string folder; std::getline(list, folder, ';');) {
+        if (folder.empty()) {
+            continue;
+        }
+        INFO(folder);
+        auto s = app::GameSession::new_game(folder, save::scenario_from_folder_name(folder), &tables);
+        REQUIRE(s->city() != nullptr);
+        const ct::City& city = *s->city();
+        const tr::MapLayers& map = city.net->map;
+        for (int y = 0; y < tr::kMapSize; ++y) {
+            for (int x = 0; x < tr::kMapSize; ++x) {
+                for (int l = 0; l < tr::kDbLevels; ++l) {
+                    const std::uint8_t id = ct::sprite_at(map, x, y, l);
+                    if (!ct::replaceable_multi_sprite(id)) {
+                        continue;
+                    }
+                    INFO(std::format("cell ({}, {}) L{} sprite {:#04x}", x, y, l, id));
+                    const std::vector<tr::Cell> cells = ct::footprint_cells(city, x, y, l);
+                    if (cells.empty()) {
+                        ++broken;
+                        continue;
+                    }
+                    ++whole;
+                    CHECK(std::ranges::find(cells, tr::Cell{x, y}) != cells.end());
+                    for (const tr::Cell c : cells) {
+                        CHECK(ct::sprite_at(map, c.x, c.y, l) == id);
+                        CHECK(ct::footprint_cells(city, c.x, c.y, l) == cells);
+                    }
+                }
+            }
+        }
+    }
+    CHECK(whole > 0);
+    WARN(std::format("{} cells of multi-cell town buildings found whole, {} in broken ones", whole, broken));
+}

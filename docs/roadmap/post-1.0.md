@@ -10,7 +10,7 @@
 | D6 Larger art | replacement art in larger sizes, true-colour/limited-palette PNG. **Engine support built** (started early, owner 2026-12-05): loading, checks, map renderer, `map render --scale`. **Shown in the game window** (2026-12-06, decided by Claude, pending owner review): cosmetic mods (pictures, palettes, sprites) applied in the game, HD map and pictures as layers under the 8-bit canvas. `--bench-frames 600`, release, 1080p window (canvas 960×540 at 2×), new game on map 1 at speed 40 (map redrawn every frame), headless: without HD mods 3.2–3.7 ms per frame (before this change: 3.6–4.1, the same within noise); with 2× true-colour art for all 320 sprites and 20 pictures 46–53 ms at first (map 17–20, conversion 12–14, present 16–19); since the performance pass (2026-12-06, decided by Claude, pending owner review: HD map kept between frames, only changed tiles drawn, converted and uploaded as one window picture, design hd-art.md 5.2) 4.5 ms (vanilla 4.6 in the same run), 4K with 3×/4× art 10–12 ms (vanilla 9–10, before 170). Open: GPU palette path (design option D); mod fonts, sounds and texts in the game | [`m8.md`](m8.md), [`../design/hd-art.md`](../design/hd-art.md) |
 | D4 Online mod index | signed static index, client on the Online page of the Mods window: **built** (libcurl + libsodium, D12); **no hosting for now**, no URL or key built in | owner decisions D4, D12, [`../design/mod-index.md`](../design/mod-index.md) |
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
-| P1b Buy out multi-tile buildings | see below | owner idea 2026-12-06 |
+| P1b Buy out multi-tile buildings (issue #22) | **done**: see below | owner idea 2026-12-06 |
 | P1c Super Projects build over (issue #33) | **done**: see below | owner idea 2026-12-06 |
 | P2 Ghost preview and removal highlight | **done** (built early, owner decision 2026-12-05): [`../design/ghost-preview.md`](../design/ghost-preview.md) | owner idea 2026-12-05 |
 | P3 Auto-connect slopes | **done** (built early, owner 2026-12-05): see below | owner idea 2026-12-05 |
@@ -32,17 +32,28 @@ while placing, the tool may also replace buildings and land the player does not 
   original has no ownership test when placing; ownership = the subsidiary table, tested only by the remove mode, after
   the booking; what the market never offers). Extra *Überbauen (Shift)* in Optionen, command `building_replace`:
   replaces single-cell market-category buildings the player does not own; purchase at the market valuation (value +
-  commission), removal at the remove price, land with the replaced cells as own land; own and multi-cell buildings,
-  stations, track and water refused; all or nothing; `OPENA4.JSON` `"remake_extras": ["build_over"]` + remake-only.
+  commission), removal at the remove price, land with the replaced cells as own land; own and multi-cell buildings
+  (multi-cell ones with a market category bought whole since P1b), stations, track and water refused; all or
+  nothing; `OPENA4.JSON` `"remake_extras": ["build_over"]` + remake-only.
 
 ## P1b Buy out multi-tile buildings
 
-Owner idea 2026-12-06. P1 refuses multi-cell buildings. Remake option after 1.0: with the same Shift gesture, also allow
-buying out and replacing **multi-tile buildings** the player does not own (airport, port, multi-tile towers). Open
-points for the design: which multi-cell objects the original protects on purpose (RE pass as for P1,
-[`transport.md`](../spec/transport.md) 3.8.5g), the valuation of a multi-cell object, all-or-nothing over every cell,
-what happens to stations, track and the town's growth that depend on it. Rule change, so saves made with it are
-remake-only (`"remake_extras"`). Off in vanilla mode. Not started.
+Owner idea 2026-12-06 (issue #22). P1 refuses multi-cell buildings. Remake option: with the same Shift gesture, also
+allow buying out and replacing **multi-tile buildings** the player does not own. Rule change, so saves made with it are
+remake-only (`"remake_extras"`). Off in vanilla mode.
+
+- **Done 2026-12-07** (branch `feat-p22-multicell-buyout`, on top of the cursor snap of #118 / #139): spec
+  [`../spec/transport.md`](../spec/transport.md) 3.8.5g (P1b) and 3.8.5h. The class-0 buildings with a market category
+  (Vergnügung, Stadion, the leisure buildings, Messehalle) are bought whole from any of their cells: the cursor grid
+  tells which cells form one building (`city::footprint_cells`); price = P1's market offer summed over every cell plus
+  the remove click's price once; refused when the player owns it (a subsidiary on any of its cells) or one of its cells
+  has track. Shared helper `city::town_building` behind build over (`building_replace`), the ABREISSEN tool
+  (`building_demolish` / `demolish_target`, outline and ghost on every cell) and the ghost (`building_sketch` clears
+  the whole building). Still protected: factories, the big towers 0xA2…0xA6 (never offered; their cells do not tell the
+  anchor), tool-15 objects, ski slopes, water projects, airport and port (no market category), and the Super Projects'
+  line keeps P1's single-cell rule. *Decided by Claude, pending owner review:* the per-cell purchase (the market lists
+  such a building once, at one piece; summing makes the price grow with the size) and the single removal (the
+  original's remove click charges one build price for the whole footprint).
 
 ## P1c Super Projects build over obstacles on their line
 

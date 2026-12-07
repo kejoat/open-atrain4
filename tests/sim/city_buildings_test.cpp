@@ -1,5 +1,6 @@
 // Building tools and land tool (docs/spec/transport.md 3.8.5) on the synthetic construction fixture: ids and classes,
 // validation codes, price, materials, booking, subsidiaries, map changes, free mode and the commands.
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 
@@ -1347,4 +1348,305 @@ TEST_CASE("building tools snap the cursor cell to the building's size (1e54:0818
     const tr::Cell same = ct::snap_cursor(21, 40, {});
     CHECK(same.x == 21);
     CHECK(same.y == 40);
+}
+
+// --- remake extra P1b: multi-cell town buildings bought whole (issue #22, transport.md 3.8.5g) ---
+
+namespace {
+
+// The cursor size table (ui.md 16.3) and the footprints of the class-0 buildings with a market category: Vergnügung
+// 0xAA / 0xAB 2 x 2 (tool 11 / 0, 1), Stadion 0xAC 3 x 3 (11 / 2), leisure 0xAE 2 rows of 4 cells (14 / 0, snap u 2,
+// v 4 as in the German build), Messehalle 0xB2 2 x 2 (16 / 2). Every other variant keeps the mouse cell.
+void multi_cell_tables(BuildingWorld& w) {
+    static constexpr std::array<int, 8> kSizeCounts{2, 4, 9, 6, 6, 8, 3, 9};
+    std::uint32_t at = ct::kDsToolSizes;
+    for (int k = 0; k < 8; ++k) {
+        w.c.tables.set_u16(ct::kDsToolSizeCounts + 2 * static_cast<std::uint32_t>(k),
+                           static_cast<std::uint16_t>(kSizeCounts[static_cast<std::size_t>(k)]));
+        for (int v = 0; v < kSizeCounts[static_cast<std::size_t>(k)]; ++v, at += 4) {
+            const int tool = 10 + k;
+            int first = 1;   // v snap
+            int second = 1;  // u snap
+            if ((tool == 11 && v < 2) || (tool == 16 && v == 2)) {
+                first = second = 2;
+            } else if (tool == 11 && v == 2) {
+                first = second = 3;
+            } else if (tool == 14 && v == 0) {
+                first = 4;
+                second = 2;
+            }
+            w.c.tables.set_u16(at, static_cast<std::uint16_t>(first));
+            w.c.tables.set_u16(at + 2, static_cast<std::uint16_t>(second));
+        }
+    }
+    for (const auto& [id, rc] : std::array<std::pair<int, std::uint8_t>, 5>{
+             {{0xAA, 0x22}, {0xAB, 0x22}, {0xAC, 0x33}, {0xAE, 0x42}, {0xB2, 0x22}}}) {
+        w.c.tables.set_u8(ct::kDsFootprints + static_cast<std::uint32_t>(id - 0xA8), rc);
+    }
+    w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 1, 10);  // categories 1 and 2 have a market value
+    w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 2, 12);
+    w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);  // hotels too
+}
+
+// A town building of `tool` / `variant` (every cell the id `id`, nobody's subsidiary) on the cursor grid, as the
+// original's tools and the editor put it, from the block of map cell (x, y): its cells, anchor first.
+std::vector<tr::Cell> town_block(BuildingWorld& w, int tool, int variant, std::uint8_t id, int x, int y) {
+    const tr::Cell a = ct::snap_cursor(x, y - 2 * kLevel, ct::cursor_snap(w.c, tool, variant));
+    const tr::Cell anchor{a.x, a.y + 2 * kLevel};
+    const std::uint8_t rc = w.c.tables.u8(ct::kDsFootprints + static_cast<std::uint32_t>(id - 0xA8));
+    std::vector<tr::Cell> cells;
+    tr::Cell row = anchor;
+    for (int r = 0; r < (rc & 0x0F); ++r, row = w.step(row, 5)) {
+        tr::Cell c = row;
+        for (int k = 0; k < (rc >> 4); ++k, c = w.step(c, 3)) {
+            REQUIRE(w.net.map.set_cell_sprite(c.x, c.y, kLevel, id));
+            cells.push_back(c);
+        }
+    }
+    return cells;
+}
+
+bool contains(const std::vector<tr::Cell>& cells, tr::Cell c) {
+    return std::ranges::find(cells, c) != cells.end();
+}
+
+// (value + commission) x 100 and commission x 100 of a market offer, summed over `cells` (P1's price per cell).
+std::pair<std::int32_t, std::int32_t> offer_sum(const BuildingWorld& w, const std::vector<tr::Cell>& cells,
+                                                unsigned category) {
+    std::int32_t purchase = 0;
+    std::int32_t commission = 0;
+    for (const tr::Cell c : cells) {
+        const ct::OfferFigures f = ct::cell_offer_figures(w.c, w.state, c.x, c.y, category);
+        purchase += (f.value + f.commission) * 100;
+        commission += f.commission * 100;
+    }
+    return {purchase, commission};
+}
+
+}  // namespace
+
+TEST_CASE("build over P1b: footprint_cells finds a whole multi-cell building from any of its cells",
+          "[sim][city][buildings][build_over][p1b]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    CHECK(ct::replaceable_multi_sprite(0xAA));
+    CHECK(ct::replaceable_multi_sprite(0xAC));
+    CHECK(ct::replaceable_multi_sprite(0xB2));
+    for (const int s : {0xA2, 0xA8, 0xAD, 0xB4, 0xB8, 0xBA, 0xF0}) {  // big towers, factories, water, tool 15, airport
+        CHECK_FALSE(ct::replaceable_multi_sprite(s));
+    }
+    const std::vector<tr::Cell> park = town_block(w, 11, 0, 0xAA, 40, 42);
+    const std::vector<tr::Cell> stadium = town_block(w, 11, 2, 0xAC, 70, 60);
+    const std::vector<tr::Cell> leisure = town_block(w, 14, 0, 0xAE, 40, 80);
+    REQUIRE(park.size() == 4);
+    REQUIRE(stadium.size() == 9);
+    REQUIRE(leisure.size() == 8);
+    for (const std::vector<tr::Cell>* b : {&park, &stadium, &leisure}) {
+        for (const tr::Cell c : *b) {
+            INFO(c.x << ", " << c.y);
+            CHECK(ct::footprint_cells(w.c, c.x, c.y, kLevel) == *b);
+        }
+    }
+    // A broken building (one cell of a park) and plain ground: nothing.
+    REQUIRE(w.net.map.set_cell_sprite(90, 90, kLevel, 0xAA));
+    CHECK(ct::footprint_cells(w.c, 90, 90, kLevel).empty());
+    CHECK(ct::footprint_cells(w.c, 100, 100, kLevel).empty());
+    // A park shifted off the cursor grid by one cell: the map does not say which cells belong to it.
+    BuildingWorld s;
+    multi_cell_tables(s);
+    const std::vector<tr::Cell> grid = town_block(s, 11, 0, 0xAA, 40, 42);
+    for (const tr::Cell c : grid) {
+        REQUIRE(s.net.map.set_cell_sprite(c.x, c.y, kLevel, 0));
+    }
+    std::vector<tr::Cell> shifted;
+    for (const tr::Cell c : grid) {
+        const tr::Cell n = s.step(c, 3);
+        REQUIRE(s.net.map.set_cell_sprite(n.x, n.y, kLevel, 0xAA));
+        shifted.push_back(n);
+    }
+    CHECK(ct::footprint_cells(s.c, shifted[1].x, shifted[1].y, kLevel).empty());
+}
+
+TEST_CASE("build over P1b: a 2 x 2 town park is bought whole for a hotel on one of its cells",
+          "[sim][city][buildings][build_over][p1b]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    const std::vector<tr::Cell> park = town_block(w, 11, 0, 0xAA, 40, 42);
+    REQUIRE(park.front() == tr::Cell{40, 42});
+    w.pile(44, 40);
+    const tr::Cell site = park.back();                 // not the anchor
+    CHECK(w.place(12, 0, site.x, site.y).code == -6);  // vanilla refuses the occupied cell
+
+    const auto [purchase, commission] = offer_sum(w, park, 1);
+    REQUIRE(purchase > 0);
+    const std::int32_t cash = w.state.cash;
+    const std::int32_t fees = w.state.expense_fees;
+    const ct::ReplaceResult r = ct::building_replace(w.c, w.state, request(12, 0, site.x, site.y));
+    REQUIRE(r.ok());
+    REQUIRE(r.replaced.size() == 1);
+    const ct::ReplacedBuilding& b = r.replaced.front();
+    CHECK(b.x == 40);
+    CHECK(b.y == 42);
+    CHECK(b.sprite == 0xAA);
+    CHECK(b.category == 1);
+    CHECK(b.cells == park);
+    // P1's price over the whole building: the market offer of every cell, the remove click of tool 11 / 0 once.
+    CHECK(b.purchase == purchase);
+    CHECK(b.commission == commission);
+    CHECK(b.removal == 2 * kPrice * 1000);
+    CHECK(r.purchase == purchase);
+    CHECK(r.removal == 2 * kPrice * 1000);
+    CHECK(r.total == r.build.build + r.build.land + purchase + r.removal);
+    CHECK(r.booked == r.total);
+    CHECK(w.state.cash == cash - r.total);
+    CHECK(w.state.expense_fees == fees + commission);
+    CHECK(w.sprite(site.x, site.y) == 0xF0);
+    for (const tr::Cell c : park) {
+        if (!(c == site)) {
+            CHECK(w.sprite(c.x, c.y) == 1);  // own land: the whole park went
+        }
+    }
+    CHECK(w.c.state.subs.count[1] == 0);
+    CHECK(w.c.state.subs.count[4] == 1);
+    CHECK(w.c.state.build_over_used);
+}
+
+TEST_CASE("build over P1b: a park over a 3 x 3 stadium and a hotel buys both; the price is their sum",
+          "[sim][city][buildings][build_over][p1b]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    const std::vector<tr::Cell> stadium = town_block(w, 11, 2, 0xAC, 60, 60);
+    // A park cursor whose 2 x 2 area takes some of the stadium's cells and some plain ground.
+    std::vector<tr::Cell> area;
+    tr::Cell cursor{};
+    for (int y = 54; y <= 70 && area.empty(); ++y) {
+        for (int x = 54; x <= 66 && area.empty(); ++x) {
+            const tr::Cell a = ct::snap_cursor(x, y - 2 * kLevel, ct::cursor_snap(w.c, 11, 0));
+            const tr::Cell anchor{a.x, a.y + 2 * kLevel};
+            const std::vector<tr::Cell> cells{anchor, w.step(anchor, 3), w.step(anchor, 5),
+                                              w.step(w.step(anchor, 5), 3)};
+            const auto in = std::ranges::count_if(cells, [&](tr::Cell c) { return contains(stadium, c); });
+            if (in > 0 && in < 4) {
+                area = cells;
+                cursor = anchor;
+            }
+        }
+    }
+    REQUIRE(area.size() == 4);
+    const auto free = std::ranges::find_if(area, [&](tr::Cell c) { return !contains(stadium, c); });
+    REQUIRE(free != area.end());
+    const tr::Cell hotel = *free;
+    city_building(w, hotel.x, hotel.y, 0xF1);
+    w.pile(cursor.x + 12, cursor.y);
+
+    const auto [stadium_price, stadium_fees] = offer_sum(w, stadium, 2);
+    const auto [hotel_price, hotel_fees] = offer_sum(w, {hotel}, 4);
+    const std::int32_t cash = w.state.cash;
+    const ct::ReplaceResult r = ct::building_replace(w.c, w.state, request(11, 0, cursor.x, cursor.y));
+    REQUIRE(r.ok());
+    REQUIRE(r.replaced.size() == 2);
+    const auto bought = [&](int sprite) {
+        return std::ranges::find_if(r.replaced, [&](const ct::ReplacedBuilding& b) { return b.sprite == sprite; });
+    };
+    REQUIRE(bought(0xAC) != r.replaced.end());
+    REQUIRE(bought(0xF1) != r.replaced.end());
+    CHECK(bought(0xAC)->cells == stadium);
+    CHECK(bought(0xAC)->purchase == stadium_price);
+    CHECK(bought(0xAC)->removal == 2 * kPrice * 1000);  // once for the whole stadium
+    CHECK(bought(0xF1)->cells.empty());                 // a single cell, as in P1
+    CHECK(r.purchase == stadium_price + hotel_price);
+    CHECK(r.removal == 2 * 2 * kPrice * 1000);
+    CHECK(r.total == r.build.build + r.build.land + r.purchase + r.removal);
+    CHECK(w.state.cash == cash - r.total);
+    for (const tr::Cell c : area) {
+        CHECK(w.sprite(c.x, c.y) == 0xAA);  // the new park
+    }
+    for (const tr::Cell c : stadium) {
+        if (!contains(area, c)) {
+            CHECK(w.sprite(c.x, c.y) == 1);  // the stadium's cells outside the park are own land
+        }
+    }
+}
+
+TEST_CASE("build over P1b: an owned or tracked multi-cell building refuses, a broken one is the original's refusal",
+          "[sim][city][buildings][build_over][p1b][cmd]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    cmd::Controls controls;
+    const cmd::Target t{.state = &w.state, .rules = &w.rules, .net = &w.net, .city = &w.c, .controls = &controls};
+    // A stadium the player bought on the market: the subsidiary stands on a cell that is not the anchor.
+    const std::vector<tr::Cell> owned = town_block(w, 11, 2, 0xAC, 40, 40);
+    REQUIRE(w.c.state.subs.alloc(2, static_cast<std::uint8_t>(owned[4].x), static_cast<std::uint8_t>(owned[4].y)) >= 0);
+    // A town park with a track piece on a cell the hotel does not need.
+    const std::vector<tr::Cell> tracked = town_block(w, 11, 0, 0xAA, 70, 70);
+    REQUIRE(w.net.map.set_track_sprite(tracked.back().x, tracked.back().y, kLevel, 0x41));
+    // One cell of a park: no whole building.
+    REQUIRE(w.net.map.set_cell_sprite(90, 90, kLevel, 0xAA));
+    w.pile(42, 50);
+    w.pile(72, 76);
+    w.pile(92, 96);
+    const auto snap = w.snapshot();
+    const std::int32_t cash = w.state.cash;
+
+    const cmd::Result own = cmd::apply(replace_cmd(12, 0, owned[0].x, owned[0].y), t);
+    CHECK(own.reason == cmd::Reason::building_refused);
+    CHECK(own.code == ct::kReplaceOwn);
+    CHECK(own.message_b == 0x39);
+    const cmd::Result track = cmd::apply(replace_cmd(12, 0, tracked[0].x, tracked[0].y), t);
+    CHECK(track.reason == cmd::Reason::building_refused);
+    CHECK(track.code == ct::kReplaceTrack);
+    const ct::ReplaceResult broken = ct::building_replace(w.c, w.state, request(12, 0, 90, 90));
+    CHECK(broken.replaced.empty());
+    CHECK(broken.build.code == -6);  // the vanilla level pick refuses the occupied cell
+    CHECK(w.snapshot() == snap);
+    CHECK(w.state.cash == cash);
+    CHECK_FALSE(w.c.state.build_over_used);
+}
+
+TEST_CASE("build over P1b: the sketch clears a whole multi-cell building (the ghost shows it gone)",
+          "[sim][city][buildings][build_over][p1b][ghost]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    const std::vector<tr::Cell> park = town_block(w, 11, 0, 0xAA, 40, 42);
+    const tr::Cell site = park.back();
+    const ct::BuildingResult r = ct::building_sketch(w.c, w.state, request(12, 0, site.x, site.y));
+    REQUIRE(r.ok());
+    for (const tr::Cell c : park) {
+        CHECK(w.sprite(c.x, c.y) == (c == site ? 0xF0 : 1));
+    }
+}
+
+TEST_CASE("demolish P1b: a town stadium goes whole from any of its cells at the summed build-over price",
+          "[sim][city][buildings][demolish][p1b][cmd]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    const std::vector<tr::Cell> stadium = town_block(w, 11, 2, 0xAC, 40, 40);
+    const tr::Cell from = stadium.back();
+    const auto [purchase, commission] = offer_sum(w, stadium, 2);
+    const ct::DemolishResult plan = ct::demolish_target(w.c, w.state, from.x, from.y - 2 * kLevel, 15);
+    REQUIRE(plan.target == ct::DemolishTarget::town);
+    CHECK(plan.cells == stadium);  // the ghost and the outline: the whole stadium
+    CHECK(plan.bought.cells == stadium);
+    CHECK(plan.total == purchase + 2 * kPrice * 1000);
+    cmd::Controls controls;
+    const std::int32_t cash = w.state.cash;
+    const std::int32_t fees = w.state.expense_fees;
+    const cmd::Result r = cmd::apply(demolish_cmd(from.x, from.y), demolish_target(w, controls));
+    REQUIRE(r.ok());
+    CHECK(r.amount == plan.total);
+    CHECK(w.state.cash == cash - plan.total);
+    CHECK(w.state.expense_fees == fees + commission);
+    for (const tr::Cell c : stadium) {
+        CHECK(w.sprite(c.x, c.y) == 1);
+    }
+    CHECK(w.c.state.demolish_used);
+
+    // Bought on the market (a subsidiary on one of its cells): the remove click's own refusal, nothing changes.
+    const std::vector<tr::Cell> owned = town_block(w, 11, 2, 0xAC, 70, 70);
+    REQUIRE(w.c.state.subs.alloc(2, static_cast<std::uint8_t>(owned[4].x), static_cast<std::uint8_t>(owned[4].y)) >= 0);
+    const auto snap = w.snapshot();
+    const cmd::Result mine = cmd::apply(demolish_cmd(owned[0].x, owned[0].y), demolish_target(w, controls));
+    CHECK(mine.reason == cmd::Reason::building_refused);
+    CHECK(mine.message_b == 0x2E);
+    CHECK(w.snapshot() == snap);
 }
