@@ -137,8 +137,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"NEWS-CLIPS", "NEWS ANIMATIONS"},  // #98
     {"ABREISSEN", "DEMOLISH"},
     {"Abreißen", "Demolish"},
-    {"DIE S-BAHN BEGINNT AN BAHNSTEIG 5 EINES ZWEIMAL ERWEITERTEN HOCHBAHNHOFS ODER AN IHRER STRECKE.",
-     "THE MONORAIL STARTS AT PLATFORM 5 OF AN ELEVATED STATION EXPANDED TWICE, OR AT ITS OWN TRACK."},
+    {"S-BAHN NUR AB BAHNSTEIG 5 EINES ZWEIMAL ERWEITERTEN HOCHBAHNHOFS ODER AN IHRER STRECKE.",
+     "MONORAIL ONLY FROM PLATFORM 5 OF A TWICE EXPANDED ELEVATED STATION OR FROM ITS TRACK."},
     {"BESSERE MENÜS", "BETTER MENUS"},
     {"WERT BEGRENZT AUF %1 BIS %2", "VALUE KEPT WITHIN %1 TO %2"},
     {"ALLES EIN", "ALL ON"},
@@ -351,6 +351,8 @@ Fit fit_of(Text id) noexcept {
         case Text::classic_save_refused:
         case Text::mods_later:
         case Text::ghost_refused:
+        case Text::monorail_start:
+        case Text::not_implemented:  // shown after the window title
             return Fit::message;
         case Text::game_lost_takeover:
         case Text::mods_changed:
@@ -376,6 +378,10 @@ std::set<char> placeholders(std::string_view text) {
 }
 
 }  // namespace
+
+bool is_message_text(Text id) noexcept {
+    return fit_of(id) != Fit::caption;
+}
 
 std::string_view language_code(Language language) noexcept {
     return language == Language::de ? "de" : "en";

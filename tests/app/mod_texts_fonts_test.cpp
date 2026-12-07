@@ -16,6 +16,7 @@
 #include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/formats/wav.hpp"
+#include "oa4/ui/message.hpp"
 #include "synthetic_data.hpp"
 
 namespace {
@@ -74,6 +75,23 @@ TEST_CASE("remake texts: ids, overrides and fit rules", "[app][mods][texts]") {
     CHECK(app::text(Text::ok, Language::de) == "OK");
     app::set_text_overrides(Language::en, {});
     CHECK(app::text(Text::ok, Language::en) == "OK");
+}
+
+TEST_CASE("remake texts: every text shown in a message box fits it", "[app][texts]") {
+    // Texts shown through own_message / queue_own_text; a new one belongs here (and gets a fit rule in texts.cpp).
+    for (const Text id : {Text::bank_closed,        Text::no_loan_slot,         Text::game_won,
+                          Text::game_lost,          Text::game_lost_bankrupt,   Text::game_lost_year,
+                          Text::game_lost_takeover, Text::load_failed,          Text::save_failed,
+                          Text::slot_empty,         Text::classic_save_refused, Text::mods_later,
+                          Text::mods_changed,       Text::mod_suspended,        Text::mod_cannot_start,
+                          Text::mod_not_loaded,     Text::ghost_refused,        Text::monorail_start,
+                          Text::picture_saved,      Text::picture_failed,       Text::not_implemented}) {
+        INFO(app::text_id_name(id));
+        CHECK(app::is_message_text(id));
+        for (const Language lang : {Language::de, Language::en}) {
+            CHECK(ui::message_text_fits(app::to_game_text(app::builtin_text(id, lang))));
+        }
+    }
 }
 
 TEST_CASE("game art: fonts, texts and sounds of mods follow the selection", "[app][mods][texts]") {

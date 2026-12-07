@@ -166,8 +166,9 @@ public:
     }
     void message(int speaker, int dialog) override { app_.queue_message(speaker, dialog); }
     [[nodiscard]] std::string exe_text(std::uint32_t ds) const override { return app_.exe_text(ds); }
-    void own_message(const std::string& text) override {
-        app_.queue_message(1000 + GameApp::kAdvisor, 0, text, true);
+    void own_message(const std::string& text) override { own_message_as(GameApp::kAdvisor, text); }
+    void own_message_as(int speaker, const std::string& text) override {
+        app_.queue_message(1000 + speaker, 0, text, true);
         if (app_.desk_ && app_.screen_ == Screen::title && !app_.notices_.empty() && app_.notices_.back().message) {
             app_.flow_.show_message(*app_.desk_, *app_.notices_.back().message);  // the title has no queue loop
             app_.notices_.pop_back();

@@ -236,7 +236,7 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `news_animations` | NEWS ANIMATIONS | caption |
 | `demolish` | DEMOLISH | caption |
 | `demolish_row` | Demolish | caption |
-| `monorail_start` | THE MONORAIL STARTS AT PLATFORM 5 OF AN ELEVATED STATION EXPANDED TWICE, OR AT ITS OWN TRACK. | caption |
+| `monorail_start` | MONORAIL ONLY FROM PLATFORM 5 OF A TWICE EXPANDED ELEVATED STATION OR FROM ITS TRACK. | message |
 | `better_menus` | BETTER MENUS | caption |
 | `rule_clamped` | VALUE KEPT WITHIN %1 TO %2 | caption |
 | `all_on` | ALL ON | caption |

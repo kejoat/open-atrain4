@@ -266,8 +266,8 @@ without free air gives the bridge text (0x14, 0x4E). Accepted (oracle: stage-4 s
 from the middle cell of row 7 along it): the drag turns the station track it crosses into monorail 0x61 / 0x63 (3.8.2
 step 1) and goes on at that level. The line never changes level (no monorail slopes), and the price is flat (1,250,000 DM
 per drag, below). **Modern** (`app/tools/track_tools.cpp`): a refused start with (0x14, 0x4F) or (0x14, 0x4E) shows the
-remake's own text instead (Text `monorail_start`: "Die S-Bahn beginnt an Bahnsteig 5 eines zweimal erweiterten
-Hochbahnhofs oder an ihrer Strecke"); the platform text 0x61 stays; the hover ghost is red as before. Classic shows the
+remake's own text instead (Text `monorail_start`: "S-Bahn nur ab Bahnsteig 5 eines zweimal erweiterten
+Hochbahnhofs oder an ihrer Strecke", speaker 0x14 = BAULEITER like the original's refusal, three lines at most); the platform text 0x61 stays; the hover ghost is red as before. Classic shows the
 original's messages.
 
 **Direction and end cell** (`454e:2120`, UI): the direction d is the screen direction from the start to the cursor

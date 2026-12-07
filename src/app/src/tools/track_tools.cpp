@@ -36,6 +36,7 @@ namespace {
 
 namespace tr = sim::transport;
 
+constexpr int kSiteManager = 0x14;  // PNAME record 20 = BAULEITER, the speaker of the original's construction refusals
 constexpr std::int32_t kDragPriceWidth = 11;    // 454e:22f8, straight drags
 constexpr std::int32_t kSlopePriceWidth = 10;   // slopes
 constexpr std::int32_t kDigitsLastCell = 0x6C;  // 454e:22f8
@@ -475,7 +476,7 @@ private:
         }
         OA4_LOG_INFO("app", "monorail tool: start ({}, {}) refused ({:#x}, {:#x}); explained", cmd.x, cmd.ys,
                      r.message_a, r.message_b);
-        ctx.own_message(text(Text::monorail_start, ctx.language()));
+        ctx.own_message_as(kSiteManager, text(Text::monorail_start, ctx.language()));
         return true;
     }
 

@@ -185,6 +185,8 @@ void clear_text_overrides();
 // longer than the longer built-in text; every other text (captions, buttons, menu rows) no longer than the longer
 // built-in text. A reason with the values, nullopt when it may.
 [[nodiscard]] std::optional<std::string> check_text_override(Text id, std::string_view game_text);
+// Whether text `id` is shown in a message box (so it must fit it, in both languages: tested for every such text).
+[[nodiscard]] bool is_message_text(Text id) noexcept;
 
 // The checks of a mod's texts that need the game's rules (the game and `mod check` run them before using the texts):
 // "remake" ids exist and fit (check_text_override); DIALH.TXT / DIALF.TXT messages wrap into the box like the

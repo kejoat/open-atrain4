@@ -98,6 +98,8 @@ public:
     virtual void message(int speaker, int dialog) = 0;
     // Queues a message box with an own text (game encoding), always shown.
     virtual void own_message(const std::string& text) = 0;
+    // The same with a speaker (PNAME record, e.g. kSiteManager); test fakes without speakers show it plainly.
+    virtual void own_message_as(int /*speaker*/, const std::string& text) { own_message(text); }
     // The NUL-terminated EXE text at DGROUP offset `ds` (world::dgroup_text); empty without the executable's tables
     // (test fakes).
     [[nodiscard]] virtual std::string exe_text(std::uint32_t /*ds*/) const { return {}; }

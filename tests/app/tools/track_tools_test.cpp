@@ -93,6 +93,11 @@ public:
         messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
     }
     void own_message(const std::string& text) override { messages.push_back(text); }
+    void own_message_as(int speaker, const std::string& text) override {
+        speakers.push_back(speaker);
+        own_message(text);
+    }
+    std::vector<int> speakers;
     [[nodiscard]] bool modern_rules() override { return modern; }
     bool modern = false;  // a Modern run (#134)
     bool open_window(std::string_view name) override {
@@ -599,6 +604,7 @@ TEST_CASE("track tools: a monorail start on open land - the original's message, 
         } else {
             CHECK(ctx.issued.empty());
             CHECK(ctx.messages == std::vector<std::string>{app::text(app::Text::monorail_start, app::Language::de)});
+            CHECK(ctx.speakers == std::vector<int>{0x14});  // BAULEITER
         }
     }
 }
