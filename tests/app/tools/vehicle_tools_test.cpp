@@ -293,3 +293,61 @@ TEST_CASE("vehicle placement: on a map magnified 2x a click hits the cell under 
     CHECK(cmd::to_string(ctx.issued[0]) ==
           cmd::to_string(cmd::VehiclePlace{.slot = 2, .x = click.x, .y = click.y, .level = 3}));
 }
+
+TEST_CASE("vehicle purchase: Modern preselects the first free slot, Classic keeps the choice (#214)",
+          "[app][tools][g3][modern]") {
+    for (const bool modern : {true, false}) {
+        G3Context ctx;
+        ctx.modern = modern;
+        app::tools::selections() = {};
+        for (unsigned s : {0U, 1U, 2U}) {
+            REQUIRE(tr::buy_train(ctx.world.net, ctx.world.state, s, kModel, 2).ok());
+        }
+        REQUIRE(ctx.open("tool_train_purchase"));
+        CHECK(app::tools::selections().buy_slot == (modern ? 3 : 0));
+        ctx.manager.close_all(ctx);
+    }
+    G3Context gap;
+    gap.modern = true;
+    app::tools::selections() = {};
+    for (unsigned s : {0U, 2U}) {
+        REQUIRE(tr::buy_train(gap.world.net, gap.world.state, s, kModel, 2).ok());
+    }
+    REQUIRE(gap.open("tool_train_purchase"));
+    CHECK(app::tools::selections().buy_slot == 1);
+    gap.manager.close_all(gap);
+    // All 30 used: the original's choice stays.
+    G3Context full;
+    full.modern = true;
+    app::tools::selections() = {};
+    app::tools::selections().buy_slot = 7;
+    for (unsigned s = 0; s < 30; ++s) {
+        REQUIRE(tr::buy_train(full.world.net, full.world.state, s, kModel, 2).ok());
+    }
+    REQUIRE(full.open("tool_train_purchase"));
+    CHECK(app::tools::selections().buy_slot == 7);
+    full.manager.close_all(full);
+    // Buses count separately: bus slot 30 used, train slots free.
+    G3Context bus;
+    bus.modern = true;
+    app::tools::selections() = {};
+    REQUIRE(tr::buy_bus(bus.world.net, bus.world.state, 30, 43).ok());
+    REQUIRE(bus.open("tool_bus_purchase"));
+    CHECK(app::tools::selections().buy_bus_slot == 31);
+    bus.manager.close_all(bus);
+    app::tools::selections() = {};
+}
+
+TEST_CASE("vehicle placement: Modern preselects the first unplaced vehicle (#214)", "[app][tools][g3][modern]") {
+    for (const bool modern : {true, false}) {
+        G3Context ctx;
+        ctx.modern = modern;
+        app::tools::selections() = {};
+        setup_line(ctx.world);  // train 2 bought, not placed
+        REQUIRE(tr::buy_train(ctx.world.net, ctx.world.state, 4, kModel, 2).ok());
+        REQUIRE(ctx.open("tool_train_placement"));
+        CHECK(app::tools::selections().place_train == (modern ? 2 : 0));
+        ctx.manager.close_all(ctx);
+    }
+    app::tools::selections() = {};
+}

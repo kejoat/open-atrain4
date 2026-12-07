@@ -59,6 +59,19 @@ std::optional<MapClick> click_cell(const net::Network& n, ScreenCell c) {
     return std::nullopt;
 }
 
+// #214 (Modern): the first slot of the kind (trains 0..29, buses 30..49; separate numbering) that satisfies `want`.
+template <class Pred>
+std::optional<int> first_slot(const net::Network& n, bool bus, Pred want) {
+    const unsigned first = bus ? net::kFirstBusSlot : 0U;
+    const unsigned last = bus ? net::kFirstProjectSlot : net::kFirstBusSlot;
+    for (unsigned s = first; s < last; ++s) {
+        if (want(n.vehicles[s])) {
+            return static_cast<int>(s);
+        }
+    }
+    return std::nullopt;
+}
+
 class PlacementTool final : public MapToolWindow {
 public:
     explicit PlacementTool(const WindowEntry& entry) : MapToolWindow(entry), bus_(tool() == 6) {
@@ -88,7 +101,17 @@ public:
 protected:
     [[nodiscard]] bool placeable() const noexcept override { return true; }
 
-    void on_window_drawn(WindowContext& /*ctx*/) override {
+    void on_window_drawn(WindowContext& ctx) override {
+        // Modern (#214): the first vehicle that is bought but not yet on the map; none keeps the original's choice.
+        if (ctx.modern_ui() && !remove_mode()) {
+            if (const net::Network* n = ctx.network()) {
+                if (const std::optional<int> s =
+                        first_slot(*n, bus_, [](const net::Vehicle& v) { return v.model != 0 && !v.on_map(); })) {
+                    selected() = *s;
+                    OA4_LOG_DEBUG("app", "tool {}: first unplaced vehicle slot {} preselected", tool(), *s);
+                }
+            }
+        }
         grid_.at = {origin().x + kPlaceGridRel.x, origin().y + kPlaceGridRel.y};
     }
 
@@ -134,7 +157,8 @@ protected:
             return;
         }
         const int slot = selected();
-        if (remove_mode()) {
+        // Modern (#215): Ctrl + click takes the vehicle under the cursor off the map, the remove mode's command.
+        if (remove_mode() || ctx.remove_key_held()) {
             build(ctx, cmd::VehicleRemove{
                            .x = at->x, .y = at->y, .level = at->level, .bus_tool = bus_ ? 1 : 0, .selected = slot});
         } else {
@@ -150,11 +174,17 @@ protected:
 
     void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
         if (cell) {
+            if (const std::vector<ScreenCell> cars = ctrl_removal_cells(ctx, *cell); !cars.empty()) {
+                show_removal_marker(ctx, *cell, cars);
+                return;
+            }
             show_outline(ctx, {*cell});
         } else {
             hide_outline(ctx);
         }
     }
+
+    void on_ctrl(WindowContext& ctx, bool /*held*/, std::optional<ScreenCell> cell) override { on_cursor(ctx, cell); }
 
 private:
     [[nodiscard]] int& selected() noexcept { return bus_ ? selections().place_bus : selections().place_train; }
@@ -294,6 +324,16 @@ public:
         }
         t.push_back(ui::HitEntry{});
         add_hit_table(std::move(t));
+        // Modern (#214): the first free slot of the kind; all used keeps the original's choice.
+        if (ctx.modern_ui() && !sell_mode()) {
+            if (const net::Network* n = ctx.network()) {
+                if (const std::optional<int> s =
+                        first_slot(*n, bus_, [](const net::Vehicle& v) { return v.model == 0; })) {
+                    slot() = *s;
+                    OA4_LOG_DEBUG("app", "vehicle purchase {}: first free slot {} preselected", fmt_id_, *s);
+                }
+            }
+        }
         if (sell_mode() && slot_model(ctx) != 0) {
             model() = slot_model(ctx);
         }

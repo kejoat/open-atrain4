@@ -138,7 +138,9 @@ public:
     [[nodiscard]] const app::VehicleTexts& vehicle_texts() const override { return texts; }
     const sim::transport::Network* network() override { return &world.net; }
     [[nodiscard]] bool modern_ui() override { return modern; }
-    bool modern = false;  // a Modern run (#192)
+    [[nodiscard]] bool remove_key_held() override { return modern && ctrl; }
+    bool modern = false;  // a Modern run (#192), Modern extras (#214, #215)
+    bool ctrl = false;    // Ctrl held
 
     cmd::Target target() {
         return {

@@ -2020,6 +2020,8 @@ without a mouse move. Without the extras the hover is the original's: outline, t
 
 ### 16.4 Vehicle tools (1, 2, 6, 7) and schedules (4, 9) *(code; data: transport.md 6.1, 6.2, 4.6, 4.10)*
 
+**Modern extras (#214):** the purchase window opens (in KAUF mode) with the first free slot of its kind preselected (trains 1-30 and buses 31-50 are counted separately; slots 1-3 used: 4, a gap at 2: 2; all used: the original's choice stays); the placement window (in EINRICHTEN mode) opens with the first vehicle that is bought but not yet on the map, none keeps the original's choice. Classic is unchanged.
+
 Purchase (32 / 37): slot grid → slot, model grid / tabs → model, WAGENANZAHL 2…5, KAUF / VERK mode, OK → buy or sell
 (prices and messages: transport.md 6.1). Placement (31 / 36): slot grid → selected vehicle, EINRICHTEN / ENTFERNEN
 mode, the fee box shows `vehicle_place_fee` / 4; a map click places or removes (6.2). Schedules (34 / 39, `36bd:0178` /
