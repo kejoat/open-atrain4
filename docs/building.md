@@ -603,8 +603,12 @@ The map view alone as a file, for comparisons with raw DOSBox captures (the PNG 
 ```text
 openA4-cli map render <folder> --exe <_.EXE> --out view.png [--view x,y] [--game <dir>] [--cut D] [--zoom 1|2]
                       [--rotate] [--mesh 0|4] [--world-edge] [--palette <PLTn.COL> --bank n] [--from-snapshot <dir>]
-                      [--trace calls.txt] [--scale 1..4] [--mods-dir <dir> [--enable <id>]...]
+                      [--trace calls.txt] [--scale 1..4] [--mods-dir <dir> [--enable <id>]...] [--full]
 ```
+
+`--full` writes the **whole map** instead of the view (the BESSERE BILDER picture of #125, `render::render_full_map`:
+every cell at 1:1, all levels, not rotated, 4,144 × 1,280 pixels at scale 1); the website's scenario pictures are made
+from it (`website/scripts/make-scenario-pics.mjs`).
 
 `--scale k` writes the picture at k times the size; with `--mods-dir` the sprite art of the mods is applied (1×
 replacements, and HD art of scale k, [`modding/hd-art.md`](modding/hd-art.md)), with `--palette/--bank` the HD art is

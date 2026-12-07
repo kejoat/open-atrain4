@@ -3,6 +3,7 @@
 // PNG (--scale k: 640k x 480k with the HD sprite art of --mods-dir, D6 (b)). With --from-snapshot the map layers,
 // office tower and vehicle tables, camera and view variables come from a memory snapshot of the running original
 // (local verification: compare the PNG with the raw DOSBox capture taken at the same moment, both at the tick gate).
+// --full writes the whole map instead (render_full_map, the BESSERE BILDER picture of #125).
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -29,6 +30,7 @@
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
+#include "oa4/render/full_map.hpp"
 #include "oa4/render/hd_canvas.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/scaling.hpp"
@@ -45,7 +47,7 @@ namespace {
 constexpr std::string_view kUsage =
     "usage: map render <folder> --exe <_.EXE> --out <file.png> [--game <dir>] [--view x,y] [--from-snapshot <dir>]\n"
     "                  [--no-layer-check] [--palette <PLTn.COL>] [--bank n] [--cut D] [--zoom 1|2] [--rotate]\n"
-    "                  [--mesh 0|4] [--world-edge] [--trace <file.txt>] [--scale 1..4]\n"
+    "                  [--mesh 0|4] [--world-edge] [--trace <file.txt>] [--scale 1..4] [--full]\n"
     "                  [--mods-dir <dir> [--enable <id>]...]\n"
     "  --exe            the unpatched German CD _.EXE (tables of the map view)\n"
     "  --game           game folder with TILE.DAT, T01..T08.X32, MT.X32, TV.DAT, PLT1.COL (default: folder of --exe)\n"
@@ -68,7 +70,9 @@ constexpr std::string_view kUsage =
     "  --scale          write the picture at 2..4 times the size; sprites with HD art of that scale in the mods are\n"
     "                   drawn from it (full size only), everything else is scaled up pixel by pixel (default 1)\n"
     "  --mods-dir       apply the sprite art (1x and HD, docs/modding/hd-art.md) of the mods in this folder\n"
-    "  --enable         load only these mods, in this order (repeatable; default: every installed mod)\n";
+    "  --enable         load only these mods, in this order (repeatable; default: every installed mod)\n"
+    "  --full           the whole map as one picture (every cell, all levels, not rotated: the BESSERE BILDER\n"
+    "                   export); --view, --cut, --zoom, --rotate and --world-edge do not apply\n";
 
 std::optional<std::pair<int, int>> parse_pair(const std::string& text) {
     const std::size_t comma = text.find(',');
@@ -175,7 +179,8 @@ int run_map_render(const Context& ctx) {
     constexpr std::array<std::string_view, 15> kValues{
         "--exe", "--game", "--view", "--out",   "--from-snapshot", "--palette",  "--bank",  "--level",
         "--cut", "--zoom", "--mesh", "--trace", "--scale",         "--mods-dir", "--enable"};
-    constexpr std::array<std::string_view, 4> kFlags{"--help", "--rotate", "--no-layer-check", "--world-edge"};
+    constexpr std::array<std::string_view, 5> kFlags{"--help", "--rotate", "--no-layer-check", "--world-edge",
+                                                     "--full"};
     const auto args = parse_args(ctx.args, kValues, kFlags, error);
     if (args && args->has("--help")) {
         out(kUsage);
@@ -290,6 +295,27 @@ int run_map_render(const Context& ctx) {
         hd_sprites = apply_mod_sprites(*mods_dir, args->all("--enable"), graphics, reference, scale);
     }
     render::MapRenderer renderer(graphics, world::read_exe_tables(formats::FileSource(exe)));
+    if (!palette) {
+        const std::filesystem::path palette_path = args->value("--palette").value_or((game / "PLT1.COL").string());
+        palette = formats::read_col(formats::FileSource(palette_path)).bank(static_cast<std::size_t>(bank));
+    }
+    const std::filesystem::path out_path(*args->value("--out"));
+    if (args->has("--full")) {
+        render::FullMapOptions options;
+        options.state = state;
+        options.hd = scale > 1 ? &hd_sprites : nullptr;
+        options.scale = scale;
+        const std::optional<render::Rgba32Image> picture = render::render_full_map(renderer, map, *palette, options);
+        if (!picture) {
+            OA4_LOG_ERROR("cli", "map render --full: no picture of {}", folder.string());
+            return kExitError;
+        }
+        formats::write_png_rgba(out_path, static_cast<std::uint32_t>(picture->size.w),
+                                static_cast<std::uint32_t>(picture->size.h), picture->bytes);
+        out(std::format("{}: whole map {} x {}, scale {}, written {}\n", folder.string(), picture->size.w,
+                        picture->size.h, scale, out_path.string()));
+        return kExitOk;
+    }
     std::vector<render::MapDrawCall> trace;
     if (args->value("--trace")) {
         renderer.set_trace(&trace);
@@ -302,11 +328,6 @@ int run_map_render(const Context& ctx) {
     }
     renderer.draw(canvas, map, view, state);
 
-    if (!palette) {
-        const std::filesystem::path palette_path = args->value("--palette").value_or((game / "PLT1.COL").string());
-        palette = formats::read_col(formats::FileSource(palette_path)).bank(static_cast<std::size_t>(bank));
-    }
-    const std::filesystem::path out_path(*args->value("--out"));
     if (scale > 1) {
         render::Rgba32Image rgba;
         render::to_rgba32(hd, *palette, reference, {}, rgba);
