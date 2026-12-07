@@ -55,6 +55,9 @@ const SHOTS = {
 	'g-news-message': ['../scenes/news-message-netshell-berlin.png', c(0, 0, 640, 480)],
 	'g-growth-berlin-year10': ['../scenes/wachstum-window-berlin-year10.png', c(32, 272, 560, 176)],
 	'g-clock-bar': ['../scenes/clock-bar-speed-box.png', c(396, 0, 244, 16)],
+	'g-stock-sell': ['bottombar/08_boerse_verk.png', c(32, 96, 576, 199)],
+	'g-market-listing': ['bottombar/10_filialen_punkt.png', c(32, 84, 576, 372)],
+	'g-main-day': ['panels/02_main_screen_day.png', c(0, 0, 640, 480)],
 	'g-speed-window': ['system/07_spieltakt.png', c(240, 108, 240, 100)],
 };
 
