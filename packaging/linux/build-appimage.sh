@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the OpenA4 AppImage (ADR 0018) from a configured and built release build folder:
 #   packaging/linux/build-appimage.sh [build-dir] [out-dir]   (default: local/build/linux-gcc-release local/package/linux)
-# 1. cmake --install into <out>/AppDir/usr (programs, licences, notices; never game data)
-# 2. the version from "openA4 --version" (the CMake project version), desktop entry, icon, AppRun
+# 1. cmake --install into <out>/AppDir/usr (programs, licences, notices, desktop entry, icons; never game data)
+# 2. the version from "openA4 --version" (the CMake project version), AppDir entry links, AppRun
 # 3. appimagetool with a pinned type-2 runtime -> <out>/OpenA4-<version>-x86_64.AppImage
 # The tools are downloaded once into local/tools/appimage and checked against pinned SHA-256 hashes. Nothing is
 # published (docs/building.md "Release packages"). VERBOSE=1 prints the steps.
@@ -44,7 +44,6 @@ fetch() {  # fetch <url> <sha256> <file>
 [[ "$(uname -m)" == x86_64 ]] || die "only x86_64 is packaged (ADR 0005)"
 [[ -f "$build/CMakeCache.txt" ]] || die "no configured build in $build (configure and build linux-gcc-release first)"
 command -v cmake >/dev/null || die "cmake not found"
-command -v python3 >/dev/null || die "python3 not found (needed for packaging/icon/make_icons.py)"
 
 fetch "$appimagetool_url" "$appimagetool_sha256" "$tools/appimagetool-1.9.1-x86_64.AppImage"
 fetch "$runtime_url" "$runtime_sha256" "$tools/runtime-20251108-x86_64"
@@ -56,16 +55,16 @@ mkdir -p "$out"
 cmake --install "$build" --prefix "$appdir/usr"
 [[ -x "$appdir/usr/bin/openA4" ]] || die "the install step did not produce usr/bin/openA4"
 ls "$appdir/usr/share/doc/OpenA4/licenses/"*.txt >/dev/null 2>&1 || die "the install step copied no third-party licence texts"
+icon="usr/share/icons/hicolor/256x256/apps/openA4.png"
+[[ -f "$appdir/$icon" && -f "$appdir/usr/share/applications/openA4.desktop" ]] || die "the install step copied no desktop entry or icon"
 
 version_line="$("$appdir/usr/bin/openA4" --version)"
 [[ "$version_line" =~ ^OpenA4\ ([0-9]+\.[0-9]+\.[0-9]+)$ ]] || die "unexpected output of openA4 --version: '$version_line'"
 version="${BASH_REMATCH[1]}"
 echo "OpenA4 $version"
 
-install -Dm644 "$repo/packaging/linux/openA4.desktop" "$appdir/usr/share/applications/openA4.desktop"
-python3 -I "$repo/packaging/icon/make_icons.py" --png "$appdir/usr/share/icons/hicolor/256x256/apps/openA4.png"
 ln -sf usr/share/applications/openA4.desktop "$appdir/openA4.desktop"
-ln -sf usr/share/icons/hicolor/256x256/apps/openA4.png "$appdir/openA4.png"
+ln -sf "$icon" "$appdir/openA4.png"
 ln -sf openA4.png "$appdir/.DirIcon"
 install -Dm755 "$repo/packaging/linux/AppRun" "$appdir/AppRun"
 

@@ -6,6 +6,7 @@ add_executable(openA4-cli main.cpp command.cpp args.cpp mod_check.cpp mods_folde
 target_include_directories(openA4-cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(openA4-cli PRIVATE oa4::app_texts oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::scripting oa4::save oa4::editor oa4::render)
 openA4_configure_target(openA4-cli)
+openA4_add_program_icon(openA4-cli)  # a console tool, but it shows the project's icon in Explorer like openA4.exe
 
 # Crash handler end-to-end tests: run "openA4-cli selftest-crash <kind>" and check the written report.
 if(OPENA4_BUILD_TESTS)

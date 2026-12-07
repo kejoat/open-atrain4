@@ -28,6 +28,7 @@
 #include "data_set.hpp"
 #include "game_ui.hpp"
 #include "import_screen.hpp"
+#include "oa4/app/app_icon.hpp"
 #include "oa4/app/classic_restart.hpp"
 #include "oa4/app/cursor_policy.hpp"
 #include "oa4/app/display_fit.hpp"
@@ -85,6 +86,21 @@ constexpr int kExitError = 1;
 constexpr int kExitUsage = 2;
 constexpr int kExitSource = 3;                     // --import: a source is not recognised, incomplete or modified
 constexpr std::int64_t kHeadlessFrameUs = 16'667;  // fixed step: headless runs are reproducible
+
+// The window icon (issue #153). Windows: none here, SDL's window class takes the executable's icon resource. A broken
+// embedded PNG costs only the icon, not the start.
+oa4::render::Rgba32Image window_icon() {
+#ifdef _WIN32
+    return {};
+#else
+    try {
+        return oa4::app::app_icon();
+    } catch (const std::exception& e) {
+        OA4_LOG_WARN("app", "no window icon: {}", e.what());
+        return {};
+    }
+#endif
+}
 
 void print(std::FILE* stream, std::string_view text) {
     static_cast<void>(std::fwrite(text.data(), 1, text.size(), stream));
@@ -1203,8 +1219,11 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
     OA4_LOG_INFO("app", "player data folder {}{}", dirs.root.string(), dirs.portable ? " (portable)" : "");
     oa4::platform::Platform platform({.app_name = "openA4", .headless = o.headless});
     // --bench-frames: no vsync, so present measures the work, not the wait for the display.
-    oa4::platform::Window window(
-        {.title = "OpenA4", .size = o.window, .fullscreen = o.fullscreen, .vsync = o.bench_frames == 0});
+    oa4::platform::Window window({.title = "OpenA4",
+                                  .size = o.window,
+                                  .fullscreen = o.fullscreen,
+                                  .vsync = o.bench_frames == 0,
+                                  .icon = window_icon()});
     const bool use_user_dir = !o.headless || !o.user_dir.empty();
     if (o.data.empty() && use_user_dir && oa4::app::has_imported_data(dirs.data)) {
         o.data = dirs.data;

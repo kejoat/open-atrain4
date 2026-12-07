@@ -5,7 +5,7 @@
 .DESCRIPTION
     1. cmake --install <BuildDir> into <OutDir>\stage (programs, MSVC runtime, licences, notices; never game data)
     2. the version from "openA4.exe --version" (the CMake project version, the one place it is set)
-    3. the program icon (packaging\icon\make_icons.py)
+    3. the program icon (assets\icon\openA4.ico, committed; also inside the executables)
     4. ISCC packaging\windows\openA4.iss -> <OutDir>\OpenA4-<version>-setup-x64.exe
 
     Inno Setup 7 is looked up in -Iscc, $env:OPENA4_ISCC, local\tools\innosetup-*\ISCC.exe (main working tree) and
@@ -50,13 +50,6 @@ function Find-Iscc {
     throw 'Inno Setup 7 (ISCC.exe) not found: install it (docs/building.md "Release packages") or pass -Iscc'
 }
 
-function Find-Python {
-    foreach ($candidate in @(@('py', '-3', '-I'), @('python3', '-I'), @('python', '-I'))) {
-        if (Get-Command $candidate[0] -ErrorAction SilentlyContinue) { return , $candidate }
-    }
-    throw 'Python 3 not found (needed for packaging\icon\make_icons.py)'
-}
-
 $build = Resolve-RepoPath $BuildDir
 $out = Resolve-RepoPath $OutDir
 $stage = Join-Path $out 'stage'
@@ -82,10 +75,8 @@ if ($versionLine -notmatch '^OpenA4 (\d+\.\d+\.\d+)$') { throw "unexpected outpu
 $version = $Matches[1]
 Write-Host "OpenA4 $version"
 
-$icon = Join-Path $out 'openA4.ico'
-$py = Find-Python
-& $py[0] @($py[1..($py.Count - 1)]) (Join-Path $Repo 'packaging\icon\make_icons.py') --ico $icon
-if ($LASTEXITCODE -ne 0) { throw "make_icons.py failed ($LASTEXITCODE)" }
+$icon = Join-Path $Repo 'assets\icon\openA4.ico'
+if (-not (Test-Path $icon)) { throw "the program icon is missing: $icon" }
 
 $isccExe = Find-Iscc
 Write-Verbose "ISCC: $isccExe"

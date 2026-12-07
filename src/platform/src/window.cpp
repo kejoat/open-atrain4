@@ -46,6 +46,30 @@ std::uint16_t translate_mods(SDL_Keymod m) {
     return out;
 }
 
+// A failed icon costs only the icon: the dummy video driver (headless runs, CI) and some Wayland compositors have none.
+void set_window_icon(SDL_Window* window, const render::Rgba32Image& icon) {
+    const std::size_t expected = icon.pitch() * static_cast<std::size_t>(std::max(icon.size.h, 0));
+    if (icon.size.w <= 0 || icon.size.h <= 0 || icon.bytes.size() != expected) {
+        OA4_LOG_WARN("platform", "window icon ignored: {}x{} with {} bytes (expected {})", icon.size.w, icon.size.h,
+                     icon.bytes.size(), expected);
+        return;
+    }
+    SDL_Surface* surface = SDL_CreateSurface(icon.size.w, icon.size.h, SDL_PIXELFORMAT_RGBA32);
+    if (surface == nullptr) {
+        detail::warn_sdl_error("SDL_CreateSurface", std::format("icon {}x{}", icon.size.w, icon.size.h));
+        return;
+    }
+    for (int y = 0; y < icon.size.h; ++y) {
+        std::memcpy(static_cast<std::uint8_t*>(surface->pixels) +
+                        static_cast<std::size_t>(y) * static_cast<std::size_t>(surface->pitch),
+                    icon.bytes.data() + static_cast<std::size_t>(y) * icon.pitch(), icon.pitch());
+    }
+    if (!SDL_SetWindowIcon(window, surface)) {
+        OA4_LOG_DEBUG("platform", "no window icon ({}x{}): {}", icon.size.w, icon.size.h, text_or(SDL_GetError(), ""));
+    }
+    SDL_DestroySurface(surface);
+}
+
 // Largest multiple of 640x480 (in points) that fits into 90% of the primary display's usable area.
 render::Size automatic_window_size() {
     constexpr render::Size base = render::kClassicSize;
@@ -281,6 +305,9 @@ Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
     if (impl_->window == nullptr) {
         detail::throw_sdl_error("SDL_CreateWindow", std::format("title='{}' size={}x{} flags=0x{:x}", options.title,
                                                                 size.w, size.h, static_cast<std::uint64_t>(flags)));
+    }
+    if (!options.icon.bytes.empty()) {
+        set_window_icon(impl_->window, options.icon);
     }
     impl_->renderer = SDL_CreateRenderer(impl_->window, nullptr);
     if (impl_->renderer == nullptr) {

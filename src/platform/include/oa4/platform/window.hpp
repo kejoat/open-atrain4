@@ -28,6 +28,9 @@ struct WindowOptions {
     bool fullscreen = false;  // borderless desktop fullscreen
     bool vsync = true;
     bool imgui = true;  // set up Dear ImGui (needed for begin_ui_frame)
+    // Title-bar and task-switcher icon; empty = none. On Windows leave it empty: SDL's window class already loads the
+    // executable's icon resource, which holds a hand-made image per size.
+    render::Rgba32Image icon{};
 };
 // NOLINTEND(readability-redundant-member-init)
 
