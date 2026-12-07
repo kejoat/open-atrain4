@@ -101,7 +101,7 @@ TEST_CASE("planes: a new airport sets up both records away, ready to approach", 
 
 TEST_CASE("planes: approach, landing for 700, take-off and climb-out", "[sim][planes]") {
     Airfield f;
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     int landings = 0;
     bool seen_air = false;
     bool seen_fold = false;

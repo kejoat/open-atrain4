@@ -185,7 +185,7 @@ struct Trace {
     std::map<std::string, std::string> files;
     std::string sidecar;
     std::string rules_hash;
-    std::int32_t cash = 0;
+    std::int64_t cash = 0;
 };
 
 std::map<std::string, std::string> folder_files(const fs::path& folder) {

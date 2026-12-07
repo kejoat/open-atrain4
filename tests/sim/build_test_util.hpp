@@ -249,7 +249,8 @@ struct BuildWorld {
         out.insert(out.end(), sb.begin(), sb.end());
         const auto at = net.at_bytes();
         out.insert(out.end(), at.begin(), at.end());
-        for (const std::int32_t v : {state.cash, state.loans, state.expense_fees, state.expense_loan_interest}) {
+        for (const std::int32_t v :
+             {oa4::sim::clamp_i32(state.cash), state.loans, state.expense_fees, state.expense_loan_interest}) {
             for (int k = 0; k < 4; ++k) {
                 out.push_back(static_cast<std::uint8_t>((static_cast<std::uint32_t>(v) >> (8 * k)) & 0xFFU));
             }

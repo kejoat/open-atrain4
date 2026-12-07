@@ -47,7 +47,7 @@ bool flag(std::int32_t v) noexcept {
 
 // Money fields a booking or trade touches; the editor's free commands restore them afterwards.
 struct Money {
-    std::int32_t cash = 0;
+    std::int64_t cash = 0;
     std::array<History, 3> income{};
     std::array<History, 3> expense{};
     std::int32_t sales_gain = 0;
@@ -841,7 +841,7 @@ Result trade(const C& c, const Target& t, bool free) {
     }
     city::City& cty = *t.city;
     const std::uint64_t news_before = cty.state.counters.news;
-    const std::int32_t cash_before = t.state->cash;
+    const std::int64_t cash_before = t.state->cash;
     const city::TradeResult r = with_money(*t.state, free, [&] {
         const auto company = static_cast<unsigned>(c.company);
         const auto q = static_cast<std::uint16_t>(c.quantity);
@@ -850,7 +850,7 @@ Result trade(const C& c, const Target& t, bool free) {
     Result out = from_trade(r);
     out.index = c.company;
     if (out.ok()) {
-        out.amount = wrap_sub(cash_before, t.state->cash);
+        out.amount = wrap32(cash_before - t.state->cash);
         out.news = cty.state.counters.news != news_before;
     }
     return out;

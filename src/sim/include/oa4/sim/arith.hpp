@@ -4,11 +4,22 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 
 namespace oa4::sim {
 
 inline constexpr std::int32_t kCashMin = -1'000'000'000;
 inline constexpr std::int32_t kCashMax = 2'000'000'000;
+// Cash cap of tweak.cash_64bit (remake, issue #152): 10^15 - 1 units = 9,999,999,999,999,990 DM. Far below the i64
+// limit (sums of a few such values cannot overflow before they are clamped) and below 2^53, so every value is exact
+// in any JSON reader of the sidecar.
+inline constexpr std::int64_t kCashMax64 = 999'999'999'999'999;
+
+// A wide money value in the i32 range (the AV.DAT field, an i32 consumer): 0x7FFFFFFF at most, never wrapped.
+[[nodiscard]] constexpr std::int32_t clamp_i32(std::int64_t v) noexcept {
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(v, std::numeric_limits<std::int32_t>::min(),
+                                                              std::numeric_limits<std::int32_t>::max()));
+}
 
 // The original's saturating add (`1177:2e92`): a + v clamped to [kCashMin, kCashMax].
 [[nodiscard]] constexpr std::int32_t sat_add(std::int32_t a, std::int64_t v) noexcept {

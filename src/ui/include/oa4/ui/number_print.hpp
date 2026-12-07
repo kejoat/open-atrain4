@@ -3,8 +3,12 @@
 // units of 10 DM and shown in DM: the printer writes a `0` cell first (the units digit), then the digits, with a `,`
 // cell after every 3 digits. Cells are drawn right to left, the first at x, each further one 8 px to the left; digits
 // beyond the field width are cut off on the left without warning.
+//
+// Remake (Modern, issue #152): money may be 64-bit, and a money field whose number does not fit shows it abbreviated
+// instead ("12,345 MRD" / "12,345 BN"); see set_compact_money. Classic keeps the original printer.
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "oa4/formats/font.hpp"
 #include "oa4/ui/canvas.hpp"
@@ -36,14 +40,34 @@ inline constexpr std::uint8_t kNumberBoxBackground = 0xBF;
 inline constexpr std::uint8_t kNumberBoxForeground = 0;
 inline constexpr std::int32_t kNumberCellPitch = 8;
 
+// Suffixes of the compact money form: whole thousand millions and whole million millions of DM, like the original's
+// "MILLIARDEN" messages (German MRD / BIO, English BN / TN).
+struct MoneySuffixes {
+    std::string_view billions;   // 10^9 DM
+    std::string_view trillions;  // 10^12 DM
+};
+inline constexpr MoneySuffixes kMoneySuffixesDe{.billions = "MRD", .trillions = "BIO"};
+inline constexpr MoneySuffixes kMoneySuffixesEn{.billions = "BN", .trillions = "TN"};
+
+// The compact form of the money fields (format.units_cell) for every draw_number / number_cells without an explicit
+// choice: null (the default, Classic and test fakes) = the original printer; the app sets the suffixes of the game's
+// language outside Classic. Process-wide like a locale (the UI draws on one thread).
+void set_compact_money(const MoneySuffixes* suffixes) noexcept;
+[[nodiscard]] const MoneySuffixes* compact_money() noexcept;
 // The cells the printer writes, left to right (the field is right-aligned: the last character is the cell at x). At
 // most `width` cells, plus one when a separator falls on the limit (see the loop in number_print.cpp).
-[[nodiscard]] std::string number_cells(std::int32_t value, std::int32_t width, NumberFormat format);
+[[nodiscard]] std::string number_cells(std::int64_t value, std::int32_t width, NumberFormat format);
+// The same with an explicit compact choice (null = the original printer). With suffixes, a money value whose full form
+// (sign included, when the format shows one) does not fit width cells is written as whole thousand millions
+// ("12,345 MRD"), or, when that does not fit either, whole million millions ("1,234 BIO"), truncated towards zero; a
+// value below one thousand million DM, or one no suffix makes fit, keeps the original form.
+[[nodiscard]] std::string number_cells(std::int64_t value, std::int32_t width, NumberFormat format,
+                                       const MoneySuffixes* compact);
 
 // Draws the field with its last cell at (x, y) in the inverse 16-pixel glyph mode (2965:42cf). The empty cells to the
 // left, up to the field width, are drawn blank (*hypothesis*: compare with a capture). `rows`: glyph rows of the
 // cell font (14 for the 8-px-advance number font 5c31:1B20).
-void draw_number(Canvas& canvas, const formats::BitmapFont& font, std::int32_t value, std::int32_t x, std::int32_t y,
+void draw_number(Canvas& canvas, const formats::BitmapFont& font, std::int64_t value, std::int32_t x, std::int32_t y,
                  std::int32_t width, NumberFormat format, std::uint32_t rows = 14) noexcept;
 
 }  // namespace oa4::ui

@@ -378,11 +378,25 @@ void SaveSet::write(const std::filesystem::path& folder, WriteKind kind, IoRepor
 }
 
 AvImage SaveSet::av() const {
-    return decode_av(file(SaveFile::av));
+    AvImage image = decode_av(file(SaveFile::av));
+    // 64-bit money (#152, saves.md 14): AV.DAT holds the clamp, the sidecar the full values.
+    if (sidecar_) {
+        if (const Json* wide = sidecar_->unknown.find(kMoney64Key)) {
+            (void)apply_money64(*wide, image.state);
+        }
+    }
+    return image;
 }
 
 void SaveSet::set_av(const AvImage& image, AvWriteMode mode) {
     file(SaveFile::av) = encode_av(image, mode);
+    Json wide = money64_to_json(image.state);
+    if (wide.is_object()) {
+        sidecar().unknown.set(std::string{kMoney64Key}, std::move(wide));
+        OA4_LOG_DEBUG("save", "money beyond the i32 range: AV.DAT clamped, cash {} in the sidecar", image.state.cash);
+    } else if (sidecar_) {
+        (void)sidecar_->unknown.erase(kMoney64Key);
+    }
 }
 
 void SaveSet::read_network(sim::GameState& state) const {

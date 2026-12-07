@@ -196,7 +196,7 @@ TEST_CASE("endless play: the balance sheet sums do not wrap", "[sim][rules][endl
         s.cash = 2'000'000'000;
         s.land = 1'000'000'000;
         economy::balance_sheet_update(s, r);
-        const std::int32_t aktiva = s.aktiva[fiscal_column(4)];
+        const std::int64_t aktiva = s.aktiva[fiscal_column(4)];
         if (endless) {
             CHECK(aktiva == kI32Max);
             CHECK(s.wealth_tax == 1'000'000'000 / 20);  // the exact sum, not the clamped one

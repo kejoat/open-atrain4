@@ -64,7 +64,7 @@ struct Sample {
 struct Run {
     std::string storage;
     std::vector<scripting::UiMessage> messages;
-    std::int32_t cash = 0;
+    std::int64_t cash = 0;
 };
 
 // New game from 1 April year 1 to 1 July 5:00 with the mod.

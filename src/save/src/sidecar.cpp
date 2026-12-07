@@ -9,6 +9,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/sim/arith.hpp"
 
 namespace oa4::save {
 
@@ -396,6 +397,126 @@ sim::RuleOptions options_from_json(const Json& json, std::vector<std::string>* p
         }
     }
     return options;
+}
+
+namespace {
+
+constexpr std::int64_t kWideBound = 2 * sim::kCashMax64;  // aktiva and capital: cash plus the i32 asset values
+
+bool outside_i32(std::int64_t v) noexcept {
+    return v != sim::clamp_i32(v);
+}
+
+Json wide_array(std::span<const std::int64_t> values) {
+    Json out = Json::array();
+    for (const std::int64_t v : values) {
+        out.push_back(Json::number(v));
+    }
+    return out;
+}
+
+// One wide value: taken when json is an integer and AV.DAT (ield, as decoded) holds its clamp.
+class Money64Reader {
+public:
+    explicit Money64Reader(std::vector<std::string>* problems) : problems_(problems) {}
+
+    void value(const Json* json, std::string_view name, std::int64_t bound, std::int64_t& field) {
+        if (json == nullptr) {
+            return;
+        }
+        if (json->kind() != Json::Kind::number) {
+            problem(std::format("money64.{} is not a number; AV.DAT's value is kept", name));
+            return;
+        }
+        const std::int64_t v = std::clamp(json->as_int(0), -bound, bound);
+        if (sim::clamp_i32(v) != field) {
+            // The original (or a tool) wrote another value since: the sidecar is stale for this field.
+            OA4_LOG_INFO("save", "OPENA4.JSON money64.{} = {} does not match AV.DAT ({}); AV.DAT's value is kept", name,
+                         v, field);
+            return;
+        }
+        field = v;
+        ++taken_;
+    }
+
+    void array(const Json* json, std::string_view name, std::int64_t bound, std::span<std::int64_t> fields) {
+        if (json == nullptr) {
+            return;
+        }
+        if (!json->is_array() || json->items().size() != fields.size()) {
+            problem(
+                std::format("money64.{} is not an array of {} numbers; AV.DAT's values are kept", name, fields.size()));
+            return;
+        }
+        for (std::size_t i = 0; i < fields.size(); ++i) {
+            value(&json->items()[i], std::format("{}[{}]", name, i), bound, fields[i]);
+        }
+    }
+
+    [[nodiscard]] std::size_t taken() const noexcept { return taken_; }
+
+    void problem(std::string text) {
+        OA4_LOG_WARN("save", "OPENA4.JSON: {}", text);
+        if (problems_ != nullptr) {
+            problems_->push_back(std::move(text));
+        }
+    }
+
+private:
+    std::vector<std::string>* problems_;
+    std::size_t taken_ = 0;
+};
+
+}  // namespace
+
+Json money64_to_json(const sim::GameState& s) {
+    bool wide = outside_i32(s.cash) || outside_i32(s.min_cash) || outside_i32(s.profit);
+    for (const auto& row : s.cash_hist) {
+        wide = wide || std::ranges::any_of(row, outside_i32);
+    }
+    wide = wide || std::ranges::any_of(s.aktiva, outside_i32) || std::ranges::any_of(s.capital, outside_i32);
+    if (!wide) {
+        return {};
+    }
+    Json out = Json::object();
+    out.set("cash", Json::number(s.cash));
+    out.set("min_cash", Json::number(s.min_cash));
+    Json hist = Json::array();
+    for (const auto& row : s.cash_hist) {
+        hist.push_back(wide_array(row));
+    }
+    out.set("cash_hist", std::move(hist));
+    out.set("aktiva", wide_array(s.aktiva));
+    out.set("capital", wide_array(s.capital));
+    out.set("profit", Json::number(s.profit));
+    return out;
+}
+
+std::size_t apply_money64(const Json& json, sim::GameState& s, std::vector<std::string>* problems) {
+    Money64Reader r(problems);
+    if (!json.is_object()) {
+        if (json.kind() != Json::Kind::null) {
+            r.problem("money64 is not an object; ignored");
+        }
+        return 0;
+    }
+    r.value(json.find("cash"), "cash", sim::kCashMax64, s.cash);
+    r.value(json.find("min_cash"), "min_cash", sim::kCashMax64, s.min_cash);
+    if (const Json* hist = json.find("cash_hist")) {
+        if (!hist->is_array() || hist->items().size() != s.cash_hist.size()) {
+            r.problem(std::format("money64.cash_hist is not an array of {} arrays; AV.DAT's values are kept",
+                                  s.cash_hist.size()));
+        } else {
+            for (std::size_t p = 0; p < s.cash_hist.size(); ++p) {
+                r.array(&hist->items()[p], std::format("cash_hist[{}]", p), sim::kCashMax64, s.cash_hist[p]);
+            }
+        }
+    }
+    r.array(json.find("aktiva"), "aktiva", kWideBound, s.aktiva);
+    r.array(json.find("capital"), "capital", kWideBound, s.capital);
+    r.value(json.find("profit"), "profit", kWideBound, s.profit);
+    OA4_LOG_DEBUG("save", "OPENA4.JSON money64: {} value(s) taken, cash {}", r.taken(), s.cash);
+    return r.taken();
 }
 
 }  // namespace oa4::save

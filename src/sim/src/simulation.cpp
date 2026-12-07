@@ -153,9 +153,9 @@ Outcome Simulation::game_end_hooks(Outcome vanilla) {
                 events_.pop_back();
             }
             if (result == Outcome::won) {
-                events_.push_back({EventKind::game_won, s.cash, 0});
+                events_.push_back({EventKind::game_won, clamp_i32(s.cash), 0});
             } else if (result == Outcome::lost) {
-                events_.push_back({EventKind::game_lost, s.cash, kLostByMod});
+                events_.push_back({EventKind::game_lost, clamp_i32(s.cash), kLostByMod});
             }
         }
     }

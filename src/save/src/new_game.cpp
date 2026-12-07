@@ -103,7 +103,7 @@ NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world,
 
     sim::economy::start_new_game(s, world, result.events,
                                  {.stammkapital = s.stammkapital,
-                                  .profit = s.profit,
+                                  .profit = sim::clamp_i32(s.profit),  // a map's AV value: i32
                                   .loans = s.loans,
                                   .scenario = scenario,
                                   .start_cash = start.cash,

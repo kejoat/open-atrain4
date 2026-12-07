@@ -501,7 +501,7 @@ bool run_city(tr::Network& net, oa4::sim::city::City& city, std::vector<std::uin
         return false;
     }
     Writer out;
-    out.i32(state.cash);
+    out.i32(oa4::sim::clamp_i32(state.cash));  // vanilla runs: always in range
     out.i32(state.land);
     out.i32(state.expense_misc);
     out.i16(city.state.stats.airport);
@@ -601,10 +601,10 @@ bool run_project(tr::Network& net, std::vector<std::uint8_t>& frame) {
         }
         case 2: {
             const tr::AcceptPlan plan = tr::project_accept_plan(state, a[0]);
-            const std::int32_t cash = state.cash;
+            const std::int64_t cash = state.cash;
             const cmd::Result res = cmd::apply(cmd::SuperProjectStart{.project = a[0]}, target);
             const bool afforded = plan.step == tr::AcceptStep::afford;
-            log_command(res, plan.total, afforded, cash - state.cash, log);
+            log_command(res, plan.total, afforded, oa4::sim::clamp_i32(cash - state.cash), log);
             if (res.ok() && a[0] == 0) {
                 log.add(Entry::news, static_cast<std::int32_t>(tr::kNewsHgvBegins));  // raised by the window redraw
             }
@@ -641,9 +641,10 @@ bool run_project(tr::Network& net, std::vector<std::uint8_t>& frame) {
                 break;
             }
             const tr::AcceptPlan plan = tr::project_accept_plan(state, a[0]);
-            const std::int32_t cash = state.cash;
+            const std::int64_t cash = state.cash;
             const cmd::Result ar = cmd::apply(cmd::SuperProjectStart{.project = a[0]}, target);
-            log_command(ar, plan.total, plan.step == tr::AcceptStep::afford, cash - state.cash, log);
+            log_command(ar, plan.total, plan.step == tr::AcceptStep::afford, oa4::sim::clamp_i32(cash - state.cash),
+                        log);
             if (!ar.ok()) {
                 break;
             }
@@ -685,7 +686,7 @@ bool run_project(tr::Network& net, std::vector<std::uint8_t>& frame) {
             return false;
     }
     Writer out;
-    out.i32(state.cash);
+    out.i32(oa4::sim::clamp_i32(state.cash));  // vanilla runs: always in range
     write_projects(state, out);
     save_state(net, out);
     out.i16(log.n);

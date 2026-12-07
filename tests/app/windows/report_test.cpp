@@ -351,3 +351,18 @@ TEST_CASE("report: in widescreen the windows move with the centred bottom bar, C
     CHECK(wm.empty());
     CHECK(ctx.pixels() == before);
 }
+
+TEST_CASE("month chart: 64-bit money values scaled by a power of ten for the i32 routine (#152)",
+          "[app][windows][report][cash64]") {
+    // In the i32 range (always without tweak.cash_64bit): unchanged.
+    const std::array<std::int64_t, 3> small{2'147'483'647, -2'147'483'648LL, 5};
+    CHECK(app::chart::chart_values(small) == std::array<std::int32_t, 3>{2'147'483'647, -2'147'483'647 - 1, 5});
+    // Beyond it: all divided by the same power of ten until every |v| <= 10^9.
+    const std::array<std::int64_t, 3> wide{5'000'000'000'000, -12'345'678'901, 999};
+    CHECK(app::chart::chart_values(wide) == std::array<std::int32_t, 3>{500'000'000, -1'234'567, 0});
+    // The scale settles on the same leading digits (the axis labels show two of them).
+    const app::chart::Series s3 = *app::chart::series(3);
+    const std::array<std::int64_t, 1> one{3'000'000'000'000};
+    const auto bars = app::chart::chart_values(one);
+    CHECK(app::chart::chart_scale(bars, s3).step == 10'000'000);  // 3 x 10^12 / 10^4: 30 rows of 10^7
+}

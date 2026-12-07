@@ -62,7 +62,7 @@ TEST_CASE("CityWorld: stock prices at 04:00 on working days, history on Saturday
 TEST_CASE("CityWorld: a blocked vehicle's news 3 runs through news_event", "[sim][city][world]") {
     Run r;
     r.f.net.news.push_back({EventKind::transport_news, 3, 0});
-    const std::int32_t cash = r.sim->state().cash;
+    const std::int64_t cash = r.sim->state().cash;
     (void)r.sim->tick();
     CHECK(r.sim->state().cash == cash - 500'000);  // news 3: cash -500,000 (6.3)
     const Events ev = r.f.c.take_events();

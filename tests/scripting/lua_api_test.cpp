@@ -91,7 +91,7 @@ TEST_CASE("Lua API: every sim hook reaches Lua with its named arguments", "[scri
     rules.hooks = hooks.get();
     sim::GameState state;
     state.cash = 1000;
-    std::int32_t expected_cash = state.cash;
+    std::int64_t expected_cash = state.cash;
     for (const sim::HookInfo& h : sim::hook_catalogue()) {
         if (h.id == HookId::mod_event) {
             continue;

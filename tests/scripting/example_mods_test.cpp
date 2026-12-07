@@ -149,7 +149,7 @@ struct BonusSample {
 struct Run {
     std::string storage;
     std::vector<scripting::UiMessage> messages;
-    std::int32_t cash = 0;
+    std::int64_t cash = 0;
 };
 
 // A new game from 1 April year 1 to 1 July 5:00 with the mod (month events on 1 May, 1 June and 1 July).

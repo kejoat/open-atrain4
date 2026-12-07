@@ -61,19 +61,20 @@ void milestone2_step(GameState& s, Events& events, const RuleParams& p) {
 }  // namespace
 
 void apply_rule_limits(GameState& s, const RuleOptions& rules) noexcept {
-    const std::int32_t max = rules.cash_max();
+    const std::int64_t max = rules.cash_max();
     // A rule patch with min > max would make the clamp undefined: the floor then follows the cap.
-    s.limits = {
-        .cash_min = std::min(rules.params.cash_min, max), .cash_max = max, .saturate_all = rules.saturating_money()};
+    s.limits = {.cash_min = std::min<std::int64_t>(rules.params.cash_min, max),
+                .cash_max = max,
+                .saturate_all = rules.saturating_money()};
 }
 
-std::int32_t cash_sat(const GameState& s, std::int64_t v) noexcept {
-    const std::int64_t r = static_cast<std::int64_t>(s.cash) + v;
-    return static_cast<std::int32_t>(std::clamp<std::int64_t>(r, s.limits.cash_min, s.limits.cash_max));
+std::int64_t cash_sat(const GameState& s, std::int64_t v) noexcept {
+    // Both stay far below the i64 limit (cash <= kCashMax64, v a booking or a sum of a few i32 values): no overflow.
+    return std::clamp<std::int64_t>(s.cash + v, s.limits.cash_min, s.limits.cash_max);
 }
 
-std::int32_t cash_plain(const GameState& s, std::int64_t v, bool saturate) noexcept {
-    return saturate || s.limits.saturate_all ? cash_sat(s, v) : wrap32(static_cast<std::int64_t>(s.cash) + v);
+std::int64_t cash_plain(const GameState& s, std::int64_t v, bool saturate) noexcept {
+    return saturate || s.limits.saturate_all ? cash_sat(s, v) : wrap32(s.cash + v);
 }
 
 std::int32_t money_add(const GameState& s, std::int32_t a, std::int64_t v) noexcept {
@@ -110,7 +111,7 @@ void accounts_roll(GameState& s, unsigned period) {
         return;
     }
     OA4_LOG_TRACE("sim", "accounts_roll period={} cash={}", period, s.cash);
-    const auto shift = [period](History& h) {
+    const auto shift = [period](auto& h) {
         auto& row = h[period];
         for (std::size_t age = 11; age >= 1; --age) {
             row[age] = row[age - 1];
@@ -228,11 +229,10 @@ void balance_sheet_update(GameState& s, const RuleOptions& rules) {
     // Plain i32 like the original; in endless play (limits.saturate_all) the sums are exact in 64 bits and every stored
     // value is clamped to the i32 range, so nothing wraps (#58).
     const bool exact = s.limits.saturate_all;
-    const auto fit = [exact](std::int64_t v) {
-        return exact ? static_cast<std::int32_t>(std::clamp<std::int64_t>(v, std::numeric_limits<std::int32_t>::min(),
-                                                                          std::numeric_limits<std::int32_t>::max()))
-                     : wrap32(v);
-    };
+    const auto fit = [exact](std::int64_t v) { return exact ? clamp_i32(v) : wrap32(v); };
+    // The values that hold cash (aktiva, profit, capital) keep 64 bits with tweak.cash_64bit (#152).
+    const bool wide = rules.tweak.cash_64bit;
+    const auto fit_wide = [&fit, wide](std::int64_t v) -> std::int64_t { return wide ? v : fit(v); };
     std::int64_t revenue = 0;
     std::int64_t expenses = 0;
     for (std::size_t c = 0; c < 3; ++c) {
@@ -246,23 +246,21 @@ void balance_sheet_update(GameState& s, const RuleOptions& rules) {
     // Wrapped, the original subtracts the wrapped sums; the exact form uses the 64-bit ones.
     s.ytd_profit = exact ? fit(revenue - expenses) : wrap_sub(s.revenue_col[col], s.expenses_col[col]);
 
-    std::int64_t aktiva = s.cash;
+    std::int64_t aktiva = s.cash;  // cash <= kCashMax64: the sum of six values cannot overflow
     for (std::int32_t part : {s.land, s.buildings, s.vehicles, s.subsidiaries, s.shares}) {
         aktiva += part;
     }
     if (!exact) {
         aktiva = wrap32(aktiva);  // i32 sum mod 2^32 like the original's adds
     }
-    s.aktiva[col] = fit(aktiva);
+    s.aktiva[col] = fit_wide(aktiva);
     s.income_tax = fit(static_cast<std::int64_t>(std::max(s.ytd_profit, 0) / rules.params.tax_income_divisor) +
                        rules.params.tax_income_minimum);
-    s.wealth_tax =
-        fit(fit(aktiva - s.shares - s.vehicles - static_cast<std::int64_t>(s.cash)) / rules.params.tax_wealth_divisor);
+    s.wealth_tax = fit(fit(aktiva - s.shares - s.vehicles - s.cash) / rules.params.tax_wealth_divisor);
     const std::int64_t liabilities = static_cast<std::int64_t>(s.wealth_tax) + s.income_tax + s.loans;
     s.liabilities[col] = fit(liabilities);
-    s.profit = fit((exact ? aktiva - liabilities : static_cast<std::int64_t>(s.aktiva[col]) - s.liabilities[col]) -
-                   s.stammkapital);
-    s.capital[col] = fit(static_cast<std::int64_t>(s.profit) + s.stammkapital);
+    s.profit = fit_wide((exact ? aktiva - liabilities : s.aktiva[col] - s.liabilities[col]) - s.stammkapital);
+    s.capital[col] = fit_wide(s.profit + s.stammkapital);
     if (s.min_cash == 0 || s.cash < s.min_cash) {
         s.min_cash = s.cash;
     }
@@ -309,7 +307,7 @@ void tax_payment_9h(GameState& s, Events& events, const RuleOptions& rules) {
             if (due > s.cash && !rules.fix.no_milestone_marker) {
                 s.milestone_level = 0x10;  // quirk 9: only makes the milestone machine fall back
             }
-            const std::int32_t before = s.cash;
+            const std::int64_t before = s.cash;
             // Plain subtraction, no clamping (fix.economy.saturating_cash: the clamped add of the bookings).
             s.cash = cash_plain(s, -static_cast<std::int64_t>(due), rules.fix.saturating_cash);
             OA4_LOG_DEBUG("sim", "tax paid: due={} cash {} -> {}", due, before, s.cash);
@@ -328,8 +326,9 @@ void on_game_loaded(GameState& s, const RuleOptions& rules) {
 }
 
 void deposit_interest(GameState& s, Events& events, const RuleOptions& rules) {
+    // One payment is at most the i32 maximum (the hook value; only reachable with tweak.cash_64bit, #152).
     const std::int32_t interest = hooks::filter(rules, HookId::economy_deposit_interest,
-                                                s.min_cash / rules.params.interest_divisor, {s.min_cash}, s);
+                                                clamp_i32(s.min_cash / rules.params.interest_divisor), {s.min_cash}, s);
     OA4_LOG_DEBUG("sim", "deposit interest: min_cash={} interest={} cash={}", s.min_cash, interest, s.cash);
     s.cash = cash_plain(s, interest, rules.fix.saturating_cash);
     s.interest_income = money_add(s, s.interest_income, interest);
@@ -423,7 +422,7 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
 
     if (first_of_month && rules.tweak.monthly_payment && !s.new_game_setup) {
         // Comfort option: plain cash, not booked as income (so not taxed).
-        const std::int32_t before = s.cash;
+        const std::int64_t before = s.cash;
         s.cash = cash_sat(s, rules.tweak.monthly_payment_amount);
         OA4_LOG_DEBUG("sim", "tweak.monthly_payment: cash {} -> {}", before, s.cash);
     }
@@ -477,7 +476,8 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
             std::copy_backward(s.population_history.begin(), s.population_history.end() - 1,
                                s.population_history.end());
             for (std::size_t c = 0; c < 11; ++c) {
-                s.aktiva[c] = s.expenses_col[c] = s.liabilities[c] = s.capital[c] = s.revenue_col[c] = 0;
+                s.expenses_col[c] = s.liabilities[c] = s.revenue_col[c] = 0;
+                s.aktiva[c] = s.capital[c] = 0;
             }
             s.sales_gain = s.interest_income = 0;
             s.expense_misc = s.expense_fees = s.expense_loan_interest = 0;
@@ -493,7 +493,7 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
     const TweakOptions& t = rules.tweak;
     if (s.cash >= rules.params.win_cash && !t.no_win) {
         OA4_LOG_INFO("sim", "game won: cash {} units", s.cash);
-        events.push_back({EventKind::game_won, s.cash, 0});
+        events.push_back({EventKind::game_won, clamp_i32(s.cash), 0});
         return Outcome::won;
     }
     // The takeover (news 0x17) sets the same game-over bit as the year overflow (city-and-market.md 7). Each end
@@ -509,7 +509,7 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
                                             : "bankrupt (cash <= 0)";
         OA4_LOG_INFO("sim", "game lost, reason {} = {}: cash {} units, A-IV shares held {}, {:03}-{:02}-{:02} {:02}:00",
                      reason, why, s.cash, s.shares_held[0], s.year, s.month, s.day, s.hour);
-        events.push_back({EventKind::game_lost, s.cash, reason});
+        events.push_back({EventKind::game_lost, clamp_i32(s.cash), reason});
         return Outcome::lost;
     }
     if (s.fast_forward) {

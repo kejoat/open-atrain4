@@ -101,7 +101,7 @@ TEST_CASE("building ids, classes, categories and messages (3.8.5a, d)", "[sim][c
 TEST_CASE("single-cell building: price, materials, booking, subsidiary, removal", "[sim][city][buildings]") {
     BuildingWorld w;
     w.pile(42, 40);
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const ct::BuildingResult r = w.place(12, 0, 40, 40);
     REQUIRE(r.ok());
     CHECK(r.id == 0xF0);
@@ -120,7 +120,7 @@ TEST_CASE("single-cell building: price, materials, booking, subsidiary, removal"
     CHECK(w.c.state.subs.last[0] == 100);
 
     // Removing costs the build price again and leaves own land (sprite 1).
-    const std::int32_t before = w.state.cash;
+    const std::int64_t before = w.state.cash;
     const ct::BuildingResult rm = w.remove(12, 0, 40, 40);
     REQUIRE(rm.ok());
     CHECK(rm.land == 0);
@@ -157,7 +157,7 @@ TEST_CASE("building refusals: occupied cell, no materials, money", "[sim][city][
 
 TEST_CASE("free building (editor): same checks, no money, no materials", "[sim][city][buildings]") {
     BuildingWorld w;
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const ct::BuildingResult r = w.place(12, 1, 30, 30, true);  // no pile needed
     REQUIRE(r.ok());
     CHECK(r.booked == 0);
@@ -193,7 +193,7 @@ TEST_CASE("airport: flag DS:0x16A0, news 0x39, the second one refused after the 
     REQUIRE(a.effects.size() == 1);
     CHECK(a.effects[0].kind == ct::BuildingEffect::Kind::planes_place);
     CHECK(w.sprite(70, 70) == 0xBA);
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const ct::BuildingResult b = w.place(ct::kAirportTool, 0, 80, 80);
     CHECK(b.code == -14);
     CHECK(b.message == tr::Message{.a = 0x23, .b = 0x75});
@@ -208,7 +208,7 @@ TEST_CASE("airport: flag DS:0x16A0, news 0x39, the second one refused after the 
 
 TEST_CASE("land tool: buy and sell a rectangle (3.8.5f)", "[sim][city][buildings]") {
     BuildingWorld w;
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const ct::LandResult buy = ct::land_tool(
         w.c, w.state, {.sell = false, .x0 = 30, .ys0 = 24, .x1 = 31, .ys1 = 26, .view_level = 15}, false, true);
     REQUIRE(buy.ok());
@@ -370,7 +370,7 @@ TEST_CASE("build over: a city hotel is bought at its market value, removed and r
 
     const ct::OfferFigures f = ct::cell_offer_figures(w.c, w.state, 40, 40, 4);
     REQUIRE(f.value > 0);
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const std::int32_t fees = w.state.expense_fees;
     const ct::ReplaceResult r = ct::building_replace(w.c, w.state, request(12, 0, 40, 40));
     REQUIRE(r.ok());
@@ -436,7 +436,7 @@ TEST_CASE("build over: own buildings, track, protected objects, money and materi
     city_building(w, 70, 70, 0xC8);
     city_building(w, 100, 100, 0xF2);  // far from the pile at (52, 50)
     const auto snap = w.snapshot();
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
 
     const cmd::Result own = cmd::apply(replace_cmd(13, 0, 50, 50), t);
     CHECK(own.reason == cmd::Reason::building_refused);
@@ -509,7 +509,7 @@ TEST_CASE("building sketch: the building as if its site were clear, without mone
     city_building(w, 48, 48, 0xC8);                            // a station sprite
     w.net.tables.set_u8(0x1C32 + 0xBC, 0x84);                  // occupancy class of a house (transport.md 3.8.5g)
     REQUIRE(w.net.map.set_cell_sprite(52, 52, kLevel, 0xBC));  // a house: the build mode keeps it
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     // Vanilla and the editor's free click refuse the occupied cell; the sketch puts the office tower there.
     CHECK(w.place(18, 0, 40, 40, true, 0, 4).code == -6);
     const ct::BuildingResult r = ct::building_sketch(w.c, w.state, request(18, 0, 40, 40, 0, 4));
@@ -611,7 +611,7 @@ TEST_CASE("sp build over: the pick buys out the city's buildings on the line, AC
     CHECK_FALSE(w.c.state.sp_build_over_used);
 
     // ACCEPT books the five lines (trains) and the buy-out like building_replace, and clears the cells.
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const std::int32_t fees = w.state.expense_fees;
     const cmd::Result accept = cmd::apply(sp_start(1), t);
     REQUIRE(accept.ok());
@@ -777,7 +777,7 @@ TEST_CASE("sp build over: the buy-out joins the total; a wrapped vanilla total i
         CHECK(lines == (fix ? 42'019 * 3'750 : -88'188'750));
         const ct::LineBuyOut b = ct::project_line_buy_out(w.c, w.state, 1, 20, 0);
         REQUIRE(b.total > 0);
-        const std::int32_t cash = w.state.cash;
+        const std::int64_t cash = w.state.cash;
         const auto before = w.snapshot();
         const cmd::Result accept = cmd::apply(sp_start(1), t);
         if (!fix) {
@@ -911,7 +911,7 @@ TEST_CASE("sp build over: ACCEPT buys the line's empty cells as own land at the 
     CHECK(w.state.land == 1'000);
 
     // ACCEPT books the land like the land tool (cash and land assets) and makes the cells own land.
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const cmd::Result accept = cmd::apply(sp_start(1), t);
     REQUIRE(accept.ok());
     CHECK(accept.amount == pick.amount);
@@ -1059,7 +1059,7 @@ TEST_CASE("demolish: a two-by-two airport goes from any of its cells", "[sim][ci
     const tr::Cell far = w.step(w.step({70, 70}, 5), 3);
     REQUIRE(w.sprite(far.x, far.y) == 0xC2);
     cmd::Controls controls;
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const cmd::Result r = cmd::apply(demolish_cmd(far.x, far.y), demolish_target(w, controls));
     REQUIRE(r.ok());
     CHECK(r.amount > 0);
@@ -1077,7 +1077,7 @@ TEST_CASE("demolish: a town hotel is bought out at the build-over price and remo
     city_building(w, 40, 40, 0xF1);
     const ct::OfferFigures f = ct::cell_offer_figures(w.c, w.state, 40, 40, 4);
     REQUIRE(f.value > 0);
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const std::int32_t fees = w.state.expense_fees;
     cmd::Controls controls;
     const cmd::Target t = demolish_target(w, controls);
@@ -1110,7 +1110,7 @@ TEST_CASE("demolish: track, ground, stations, other kinds and short cash refuse 
     city_building(w, 80, 80, 0xF2);
     REQUIRE(w.net.map.set_cell_sprite(90, 90, kLevel, 0xAA));  // an amusement park nobody owns
     const auto snap = w.snapshot();
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
 
     const cmd::Result track = cmd::apply(demolish_cmd(60, 60), t);
     CHECK(track.reason == cmd::Reason::building_refused);

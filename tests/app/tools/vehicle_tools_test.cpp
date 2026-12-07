@@ -80,7 +80,7 @@ TEST_CASE("vehicle placement: a map click places, a second removes; the state eq
     setup_line(ctx.world);
     open_placement(ctx, "tool_train_placement", 2);
     const tr::Cell click = ctx.world.step(kStart, 5, 5);
-    const std::int32_t cash = ctx.world.state.cash;
+    const std::int64_t cash = ctx.world.state.cash;
     ctx.click(cell_point(click));
     REQUIRE(ctx.issued.size() == 1);
     CHECK(cmd::to_string(ctx.issued[0]) ==

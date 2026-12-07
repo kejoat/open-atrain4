@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "oa4/save/json.hpp"
+#include "oa4/sim/game_state.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 #include "oa4/sim/rules.hpp"
 
@@ -105,5 +106,17 @@ struct ModComparison {
 // range are skipped with a message in `problems` (and a warning in the log). The version-1 names "bank_always_open"
 // and "no_tax" of release 0.x are read as tweak.bank_always_open / tweak.no_tax.
 [[nodiscard]] sim::RuleOptions options_from_json(const Json& json, std::vector<std::string>* problems = nullptr);
+
+// 64-bit money (tweak.cash_64bit, issue #152, saves.md 14): the values that hold cash (cash, min_cash, cash_hist,
+// aktiva, capital, profit) may leave the i32 range of their AV.DAT fields. AV.DAT keeps them clamped to the i32 range
+// (0x7FFFFFFF at most), the sidecar's top-level object "money64" in full. SaveSet writes and applies it.
+inline constexpr std::string_view kMoney64Key = "money64";
+// The "money64" object of state, or a null Json when every value fits its AV field (then no object is written).
+[[nodiscard]] Json money64_to_json(const sim::GameState& state);
+// Applies a "money64" object to a state decoded from AV.DAT. A value is taken only where AV.DAT holds its clamp: a
+// field the original game (or a tool) changed since keeps the AV value. Values are bounded (cash and min_cash to
+// +-kCashMax64, the others to twice that), wrong kinds are skipped with a message in problems. Returns the number
+// of values taken.
+std::size_t apply_money64(const Json& json, sim::GameState& state, std::vector<std::string>* problems = nullptr);
 
 }  // namespace oa4::save

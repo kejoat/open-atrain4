@@ -252,6 +252,9 @@ found, meaning not yet.
 | `0x1858`–`0x18D7` | 16 × (`1B60+4k`, `1BA0+4k`) | loan slot k: amount, due date (year<<16 \| month<<8 \| day); slots 0…4 used |
 | `0x18D8` | `DS:1380` | fiscal-year-to-date profit |
 
+Remake: with `tweak.cash_64bit` the cash values (cash, lowest cash, the cash history, AKTIVA, KAPITAL, profit) can
+exceed the i32 range; these fields then hold the clamp and the full values are in the sidecar (section 14).
+
 #### Tail tables (u16 arrays)
 
 | AV | Variable | | AV | Variable |
@@ -455,6 +458,26 @@ original files, so the option alone never changes a byte:
   `openA4-cli sim run` reads only the original's format and refuses it too.
 - The 2142:135e "catalogue nearly full" refusals of the building and station tools are off while the option is on.
   DR (track entries, 1,023) keeps its limit.
+
+## 14. Remake 64-bit money (issue #152, `tweak.cash_64bit`)
+
+*Remake format, not the original's; layout decided by Claude 2026-12-07.* With the rule option `tweak.cash_64bit`
+([`../economy.md`](../economy.md) 11) cash and the values that hold it are 64-bit. AV.DAT keeps its size and layout:
+
+- **AV.DAT** holds each of these values **clamped to the i32 range**: at most `0x7FFFFFFF` (2,147,483,647 units,
+  bytes `FF FF FF 7F`), never `FF FF FF FF` (that would read as −1 in the signed field), at least `0x80000000`. The
+  original and every AV reader see the highest representable amount and a valid file.
+- **OPENA4.JSON** gets the top-level object `"money64"` whenever at least one of the values leaves the i32 range (it
+  is removed again when all fit): `cash`, `min_cash` (numbers), `cash_hist` (3 arrays of 12: day, month, fiscal year
+  periods, age 0 first), `aktiva` and `capital` (12 numbers each, fiscal column 0 = March … 11 = April) and `profit`
+  (number), all in units of 10 DM, plain JSON integers.
+- **Reading:** after AV.DAT is decoded, each sidecar value is taken only where AV.DAT holds exactly its clamp. A field
+  the original game (or a tool) changed since keeps the AV value, so a stale sidecar never overrides newer data. Values
+  are bounded (cash and `min_cash` to ±999,999,999,999,999 units, the others to twice that); entries of the wrong kind
+  or shape are skipped with a message.
+- The save also carries `tweak.cash_64bit` in its `options`, so the remake in Classic refuses it like every save with
+  remake rules (#87). Loaded by the original, the clamped cash (above the win threshold) ends the game as won at its
+  next check.
 
 ## Open questions
 

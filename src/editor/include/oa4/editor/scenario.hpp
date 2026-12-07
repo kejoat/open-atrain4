@@ -55,7 +55,7 @@ struct SmokeResult {
     std::uint64_t moves = 0;  // transport counters over the run
     std::uint64_t arrivals = 0;
     std::uint64_t boardings = 0;
-    std::int32_t cash = 0;  // at the end
+    std::int64_t cash = 0;  // at the end
 };
 [[nodiscard]] SmokeResult smoke_run(const Document& doc, unsigned days, const sim::RuleOptions& rules = {});
 

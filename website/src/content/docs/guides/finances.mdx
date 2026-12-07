@@ -164,8 +164,13 @@ In the remake each of the four game ends can be switched off on its own: *System
 
 With any of them on, money never wraps around: amounts stop at the cash limit instead of turning negative. The switch
 *Cash up to 21.47 bn DM* (group *Economy*) raises that limit from 20 billion DM to 21,474,836,470 DM, the largest
-amount a save can hold, still 14 digits on screen. More than that, a year above 999 or more vehicles and stations
-would need a new save format and are not planned.
+amount the original's save file can hold, still 14 digits on screen.
+
+The switch *Cash up to 9,999 TN DM* goes much further: your cash can grow to 9,999,999,999,999,990 DM (almost
+10,000 trillion). The remake keeps the full amount in the save's extra file `OPENA4.JSON`; the original's files get
+21,474,836,470 DM, so they stay valid. A money field that is too short for a number shows it rounded down in whole
+billions or trillions, for example `12,345 BN` or `1,234 TN` (the full number while it fits). A year above 999 or more
+vehicles and stations would need a new save format and are not planned.
 
 ## Surprise costs
 

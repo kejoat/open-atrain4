@@ -106,6 +106,9 @@ struct TweakOptions {
     bool no_year_limit = false;  // the year stays 999 instead of rolling over to 1 (which ends the game)
     // Cash cap 2,147,483,647 units (21.47 bn DM, the i32 maximum, still 14 cells) instead of economy.cash.max (#57).
     bool higher_cash_cap = false;
+    // 64-bit cash up to kCashMax64 units (#152): the full value in the save sidecar, AV.DAT clamped to 0x7FFFFFFF;
+    // money fields abbreviate what no longer fits (12,345 MRD). Overrides higher_cash_cap.
+    bool cash_64bit = false;
 
     bool operator==(const TweakOptions&) const = default;
 };
@@ -128,11 +131,12 @@ struct RuleOptions {
 
     // True when every switch is off (parameters of tweaks that are off do not count).
     [[nodiscard]] bool vanilla() const noexcept;
-    // True when a tweak lets money reach the i32 limits (a game-end switch or higher_cash_cap): then every plain i32
-    // money add of the original saturates instead of wrapping (economy::apply_rule_limits).
+    // True when a tweak lets money reach the i32 limits (a game-end switch, higher_cash_cap or cash_64bit): then every
+    // plain i32 money add of the original saturates instead of wrapping (economy::apply_rule_limits).
     [[nodiscard]] bool saturating_money() const noexcept;
-    // Upper clamp of the saturating cash bookings: economy.cash.max, or the i32 maximum with tweak.higher_cash_cap.
-    [[nodiscard]] std::int32_t cash_max() const noexcept;
+    // Upper clamp of the saturating cash bookings: economy.cash.max, the i32 maximum with tweak.higher_cash_cap,
+    // kCashMax64 with tweak.cash_64bit.
+    [[nodiscard]] std::int64_t cash_max() const noexcept;
     bool operator==(const RuleOptions& other) const {
         return fix == other.fix && tweak == other.tweak && params == other.params;
     }

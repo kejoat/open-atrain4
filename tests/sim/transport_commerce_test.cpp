@@ -84,7 +84,7 @@ TEST_CASE("placing and removing a train", "[transport]") {
     REQUIRE(buy_train(l.net, l.state, 2, test::kTrainModel, 2).ok());
     CHECK(place_fee(l.net, 0, false) == 600);  // (6000 / 50) * 5
     CHECK(place_fee(l.net, 0, true) == 1200);
-    const std::int32_t cash = l.state.cash;
+    const std::int64_t cash = l.state.cash;
     const ActionResult placed = place_vehicle(l.net, l.state, 2, l.c[5].x, l.c[5].y, 3, false);
     REQUIRE(placed.ok());
     CHECK(placed.amount == 60);  // (6000 / 50) * 2 / 4
@@ -105,7 +105,7 @@ TEST_CASE("placing and removing a train", "[transport]") {
     CHECK(place_vehicle(l.net, l.state, 0, l.c[8].x, l.c[8].y, 3, false).refusal == Refusal::slope_or_switch);
 
     CHECK(remove_vehicle(l.net, l.state, l.c[4].x, l.c[4].y, 3, true, 0).refusal == Refusal::train_in_bus_tool);
-    const std::int32_t before = l.state.cash;
+    const std::int64_t before = l.state.cash;
     const ActionResult removed = remove_vehicle(l.net, l.state, l.c[4].x, l.c[4].y, 3, false, 0);
     REQUIRE(removed.ok());
     CHECK(removed.slot == 2);

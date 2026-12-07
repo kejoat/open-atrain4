@@ -19,7 +19,8 @@
 namespace oa4::app::factory {
 namespace {
 
-using Column = std::array<std::int32_t, 12>;
+// 64-bit: AKTIVA and KAPITAL hold cash (tweak.cash_64bit, #152).
+using Column = std::array<std::int64_t, 12>;
 
 constexpr std::int32_t kFieldWidth = 14;     // cells of every number field of the report
 constexpr std::int32_t kValueX = 200;        // last cell of the totals and rows, window relative
@@ -29,7 +30,7 @@ constexpr render::Point kHitOrigin{32, 16};  // the original's event call offset
 
 struct Row {
     std::int32_t y = 0;  // window relative; label y + 2, or the lower rule + 4 for a stepped row
-    std::int32_t value = 0;
+    std::int64_t value = 0;
     bool sign = true;
 };
 
@@ -37,12 +38,19 @@ struct Panel {
     std::uint32_t fmt_id = 0;
     render::Point at{};       // in the 640x480 screen
     std::int32_t series = 0;  // chart series 3..7
-    const Column* column = nullptr;
+    Column column{};
     std::array<Row, 7> rows{};
     std::size_t row_count = 0;
 };
 
 // The running fiscal year of an income / expense history (ui.md 12: 0x148C = income[trains][2][0], ...).
+template <class T>
+Column column(const std::array<T, 12>& values) noexcept {
+    Column out{};
+    std::ranges::copy(values, out.begin());
+    return out;
+}
+
 std::int32_t year_total(const sim::History& h) noexcept {
     return h[2][0];
 }
@@ -57,7 +65,7 @@ std::array<Panel, 5> panels(const sim::GameState& s) {
         {.fmt_id = 73,
          .at = {32, 16},
          .series = 3,
-         .column = &s.aktiva,
+         .column = column(s.aktiva),
          .rows = {{{35, s.cash, true},
                    {63, s.land, true},
                    {82, s.buildings, true},
@@ -68,7 +76,7 @@ std::array<Panel, 5> panels(const sim::GameState& s) {
         {.fmt_id = 74,
          .at = {32, 216},
          .series = 4,
-         .column = &s.expenses_col,
+         .column = column(s.expenses_col),
          .rows = {{{35, exp(Category::trains), false},
                    {54, exp(Category::buses), false},
                    {73, exp(Category::subsidiaries), false},
@@ -80,19 +88,19 @@ std::array<Panel, 5> panels(const sim::GameState& s) {
         {.fmt_id = 75,
          .at = {312, 16},
          .series = 5,
-         .column = &s.liabilities,
+         .column = column(s.liabilities),
          .rows = {{{35, s.loans, true}, {73, s.income_tax, true}, {111, s.wealth_tax, true}}},
          .row_count = 3},
         {.fmt_id = 76,
          .at = {312, 156},
          .series = 6,
-         .column = &s.capital,
+         .column = column(s.capital),
          .rows = {{{54, s.stammkapital, true}, {73, s.profit, true}}},
          .row_count = 2},
         {.fmt_id = 77,
          .at = {312, 256},
          .series = 7,
-         .column = &s.revenue_col,
+         .column = column(s.revenue_col),
          .rows = {{{35, inc(Category::trains), false},
                    {54, inc(Category::buses), false},
                    {92, inc(Category::subsidiaries), false},
@@ -145,13 +153,14 @@ private:
         const std::int32_t cx = p.at.x + kChart.x;
         const std::int32_t cy = p.at.y + kChart.y;
         chart::draw_grid(c, cx, cy, p.series);
-        chart::draw_chart(c, fonts.asc08s, cx, cy, p.series, std::span<const std::int32_t>(*p.column));
+        const auto bars = chart::chart_values(p.column);
+        chart::draw_chart(c, fonts.asc08s, cx, cy, p.series, std::span<const std::int32_t>(bars));
         if (fonts.asc16l == nullptr) {
             OA4_LOG_ERROR("app", "report window {}: ASC16L missing, numbers not drawn", p.fmt_id);
             return;
         }
         const std::int32_t x = p.at.x + kValueX;
-        ui::draw_number(c, *fonts.asc16l, p.column->at(col), x, p.at.y + kTotalY, kFieldWidth,
+        ui::draw_number(c, *fonts.asc16l, p.column.at(col), x, p.at.y + kTotalY, kFieldWidth,
                         ui::number_format::box_signed);
         for (std::size_t i = 0; i < p.row_count; ++i) {
             const Row& r = p.rows.at(i);

@@ -415,7 +415,7 @@ private:
         }
         // 1177:2a26: the table index of the current month is 11 - ((month + 8) mod 12).
         const auto m = static_cast<std::size_t>(11 - ((s.month + 8) % 12));
-        const std::int64_t aktiva = s.aktiva.at(m);
+        const std::int64_t aktiva = sim::clamp_i32(s.aktiva.at(m));  // the original's i32 value (64-bit cash: #152)
         const std::int64_t liabilities = s.liabilities.at(m);
         const auto profit = static_cast<std::uint32_t>(liabilities <= aktiva ? aktiva - liabilities : 0);
         const bool lost = s.year_overflow || s.takeover;

@@ -245,4 +245,5 @@ rule catalogue version 2, 1482 keys
 | `tweak.no_takeover` | tweak | economy.md 11; city-and-market.md 4.5, 7 | an outside majority of A-IV shares shows the takeover warning instead of news 0x17 and no longer loses the game; money adds saturate | yes |
 | `tweak.no_year_limit` | tweak | economy.md 11; main-loop.md | the calendar stays at year 999 instead of rolling over to year 1 (which loses the game); months and seasons go on and dates after 999 (loan due dates) move one year closer every new year; money adds saturate | yes |
 | `tweak.higher_cash_cap` | tweak | economy.md 2, 11 | cash is capped at 2,147,483,647 units (21.47 bn DM, the 32-bit maximum, still 14 digits with commas) instead of 2,000,000,000; money adds saturate | yes |
+| `tweak.cash_64bit` | tweak | economy.md 2, 11; saves.md 14 | cash is 64-bit and capped at 999,999,999,999,999 units (about 10,000 trillion DM): the full value is kept in the save's OPENA4.JSON, AV.DAT holds it clamped to 2,147,483,647; money fields abbreviate what does not fit (12,345 MRD / 12,345 BN); overrides tweak.higher_cash_cap; money adds saturate | yes |
 <!-- end of generated part -->

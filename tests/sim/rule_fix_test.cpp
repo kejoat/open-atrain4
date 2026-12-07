@@ -524,7 +524,7 @@ TEST_CASE("fix.construction.station_price: full price tested, failed record refu
             w.net.stations.set_byte(i, kStopX, 1);  // every record in use: the new record fails
             w.net.stations.set_byte(i, kStopY, 1);
         }
-        const std::int32_t cash = w.state.cash;
+        const std::int64_t cash = w.state.cash;
         const StationResult r = station_tool(w.net, w.state, build, false, true);
         CHECK(r.record < 0);
         CHECK(w.state.cash == (on ? cash : cash - 120'075));

@@ -71,10 +71,13 @@ std::int32_t loan_limit(const GameState& s, const RuleOptions& rules) {
 }
 
 std::int32_t vanilla_loan_limit(const GameState& s, const RuleOptions& rules) noexcept {
-    const std::int32_t aktiva = s.aktiva[fiscal_column(s.month)];
+    // AKTIVA is 64-bit with tweak.cash_64bit (#152); the loan fields stay i32, so the limit is clamped to i32 and the
+    // original's formula sees AKTIVA clamped (identical without the tweak).
+    const std::int64_t wide = s.aktiva[fiscal_column(s.month)];
+    const std::int32_t aktiva = clamp_i32(wide);
     if (rules.tweak.higher_loan_limit) {
-        const std::int64_t base = static_cast<std::int64_t>(aktiva) * rules.tweak.loan_limit_percent / 100 -
-                                  static_cast<std::int64_t>(loans_total(s));
+        const std::int64_t base =
+            wide * rules.tweak.loan_limit_percent / 100 - static_cast<std::int64_t>(loans_total(s));
         return static_cast<std::int32_t>(std::clamp<std::int64_t>(base, std::numeric_limits<std::int32_t>::min(),
                                                                   std::numeric_limits<std::int32_t>::max()));
     }
@@ -188,7 +191,7 @@ void process_loans_11h(GameState& s, Events& events, const RuleOptions& rules) {
             if (loan.amount > s.cash && !rules.fix.no_milestone_marker) {
                 s.milestone_level = 0x11;  // marker that only makes the milestone machine fall back (quirk 9)
             }
-            const std::int32_t before = s.cash;
+            const std::int64_t before = s.cash;
             // Plain subtraction, no clamping (fix.economy.saturating_cash: the clamped add of the bookings).
             s.cash = economy::cash_plain(s, -static_cast<std::int64_t>(loan.amount), rules.fix.saturating_cash);
             OA4_LOG_DEBUG("sim", "loan {} repaid: amount {} cash {} -> {}", k, loan.amount, before, s.cash);

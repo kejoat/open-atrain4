@@ -134,7 +134,7 @@ void cell(ui::Canvas& canvas, const formats::BitmapFont& font, char code, std::i
 }
 
 // number_print 28ad:0150: the field right-aligned with its last cell at x, padded with blank cells to `width`.
-void number(ui::Canvas& canvas, const formats::BitmapFont& font, std::int32_t value, std::int32_t x, std::int32_t y,
+void number(ui::Canvas& canvas, const formats::BitmapFont& font, std::int64_t value, std::int32_t x, std::int32_t y,
             std::int32_t width, ui::NumberFormat format) {
     const std::string cells = ui::number_cells(value, width, format);
     const std::uint8_t ground = format.white_box ? ui::kNumberBoxBackground : ui::kNumberGreyBackground;

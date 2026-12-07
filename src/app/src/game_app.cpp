@@ -24,6 +24,7 @@
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
+#include "oa4/ui/number_print.hpp"
 #include "oa4/world/game_tables.hpp"
 #include "tools/building_tools.hpp"
 
@@ -61,7 +62,7 @@ constexpr std::int32_t pow10(int n) noexcept {
     return v;
 }
 
-std::int64_t dm(std::int32_t units) noexcept {
+std::int64_t dm(std::int64_t units) noexcept {
     return static_cast<std::int64_t>(units) * 10;
 }
 
@@ -430,7 +431,9 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
     apply_scroll_options();
 }
 
-GameApp::~GameApp() = default;
+GameApp::~GameApp() {
+    ui::set_compact_money(nullptr);  // the process-wide printer choice ends with the app (frame_inner sets it)
+}
 
 WindowContext& GameApp::window_context() noexcept {
     return *window_ctx_;
@@ -1327,6 +1330,11 @@ void GameApp::frame(std::int64_t elapsed_us, bool mouse_inside) {
 }
 
 void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
+    // Outside Classic a money field abbreviates a number that does not fit (12,345 MRD, #152); Classic keeps the
+    // original printer, which cuts the digits off on the left.
+    ui::set_compact_money(classic_menu()               ? nullptr
+                          : language() == Language::de ? &ui::kMoneySuffixesDe
+                                                       : &ui::kMoneySuffixesEn);
     audio_->set_speed(settings_.speed);
     audio_->update(elapsed_us);
     if (!desk_) {
@@ -2455,7 +2463,7 @@ void GameApp::open_report() {
         const unsigned col = sim::fiscal_column(s->month);
         struct Row {
             Text label;
-            std::int32_t units;
+            std::int64_t units;  // 64-bit: cash and the values holding it (#152)
             bool gap_after;
         };
         const std::array<Row, 18> rows{{{Text::cash, s->cash, false},

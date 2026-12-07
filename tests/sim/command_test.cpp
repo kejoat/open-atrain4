@@ -192,7 +192,7 @@ TEST_CASE("loans cannot be repaid early; the editor clears a slot (economy.md 9.
     Fixture f;
     REQUIRE(f.run(LoanTake{.amount = 50'000, .term = 1}).ok());
     REQUIRE(f.run(LoanTake{.amount = 20'000, .term = 1}).ok());
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     CHECK(f.run(LoanRepay{.slot = 0}).reason == Reason::no_early_repayment);
     CHECK(f.run(LoanRepay{.slot = 7}, true).reason == Reason::invalid_argument);
     REQUIRE(f.run(LoanRepay{.slot = 0}, true).ok());
@@ -223,7 +223,7 @@ TEST_CASE("vehicle commands: buy, sell, refusals with messages, free mode (trans
     CHECK(f.run(VehicleBuy{.slot = 1, .model = 50, .cars = 2}).reason == Reason::invalid_argument);
     CHECK(f.run(VehicleBuy{.slot = 52, .model = 1, .cars = 2}).reason == Reason::invalid_argument);
     CHECK(f.run(VehicleSell{.slot = 2}).message_b == 0x3D);
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     f.state.cash = 100;
     r = f.run(VehicleBuy{.slot = 1, .model = static_cast<std::int32_t>(test::kTrainModel), .cars = 3});
     CHECK(r.reason == Reason::cannot_afford);
@@ -258,7 +258,7 @@ TEST_CASE("vehicle placement and removal through commands (transport.md 6.2)", "
     Result r = f.run(VehiclePlace{.slot = 0, .x = 10, .y = 10, .level = 3});
     CHECK(r.reason == Reason::wrong_piece);
     CHECK(r.message_b == 0x39);
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     r = f.run(VehiclePlace{.slot = 0, .x = click.x, .y = click.y, .level = 3});
     REQUIRE(r.ok());
     CHECK(f.net.vehicles[0].on_map());
@@ -338,7 +338,7 @@ TEST_CASE("construction commands: drag, station, stage; validate changes nothing
     CHECK(f.net.stations.byte(0, tr::kStationTrack) == 0x75);
     CHECK(f.run(StationStage{.station = 5, .expand = 1}).reason == Reason::invalid_argument);
     // Free mode: no booking.
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     REQUIRE(f.run(StationStage{.station = 0, .expand = 0, .view_level = 3}, true).ok());
     CHECK(f.state.cash == cash);
 }
@@ -358,7 +358,7 @@ TEST_CASE("share commands: trade, fees, closed market, free (city-and-market.md 
     CHECK(f.state.expense_fees == 50 + 875);
     CHECK(f.run(SharesBuy{.company = 3, .quantity = 2'000}).reason == Reason::over_volume);
     CHECK(f.run(SharesBuy{.company = 36, .quantity = 1}).reason == Reason::invalid_argument);
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     REQUIRE(f.run(SharesBuy{.company = 3, .quantity = 10}, true).ok());
     CHECK(f.state.cash == cash);
     CHECK(f.state.shares_held[3] == 15);
@@ -427,7 +427,7 @@ TEST_CASE("window openings: report, market list and growth effects; trade and de
     Fixture f;
     // report_open: the balance sheet follows the current cash at once (the loan limit quirk).
     f.state.cash += 5000;
-    const std::int32_t before = f.state.aktiva[fiscal_column(f.state.month)];
+    const std::int64_t before = f.state.aktiva[fiscal_column(f.state.month)];
     REQUIRE(f.run(ReportOpen{}).ok());
     CHECK(f.state.aktiva[fiscal_column(f.state.month)] != before);
     // subsidiary_market_open: the list rebuild draws from the game's RNG.

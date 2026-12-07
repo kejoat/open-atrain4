@@ -103,7 +103,7 @@ TEST_CASE("ships: a trip unloads 2 units, a later empty trip buys them back", "[
     CHECK(f.state.ships.mid == f.state.ships.records[0].edge);
     CHECK(f.state.ships.cargo == 2);
 
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     REQUIRE(f.until(3));
     CHECK(f.state.ships.mid == ShipCell{kDockX, kDockY});
     CHECK(f.state.cash == cash);  // the trade comes in the first hour at the dock

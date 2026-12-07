@@ -76,7 +76,7 @@ std::string fingerprint(const sim::GameState& s, const sim::Rng& rng) {
     for (const auto& h : s.expense) {
         out += std::format(" e{}/{}", h[0][0], h[2][0]);
     }
-    for (const std::int32_t v : s.aktiva) {
+    for (const std::int64_t v : s.aktiva) {
         out += std::format(" a{}", v);
     }
     return out;

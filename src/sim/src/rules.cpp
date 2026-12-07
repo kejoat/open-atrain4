@@ -7,6 +7,7 @@
 #include <limits>
 
 #include "oa4/core/log.hpp"
+#include "oa4/sim/arith.hpp"
 
 namespace oa4::sim {
 namespace {
@@ -182,6 +183,10 @@ const std::array kCatalogue{
     OA4_TWEAK(higher_cash_cap, "tweak.higher_cash_cap", "economy.md 2, 11",
               "cash is capped at 2,147,483,647 units (21.47 bn DM, the 32-bit maximum, still 14 digits with commas) "
               "instead of 2,000,000,000; money adds saturate"),
+    OA4_TWEAK(cash_64bit, "tweak.cash_64bit", "economy.md 2, 11; saves.md 14",
+              "cash is 64-bit and capped at 999,999,999,999,999 units (about 10,000 trillion DM): the full value is kept in "
+              "the save's OPENA4.JSON, AV.DAT holds it clamped to 2,147,483,647; money fields abbreviate what does not "
+              "fit (12,345 MRD / 12,345 BN); overrides tweak.higher_cash_cap; money adds saturate"),
 };
 // clang-format on
 
@@ -213,10 +218,13 @@ bool RuleOptions::vanilla() const noexcept {
 }
 
 bool RuleOptions::saturating_money() const noexcept {
-    return endless_game_any(*this) || tweak.higher_cash_cap;
+    return endless_game_any(*this) || tweak.higher_cash_cap || tweak.cash_64bit;
 }
 
-std::int32_t RuleOptions::cash_max() const noexcept {
+std::int64_t RuleOptions::cash_max() const noexcept {
+    if (tweak.cash_64bit) {
+        return kCashMax64;
+    }
     return tweak.higher_cash_cap ? std::numeric_limits<std::int32_t>::max() : params.cash_max;
 }
 

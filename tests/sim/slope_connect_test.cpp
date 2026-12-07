@@ -131,7 +131,7 @@ TEST_CASE("auto-connect: a road corner at the low end becomes a junction with it
     realistic_road_junction(w);
     road_corner(w);
     CHECK(static_cast<int>(w.piece(kB.x, kB.y)) == 0x90);
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const SlopeResult r = slope_tool(w.net, w.state, slope_at(w, true, true), false, true);
     REQUIRE(r.ok());
     CHECK(r.level == 3);

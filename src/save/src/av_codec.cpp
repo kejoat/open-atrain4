@@ -7,6 +7,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/sim/arith.hpp"
 
 namespace oa4::save {
 
@@ -80,6 +81,17 @@ public:
             wr32(off, static_cast<std::uint32_t>(v));
         }
     }
+    // i32 field the state keeps in 64 bits (cash and the values holding it, #152): read sign-extended, written clamped
+    // to the i32 range (0x7FFFFFFF at most, never wrapped to a negative value). save_set.cpp keeps the full value in
+    // the sidecar.
+    void l(std::size_t off, std::int64_t& v) {
+        const auto stored = static_cast<std::int32_t>(rd32(off));
+        if (decode_) {
+            v = stored;
+        } else if (const std::int32_t clamped = sim::clamp_i32(v); stored != clamped) {
+            wr32(off, static_cast<std::uint32_t>(clamped));
+        }
+    }
     void l(std::size_t off, std::uint32_t& v) {
         const std::uint32_t stored = rd32(off);
         if (decode_) {
@@ -107,7 +119,8 @@ private:
 // Flat index of a History cell: period p (0 day, 1 month, 2 fiscal year) x age a.
 constexpr std::size_t kHistoryCells = 36;
 
-void history_at(Fields& f, std::size_t off, sim::History& h) {
+template <class H>
+void history_at(Fields& f, std::size_t off, H& h) {
     for (std::size_t k = 0; k < kHistoryCells; ++k) {
         f.l(off + 4 * k, h[k / 12][k % 12]);
     }

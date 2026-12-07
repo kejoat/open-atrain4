@@ -136,7 +136,7 @@ TEST_CASE("vehicles: buy, name, place, reverse, remove and sell are the game's c
           "[editor][vehicle]") {
     Lines n;
     Document& doc = *n.doc;
-    const std::int32_t cash = doc.av().state.cash;
+    const std::int64_t cash = doc.av().state.cash;
     const auto expense = doc.av().state.expense;
     const std::string base = doc.state_hash();
     const std::size_t steps = doc.history().cursor();

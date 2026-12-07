@@ -1040,7 +1040,7 @@ TEST_CASE("bank window: digits, term and a loan during office hours", "[app][ban
     alt_key(a, '9');
     REQUIRE(a.modal_open());  // windows 83 / 84 (package G9, tests/app/windows/bank_test.cpp has the pixels)
     // Cursor starts on the last digit; "<" twice, "+" once: 100 units; term 2 years; OK. Window 84 is at (320, 272).
-    const std::int32_t cash = st.cash;
+    const std::int64_t cash = st.cash;
     click(a, {320 + 225, 272 + 108});
     click(a, {320 + 225, 272 + 108});
     click(a, {320 + 235, 272 + 89});

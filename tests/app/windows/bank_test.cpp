@@ -253,7 +253,7 @@ TEST_CASE("bank: taking a loan fills the list, redraws it and shows the sum", "[
     CHECK(v.ctx.at(47, 328) == kInterior);  // list empty: no due-date box in the first row
     v.press(kUp);                           // 1 unit
     v.press(kTerm2);
-    const std::int32_t cash = s.cash;
+    const std::int64_t cash = s.cash;
     v.press(kOk);
     REQUIRE(v.ctx.messages.empty());
     CHECK(s.loans == 1);

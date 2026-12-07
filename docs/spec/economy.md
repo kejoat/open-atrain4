@@ -439,7 +439,7 @@ No other money-based loss exists; negative cash is impossible to keep for more t
 
 The bits are not cleared, so a save stays readable by the original; `check_game_end` only ignores them. Mods still see
 the vanilla reasons in `game.end_check` (the options act before the hook). With any of the four (or
-`tweak.higher_cash_cap`) on, **every money add saturates**: the plain i32 adds of section 2 (interest, dividends, tax,
+`tweak.higher_cash_cap` / `tweak.cash_64bit`) on, **every money add saturates**: the plain i32 adds of section 2 (interest, dividends, tax,
 loan repayment), purchases and sales, news cash, the fiscal-year sums (fees, interest income, sales gain) use the clamp
 of the cash bookings, and the balance sheet (section 5) is summed exactly in 64 bits with each stored value clamped to
 the i32 range, so nothing wraps.
@@ -447,9 +447,34 @@ the i32 range, so nothing wraps.
 `tweak.higher_cash_cap` raises the cash clamp from 2,000,000,000 to **2,147,483,647 units** (21,474,836,470 DM, the i32
 maximum of the AV field): the money fields still fit their 14 cells (`21,474,836,470`). Without the option the clamp is
 the rule key `economy.cash.max` (`economy.cash.min` for the floor), which a mod can set. Raising the win threshold beyond
-19 bn DM needs no option: switch the win off or patch `economy.win_cash`. **Out of scope** (need a remake save format,
-issue #57): cash above 2^31 − 1 units (64-bit cash and abbreviated "bn" display), a 4-digit year, more loan slots or a
-wider loan amount field, more vehicles (52), stations (60/40) or subsidiaries (512).
+19 bn DM needs no option: switch the win off or patch `economy.win_cash`.
+
+**`tweak.cash_64bit`: 64-bit cash** (issue #152; overrides `tweak.higher_cash_cap`). Cash and the values that hold it
+are 64-bit in the remake: `cash`, `min_cash` (deposit interest), the cash history (BAR chart), AKTIVA and KAPITAL of
+every fiscal column and the retained profit. Without the option they never leave the i32 range (the bookings clamp to
+`economy.cash.max`, the plain adds wrap like the original's 32-bit registers), so vanilla play is unchanged. With it:
+
+- The cash clamp is **999,999,999,999,999 units** (`sim::kCashMax64`, 9,999,999,999,999,990 DM, about 10,000 trillion
+  DM). It is a practical maximum: far below the i64 limit, so a sum of the cap and a few i32 values cannot overflow
+  before it is clamped, and below 2^53, so every value is exact in any JSON reader of the sidecar. The floor stays
+  `economy.cash.min`.
+- Every money add saturates in 64 bits (the list above). AKTIVA, KAPITAL and the retained profit are summed in 64 bits
+  and stored in full; the other balance sheet values (revenue, expenses, liabilities, taxes) do not depend on cash and
+  keep the i32 clamp.
+- The i32 consumers see clamped values: one deposit interest payment is at most 2,147,483,647 units (`min_cash / 1000`
+  clamped; the hook value is i32), the game-end events carry the cash clamped, the vanilla loan limit (9.2) uses
+  AKTIVA clamped to i32 (`tweak.higher_loan_limit` uses the 64-bit AKTIVA; the limit itself is clamped to the i32 loan
+  field).
+- The save keeps the full values in the sidecar and AV.DAT the clamp ([`formats/saves.md`](formats/saves.md) 14). The
+  original, which has no endless play, would end such a game as won at its next check (2,147,483,647 units are above
+  the win threshold).
+- Display (Modern, [`ui.md`](ui.md) 8.2): a money field shows the full number while it fits its cells, else whole
+  thousand millions or million millions of DM (`12,345 MRD`, `1,234 BIO`; English `BN`, `TN`). The bar charts divide
+  64-bit values by a power of ten until they fit the chart routine's i32 arithmetic (the axis labels show two leading
+  digits of the scale, so they stay right).
+
+**Out of scope** (need a wider remake save format): a 4-digit year, more loan slots or a wider loan amount field,
+64-bit income and expense histories, more vehicles (52), stations (60/40) or subsidiaries (512).
 
 ## 12. New game money **(verified 2026-12-05: the new-game branch of `4917:000c` replayed with the original routines in the oracle on Como and Berlin, see [`city-and-market.md`](city-and-market.md) 11)**
 
@@ -528,7 +553,8 @@ The original has no economy rule options; the remake's options map to these poin
 skip the office-hours and day-type refusals (9.1); *no tax* → skip the June-1 subtraction (8); *monthly payment* →
 extra booking at day 1; *start capital* → the new game's cash (12, once at the start); *higher loan limit* → the 7/10
 factor (9.2); *no win / no bankruptcy / no takeover / no year limit* → the end conditions of `check_game_end` and the
-year rollover (11); *higher cash cap* → the clamp of the saturating add (2, 11).
+year rollover (11); *higher cash cap* → the clamp of the saturating add (2, 11); *64-bit cash* → the width of cash and
+the values that hold it, the clamp and the save sidecar (11, [`formats/saves.md`](formats/saves.md) 14).
 In vanilla mode all of them are off. Their ids (`tweak.*`) and the `fix.*` option of each quirk in section 14 are
 listed in [`../modding/rules.md`](../modding/rules.md).
 

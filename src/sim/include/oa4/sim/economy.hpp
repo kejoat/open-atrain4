@@ -17,10 +17,10 @@ namespace oa4::sim::economy {
 // Copies the money limits of `rules` into state.limits (Simulation does so before every tick and command).
 void apply_rule_limits(GameState& state, const RuleOptions& rules) noexcept;
 // cash + v with the clamp of the saturating bookings (1177:2e92), to [limits.cash_min, limits.cash_max].
-[[nodiscard]] std::int32_t cash_sat(const GameState& state, std::int64_t v) noexcept;
+[[nodiscard]] std::int64_t cash_sat(const GameState& state, std::int64_t v) noexcept;
 // cash + v where the original adds plain i32 (wraps): clamped like cash_sat when `saturate` (a fix) or in endless
 // play (limits.saturate_all).
-[[nodiscard]] std::int32_t cash_plain(const GameState& state, std::int64_t v, bool saturate = false) noexcept;
+[[nodiscard]] std::int64_t cash_plain(const GameState& state, std::int64_t v, bool saturate = false) noexcept;
 // a + v for the other money sums (fees, interest income, balance sheet): plain i32, or clamped to the i32 range when
 // limits.saturate_all.
 [[nodiscard]] std::int32_t money_add(const GameState& state, std::int32_t a, std::int64_t v) noexcept;

@@ -108,7 +108,7 @@ TEST_CASE("1 June 09:00: the tax fixed on 1 April is paid", "[sim][simulation]")
     Fixture f;
     Simulation sim{f.state, f.world};
     REQUIRE(test::run_to(sim, 6, 1, 8));
-    const std::int32_t cash_before = sim.state().cash;
+    const std::int64_t cash_before = sim.state().cash;
     CHECK(cash_before == 12'500'000 + 12'500 + 12'512);
     CHECK(sim.state().tax_due == 49'996 + 10);
     (void)sim.take_events();
@@ -122,7 +122,7 @@ TEST_CASE("rule option no_tax skips the June payment", "[sim][simulation]") {
     Fixture f;
     Simulation sim{f.state, f.world, Rng{}, {.tweak = {.no_tax = true}}};
     REQUIRE(test::run_to(sim, 6, 1, 8));
-    const std::int32_t cash_before = sim.state().cash;
+    const std::int64_t cash_before = sim.state().cash;
     REQUIRE(test::run_to(sim, 6, 1, 10));
     CHECK(sim.state().cash == cash_before);
     CHECK(sim.state().tax_due == 0);
@@ -139,7 +139,7 @@ TEST_CASE("a one-year loan: paid out with up-front interest, reminder 14 days be
     const auto opening = bank::open(sim.state(), sim.rules());
     REQUIRE(opening.refusal == bank::Refusal::none);
     CHECK(opening.rate == 9);
-    const std::int32_t cash0 = sim.state().cash;
+    const std::int64_t cash0 = sim.state().cash;
     const auto loan = bank::take_loan(sim.state(), 1'000'000, 1);
     REQUIRE(loan.result == bank::LoanResult::ok);
     CHECK(loan.interest == 90'000);
@@ -159,7 +159,7 @@ TEST_CASE("a one-year loan: paid out with up-front interest, reminder 14 days be
 
     REQUIRE(test::run_to(sim, 4, 7, 10));
     CHECK_FALSE(sim.state().loan_slots[0].empty());  // 10:00: still outstanding
-    const std::int32_t cash_10h = sim.state().cash;
+    const std::int64_t cash_10h = sim.state().cash;
     REQUIRE(test::run_to(sim, 4, 7, 11));
     CHECK(sim.state().cash == cash_10h - 1'000'000);
     CHECK(sim.state().loan_slots[0].empty());
@@ -204,7 +204,7 @@ TEST_CASE("a full fiscal year: annual report, tax due from the closed year, paym
     // The new amount is paid on 1 June, year 2.
     REQUIRE(test::run_to(sim, 6, 1, 8));
     const std::int32_t due = sim.state().tax_due;
-    const std::int32_t cash_before = sim.state().cash;
+    const std::int64_t cash_before = sim.state().cash;
     REQUIRE(test::run_to(sim, 6, 1, 9));
     CHECK(sim.state().cash == cash_before - due);
 }

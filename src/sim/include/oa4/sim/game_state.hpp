@@ -26,6 +26,8 @@ enum class Category : std::uint8_t { trains = 0, buses = 1, subsidiaries = 2 };
 
 // 3 periods (0 day, 1 month, 2 fiscal year) x 12 ages (0 = running period, 1..11 = previous ones).
 using History = std::array<std::array<std::int32_t, 12>, 3>;
+// The same for the cash history, which holds cash values: 64-bit like GameState::cash (#152).
+using History64 = std::array<std::array<std::int64_t, 12>, 3>;
 
 struct Loan {  // loan slot k: 0x1B60 / 0x1BA0 / 0x1BE0
     std::int32_t amount = 0;
@@ -155,8 +157,9 @@ enum class Outcome : std::uint8_t { running, won, lost, invalid_state };
 // Money limits of the running rule options (not saved): economy::apply_rule_limits sets them, Simulation before every
 // tick and command, so the bookings that take no RuleOptions follow the rules too. The defaults are the original's.
 struct MoneyLimits {
-    std::int32_t cash_min = kCashMin;  // clamp of the saturating bookings (economy.cash.min)
-    std::int32_t cash_max = kCashMax;  // economy.cash.max, the i32 maximum with tweak.higher_cash_cap (#57)
+    std::int64_t cash_min = kCashMin;  // clamp of the saturating bookings (economy.cash.min)
+    // economy.cash.max, the i32 maximum with tweak.higher_cash_cap (#57), kCashMax64 with tweak.cash_64bit (#152)
+    std::int64_t cash_max = kCashMax;
     // The original's plain i32 money adds (purchases, sales, news cash, the balance sheet sums) saturate instead of
     // wrapping: endless play and the higher cap (RuleOptions::saturating_money, #58).
     bool saturate_all = false;
@@ -178,9 +181,12 @@ struct GameState {
     bool fast_forward = false;      // 0x0EC8 != 0
 
     // --- money ---
-    std::int32_t cash = 12'500'000;          // 0x1178
-    std::int32_t min_cash = 0;               // 0x117C: lowest cash at the daily recomputes since the last interest
-    History cash_hist{};                     // 0x10B2
+    // Cash and the values that hold it (min_cash, cash_hist, aktiva, capital, profit) are 64-bit (#152): only
+    // tweak.cash_64bit lets them leave the i32 range of their AV fields (the bookings clamp to limits), so without it
+    // they hold exactly the original's i32 values. AV.DAT stores them clamped to the i32 range, the sidecar in full.
+    std::int64_t cash = 12'500'000;          // 0x1178
+    std::int64_t min_cash = 0;               // 0x117C: lowest cash at the daily recomputes since the last interest
+    History64 cash_hist{};                   // 0x10B2
     std::array<History, 3> income{};         // 0x142C/0x14BC/0x154C by Category
     std::array<History, 3> expense{};        // 0x11C4/0x1254/0x12E4 by Category
     std::int32_t sales_gain = 0;             // 0x15DC income: subsidiary sales
@@ -199,10 +205,10 @@ struct GameState {
     std::uint16_t subsidiary_view = 0;
 
     // --- balance sheet columns by fiscal month (col 11 = April ... 0 = March) ---
-    std::array<std::int32_t, 12> aktiva{};        // 0x1148
+    std::array<std::int64_t, 12> aktiva{};        // 0x1148 (64-bit: holds cash)
     std::array<std::int32_t, 12> expenses_col{};  // 0x1194
     std::array<std::int32_t, 12> liabilities{};   // 0x1384 VERBINDLICH
-    std::array<std::int32_t, 12> capital{};       // 0x13C4 KAPITAL
+    std::array<std::int64_t, 12> capital{};       // 0x13C4 KAPITAL (64-bit: holds cash)
     std::array<std::int32_t, 12> revenue_col{};   // 0x13FC
 
     // --- asset values and balance scalars ---
@@ -216,7 +222,7 @@ struct GameState {
     std::int32_t income_tax = 0;    // 0x13B8 running estimate
     std::int32_t wealth_tax = 0;    // 0x13BC running estimate
     std::int32_t stammkapital = 0;  // 0x13F4
-    std::int32_t profit = 0;        // 0x13F8 retained profit
+    std::int64_t profit = 0;        // 0x13F8 retained profit (64-bit: holds cash)
     std::int32_t tax_due = 0;       // 6a1a:0x64CA fixed 1 April, paid 1 June
 
     // --- land valuation (day 20..25) ---

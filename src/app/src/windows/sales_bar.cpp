@@ -44,7 +44,7 @@ std::array<std::int32_t, kChartBars> graph_values(const sim::GameState& s, int s
     std::array<std::int32_t, kChartBars> out{};
     const auto p = static_cast<std::size_t>(period);
     if (series <= 0) {
-        return s.cash_hist[p];
+        return chart::chart_values(s.cash_hist[p]);  // 64-bit cash (#152)
     }
     const int group = (series - 1) / 3;
     const int kind = (series - 1) % 3;
@@ -262,7 +262,7 @@ private:
         const formats::BitmapFont* number_font = desk.resources().fonts.asc16l;
         const std::int32_t x = geo_.x;
         const std::int32_t y = geo_.y;
-        const auto number = [&](std::int32_t value, std::int32_t at_x, std::int32_t at_y, std::int32_t width,
+        const auto number = [&](std::int64_t value, std::int32_t at_x, std::int32_t at_y, std::int32_t width,
                                 ui::NumberFormat format) {
             if (number_font != nullptr) {
                 ui::draw_number(canvas, *number_font, value, at_x, at_y, width, format);

@@ -532,7 +532,7 @@ TEST_CASE("building tools: with the build-over extra and Shift a click issues bu
     ctx.move(cell_point({41, 40}));
     ctx.move(cell_point({40, 40}));
     CHECK(price_ink_columns(ctx, kPriceRow) >= 3);  // the total price, not the dash
-    const std::int32_t cash = ctx.world.state.cash;
+    const std::int64_t cash = ctx.world.state.cash;
     ctx.click(cell_point({40, 40}));
     REQUIRE(ctx.issued.size() == 2);
     const auto* over = std::get_if<cmd::BuildingReplace>(&ctx.issued.back());
@@ -1002,7 +1002,7 @@ TEST_CASE("demolish tool: the player's hotel goes at its ENTFERNEN price; a refu
     ctx.move(cell_point({40, 40}));
     CHECK(map_changed(ctx) > 0);  // the hotel's outline
     CHECK(price_ink_columns(ctx, kDemolishPriceRow) == digit_cells(removed.amount));
-    const std::int32_t cash = ctx.world.state.cash;
+    const std::int64_t cash = ctx.world.state.cash;
     ctx.click(cell_point({40, 40}));
     REQUIRE(ctx.issued.size() == 1);
     const auto* demolish = std::get_if<cmd::BuildingDemolish>(&ctx.issued.front());
@@ -1038,7 +1038,7 @@ TEST_CASE("demolish tool: a town building shows its buy-out before the click and
     ctx.move(cell_point(kTown));
     CHECK(price_ink_columns(ctx, kDemolishPriceRow) == digit_cells(plan.total));
     // Short of cash the box still shows the price; the click shows the original's cash message.
-    const std::int32_t cash = ctx.world.state.cash;
+    const std::int64_t cash = ctx.world.state.cash;
     ctx.world.state.cash = 1'000;
     ctx.move({300, 40});
     ctx.move(cell_point(kTown));

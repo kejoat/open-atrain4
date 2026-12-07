@@ -244,7 +244,7 @@ TEST_CASE("Filialen: rows, KAUF refusals, buying and selling through the command
     CHECK(ctx.at(136 + 3, 151 + 5) == kInk);
 
     // Sell hotel 2: the command runs, cash rises, the sales counter counts.
-    const std::int32_t cash = session->state().cash;
+    const std::int64_t cash = session->state().cash;
     REQUIRE(w->on_event(ctx, 1033) == app::Step::keep);
     CHECK(ctx.issued == std::vector<std::string>{"subsidiary_sell"});
     CHECK(session->city()->state.subs.count[4] == 2);

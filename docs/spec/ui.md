@@ -1115,6 +1115,14 @@ the left.
   can end one cell wider than w (`5,670` for w = 4). A minus sign is drawn only by the signed wrappers and only if
   fewer than w cells are written. Remake: `oa4::ui::number_cells` / `draw_number` (`ui/number_print.hpp`), the
   table below is its unit test.
+- **Remake, Modern only (issue #152):** values are 64-bit (cash with `tweak.cash_64bit`,
+  [`economy.md`](economy.md) 11). A money field (mode 0) whose full number does not fit — the digits are cut, or a
+  signed wrapper would drop the minus sign — shows whole thousand millions of DM with the suffix `MRD` (English `BN`)
+  when that fits w, else whole million millions with `BIO` (`TN`), truncated towards zero, the sign in front:
+  `100,000,000,000` DM in 14 cells → `100 MRD`, the 64-bit cap 9,999,999,999,999,990 DM → `9,999,999 MRD` (14 cells)
+  or `9,999 BIO` (11 cells), −10,000,000,000 DM with a signed wrapper in 14 cells → `-10 MRD`. Values below
+  1,000,000,000 DM, counts (mode 1), and a value no suffix makes fit keep the original's form. Classic keeps the
+  original printer everywhere (`ui::set_compact_money`, set by the app outside Classic).
 - Oracle results (Berlin snapshot, x = 300; empty cells as spaces, the field is right-aligned):
 
 | Wrapper | Style | 0 | −7 | 1234 (w 10) | 1,234,567 (w 10) | 2,147,483,647 (w 10) |

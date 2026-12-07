@@ -3,6 +3,8 @@
 // 1822:2568 (drawn by the P widgets 73-82) and the backdrop 1822:2b74. One routine serves every chart of the game
 // (Bericht 12 months, Umsatz, Wachstum, Börse); a series row of the table DS:0x1E32 selects size and labels.
 // Shared by the windows of this folder (G5 Bericht first; G4 Umsatz, G7 Wachstum, G8 Börse can use it too).
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -35,6 +37,29 @@ struct Scale {
     std::int32_t negative_cells = 0;  // c: grid rows below the zero line
 };
 [[nodiscard]] Scale chart_scale(std::span<const std::int32_t> values, const Series& series) noexcept;
+
+// 64-bit values (money with tweak.cash_64bit, #152) for the chart routine's i32 arithmetic: unchanged when all fit the
+// i32 range (always without the tweak); otherwise all are divided by the same power of ten until every |v| <= 10^9.
+// The bars keep their proportions, and the axis labels, which show two leading digits of the scale, stay right.
+template <std::size_t N>
+[[nodiscard]] std::array<std::int32_t, N> chart_values(const std::array<std::int64_t, N>& values) noexcept {
+    constexpr std::int64_t kLimit = 1'000'000'000;
+    std::int64_t most = 0;
+    bool fits = true;
+    for (const std::int64_t v : values) {
+        fits = fits && v >= INT32_MIN && v <= INT32_MAX;
+        most = std::max(most, v < 0 ? -v : v);  // money is far from the i64 limits
+    }
+    std::int64_t divisor = 1;
+    while (!fits && most / divisor > kLimit) {
+        divisor *= 10;
+    }
+    std::array<std::int32_t, N> out{};
+    for (std::size_t i = 0; i < N; ++i) {
+        out[i] = static_cast<std::int32_t>(values[i] / divisor);
+    }
+    return out;
+}
 
 // One primitive call of the chart routines, in the original's order (for the oracle comparison in the tests).
 struct Call {

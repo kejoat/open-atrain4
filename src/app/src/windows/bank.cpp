@@ -267,7 +267,7 @@ private:
 
     // A money field: only the cells of the number are drawn (the cursor and the labels stay untouched), so the field
     // width given to the shared printer is the number's own cell count (no blank cells to the left).
-    static void number(ui::Canvas& canvas, const formats::BitmapFont& font, std::int32_t value, std::int32_t x,
+    static void number(ui::Canvas& canvas, const formats::BitmapFont& font, std::int64_t value, std::int32_t x,
                        std::int32_t y, ui::NumberFormat format) {
         const auto width = static_cast<std::int32_t>(ui::number_cells(value, kMaxCells, format).size());
         ui::draw_number(canvas, font, value, x, y, width, format);

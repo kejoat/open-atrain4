@@ -157,7 +157,7 @@ TEST_CASE("factory production: deposits next to the factory, books expense and i
     c = tr::neighbour(f.net.tables, c.x, c.y, 3);
     f.type(c.x, c.y, 7);           // factory yard 0x0B
     f.c.state.factory_phase = 15;  // -> 0: factory 0 is handled
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     factory_production(f.c, f.state);
     CHECK(f.c.state.factory_phase == 0);
     CHECK(f.units_at(c.x, c.y) == 4);

@@ -179,7 +179,7 @@ TEST_CASE("events 7 and 10 zero only the day-history train income while they run
     f.state.income[0][0][0] = 123'456;
     f.state.income[0][1][0] = 999;
     f.state.income[0][2][0] = 888;
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     news_countdown(f.c, f.state);  // CE 3 -> 2: still running
     CHECK(f.state.income[0][0][0] == 0);
     CHECK(f.state.income[0][1][0] == 999);
@@ -311,7 +311,7 @@ TEST_CASE("factory production reads the factory sprite at its ground level L0 (1
     }
     REQUIRE(f.c.state.subs.alloc(0, 60, 60) == 0);
     f.c.state.factory_phase = 15;
-    const std::int32_t cash = f.state.cash;
+    const std::int64_t cash = f.state.cash;
     factory_production(f.c, f.state);
     CHECK(f.state.cash == cash - 2);  // the small factory ran (expense 2) though nothing was placed
     CHECK(f.state.expense[2][0][0] == 2);

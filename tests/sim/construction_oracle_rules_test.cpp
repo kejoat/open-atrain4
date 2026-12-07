@@ -217,7 +217,7 @@ TEST_CASE("slope tool: build at the end of a line, MH sub-steps, booking, remove
     // Variant 1 rises in direction 1; the cursor is the cell past the top end (B + 5 d - 1 d).
     const Cell cursor = w.step(low_end, 1, 4);
     SlopeRequest req{.road = false, .variant = 1, .remove = false, .x = cursor.x, .ys = cursor.y - 6, .view_level = 3};
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const SlopeResult r = slope_tool(w.net, w.state, req, false, true);
     REQUIRE(r.ok());
     CHECK(r.level == 3);

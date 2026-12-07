@@ -87,6 +87,7 @@ constexpr std::array kLabels{
     Label{"tweak.full_share_volume", "Volle Aktienmengen", "Full share volumes"},
     Label{"tweak.unlimited_catalogue", "Unbegrenzter Katalog", "Unlimited catalogue"},
     Label{"tweak.higher_cash_cap", "Kasse bis 21,47 Mrd. DM", "Cash up to 21.47 bn DM"},
+    Label{"tweak.cash_64bit", "Kasse bis 9.999 Bio. DM", "Cash up to 9,999 TN DM"},
     Label{kPresetEndless, "Endlosspiel", "Endless game"},
     Label{"tweak.no_win", "Kein Sieg durch Kasse", "No win by cash"},
     Label{"tweak.no_bankruptcy", "Kein Bankrott", "No bankruptcy"},
@@ -102,14 +103,14 @@ constexpr std::array kLabels{
 struct TweakGroup {
     std::string_view de;
     std::string_view en;
-    std::array<std::string_view, 6> ids;
+    std::array<std::string_view, 7> ids;
 };
 
 constexpr std::array kTweakGroups{
     TweakGroup{"Wirtschaft",
                "Economy",
                {"tweak.bank_always_open", "tweak.no_tax", "tweak.monthly_payment", "tweak.start_capital",
-                "tweak.higher_loan_limit", "tweak.higher_cash_cap"}},
+                "tweak.higher_loan_limit", "tweak.higher_cash_cap", "tweak.cash_64bit"}},
     TweakGroup{"Börse", "Stock market", {"tweak.full_share_volume"}},
     TweakGroup{"Bau",
                "Construction",
@@ -484,6 +485,16 @@ constexpr std::array kDetails{
            "can be reached.\n"
            "TWEAK: The limit is 21,474,836,470 DM, the largest value the save can hold, still 14 digits with commas. "
            "Money never wraps around then; it stops at the limit."},
+    Detail{"tweak.cash_64bit",
+           "ORIGINAL: Die Kasse hält höchstens 20 Mrd. DM, mehr verfällt.\n"
+           "ÄNDERUNG: Die Kasse reicht bis 9.999.999.999.999.990 DM. Der Spielstand behält den vollen Betrag in "
+           "OPENA4.JSON; AV.DAT bekommt höchstens 21.474.836.470 DM, damit das Original ihn weiter lesen kann. Passt "
+           "ein Betrag nicht in sein Feld, steht er abgekürzt da: 12,345 MRD oder 1,234 BIO. Geldbeträge laufen nie "
+           "über, sie bleiben an der Grenze stehen.",
+           "ORIGINAL: The cash holds at most 20 bn DM; anything above is lost.\n"
+           "TWEAK: The cash goes up to 9,999,999,999,999,990 DM. The save keeps the full amount in OPENA4.JSON; AV.DAT "
+           "gets at most 21,474,836,470 DM, so the original can still read it. An amount that does not fit its field "
+           "is shown abbreviated: 12,345 BN or 1,234 TN. Money never wraps around; it stops at the limit."},
     Detail{kPresetEndless,
            "Schaltet alle vier Spielenden auf einmal ab: kein Sieg durch Kasse, kein Bankrott, keine Übernahme, "
            "kein Ende im Jahr 999. Das Spiel läuft, bis Sie es beenden. EIN schaltet alle vier ein, AUS alle vier "

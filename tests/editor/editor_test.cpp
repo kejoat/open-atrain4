@@ -387,7 +387,7 @@ TEST_CASE("editor: transactions, refusals, free commands and the dirty flag", "[
     CHECK(doc->history().steps().size() == steps);
 
     // Sim commands run free: the vehicle is bought, no money moves.
-    const std::int32_t cash = doc->av().state.cash;
+    const std::int64_t cash = doc->av().state.cash;
     const Result buy = doc->execute(SimCommand{sc::VehicleBuy{.slot = 0, .model = 18, .cars = 3}});
     REQUIRE(buy.ok());
     CHECK(doc->network().vehicles[0].model == 18);
