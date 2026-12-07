@@ -4236,7 +4236,8 @@ TEST_CASE("BMP button (#124): window 29 left of the panel column, the whole scre
         std::ifstream in(file, std::ios::binary);
         const std::vector<char> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         // The last file row is the screen's top row: its first pixel is the screen's (0, 0).
-        CHECK(static_cast<std::uint8_t>(raw.at(0x436 + static_cast<std::size_t>(size.h - 1) * size.w)) == corner);
+        CHECK(static_cast<std::uint8_t>(
+                  raw.at(0x436 + static_cast<std::size_t>(size.h - 1) * static_cast<std::size_t>(size.w))) == corner);
         CHECK(export_open());
         click(a, {x + 75 + 3, 232 + 34 + 3});  // ABBRECHEN
         CHECK_FALSE(export_open());
