@@ -4057,6 +4057,68 @@ TEST_CASE("intro videos play over the title screen; Esc skips a list, the title 
     CHECK(a.on_title_screen());
 }
 
+// Issue #95: a 320x200 (mode 13h) video was stretched to 640x480 on the canvas with every row repeated 2 or 3 times,
+// which made its lettering uneven, and shown at the title's whole-number size. Modern doubles every row and column
+// exactly (640x400) and shows that part alone at the window height in the 4:3 of the original's monitor (the rows
+// stretched evenly by the presentation); Classic keeps the canvas stretch.
+TEST_CASE("320x200 videos: Modern doubles rows evenly and shows them alone in 4:3; Classic keeps the stretch",
+          "[app][video][focus]") {
+    namespace mx = oa4::test::mux;
+    const fs::path media = temp_dir("media-lowres");
+    mx::Bytes pixels(320U * 200U);
+    for (std::size_t i = 0; i < pixels.size(); ++i) {
+        pixels[i] = static_cast<std::uint8_t>(i / 320 + 1);  // row y has colour y + 1
+    }
+    mx::Bytes b;
+    mx::chunk(b, formats::mux_chunk::palette, mx::Bytes(768, 0xFC));
+    mx::chunk(b, formats::mux_chunk::frame, mx::frame_record(0, mx::encode(pixels, nullptr), false));
+    const mx::Bytes file = mx::mux_file(320, 200, {b, mx::end_block()});
+    {
+        std::ofstream out(media / "A.MUX", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+        std::ofstream(media / "MUXS1.CFG", std::ios::binary) << "a.mux\r\n";
+    }
+    for (const bool classic : {false, true}) {
+        CAPTURE(classic);
+        Fixture fx;
+        app::AppResources res = fx.resources();
+        res.find_media = [media](std::string_view name) -> std::optional<fs::path> {
+            const fs::path p = media / std::string(name);
+            return fs::exists(p) ? std::optional<fs::path>(p) : std::nullopt;
+        };
+        app::AppConfig cfg = fx.config();
+        cfg.intro_videos = true;
+        app::Settings settings;
+        settings.extras.classic_canvas = classic;
+        app::GameApp a(res, cfg, settings);
+        a.set_canvas({640, 480});
+        REQUIRE(a.video_playing());
+        a.frame(0);
+        const auto& fb = a.framebuffer();
+        if (classic) {
+            CHECK_FALSE(a.focus_view().has_value());
+            for (const std::int32_t y : {0, 1, 2, 3, 239, 240, 477, 479}) {
+                CAPTURE(y);
+                CHECK(fb.at({100, y}) == y * 200 / 480 + 1);
+            }
+            continue;
+        }
+        REQUIRE(a.focus_view().has_value());
+        CHECK(*a.focus_view() == render::FocusView{.area = {0, 40, 640, 400}, .display = {640, 480}});
+        CHECK(fb.at({100, 39}) == 0);
+        CHECK(fb.at({100, 440}) == 0);
+        for (std::int32_t k = 0; k < 200; ++k) {
+            CAPTURE(k);
+            CHECK(fb.at({100, 40 + 2 * k}) == k + 1);
+            CHECK(fb.at({101, 41 + 2 * k}) == k + 1);
+        }
+        // 1080p: 1440 x 1080 at x 240, the 640x400 part enlarged x2 and its rows stretched by 1.2.
+        const auto p = render::focus_presentation({1920, 1080}, *a.focus_view());
+        CHECK(p.image.dest == render::Rect{240, 0, 1440, 1080});
+        CHECK(p.image.logical == render::Size{1280, 800});
+    }
+}
+
 TEST_CASE("Optionen VIDEOS off: no intro, the title screen stays; Classic plays them anyway", "[app][video]") {
     namespace mx = oa4::test::mux;
     Fixture fx;

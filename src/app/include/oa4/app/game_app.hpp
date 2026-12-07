@@ -217,9 +217,10 @@ public:
         int outside_percent = 100;
     };
     [[nodiscard]] PaletteLayers palette_layers() const;
-    // Modern on a canvas wider than 640x480: the part of the canvas shown alone, scaled to the window height, while
-    // one of the original's full-screen screens is up (render/focus_view.hpp; the Börse, #131). Nothing in Classic,
-    // on the 640x480 canvas or on the map screen itself.
+    // Modern: the part of the canvas shown alone, scaled to the window height, while one of the original's
+    // full-screen screens is up (render/focus_view.hpp): on a canvas wider than 640x480 the Börse (#131) and the
+    // intro and news pictures and clips (#110); on any canvas a MUX video, in the 4:3 of mode 13h for 320x200 ones
+    // (#95). Nothing in Classic or on the map screen itself.
     [[nodiscard]] std::optional<render::FocusView> focus_view() const;
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
     // A MUX video plays (title screen): the canvas shows it with video_palette().

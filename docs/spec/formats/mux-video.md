@@ -221,7 +221,15 @@ next one in the list starts); **P** pauses until the next key; F10 is a debug me
 bounds checks (a code that would write past the frame buffer, read past a stream or reference data before the start
 of the output throws `FormatError` with file, frame and offset). Playback (`app::VideoPlayer`): the lists above by the
 menu language (German dub when German and the `P` list exists) in the 640×480 variant; 640×480 videos 1:1 on the
-Classic canvas, 320×200 ones stretched to 640×480 (the 4:3 picture of mode 13h); sound on the effects channel at the
+Classic canvas, 320×200 ones stretched to 640×480 (the 4:3 picture of mode 13h; Classic: rows repeated 2 or 3 times on
+the canvas). **Modern** (issue #95) doubles every row and column of a 320×200 video exactly (640×400) and shows the
+video alone at the full window height in 4:3 (the focus view of `ui.md` 15.1: whole-number enlargement with nearest
+neighbour, the rest — the rows' 1.2 — with linear filtering), so the lettering stays even; 640×480 videos likewise at
+the window height. Checked against the original (headless capture 2026-12-07, German CD): NETMUX shows the decoded
+320×200 frames unchanged in mode 13h (`LOGO_EU` frame for frame equal to the remake's decoder), so the softness of the
+logo and business-card lettering is in the video itself; the grey bars of the closing *IDENTIFICATION* card are empty
+in the video — text appears there only in `ACCRED.EXE`, the separate 640×480 input form the launcher runs after
+`MUXS1` (not reproduced). Sound on the effects channel at the
 effects volume (0 = silent, like the original's `/C`); the music pauses meanwhile. Frame *k* is shown when the real-time
 clock passes *k* frame times (12 per second from the header's `timer`), whatever the render frame rate (monitor refresh
 or an unlocked loop); after a stall the due frames are decoded in a row, as `NETMUX` does. Esc or a right click skips

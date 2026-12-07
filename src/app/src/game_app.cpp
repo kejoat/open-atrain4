@@ -1886,7 +1886,7 @@ void GameApp::update_video(std::int64_t elapsed_us) {
         video_->skip_video(audio_.get());
     }
     if (video_->update(elapsed_us, audio_.get())) {
-        video_->draw(canvas_);
+        video_->draw(canvas_, settings_.extras.classic_canvas ? VideoStretch::canvas : VideoStretch::presentation);
         return;
     }
     OA4_LOG_INFO("app", "videos done");
@@ -2292,9 +2292,23 @@ GameApp::PaletteLayers GameApp::palette_layers() const {
 }
 
 std::optional<render::FocusView> GameApp::focus_view() const {
+    if (settings_.extras.classic_canvas || !desk_) {
+        return std::nullopt;
+    }
+    if (video_) {
+        // The video's picture at the window height in the 4:3 of the original's monitor; a 320x200 one doubled on the
+        // canvas, its rows stretched evenly by the presentation (#95).
+        const render::Size drawn = VideoPlayer::drawn_size(video_->frame_size(), VideoStretch::presentation);
+        if (drawn.w <= 0 || drawn.h <= 0) {
+            return std::nullopt;
+        }
+        const render::Rect area{(canvas_.width() - drawn.w) / 2, (canvas_.height() - drawn.h) / 2, drawn.w, drawn.h};
+        const bool mode13h = drawn != video_->frame_size() && drawn.w == ui::kClassicScreen.w;
+        return render::FocusView{.area = area,
+                                 .display = mode13h ? render::Size{ui::kClassicScreen.w, ui::kClassicScreen.h} : drawn};
+    }
     const render::Rect area = layout_.dialog_area;
-    if (settings_.extras.classic_canvas || screen_ != Screen::map || !desk_ || area.empty() ||
-        canvas_.size() == render::Size{area.w, area.h}) {
+    if (screen_ != Screen::map || area.empty() || canvas_.size() == render::Size{area.w, area.h}) {
         return std::nullopt;
     }
     // News pictures and clips and the intro picture fill the original's whole screen (ui.md 3.1, 3.2; #110). Of the

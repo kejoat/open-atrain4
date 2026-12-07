@@ -17,6 +17,8 @@ namespace {
 
 // Mode 13h (320x200) filled the 4:3 monitor: shown at 640x480 on the Classic canvas.
 constexpr render::Size kStretchedLowRes{640, 480};
+// Modern: every row and column exactly doubled; the presentation stretches the rows to 4:3 (focus view, #95).
+constexpr render::Size kDoubledLowRes{640, 400};
 
 std::string upper(std::string_view s) {
     std::string out(s);
@@ -213,12 +215,23 @@ void VideoPlayer::skip_list(audio::SoundBoard* audio) {
     end_current(audio);
 }
 
-void VideoPlayer::draw(render::Framebuffer8& canvas) const {
+render::Size VideoPlayer::frame_size() const noexcept {
+    return file_ ? render::Size{file_->header.width, file_->header.height} : render::Size{};
+}
+
+render::Size VideoPlayer::drawn_size(render::Size frame, VideoStretch stretch) noexcept {
+    if (frame.w == 320 && frame.h == 200) {
+        return stretch == VideoStretch::canvas ? kStretchedLowRes : kDoubledLowRes;
+    }
+    return frame;
+}
+
+void VideoPlayer::draw(render::Framebuffer8& canvas, VideoStretch stretch) const {
     if (!decoder_ || decoder_->frame() < 0) {
         return;
     }
     const render::Size src{file_->header.width, file_->header.height};
-    const render::Size dst = (src.w == 320 && src.h == 200) ? kStretchedLowRes : src;
+    const render::Size dst = drawn_size(src, stretch);
     const std::int32_t x0 = (canvas.width() - dst.w) / 2;
     const std::int32_t y0 = (canvas.height() - dst.h) / 2;
     canvas.fill(0);

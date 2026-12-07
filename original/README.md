@@ -300,7 +300,9 @@ Full spec of all save files and the load/save procedure: [`docs/spec/formats/sav
   optional LZ packing. `SB*` = 640x480 "Video On Line" desktop, `VB*` = 320x200 (`/LOW` lists), `…E`/`…G` = English
   original / German dub (same pictures). The launcher `__.EXE` plays the lists `MUXS1` + `MUXS2H[P]` before the game
   and `MUXSLOSH`/`MUXSLHP`, `MUXSWINH`/`MUXSWHP` after it; Esc ends a list, S one video. Decoded frames match DOSBox
-  captures pixel for pixel (verified 2026-12-05). Spec: `docs/spec/formats/mux-video.md`. `*.AVI` = Windows version videos.
+  captures pixel for pixel (verified 2026-12-05); 320x200 ones run in mode 13h as they are, their soft lettering is in
+  the video, and the grey fields of the IDENTIFICATION card that ends `LOGO_EU` stay empty (the text form is
+  `ACCRED.EXE` after the list; verified 2026-12-07). Spec: `docs/spec/formats/mux-video.md`. `*.AVI` = Windows version videos.
 - `T01..T08.X32` = map sprite sheets (32 px wide raw pixels, up to 64 sprites each, sprite id = sheet×64 + n);
   `TILE.DAT` = directory: 512 × u32 offset in the sheet, 512 × u16 y offset (at 0x800), 512 × u16 height (at
   0xC00); half-size view built by shrinking (`152e:2728`). `MT.X32/X16` = 18 masks 32×32 / 16×16. Spec:

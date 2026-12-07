@@ -27,6 +27,9 @@ class SoundBoard;
 
 enum class VideoEvent : std::uint8_t { intro, game_lost, game_won };
 
+// How a 320x200 (mode 13h) video reaches its 4:3 shape: on the canvas (Classic) or in the presentation (Modern).
+enum class VideoStretch : std::uint8_t { canvas, presentation };
+
 // One launcher list: `file`, or `fallback` when the data has no `file` (the English list for a missing dub).
 struct VideoListName {
     std::string file;
@@ -63,9 +66,14 @@ public:
     void skip_list(audio::SoundBoard* audio);
 
     [[nodiscard]] bool finished() const noexcept;
-    // The current frame on `canvas`: 640x480 videos 1:1, 320x200 ones stretched to 640x480 (the 4:3 picture of
-    // mode 13h), centred; the rest of the canvas is index 0. Nothing is drawn before the first frame.
-    void draw(render::Framebuffer8& canvas) const;
+    // The current frame on `canvas`, centred; the rest of the canvas is index 0. 640x480 videos 1:1; 320x200 ones
+    // stretched to 640x480 on the canvas (the 4:3 picture of mode 13h, rows repeated 2 or 3 times; Classic) or
+    // doubled to 640x400 for a presentation that stretches the rows evenly (Modern's focus view, issue #95). Nothing
+    // is drawn before the first frame.
+    void draw(render::Framebuffer8& canvas, VideoStretch stretch = VideoStretch::canvas) const;
+    // Size of the current video's frames ({} when none plays) and what draw() makes of a frame of that size.
+    [[nodiscard]] render::Size frame_size() const noexcept;
+    [[nodiscard]] static render::Size drawn_size(render::Size frame, VideoStretch stretch) noexcept;
     // The palette of the current frame (black before the first one).
     [[nodiscard]] const formats::Palette& palette() const noexcept;
     // Name of the current video (logs, tests); empty when none plays.
