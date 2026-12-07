@@ -161,6 +161,9 @@ struct Settings {
     // The CD's MUX videos (intro, entering a city, other NETMUX clips): Optionen VIDEOS. On = the original; Classic
     // plays them whatever is stored.
     bool mux_videos = true;
+    // Host setting (#178, openA4.json "mouse_confine"): the mouse pointer stays inside the game window (borderless and
+    // windowed; released on focus loss, during system dialogs and while Ctrl+Alt is held). No game rule; Classic too.
+    bool mouse_confine = false;
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 

@@ -292,7 +292,8 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.music_volume = 40;
     s.effects_volume = 0;
     s.news_videos = false;
-    s.mux_videos = false;  // saved as "mux_videos"
+    s.mux_videos = false;    // saved as "mux_videos"
+    s.mouse_confine = true;  // host setting "mouse_confine" (#178)
     s.editor_ui_scale = 150;
     s.editor_expert = true;  // the map editor's expert mode is remembered (#71)
     s.extras.smooth_scrolling = true;
@@ -303,6 +304,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     CHECK(found);
+    CHECK_FALSE(app::Settings{}.mouse_confine);  // off by default
     {
         // The retired cash floor (#137) becomes no rule and is not written again.
         std::ofstream old(dir / "floor.json");
@@ -3336,6 +3338,7 @@ enum OptSection : int {
     kOptNews,
     kOptBetterMenus,
     kOptBetterPictures,
+    kOptMouse,          // MAUS IM FENSTER (#178), the last of the on/off pairs
     kOptPictureFormat,  // one button: BMP / PNG / JPG (#125)
     kOptCount,
 };
@@ -3470,6 +3473,11 @@ TEST_CASE("Optionen: centred, ordered by use, every original and remake button a
     CHECK(a.settings().extras.picture_format == content::ImageFormat::bmp);
     click(a, opt_at(o, opt_section(kOptPictureFormat, true), end));  // BMP -> PNG
     CHECK(a.settings().extras.picture_format == content::ImageFormat::png);
+    CHECK_FALSE(a.settings().mouse_confine);  // off by default (#178)
+    click(a, opt_at(o, opt_section(kOptMouse, true), end));
+    CHECK(a.settings().mouse_confine);
+    click(a, opt_at(o, opt_section(kOptMouse, false), end));
+    CHECK_FALSE(a.settings().mouse_confine);
     click(a, opt_at(o, opt_section(kOptVideos, false), end));
     CHECK_FALSE(a.settings().mux_videos);
     click(a, opt_at(o, opt_section(kOptVideos, true), end));  // and ON again

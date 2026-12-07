@@ -2362,13 +2362,17 @@ ZIEHEN (MITTL. TASTE), VIDEOS / VIDEOS (the CD's MUX videos: intro, win / lose v
 `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title screen stays as if the player
 had skipped the video; Classic plays them whatever is stored; the city-entry clip ENTERING.MUX is the last video of the
 start list, so the switch covers it), NEWS-CLIPS / NEWS ANIMATIONS (until #98 NACHRICHTENFILME; the original's `/NV` as
-a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays them). Every
+a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays them), and last
+MAUS IM FENSTER / MOUSE IN WINDOW (issue #178, a host setting: `Settings::mouse_confine`, `"mouse_confine"` in
+`openA4.json`, off by default, honoured in Classic too; keeps the pointer inside the window with SDL's mouse grab,
+released on focus loss, while a native dialog is open and while Ctrl+Alt is held, grabbed again afterwards; exclusive
+fullscreen needs none; logic in `app/mouse_confine.hpp`, logged at DEBUG). Every
 section caption is centred in its bar (#96). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE,
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is
 a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
 are always on in Modern. The content is 408 x 515 rows (the last row's buttons end 11 rows above the bottom). Ids:
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
-scrolling, build preview, one-click messages, right click, videos, news animations, better menus, better pictures, picture format (the ids do not follow the
+scrolling, build preview, one-click messages, right click, videos, news animations, better menus, better pictures, mouse in window, picture format (the ids do not follow the
 place; the picture format has only the left button, so it must stay the last section).
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top

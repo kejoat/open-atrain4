@@ -237,6 +237,7 @@ Settings load_settings(const fs::path& file, bool& found) {
         }
         s.news_videos = get_bool(j, "news_videos", true);
         s.mux_videos = get_bool(j, "mux_videos", true);
+        s.mouse_confine = get_bool(j, "mouse_confine", false);
         if (const save::Json* e = j.find("extras"); e != nullptr && e->is_object()) {
             // Classic is chosen per launch (--classic, KLASSISCH; issue #47): a Classic choice stored by an older
             // version is dropped, and the presets it brought (all off) go back to the remake's.
@@ -475,6 +476,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("effects_volume", save::Json::number(s.effects_volume));
     j.set("news_videos", save::Json::boolean(s.news_videos));
     j.set("mux_videos", save::Json::boolean(s.mux_videos));
+    j.set("mouse_confine", save::Json::boolean(s.mouse_confine));
     j.set("fullscreen", save::Json::boolean(s.fullscreen));
     j.set("zoom", save::Json::number(s.zoom));
     save::Json ed = save::Json::object();

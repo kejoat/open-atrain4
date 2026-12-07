@@ -73,6 +73,9 @@ public:
     // Relative mouse mode: cursor hidden and confined, motion events carry raw deltas without OS acceleration
     // (ADR 0007). Returns false (logged) if the platform refuses.
     bool set_relative_mouse(bool enabled);
+    // Keeps the pointer inside the window (SDL mouse grab; "keep the mouse in the window" option, #178). Returns false
+    // (logged) if the platform refuses.
+    bool set_mouse_grab(bool enabled);
     [[nodiscard]] bool relative_mouse() const;
     // Shows or hides the system mouse pointer (games that draw their own cursor hide it over the canvas). Hidden stays
     // hidden: the ImGui backend shows the pointer again on every begin_ui_frame(), which is undone there. Visible

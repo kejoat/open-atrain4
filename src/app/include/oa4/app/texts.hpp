@@ -154,6 +154,7 @@ enum class Text : std::uint8_t {
     rule_lock_money,    // rule pages (#148): RuleLock::money_over_cap
     rule_lock_classic,  // rule pages (#148): a Classic game keeps its rules (set_rule: Reason::rules_classic)
     texts_missing,      // #169: menus switched to a language without imported game data
+    mouse_confine,      // Optionen caption (#178): the mouse pointer stays inside the game window
     count_,
 };
 

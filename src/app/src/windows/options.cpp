@@ -43,6 +43,7 @@ enum class Section : std::uint8_t {
     news_animations,
     better_menus,
     better_pictures,
+    mouse_confine,   // host setting (#178), near the end
     picture_format,  // one button (BMP / PNG / JPG), so it must stay the last: the ids count the buttons (#125)
 };
 // The Börse refresh is the fix fix.ui.boerse_refresh on the Patches page (#100); the full edge areas (#99) and the
@@ -51,7 +52,7 @@ constexpr std::array kSections{
     Section::language,       Section::smooth_scrolling, Section::edge_scrolling,     Section::wheel,
     Section::drag_scrolling, Section::ghost_preview,    Section::one_click_messages, Section::right_click_menu,
     Section::mux_videos,     Section::news_animations,  Section::better_menus,       Section::better_pictures,
-    Section::picture_format};
+    Section::mouse_confine,  Section::picture_format};
 static_assert(kSections.back() == Section::picture_format);
 constexpr int kExtraSections = static_cast<int>(kSections.size());
 // The rows of two below the top block, in order of use (#147, decided by Claude): cell 0 is the original's NACHRICHT,
@@ -60,7 +61,8 @@ constexpr int kExtraSections = static_cast<int>(kSections.size());
 constexpr std::array kRestSections{
     Section::ghost_preview,  Section::wheel,           Section::one_click_messages, Section::right_click_menu,
     Section::better_menus,   Section::better_pictures, Section::picture_format,     Section::smooth_scrolling,
-    Section::edge_scrolling, Section::drag_scrolling,  Section::mux_videos,         Section::news_animations};
+    Section::edge_scrolling, Section::drag_scrolling,  Section::mux_videos,         Section::news_animations,
+    Section::mouse_confine};
 
 struct SectionTexts {
     Text caption;
@@ -92,6 +94,8 @@ SectionTexts section_texts(Section k) {
             return {Text::better_menus, Text::on, Text::off};
         case Section::better_pictures:
             return {Text::better_pictures, Text::on, Text::off};
+        case Section::mouse_confine:
+            return {Text::mouse_confine, Text::on, Text::off};
         case Section::picture_format:
             return {Text::picture_format, Text::on, Text::off};  // one button with the format instead (#125)
         case Section::news_animations:
@@ -674,6 +678,9 @@ private:
                 // The original's /NV as a setting; Classic leaves it alone (the vanilla original plays them).
                 s.news_videos = left;
                 break;
+            case Section::mouse_confine:
+                s.mouse_confine = left;
+                break;
             case Section::better_menus:
                 x.better_menus = left;
                 break;
@@ -710,6 +717,8 @@ private:
                 return e.right_click_closes_menu;
             case Section::mux_videos:
                 return s.mux_videos;
+            case Section::mouse_confine:
+                return s.mouse_confine;
             case Section::better_menus:
                 return e.better_menus;
             case Section::better_pictures:

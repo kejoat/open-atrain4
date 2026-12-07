@@ -319,6 +319,7 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
         [&s] { return s.news_videos; },
         [&s] { return s.extras.better_menus; },
         [&s] { return s.extras.better_pictures; },
+        [&s] { return s.mouse_confine; },
     };
     for (std::size_t k = 0; k < sections.size(); ++k) {
         CAPTURE(k);

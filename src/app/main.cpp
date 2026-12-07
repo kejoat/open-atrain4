@@ -37,6 +37,7 @@
 #include "oa4/app/game_art.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/hd_layers.hpp"
+#include "oa4/app/mouse_confine.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/content/edition.hpp"
 #include "oa4/content/importer.hpp"
@@ -650,6 +651,18 @@ private:
     std::vector<Frame> frames_;
 };
 
+// The platform side of the mouse confine seam (#178); Alt scancodes for the Ctrl+Alt release.
+class WindowGrabber final : public oa4::app::MouseGrabber {
+public:
+    explicit WindowGrabber(oa4::platform::Window& window) noexcept : window_(window) {}
+    bool set_grab(bool grab) override { return window_.set_mouse_grab(grab); }
+
+private:
+    oa4::platform::Window& window_;
+};
+constexpr oa4::platform::Scancode kScancodeLeftAlt = 226;
+constexpr oa4::platform::Scancode kScancodeRightAlt = 230;
+
 class Game {
 public:
     Game(const Options& o, LoadedData& data, const oa4::app::UserDirs& dirs, oa4::app::Settings settings,
@@ -699,6 +712,8 @@ public:
         std::uint64_t frame = 0;
         auto last = std::chrono::steady_clock::now();
         bool started = false;
+        WindowGrabber grabber(window);
+        oa4::app::MouseConfine confine(grabber);  // #178: the setting, read every frame
         while (running_ && !app_.quit_requested()) {
             const oa4::render::ScalingSettings scaling =
                 oa4::app::canvas_scaling(window.pixel_size(), app_.on_title_screen(),
@@ -728,6 +743,9 @@ public:
             if (!opts_.press_window.empty() && opts_.frames >= 2 && frame + 2 == opts_.frames) {
                 app_.open_game_window(opts_.press_window);
             }
+            confine.update({.wanted = app_.settings().mouse_confine && !opts_.headless,
+                            .focused = focused_,
+                            .ctrl_alt_held = (ctrl_left_ || ctrl_right_) && (alt_left_ || alt_right_)});
             app_.frame(elapsed, mouse_inside_);
             const auto after_frame = std::chrono::steady_clock::now();
             window.set_system_cursor_visible(oa4::app::system_cursor_visible({.focused = focused_,
@@ -1001,6 +1019,7 @@ private:
                 app_.set_shift_held(false);
                 ctrl_left_ = ctrl_right_ = false;
                 app_.set_ctrl_held(false);
+                alt_left_ = alt_right_ = false;
             } else if (we->kind == WindowEvent::Kind::focus_gained) {
                 focused_ = true;
             }
@@ -1019,6 +1038,9 @@ private:
             // Only the held state is new (#120); the key goes on to the game as before (Ctrl-S and the like).
             (key.scancode == oa4::viewer::kScancodeLeftCtrl ? ctrl_left_ : ctrl_right_) = key.down;
             app_.set_ctrl_held(ctrl_left_ || ctrl_right_);
+        }
+        if (key.scancode == kScancodeLeftAlt || key.scancode == kScancodeRightAlt) {
+            (key.scancode == kScancodeLeftAlt ? alt_left_ : alt_right_) = key.down;
         }
         if (key.scancode == oa4::viewer::kScancodeLeftShift) {
             shift_left_ = key.down;
@@ -1116,6 +1138,8 @@ private:
     bool shift_right_ = false;
     bool ctrl_left_ = false;
     bool ctrl_right_ = false;
+    bool alt_left_ = false;
+    bool alt_right_ = false;
 };
 
 // The map editor (M9.3) on the player's data, or on the built-in preview graphics without --data.

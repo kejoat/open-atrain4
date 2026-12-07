@@ -241,7 +241,7 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `rule_clamped` | VALUE KEPT WITHIN %1 TO %2 | caption |
 | `all_on` | ALL ON | caption |
 | `rule_new_game_only` | NEW GAME | caption |
-| `rules_legend_usage` | POINT AT A RULE TO SEE ITS DESCRIPTION HERE; CLICK ITS TITLE TO PIN IT. | caption |
+| `rules_legend_usage` | POINT AT A RULE TO SEE ITS DESCRIPTION HERE. A CLICK ON A HEADING KEEPS IT (BLUE), A SECOND CLICK RELEASES IT. | caption |
 | `rules_badge_note` | ACTS ONLY WHEN A NEW GAME STARTS | caption |
 | `rule_locked` | LOCKED IN THE RUNNING GAME: | caption |
 | `rule_lock_new_game` | IT ACTS ONLY WHEN A NEW GAME STARTS. | caption |
@@ -260,6 +260,7 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `rule_lock_money` | THE MONEY IS ABOVE THE CAP WITHOUT THIS RULE: SWITCHING IT OFF WOULD CUT IT. | caption |
 | `rule_lock_classic` | CLASSIC: AS IN THE ORIGINAL, THE RULES HOLD FOR THE WHOLE GAME. | caption |
 | `texts_missing` | ENGLISH GAME DATA IS MISSING, SO NOT ALL TEXTS ARE IN ENGLISH. IMPORT THE ENGLISH EDITION. | caption |
+| `mouse_confine` | MOUSE IN WINDOW | caption |
 
 </details>
 

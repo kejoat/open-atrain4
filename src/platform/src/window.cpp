@@ -480,6 +480,15 @@ bool Window::set_relative_mouse(bool enabled) {
     return true;
 }
 
+bool Window::set_mouse_grab(bool enabled) {
+    if (!SDL_SetWindowMouseGrab(impl_->window, enabled)) {
+        detail::warn_sdl_error("SDL_SetWindowMouseGrab", enabled ? "on" : "off");
+        return false;
+    }
+    OA4_LOG_DEBUG("platform", "mouse grab {}", enabled ? "on" : "off");
+    return true;
+}
+
 bool Window::relative_mouse() const {
     return SDL_GetWindowRelativeMouseMode(impl_->window);
 }
