@@ -9,6 +9,9 @@
 </p>
 <p align="center"><sub>Donations are voluntary and support development. The game stays free.</sub></p>
 
+<h3 align="center">Wiki (English): <a href="https://kejoat.github.io/open-atrain4/">kejoat.github.io/open-atrain4</a><br>
+Wiki (Deutsch): <a href="https://kejoat.github.io/open-atrain4/de/">kejoat.github.io/open-atrain4/de</a></h3>
+
 ## What is OpenA4?
 
 OpenA4 is a free, open-source remake of the 1995 railway-tycoon game **A-Train IV** (*A IV Network$*, US title
