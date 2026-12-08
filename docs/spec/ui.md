@@ -1487,7 +1487,8 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
   set by placing and cleared by removing, transport.md 6.2: the vehicle is on the map), cells right of the clip x are skipped. Event ids 0x164… follow vehicle n
   (`1177:2f66`, 4.4). **All columns × rows cells are drawn**: a bus grid (odd kind) has no slot for 21…30, those
   cells show a `-` (ASC08L, colour 0x0D, at x + 6) instead of the number *(code; capture panels/18, tools/07, 08)*. Remake: with the Modern rule `tweak.more_buses` (#377, transport.md 3.8.5j) cells 21…30 are buses 21…30 (slots
-  52…61) with their numbers; the right panel gives them a hit grid of their own (kind 2800 + the panel's offset).
+  52…61) with their numbers; the right panel gives them a hit grid of their own (kind 2800 + the panel's offset). A bus 21…30 picked in the Spielinfo
+  timetable is saved in the sidecar (`extra_buses.diagram_vehicle`, saves.md 14d; #383), the AV word keeps the last original vehicle.
   The title is the padded 10-character string of `DS:0x0BB8` (`"   ZÜGE   "`, `"  BUSSE   "`) drawn from
   x + 10 · columns − 42 *(code; captures tools/02, 03, 05, 08)*.
 - **Picking a vehicle moves the view** (`1177:2f66(w, slot)`, after the info is redrawn) *(code)*: only for a

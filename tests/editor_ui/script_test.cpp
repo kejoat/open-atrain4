@@ -167,3 +167,21 @@ TEST_CASE("editor script: a failing step reports its line and why", "[editor_ui]
     CHECK_THAT(run(shell, host, "{\"do\":\"undo\"}\n"), ContainsSubstring("nothing to undo"));
     CHECK(run(shell, host, "{\"do\":\"undo\",\"allow_refusal\":true}\n").empty());
 }
+
+TEST_CASE("editor script: a bus 21..30 is bought in slot 52, and undo / redo keep it (#382)", "[editor_ui][script]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.lang = editor_ui::Lang::en, .autosave = false});
+    shell.new_blank(1);
+    FakeHost host;
+    const editor::Command buy = editor::SimCommand{sim::cmd::VehicleBuy{.slot = 52, .model = 43, .cars = 1}};
+    const std::string line = editor::to_json(buy).dump(false) + "\n";
+    CHECK(run(shell, host, line).empty());
+    const auto& net = shell.document()->network();
+    CHECK(net.vehicles[52].model == 43);
+    CHECK(net.extra_buses_used());
+    CHECK(run(shell, host, "{\"do\":\"undo\"}\n").empty());
+    CHECK(net.vehicles[52].model == 0);
+    CHECK_FALSE(net.extra_buses_used());
+    CHECK(run(shell, host, "{\"do\":\"redo\"}\n").empty());
+    CHECK(net.vehicles[52].model == 43);
+}

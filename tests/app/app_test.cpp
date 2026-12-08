@@ -795,6 +795,35 @@ TEST_CASE("session: reservations are saved in the sidecar and mark the save rema
     CHECK(again->city()->state.reservations.empty());
 }
 
+// Issue #383: a bus 21..30 picked in the Spielinfo timetable (slot 52..61) is kept in the save's sidecar; the AV word
+// keeps the last original vehicle, so a game without the pick still reads it.
+TEST_CASE("session: a timetable vehicle bus 21..30 survives save and load", "[app][session][more_buses]") {
+    const fs::path root = temp_dir("session-diagram-extra-bus");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = synthetic_model_tables();
+    sim::RuleOptions rules;
+    rules.tweak.more_buses = true;
+    auto s = app::GameSession::new_game(map, 1, &tables, rules);
+    REQUIRE(s->network() != nullptr);
+    s->set_diagram_vehicle(31);
+    CHECK(s->diagram_vehicle() == 31);
+    s->set_diagram_vehicle(57);
+    CHECK(s->diagram_vehicle() == 57);
+    REQUIRE(s->save(root / "SAV01").ok());
+    auto loaded = app::GameSession::load(root / "SAV01", &tables);
+    REQUIRE(loaded->network() != nullptr);
+    CHECK(loaded->diagram_vehicle() == 57);
+    // An original vehicle replaces the pick, also in the next save.
+    loaded->set_diagram_vehicle(33);
+    CHECK(loaded->diagram_vehicle() == 33);
+    REQUIRE(loaded->save(root / "SAV02").ok());
+    CHECK(app::GameSession::load(root / "SAV02", &tables)->diagram_vehicle() == 33);
+    // The AV word of the first save still names the last original vehicle (the original reads a valid slot).
+    CHECK(s->diagram_vehicle() == 57);
+    s->set_diagram_vehicle(-1);  // refused (logged), the pick stays
+    CHECK(s->diagram_vehicle() == 57);
+}
+
 // Issue #199: S-Bahn track on a station track other than platform 5 marks the save remake-only; the mark survives a
 // load.
 TEST_CASE("session: S-Bahn on any platform marks the save remake-only", "[app][session][monorail]") {

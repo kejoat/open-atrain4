@@ -583,19 +583,26 @@ fields differs from a fresh record:
 ```json
 "extra_buses": {"vehicles": [[52, [0, 45, 33, 20, 3, ...64 bytes of the AT record]], ...],
                 "stops": [[3, 52, 1, 0, 9], ...],
-                "junctions": [[0, 61, 8], ...]}
+                "junctions": [[0, 61, 8], ...],
+                "diagram_vehicle": 57}
 ```
 
 - `vehicles`: `[slot 52..61, [64 bytes]]`, the record in AT layout; only bus models (43..52) are taken.
 - `stops`: `[SB record, slot, TURN 0/1, PM 0/1, nibble 0..15]` for the fields that differ from a fresh stop (TURN 0, PM
   0, nibble 14 = one hour, like the `0xEE` bytes of `1f6e:1802`).
 - `junctions`: `[PB record, slot, field byte]` for the non-zero field bytes (the 2-bit fields of 3.5).
+- `diagram_vehicle` (optional): the bus 21..30 (slot 52..61) picked in the Spielinfo timetable (#383); the original's
+  AV word `0x131E` cannot name it and keeps the last original vehicle. Absent = none; a value outside 52..61 is skipped
+  with a warning.
 - **Stale parts**: a stop entry is taken only for an SB record in use, a junction entry only for a PB record in use
   (the original may have removed stops or junctions since; it moves the later records down, which the remake cannot
   follow, so a save the original changed may show buses 21..30 with shifted timetables). Malformed entries are skipped
   with a warning.
 - The original sees 20 buses and a consistent AT / SB / PB (vehicles are AT records, not map pieces). Such a game is
-  remake-only (`"remake_extras": ["more_buses"]`); the replay state hash includes the object. Tests:
+  remake-only (`"remake_extras": ["more_buses"]`); the replay state hash includes the object. **Do not edit such a
+  save with the original**: when it builds or deletes stops or junctions it moves the later SB / PB records down and
+  cannot move the timetables and junction choices of buses 21..30 along, so after that they can point to the wrong
+  stops (they are matched by record number only). Tests:
   `tests/save/extra_buses_test.cpp`.
 
 ## 15. Remake piece layer of freely placed buildings (issue #195, `tweak.free_building_placement`)

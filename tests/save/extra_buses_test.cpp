@@ -89,6 +89,33 @@ TEST_CASE("extra buses: a network without them writes no object and loads with e
     CHECK(reused.extra_buses.fresh());
 }
 
+TEST_CASE("extra buses: the timetable vehicle 21..30 is kept in the sidecar (#383)", "[save][limits]") {
+    tr::Network net;
+    net.vehicles[30].model = 45;
+    net.extra_buses.diagram_vehicle = 57;  // bus 26 picked in Spielinfo, no extra bus bought: the object still exists
+    SaveSet set(SetKind::save);
+    set.write_network(net);
+    const Json* extra = set.sidecar_opt()->unknown.find(kExtraBusesKey);
+    REQUIRE(extra != nullptr);
+    CHECK(extra->find("diagram_vehicle")->as_int(0) == 57);
+    tr::Network loaded;
+    REQUIRE(set.read_network(loaded));
+    CHECK(loaded.extra_buses.diagram_vehicle == 57);
+    // No pick: no key and no object.
+    net.extra_buses.diagram_vehicle = 0;
+    SaveSet plain(SetKind::save);
+    plain.write_network(net);
+    CHECK((!plain.has_sidecar() || plain.sidecar_opt()->unknown.find(kExtraBusesKey) == nullptr));
+    // A value outside 52..61 is skipped with a problem.
+    Json bad = Json::object();
+    bad.set("diagram_vehicle", Json::number(40));
+    std::vector<std::string> problems;
+    tr::Network other;
+    (void)apply_extra_buses(bad, other, &problems);
+    CHECK(other.extra_buses.diagram_vehicle == 0);
+    CHECK(problems.size() == 1);
+}
+
 TEST_CASE("extra buses: malformed and stale entries are skipped with a problem", "[save][limits]") {
     tr::Network net;
     net.bus_stops.set_byte(0, tr::kStopX, 10);  // stop 0 in use, stop 1 not

@@ -1610,8 +1610,10 @@ the design questions.
   buttons); with it the bus windows (purchase, placement, schedule, the right panel's number grid, the Spielinfo
   timetable) show numbers 21…30 where the original draws a dash. A bus is named "BUS 21"…"BUS 30". The right panel's
   cells 21…30 use their own event kind (2800 + panel offset) so that they do not collide with window 1's train grid;
-  a bus 21…30 chosen in the Spielinfo timetable is kept in the session only (AV `0x131E` keeps the last original
-  vehicle). The map view draws them from `MapFiles::at_extra`.
+  a bus 21…30 chosen in the Spielinfo timetable is kept in the transport model (`ExtraBuses::diagram_vehicle`) and in
+  the sidecar (`"extra_buses"."diagram_vehicle"`, #383); AV `0x131E` keeps the last original vehicle. The map editor
+  edits slots 52…61 like 30…49 (buy, name, place, reverse, remove, schedule, junction choices; #382): its document
+  always has the switch on, and a map that uses them needs it in the game. The map view draws them from `MapFiles::at_extra`.
 - **Save** (saves.md 14d): the sidecar's `"extra_buses"` holds the records and the fields that differ from a fresh
   record; the original sees 20 buses.
 

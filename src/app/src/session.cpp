@@ -1194,8 +1194,8 @@ int GameSession::satellite_stage() const {
 }
 
 int GameSession::diagram_vehicle() const {
-    if (extra_diagram_vehicle_ >= 0) {
-        return extra_diagram_vehicle_;
+    if (net_ && net_->extra_buses.diagram_vehicle != 0) {
+        return net_->extra_buses.diagram_vehicle;
     }
     const int slot = av_.word(kAvDiagramVehicle);
     if (slot >= kDiagramVehicles) {
@@ -1206,16 +1206,18 @@ int GameSession::diagram_vehicle() const {
 }
 
 void GameSession::set_diagram_vehicle(int slot) {
-    // Buses 21..30 (#377): the original's word would name a record past its table; the session keeps them, the save
-    // keeps the last original vehicle.
-    if (slot >= 0 && sim::transport::is_extra_bus_slot(static_cast<unsigned>(slot))) {
-        extra_diagram_vehicle_ = slot;
+    // Buses 21..30 (#377): the original's word would name a record past its table; the transport model keeps them
+    // (sidecar "extra_buses", #383) and the AV word keeps the last original vehicle.
+    if (slot >= 0 && sim::transport::is_extra_bus_slot(static_cast<unsigned>(slot)) && net_) {
+        net_->extra_buses.diagram_vehicle = static_cast<std::uint8_t>(slot);
         return;
     }
-    extra_diagram_vehicle_ = -1;
     if (slot < 0 || slot >= kDiagramVehicles) {
         OA4_LOG_ERROR("app", "set_diagram_vehicle: slot {} outside 0..49, not stored", slot);
         return;
+    }
+    if (net_) {
+        net_->extra_buses.diagram_vehicle = 0;
     }
     av_.set_word(kAvDiagramVehicle, static_cast<std::uint16_t>(slot));
 }

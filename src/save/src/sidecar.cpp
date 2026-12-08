@@ -815,13 +815,16 @@ Json extra_buses_to_json(const sim::transport::Network& net) {
             }
         }
     }
-    if (vehicles.items().empty() && stops.items().empty() && junctions.items().empty()) {
+    if (vehicles.items().empty() && stops.items().empty() && junctions.items().empty() && x.diagram_vehicle == 0) {
         return {};
     }
     Json out = Json::object();
     out.set("vehicles", std::move(vehicles));
     out.set("stops", std::move(stops));
     out.set("junctions", std::move(junctions));
+    if (x.diagram_vehicle != 0) {
+        out.set("diagram_vehicle", num(x.diagram_vehicle));
+    }
     return out;
 }
 
@@ -918,6 +921,14 @@ std::size_t apply_extra_buses(const Json& json, sim::transport::Network& net, st
             net.extra_buses.pb[static_cast<std::size_t>((*v)[0])][static_cast<std::size_t>((*v)[1] - kFirst)] =
                 static_cast<std::uint8_t>((*v)[2]);
             ++taken;
+        }
+    }
+    if (const Json* dv = json.find("diagram_vehicle"); dv != nullptr) {
+        if (const auto slot = int_in(*dv, kFirst, kLast)) {
+            net.extra_buses.diagram_vehicle = static_cast<std::uint8_t>(*slot);
+            ++taken;
+        } else {
+            problem(std::format("diagram_vehicle {} is not a slot 52..61; ignored", excerpt(*dv)));
         }
     }
     OA4_LOG_DEBUG("save", "OPENA4.JSON extra_buses: {} entries taken", taken);

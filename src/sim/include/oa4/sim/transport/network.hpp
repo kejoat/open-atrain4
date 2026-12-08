@@ -221,6 +221,9 @@ struct ExtraBuses {
     std::array<StopRow, kBusStopCount> pm{};
     std::array<StopRow, kBusStopCount> nibble = fresh_nibbles();
     std::array<StopRow, kPbRecords> pb{};
+    // The bus 21..30 (slot 52..61) picked in the Spielinfo timetable, 0 = none (#383; the original's AV word cannot
+    // name it, so it is kept here and in the sidecar).
+    std::uint8_t diagram_vehicle = 0;
 
     // Every field as in fresh records (nothing to save).
     [[nodiscard]] bool fresh() const noexcept;

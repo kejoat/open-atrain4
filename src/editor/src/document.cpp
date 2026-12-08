@@ -14,6 +14,7 @@
 #include "oa4/editor/transport_tools.hpp"
 #include "oa4/formats/font.hpp"
 #include "oa4/save/catalogue_ext.hpp"
+#include "oa4/save/sidecar.hpp"
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/world/game_tables.hpp"
@@ -172,6 +173,9 @@ Tables tables_from_game(const world::GameTables& game) {
 Document::Document(const Tables& tables, save::SaveSet set)
     : net_(std::make_unique<tr::Network>()), set_(std::move(set)) {
     net_->tables = tables.transport;
+    // The editor places up to 30 buses (#382); a map that uses buses 21..30 needs tweak.more_buses in the game (#377).
+    net_->rules.tweak.more_buses = true;
+    rules_.tweak.more_buses = true;
     city_ = std::make_unique<sim::city::City>(*net_);
     city_->tables = tables.city;
     city_->init_from_tables();
@@ -364,6 +368,19 @@ void Document::rebuild_derived() {
     sim::city::rebuild_on_load(*city_, scratch);
 }
 
+// The sidecar's "extra_buses" object from its image slot (#382): set when the slot has it, removed otherwise.
+static void store_extra_buses(save::SaveSet& set, const FileImage& image) {
+    const auto& bytes = image[kExtraBusesImageSlot];
+    if (bytes.empty()) {
+        if (set.has_sidecar()) {
+            (void)set.sidecar().unknown.erase(save::kExtraBusesKey);
+        }
+        return;
+    }
+    set.sidecar().unknown.set(std::string{save::kExtraBusesKey},
+                              save::Json::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()}));
+}
+
 void Document::refresh_image() {
     sync_city_to_av();
     const tr::MapLayers& m = net_->map;
@@ -386,6 +403,12 @@ void Document::refresh_image() {
     image_[at(SaveFile::av)] = save::encode_av(av_, save::AvWriteMode::preserve);
     image_[kCatalogueImageSlot] = m.extension_bytes();
     image_[kPieceImageSlot] = m.piece_bytes();
+    // Buses 21..30 (#382): AT.DAT holds 52 records, the rest travels as the sidecar object (also through undo).
+    image_[kExtraBusesImageSlot].clear();
+    if (const save::Json extra = save::extra_buses_to_json(*net_); extra.is_object()) {
+        const std::string text = extra.dump(false);
+        image_[kExtraBusesImageSlot].assign(text.begin(), text.end());
+    }
     hash_ = hash_of(image_);
 }
 
@@ -400,6 +423,15 @@ void Document::restore(const FileImage& image) {
         // Sizes never change during editing; this is a programming error.
         OA4_LOG_FATAL("editor", "restore: buffer sizes changed; the document is inconsistent");
         throw EditorError("undo data does not fit the document (see the log)");
+    }
+    if (const auto& extra = image[kExtraBusesImageSlot]; !extra.empty()) {
+        try {
+            (void)save::apply_extra_buses(save::Json::parse({reinterpret_cast<const char*>(extra.data()), extra.size()}),
+                                          *net_);
+        } catch (const std::exception& e) {
+            OA4_LOG_FATAL("editor", "restore: the extra buses cannot be read: {}", e.what());
+            throw EditorError("undo data does not fit the document (see the log)");
+        }
     }
     av_ = save::decode_av(f(SaveFile::av));
     if (net_->map.extended() && !net_->map.unlimited_catalogue) {
@@ -785,6 +817,7 @@ void Document::sync_set() {
     }
     // The remake-only catalogue extension (or its removal) in the sidecar; the layer files as above.
     save::store_map_layers(net_->map, set_);
+    store_extra_buses(set_, image_);
     save::Sidecar& sc = set_.sidecar();
     sc.release = std::string{version_string()};
     save::Json map = map_info_;
@@ -826,6 +859,7 @@ save::SaveSet Document::to_save_set() const {
         copy.file(static_cast<SaveFile>(f)) = image_[f];
     }
     save::store_map_layers(net_->map, copy);
+    store_extra_buses(copy, image_);
     return copy;
 }
 
@@ -867,6 +901,12 @@ std::string Document::files_hash(const save::SaveSet& set) {
         }
         image[kCatalogueImageSlot] = m.extension_bytes();
         image[kPieceImageSlot] = m.piece_bytes();
+    }
+    if (set.has_sidecar()) {
+        if (const save::Json* extra = set.sidecar_opt()->unknown.find(save::kExtraBusesKey); extra != nullptr) {
+            const std::string text = extra->dump(false);
+            image[kExtraBusesImageSlot].assign(text.begin(), text.end());
+        }
     }
     return hash_of(image);
 }

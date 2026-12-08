@@ -16,7 +16,7 @@ namespace oa4::editor {
 // window's name button). Characters the font cannot show are refused.
 struct SetVehicleName {
     static constexpr std::string_view kName = "set_vehicle_name";
-    std::int32_t slot = 0;  // 0..29 trains, 30..49 buses
+    std::int32_t slot = 0;  // 0..29 trains, 30..49 and 52..61 buses (#382)
     std::string name{};
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
@@ -27,7 +27,7 @@ struct SetVehicleName {
 
 // One junction choice of a vehicle (transport.md 3.5; saves.md 7) at the junction record with key (x, y, level):
 // trains (slots 0..29) use the AP record, bit slot % 8 of byte 3 + slot / 8 (value 0 = the default direction r, 1 =
-// the branch); buses (slots 30..49) the PB record, byte 3 + slot - 30, 2-bit field `field` = (r & 7) / 2 of the
+// the branch); buses (slots 30..49; 52..61 the ExtraBuses byte, #382) the PB record, byte 3 + slot - 30, 2-bit field `field` = (r & 7) / 2 of the
 // junction's outgoing default direction r (value 0 = r, 1 = r + 2, 2 = r - 2, 3 = r). The game writes these only
 // through the schedule router (schedule_stop); the editor sets them directly. The record must exist (the track tools
 // and repair_junctions create them).

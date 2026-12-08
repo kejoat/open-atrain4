@@ -248,7 +248,7 @@ public:
     [[nodiscard]] std::uint16_t end_code_word() const;
     // The vehicle of the Spielinfo timetable (AV 0x131E, DS:0xA28E; ui.md 17.3): 0..29 trains, 30..49 buses; a value
     // outside that range reads as 0. Kept in the game so that the next open and the next save show the same vehicle.
-    // Buses 21..30 (slots 52..61, #377) are kept in the session only (the save keeps the vehicle chosen before).
+    // Buses 21..30 (slots 52..61, #377) are kept in the transport model and the sidecar (#383; saves.md 14d).
     [[nodiscard]] int diagram_vehicle() const;
     void set_diagram_vehicle(int slot);
 
@@ -284,7 +284,6 @@ private:
     sim::Events pending_;
     MessageLog message_log_;
     Insights insights_;
-    int extra_diagram_vehicle_ = -1;  // a bus 21..30 (slot 52..61, #377) chosen in the Spielinfo timetable
     std::uint64_t ticks_ = 0;
     ReplayOrigin origin_;
     std::vector<ReplayCheckpoint> checkpoints_;
