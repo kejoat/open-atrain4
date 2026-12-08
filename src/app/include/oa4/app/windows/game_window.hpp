@@ -197,6 +197,14 @@ public:
     // A click on a left menu entry while a tool window was open (that window is closed already): handled like a click
     // on the map screen (toggle a sub-menu, open the tool).
     virtual void menu_click(std::uint16_t /*code*/) {}
+    // Appends the hit tables of the right panels (window 0, and window 1 in the dual view) as the map screen polls
+    // them.
+    virtual void panel_tables(std::vector<const ui::HitTable*>& /*out*/) {}
+    // Whether `code` (a right-panel box or a pad key) is one the original's panel handler 3df6:13c4 also runs while a
+    // map tool is open (ui.md 16.1): the pad, the movement index, the satellite map and bar, a vehicle number.
+    [[nodiscard]] virtual bool tool_panel_accepts(std::uint16_t /*code*/) { return false; }
+    // Runs such an event (the view may have changed: the camera, the satellite rows).
+    virtual void tool_panel_event(std::uint16_t /*code*/) {}
     // Modern: a Ctrl key is held, so the build tools work in remove mode until it is released (#120). Classic and test
     // fakes: false.
     [[nodiscard]] virtual bool remove_key_held() { return false; }
@@ -362,6 +370,14 @@ public:
     // Better menus (#114): the left menu's cells are polled together with this window's own boxes, and a click on one
     // closes the window and acts on the menu. Only a window that stands clear of the menu (beside it) may say so.
     [[nodiscard]] virtual bool passes_menu_clicks() const noexcept { return false; }
+    // A map tool keeps the right panel alive (ui.md 16.1 step 5): its poll adds the panels' boxes and the vehicle
+    // numbers, and an accepted event (WindowContext::tool_panel_accepts) is run through panel_event().
+    [[nodiscard]] virtual bool passes_panel_events() const noexcept { return false; }
+    // This non-modal window lies on the right panel (the vehicle numbers); a tool polls its boxes too.
+    [[nodiscard]] virtual bool on_right_panel() const noexcept { return false; }
+    // A right-panel event that the tool lets through: the default runs it (ctx.tool_panel_event); a tool redraws its
+    // marks around it.
+    virtual void panel_event(WindowContext& ctx, std::uint16_t code);
     // The window leaves the map view less room while it is open (ui.md 12-14).
     [[nodiscard]] virtual bool shrinks_map_view() const noexcept { return false; }
     // Rows the window takes off the bottom of the map view (6a1a:4B24 = 448 - rows; the Umsatz bar: 32 / 96 / 144 by

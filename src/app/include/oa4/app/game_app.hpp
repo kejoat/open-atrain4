@@ -507,6 +507,10 @@ private:
     }
     // Panel events 0x93..0x9E, the pad, the movement index (3df6:13c4, 1177:0844); false for other codes.
     bool panel_event(std::uint16_t code);
+    // #245: the right-panel events a map tool lets through (ui.md 16.1 step 5): the pad, the movement index, the
+    // satellite map and bar and a vehicle number. The other panel buttons and the stage / split arrows do not run.
+    [[nodiscard]] bool tool_panel_accepts(std::uint16_t code) const;
+    void tool_panel_event(std::uint16_t code);
     // The right panel's BMP button (event 0x42, 4ccc:0324): window 29 asks for the name, the whole screen is written.
     void export_screen_bmp();
     // BESSERE BILDER (#125): the BMP button writes the whole map in the chosen format on a worker thread; the label of

@@ -37,6 +37,11 @@ public:
     void collect_tables(std::vector<const ui::HitTable*>& out) const;
     // The tables of the open left sub-menus (non-modal windows opened by the left panel, #114).
     void collect_menu_tables(std::vector<const ui::HitTable*>& out) const;
+    // The tables of the non-modal windows on the right panel (the vehicle numbers), polled by a map tool (#245).
+    void collect_panel_tables(std::vector<const ui::HitTable*>& out) const;
+    // True when such a window's table reports `code`; offer_panel hands it the event.
+    [[nodiscard]] bool panel_reports(std::uint16_t code) const;
+    bool offer_panel(WindowContext& ctx, std::uint16_t code);
     // ... and a code of that poll: true when a non-modal window's table reports it (then it got the event).
     bool offer(WindowContext& ctx, std::uint16_t code);
     // Refresh of every open window.
@@ -80,6 +85,8 @@ private:
         // Opened while the left button was down: the click that opened it is not this window's (no events, no
         // on_poll) until the button is released or pressed again.
         bool wait_release = false;
+        // A right-panel event of a map tool ran for the press that is still down (#245).
+        bool panel_down = false;
     };
     void close_at(WindowContext& ctx, std::size_t index);
     [[nodiscard]] std::size_t index_of(const GameWindow* window) const noexcept;

@@ -53,6 +53,10 @@ void GameWindow::on_map_redrawn(WindowContext& /*ctx*/) {}
 
 void GameWindow::on_map_part_redrawn(WindowContext& /*ctx*/, render::Rect /*part*/) {}
 
+void GameWindow::panel_event(WindowContext& ctx, std::uint16_t code) {
+    ctx.tool_panel_event(code);
+}
+
 Step GameWindow::retrigger(WindowContext& /*ctx*/) {
     return Step::keep;
 }

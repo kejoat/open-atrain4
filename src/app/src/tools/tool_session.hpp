@@ -103,6 +103,9 @@ public:
     // ghost of the old view go and the next poll draws the cursor cell in the new one.
     [[nodiscard]] bool follows_pick_view() const noexcept override { return true; }
     void on_pick_view_changed(WindowContext& ctx) override;
+    // #245: the right panel keeps working during a map tool (ui.md 16.1 step 5).
+    [[nodiscard]] bool passes_panel_events() const noexcept override { return true; }
+    void panel_event(WindowContext& ctx, std::uint16_t code) final;
 
     [[nodiscard]] int tool() const noexcept { return tool_; }
     // The tool's mode byte, or - in a tool that allows it - a held Ctrl (Modern, #120).

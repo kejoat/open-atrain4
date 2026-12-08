@@ -324,6 +324,18 @@ void MapToolWindow::on_pick_view_changed(WindowContext& ctx) {
     refresh_ = true;
 }
 
+void MapToolWindow::panel_event(WindowContext& ctx, std::uint16_t code) {
+    // The view moves under the tool: take the marks off, run the event, draw the map right of the window again and
+    // let the next poll draw the cursor cell on the new picture. The tool and its window stay as they are.
+    hide_outline(ctx);
+    ctx.tool_panel_event(code);
+    for (const render::Rect& area : pick_rects(ctx)) {
+        ctx.paint_map(area);
+    }
+    cursor_.reset();
+    refresh_ = true;
+}
+
 void MapToolWindow::on_poll(WindowContext& ctx) {
     const ui::InputRouter& in = ctx.desktop().input();
     const std::optional<ScreenCell> cell = cell_at(ctx, in.position());

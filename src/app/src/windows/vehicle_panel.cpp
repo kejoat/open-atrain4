@@ -211,6 +211,7 @@ public:
     void on_panel_redraw(WindowContext& ctx, int window) override { draw(ctx, window); }
 
     [[nodiscard]] bool modal() const noexcept override { return false; }
+    [[nodiscard]] bool on_right_panel() const noexcept override { return true; }
 
 private:
     // 1177:2f66(w, n) after a number click: a vehicle on the map is brought into the middle of map window w's view.

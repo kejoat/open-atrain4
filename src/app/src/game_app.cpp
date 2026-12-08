@@ -252,6 +252,16 @@ public:
             app_.dispatch(code);
         }
     }
+    void panel_tables(std::vector<const ui::HitTable*>& out) override {
+        // map_tables(): top bar, bottom bar, left panel, then the right panels (window 1's only in the dual view).
+        constexpr std::size_t kFirstPanel = 3;
+        const std::size_t count = app_.dual_ ? 2 : 1;
+        for (std::size_t i = kFirstPanel; i < kFirstPanel + count && i < app_.map_hits_.size(); ++i) {
+            out.push_back(&app_.map_hits_[i]);
+        }
+    }
+    [[nodiscard]] bool tool_panel_accepts(std::uint16_t code) override { return app_.tool_panel_accepts(code); }
+    void tool_panel_event(std::uint16_t code) override { app_.tool_panel_event(code); }
     [[nodiscard]] bool hover_removal() override { return !app_.settings_.extras.classic_canvas; }
     [[nodiscard]] bool remove_key_held() override { return !app_.settings_.extras.classic_canvas && app_.ctrl_held_; }
     std::optional<render::MapViewport> map_viewport() override {

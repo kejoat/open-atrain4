@@ -207,6 +207,26 @@ public:
     void menu_tables(std::vector<const ui::HitTable*>& out) override { out.push_back(&menu_table); }
     void menu_click(std::uint16_t code) override { menu_clicks.push_back(code); }
     static constexpr std::int32_t kMenuEdge = 124;
+    // The right panel (#245): a few boxes right of the view (pad down, movement index +, satellite map, ZOOM,
+    // hourglass, stage arrow). Which of them a tool lets through is the app's rule (GameApp::tool_panel_accepts, tested
+    // in app_test.cpp); the fake accepts the pad, the index and the satellite like it.
+    void panel_tables(std::vector<const ui::HitTable*>& out) override { out.push_back(&panel_table); }
+    [[nodiscard]] bool tool_panel_accepts(std::uint16_t code) override {
+        return manager.panel_reports(code) || (code >= 0x31 && code <= 0x39) || code == 0xE6 || code == 0x9D;
+    }
+    void tool_panel_event(std::uint16_t code) override {
+        if (!manager.offer_panel(*this, code)) {
+            panel_events.push_back(code);
+        }
+    }
+    ui::HitTable panel_table{ui::make_box(ui::kHitAbsolute, 0x32, 600, 200, 610, 210),
+                             ui::make_box(ui::kHitAbsolute, 0xE6, 600, 280, 620, 294),
+                             ui::make_box(ui::kHitAbsolute, 0x9D, 500, 60, 560, 140),
+                             ui::make_box(ui::kHitAbsolute, 0x96, 600, 358, 620, 374),
+                             ui::make_box(ui::kHitAbsolute, 0x9C, 600, 403, 620, 419),
+                             ui::make_box(ui::kHitAbsolute, 0x95, 490, 131, 500, 153),
+                             ui::HitEntry{}};
+    std::vector<std::uint16_t> panel_events;
     [[nodiscard]] render::Rect map_view_rect() const override { return view; }
     render::Rect view{32, 16, 448, 432};
     bool better = false;
@@ -1807,4 +1827,82 @@ TEST_CASE("level keys: Q / E change the view level of the building, land and dem
         CHECK(ctx.deepest == 15);
         CHECK(ctx.level_redraws == 0);
     }
+}
+
+namespace {
+
+// A non-modal window on the right panel with one box (a vehicle number of the panel's grid), as the vehicle panel is.
+class NumberBox final : public app::GameWindow {
+public:
+    explicit NumberBox(std::vector<std::uint16_t>& log) : log_(log) {}
+    app::Step open(app::WindowContext& /*ctx*/) override {
+        add_hit_table({ui::make_box(ui::kHitAbsolute, 0x300, 540, 300, 580, 320), ui::HitEntry{}});
+        return app::Step::keep;
+    }
+    app::Step on_event(app::WindowContext& /*ctx*/, std::uint16_t code) override {
+        log_.push_back(code);
+        return app::Step::keep;
+    }
+    [[nodiscard]] bool modal() const noexcept override { return false; }
+    [[nodiscard]] bool on_right_panel() const noexcept override { return true; }
+
+private:
+    std::vector<std::uint16_t>& log_;
+};
+
+std::vector<std::uint16_t> g_number_log;
+std::unique_ptr<app::GameWindow> make_number_box(const app::WindowEntry& /*e*/) {
+    return std::make_unique<NumberBox>(g_number_log);
+}
+const app::WindowEntry kNumberBox{.name = "test_numbers", .make = make_number_box};
+
+}  // namespace
+
+TEST_CASE("right panel during a tool (#245): pad, movement index, satellite and vehicle numbers run, the tool stays",
+          "[app][tools][panel][245]") {
+    ToolContext ctx;
+    g_number_log.clear();
+    REQUIRE(ctx.manager.open(ctx, kNumberBox));
+    open_hotel(ctx);
+    ctx.paints.clear();
+    for (const render::Point p : {render::Point{605, 205}, render::Point{610, 287}, render::Point{520, 100}}) {
+        const std::size_t before = ctx.panel_events.size();
+        ctx.click(p);
+        CHECK(ctx.panel_events.size() > before);
+        CHECK(ctx.manager.names() == std::vector<std::string_view>{"test_numbers", "tool_hotel"});
+    }
+    CHECK(ctx.panel_events.front() == 0x32);
+    CHECK(ctx.panel_events[1] == 0xE6);
+    CHECK(ctx.panel_events.back() == 0x9D);
+    // The map right of the tool window is drawn again after each event (the view moved under the tool).
+    REQUIRE_FALSE(ctx.paints.empty());
+    CHECK(ctx.paints.back().x == 128);
+    // A vehicle number reaches its window, not the tool.
+    ctx.click({560, 310});
+    CHECK(g_number_log == std::vector<std::uint16_t>{0x300});
+    CHECK(ctx.issued.empty());
+    // The tool keeps working: its mode button and a pad key (keyboard codes reach the handler too).
+    ctx.click(kBuild);
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
+    const std::size_t keys = ctx.panel_events.size();
+    ctx.desk->input().key(ui::KeyInput{.key = ui::Key::character, .ch = '2'});
+    ctx.run();
+    CHECK(ctx.panel_events.size() == keys + 1);
+    CHECK(ctx.manager.names().size() == 2);
+}
+
+TEST_CASE("right panel during a tool (#245): zoom, hourglass and the stage arrows do not run, the tool stays",
+          "[app][tools][panel][245]") {
+    ToolContext ctx;
+    open_hotel(ctx);
+    for (const render::Point p : {render::Point{610, 366}, render::Point{610, 411}, render::Point{495, 140}}) {
+        ctx.click(p);
+        CHECK(ctx.panel_events.empty());
+        CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_hotel"});
+    }
+    // The tool still reacts to the map and to Esc.
+    ctx.click(cell_point({40, 40}));
+    CHECK_FALSE(ctx.issued.empty());
+    ctx.click({300, 200}, ui::Button::right);
+    CHECK(ctx.manager.empty());
 }

@@ -8347,3 +8347,120 @@ TEST_CASE("session: fresh settings and a vanilla new game keep every remake extr
         CHECK(save_hash(*a.session(), fx.root / "app" / "SAV01") == save_hash(*reference, fx.root / "ref" / "SAV01"));
     }
 }
+
+namespace {
+
+// A press held over two frames, as a person's click is (a map tool polls the held button, ui.md 16.1).
+void tap(app::GameApp& a, render::Point p) {
+    a.input().mouse_move(p);
+    a.input().mouse_button(ui::Button::left, true);
+    a.frame(0);
+    a.frame(0);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+}
+
+// The centre of right-panel box `id` of window 0 at 640 x 480 (stage 3), from the panel's own hit table.
+render::Point panel_box(int id) {
+    const ui::MapScreenLayout l = ui::compute_map_screen_layout({640, 480}, 3);
+    const app::PanelGeometry g{.x_sat = l.satellite_x, .column = l.satellite_x + ui::satellite_panel_width(3) - 48};
+    for (const ui::HitEntry& e : app::panel_hit_table(0, g)) {
+        if (e.kind != ui::kHitEnd && e.id == id) {
+            return {(e.x1 + e.x2) / 2, (e.y1 + e.y2) / 2};
+        }
+    }
+    FAIL("no right-panel box " << id);
+    return {};
+}
+
+}  // namespace
+
+TEST_CASE("right panel with and without a tool (#245): each control, Classic and Modern", "[app][panel][tools][245]") {
+    for (const bool classic : {true, false}) {
+        for (const bool tool : {false, true}) {
+            CAPTURE(classic, tool);
+            Fixture fx;
+            world::GameTables tables = market_tables();
+            tables.satellite.panel_width = {48, 96, 160};
+            tables.satellite.thumb_step = {12, 4, 2};
+            tables.satellite.thumb_left = {1, 7, 31};
+            tables.satellite.thumb_right = {3, 7, 31};
+            app::AppResources res = fx.resources();
+            res.tables = &tables;
+            app::Settings settings;
+            settings.extras.classic_canvas = classic;
+            app::GameApp a(res, fx.config(), settings);
+            a.set_canvas({640, 480});
+            REQUIRE(a.new_game(0));
+            a.frame(0);
+            for (int i = 0; i < 30 && a.modal_open(); ++i) {
+                click(a, {300, 200});
+            }
+            REQUIRE_FALSE(a.modal_open());
+            if (tool) {
+                a.press(static_cast<std::uint16_t>(app::code::tool_first + 3));  // the station tool: a map tool
+                a.frame(0);
+                REQUIRE(a.modal_open());
+            }
+            const std::vector<std::string_view> windows = a.game_windows();
+            const auto still_open = [&] {
+                CHECK(a.modal_open() == tool);
+                CHECK(a.game_windows() == windows);
+            };
+
+            // Pad: the view scrolls (also keyboard digits, which reach the panel handler too).
+            const int row = a.camera().cell_y;
+            REQUIRE(row < 50);
+            tap(a, panel_box(0x32));
+            CHECK(a.camera().cell_y > row);
+            still_open();
+            const int row2 = a.camera().cell_y;
+            a.input().key({.key = ui::Key::character, .ch = '2'});
+            a.frame(0);
+            CHECK(a.camera().cell_y > row2);
+            still_open();
+
+            // Movement index x N.
+            tap(a, panel_box(app::panel::step_plus));
+            CHECK(a.map_window(0).step == 2);
+            tap(a, panel_box(app::panel::step_minus));
+            CHECK(a.map_window(0).step == 1);
+            still_open();
+
+            // Satellite bar and map: the rows scroll, the view jumps to the clicked place.
+            const render::SatelliteGeometry sat = a.satellite_view(0).geometry();
+            REQUIRE(a.satellite_view(0).drawn());
+            tap(a, {sat.x2 - 2, sat.bar_y1 + 2});
+            CHECK(a.map_window(0).sat_scroll > 0);
+            const render::Camera cam = a.camera();
+            tap(a, {sat.x1 + 4, sat.y1 + 10});
+            CHECK((a.camera().cell_x != cam.cell_x || a.camera().cell_y != cam.cell_y));
+            still_open();
+
+            // Zoom and the other map buttons, the dual view, the satellite stage and the hourglass: they run
+            // only without a tool (the original's command dispatch is not the panel handler, ui.md 16.1).
+            tap(a, panel_box(app::panel::dual_on));
+            CHECK(a.dual_view() == !tool);
+            tap(a, panel_box(app::panel::fast));
+            CHECK(a.fast_forward() == !tool);
+            if (!tool) {
+                click(a, {300, 200}, ui::Button::right);  // ends the fast-forward
+            }
+            tap(a, panel_box(app::panel::display));
+            if (a.modal_open() && !tool) {
+                click(a, {300, 200}, ui::Button::right);  // ANZEIGE (window 20)
+            }
+            if (tool) {
+                still_open();
+            }
+            const int stage = a.map_window(0).stage;
+            tap(a, panel_box(app::panel::larger - 1));  // SATELLIT toggle
+            CHECK((a.map_window(0).stage != stage) == !tool);
+            if (tool) {
+                still_open();
+                click(a, {300, 200}, ui::Button::right);  // Esc ends the tool
+                CHECK_FALSE(a.modal_open());
+            }
+        }
+    }
+}

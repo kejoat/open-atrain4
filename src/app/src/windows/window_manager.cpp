@@ -133,6 +133,9 @@ void WindowManager::update(WindowContext& ctx) {
         OA4_LOG_TRACE("app", "window '{}': the opening click is over", open_[top - 1].entry->name);
     }
     const bool wait_release = open_[top - 1].wait_release;
+    if (!in.left_down() && !in.left_pressed_pending()) {
+        open_[top - 1].panel_down = false;
+    }
     if (!wait_release) {
         paused(ctx, [&] { window->on_poll(ctx); });
     }
@@ -146,6 +149,14 @@ void WindowManager::update(WindowContext& ctx) {
         collect_menu_tables(menu);
         ctx.menu_tables(menu);
         tables.insert(tables.end(), menu.begin(), menu.end());
+    }
+    // #245: a map tool keeps the right panel (pad, satellite, vehicle numbers) alive, as the original's panel handler
+    // runs during a tool. The tool's own boxes come first and win where they overlap.
+    std::vector<const ui::HitTable*> panel;
+    if (window->passes_panel_events()) {
+        ctx.panel_tables(panel);
+        collect_panel_tables(panel);
+        tables.insert(tables.end(), panel.begin(), panel.end());
     }
     const render::Point offset = window->hit_offset();
     const ui::PollResult r = ctx.desktop().poll(
@@ -164,6 +175,18 @@ void WindowManager::update(WindowContext& ctx) {
             ctx.menu_click(r.code);
             return;
         }
+    }
+    if (window->passes_panel_events() && !wait_release && r.code != ui::event::escape &&
+        !std::ranges::any_of(window->hit_tables(), [&](const ui::HitTable& t) { return table_reports(t, r.code); }) &&
+        ctx.tool_panel_accepts(r.code)) {
+        OA4_LOG_DEBUG("app", "window '{}': right-panel event {:#x} runs, the tool stays open",
+                      open_[top - 1].entry->name, r.code);
+        // One action per press, like the map click: the held poll repeats the event while the button is down.
+        if (!open_[top - 1].panel_down) {
+            open_[top - 1].panel_down = in.left_down();
+            paused(ctx, [&] { window->panel_event(ctx, r.code); });
+        }
+        return;
     }
     if (wait_release && r.code != ui::event::escape) {
         return;  // held-mode entries would otherwise report the opening click (a tool picture under the cursor)
@@ -224,6 +247,44 @@ void WindowManager::collect_menu_tables(std::vector<const ui::HitTable*>& out) c
             }
         }
     }
+}
+
+void WindowManager::collect_panel_tables(std::vector<const ui::HitTable*>& out) const {
+    for (const Open& o : open_) {
+        if (!o.window->modal() && o.window->on_right_panel()) {
+            for (const ui::HitTable& t : o.window->hit_tables()) {
+                out.push_back(&t);
+            }
+        }
+    }
+}
+
+bool WindowManager::panel_reports(std::uint16_t code) const {
+    for (const Open& o : open_) {
+        if (!o.window->modal() && o.window->on_right_panel() &&
+            std::ranges::any_of(o.window->hit_tables(),
+                                [&](const ui::HitTable& t) { return table_reports(t, code); })) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool WindowManager::offer_panel(WindowContext& ctx, std::uint16_t code) {
+    for (std::size_t i = open_.size(); i-- > 0;) {
+        GameWindow* window = open_[i].window.get();
+        if (window->modal() || !window->on_right_panel() ||
+            !std::ranges::any_of(window->hit_tables(), [&](const ui::HitTable& t) { return table_reports(t, code); })) {
+            continue;
+        }
+        if (paused(ctx, [&] { return window->on_event(ctx, code); }) == Step::close) {
+            if (const std::size_t at = index_of(window); at < open_.size()) {
+                close_at(ctx, at);
+            }
+        }
+        return true;
+    }
+    return false;
 }
 
 bool WindowManager::offer(WindowContext& ctx, std::uint16_t code) {

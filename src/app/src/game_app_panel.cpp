@@ -448,6 +448,27 @@ void GameApp::draw_picture_label(bool force) {
     ui::draw_text8(canvas, *font, to_small_text(label), x0 + 3 + (29 - width) / 2, 333, ui::colour::black);
 }
 
+bool GameApp::tool_panel_accepts(std::uint16_t code) const {
+    if (screen_ != Screen::map || !session_) {
+        return false;
+    }
+    if (game_windows_.panel_reports(code)) {
+        return true;
+    }
+    const std::optional<PanelAction> a = decode_panel_event(code, dual_);
+    using K = PanelAction::Kind;
+    return a && (a->kind == K::pad || a->kind == K::step || a->kind == K::sat_map || a->kind == K::sat_bar);
+}
+
+void GameApp::tool_panel_event(std::uint16_t code) {
+    if (!tool_panel_accepts(code)) {
+        return;
+    }
+    if (!game_windows_.offer_panel(window_context(), code)) {
+        static_cast<void>(panel_event(code));
+    }
+}
+
 bool GameApp::panel_event(std::uint16_t code) {
     if (code == panel::bmp && screen_ == Screen::map && session_ && desk_) {
         // Window 0's BMP box only (window 1's is disabled). BESSERE BILDER: the whole map in the background; else

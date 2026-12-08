@@ -1804,6 +1804,17 @@ Event 0x100 + k (k = 0…26, from the sub-menus of section 9) runs one tool sess
    a drag reports while the button is down.
 5. Map tools (all except 2, 4, 7, 9, 25, 26): the map cursor is erased and redrawn at the cell under the mouse (16.3);
    the right-panel handler `3df6:13c4` keeps running (scrolling with the pad works during a tool).
+   **Remake (#245, Classic and Modern alike)**: while a map tool (a `MapToolWindow`) is open, its poll adds the right
+   panels' boxes (window 1's too in the dual view) and the vehicle-number grid, and these events run through the panel
+   handler with the tool staying open: the **pad** (boxes and the digit keys 1..9), the **movement index** (x N, plus and
+   minus), the **satellite map** (the view jumps there) and **bar** (the rows scroll) and a **vehicle number** (the view
+   follows it, ui.md 10). The map right of the tool window is painted again, the tool's outline and ghost are drawn
+   anew on the new picture. Refused during a tool, as the hourglass is in the original (gameplay notes #225): ANZEIGE
+   (zoom), 180 degrees, EBENE, CODES, the dual-view and split buttons, SCHNELLGANG, BMP and the satellite stage
+   arrows / toggle (command dispatch `1177:0580` goes to the tool's handler; the stage arrows would redraw the whole
+   screen under the tool window). *Verified in the remake by tests; the original was checked only for the pad and the
+   hourglass, the rest of the split is a hypothesis from the code's two paths (to be checked in DOSBox).* The dialog tools
+   (2, 4, 7, 9, 25, 26) keep the right panel closed.
 6. The tool's handler (table `2142:064a`, transport.md 3.8.1) gets the event: 0x3E8 / 0x3E9 set the mode byte
    `DS:0x1002 + k` (0 build / place, 1 remove), other ids are the tool's own buttons, 0xA0 is a map click.
 **Remake, Modern only (issues #114, #115)**: *BETTER MENUS* (Optionen, `Extras::better_menus`, `WindowContext::better_menus()`):
