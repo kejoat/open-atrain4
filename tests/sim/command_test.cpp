@@ -18,6 +18,7 @@
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/commands/execute.hpp"
+#include "oa4/sim/economy.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/commerce.hpp"
 #include "oa4/sim/transport/transport_world.hpp"
@@ -258,6 +259,29 @@ TEST_CASE("vehicle commands: buy, sell, refusals with messages, free mode (trans
     REQUIRE(r.ok());
     CHECK(r.amount == tr::bus_price(f.net.tables, test::kBusModel));
     CHECK(f.state.expense[1][0][0] == r.amount);
+}
+
+TEST_CASE("tool clicks step the RNG mix counter, refused or not (#247, rng.md, transport.md 9)", "[sim][cmd][rng]") {
+    Fixture f;
+    const std::int16_t start = f.rng.action_counter();
+    // The land click of the Berlin run (2 April 10:00): counter 0 -> 1 in the original.
+    (void)f.run(LandBuy{.x0 = 20, .ys0 = 20, .x1 = 21, .ys1 = 22, .view_level = 3});
+    CHECK(f.rng.action_counter() == start + 1);
+    (void)f.run(LandSell{.x0 = 20, .ys0 = 20, .x1 = 21, .ys1 = 22, .view_level = 3});
+    CHECK(f.rng.action_counter() == start + 2);
+    (void)f.run(BuildingPlace{.tool = 10, .variant = 0, .group = 0, .storeys = 0, .x = 30, .ys = 30, .view_level = 3});
+    CHECK(f.rng.action_counter() == start + 3);
+    (void)f.run(BuildingRemove{.tool = 10, .variant = 0, .group = 0, .x = 30, .ys = 30, .view_level = 3});
+    CHECK(f.rng.action_counter() == start + 4);
+    (void)f.run(Demolish{.x = 31, .y = 31, .level = 3});
+    CHECK(f.rng.action_counter() == start + 5);
+    (void)f.run(BuildingDemolish{.x = 31, .ys = 31, .view_level = 3});
+    CHECK(f.rng.action_counter() == start + 6);
+    // A malformed command is no click of the game; other tools do not enter the handler.
+    (void)f.run(LandBuy{.x0 = 500, .ys0 = 0, .x1 = 0, .ys1 = 0, .view_level = 0});
+    (void)f.run(BuildingPlace{.tool = 3, .variant = 0, .group = 0, .storeys = 0, .x = 1, .ys = 1, .view_level = 0});
+    (void)f.run(VehicleSell{.slot = 2});
+    CHECK(f.rng.action_counter() == start + 6);
 }
 
 TEST_CASE("vehicle placement and removal through commands (transport.md 6.2)", "[sim][cmd]") {

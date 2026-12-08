@@ -681,7 +681,16 @@ bool building_args(std::int32_t tool, std::int32_t group, std::int32_t x, std::i
            group <= 2 && x >= 0 && x <= 127 && ys >= -2 * 15 && ys <= 127 && view >= 0 && view <= 15;
 }
 
+// The building-tool handler 2282:000a increments the RNG mix counter 6a1a:762C on entry, before any check, so refused
+// clicks count too (rng.md, transport.md 9). The remake counts one step per click command.
+void note_tool_click(const Target& t) {
+    if (t.city != nullptr && t.city->rng != nullptr) {
+        t.city->rng->note_action();
+    }
+}
+
 Result run_building(const city::BuildingRequest& req, const Target& t, bool free) {
+    note_tool_click(t);
     if (city::building_kind(*t.city, req.tool, req.variant, req.group).cls == city::BuildingClass::none) {
         return refuse(Reason::invalid_argument);
     }
@@ -749,6 +758,7 @@ Result run(const BuildingReplace& c, const Target& t, bool free) {
                                     .x = c.x,
                                     .ys = c.ys,
                                     .view_level = c.view_level};
+    note_tool_click(t);
     // All or nothing: a refusal after the cells were cleared (validation, cash, materials, a full table) must leave
     // the game as it was, so the click runs on a copy first.
     {
@@ -766,6 +776,7 @@ Result run(const Demolish& c, const Target& t, bool free) {
     }
     city::BuildingRequest req;
     if (!city::building_at(*t.city, c.x, c.y, c.level, req)) {
+        note_tool_click(t);  // the original's remove click on empty ground still enters the handler
         Result out = refuse(Reason::building_refused, 0x14, 0x28);
         out.code = -7;
         return out;
@@ -801,6 +812,7 @@ Result run(const BuildingDemolish& c, const Target& t, bool free) {
     if (c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127 || c.view_level < 0 || c.view_level > 15) {
         return refuse(Reason::invalid_argument);
     }
+    note_tool_click(t);
     if (!free && city::unreserve_at(*t.city, c.x, c.ys)) {
         return {};  // the demolish tool takes a reservation away for nothing (3.8.5i)
     }
@@ -891,6 +903,7 @@ Result run_land(bool sell, std::int32_t x0, std::int32_t ys0, std::int32_t x1, s
     if (!cell(x0, ys0) || !cell(x1, ys1) || view < 0 || view > 15) {
         return refuse(Reason::invalid_argument);
     }
+    note_tool_click(t);
     const city::LandResult r = city::land_tool(
         *t.city, *t.state, {.sell = sell, .x0 = x0, .ys0 = ys0, .x1 = x1, .ys1 = ys1, .view_level = view}, free, true);
     if (!r.message.none()) {

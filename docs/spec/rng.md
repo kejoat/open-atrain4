@@ -80,8 +80,10 @@ Inputs:
 | Input | Location | Behaviour |
 |---|---|---|
 | `rand()` state | `DS:0x60B8` (u32) | LCG above |
-| action counter | far `6a1a:762C` (i16) | +1 on every tick in fast-forward mode (`main_loop`, image `0x1911`) and on every call of `2282:000a` (construction/action handler, image `0x1282A`, *guess*); never reset (wraps after 32,767 → negative remainders) |
+| action counter | far `6a1a:762C` (i16) | +1 on every tick in fast-forward mode (`main_loop`, image `0x1911`) and on every call of `2282:000a` (building / land tool handler, image `0x1282A`; the `inc` is its first statement after `enter`, *verified: disassembly and oracle 2026-12-08, #247*): the counter steps **before any check**, so refused clicks, and every other event the dispatcher passes to the handler (its button events 0x3E8..0x3F6) count too; never reset (wraps after 32,767 → negative remainders) |
 | BIOS ticks | INT 1Ah AH=0 minus base `5c31:d738` (u32, far data segment reached through `DS:[0x6102]`, **not** DGROUP *(verified)*) | `bios_ticks_since_start` (`113c:000e`, image `0x13CE`): ticks (18.2 Hz) since `bios_ticks_set_base` (`113c:0064`, image `0x1424`) ran during start-up; returns 0xFFFFFFFF if the BIOS count is below the base (after midnight) |
+
+**Remake (#247):** one step per **click command** that reaches the tool code: `land_buy`, `land_sell`, `building_place`, `building_remove`, `building_replace`, `demolish`, `building_demolish`, also when the game then refuses the click (cash, occupied cell, nothing to remove; the original steps before any check). Malformed commands (argument out of range, unknown tool) are no click of the game and do not count; the track, station, vehicle and Super Project handlers do not step. Not modelled: the extra steps for button events (UI-dependent). Same in Classic and Modern. First difference this closes: Berlin new game, land click 2 April 10:00 (counter 0 to 1), then the map hashes at 0:00 of the next day and `rand()` from 4 April.
 
 ## Call sites of `random_range`
 

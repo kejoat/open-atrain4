@@ -2558,8 +2558,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
   call graph)*. The only reachable RNG user is the news handler: `4d31:0852` → `4d31:06ac` draws for some event ids,
   **not** for event 3 (blocked vehicle) *(code)*. Note: `4d31:06ac` is missing from the call-site table of
   [`rng.md`](rng.md).
-- Every call of the building-tool handler `2282:000a` (tools 10…19, 22, 23) increments the RNG mix counter
-  *(code, rng.md)*; the track, slope, station-expansion, vehicle and Super Project handlers do not. Note: the counter
+- Every call of the building-tool handler `2282:000a` (tools 10…19, 22, 23) increments the RNG mix counter as its
+  first statement, before any check, so refused clicks count *(code, verified: disassembly; remake: one step per click command, rng.md, #247)*; the track, slope, station-expansion, vehicle and Super Project handlers do not. Note: the counter
   lies at **`6a1a:762C`** (ES from `DS:0x6454` / `DS:0x6160`, both 6a1a in the snapshot), not in DGROUP as rng.md
   and labels.csv say.
 - Undefined values the original stores: sprite codes of cars j ≥ n (4.4) and the stop length of nibbles 12/13 in
