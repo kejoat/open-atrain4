@@ -4,6 +4,7 @@
 
 #include "build_test_util.hpp"
 #include "oa4/save/command_json.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/goods.hpp"
 #include "oa4/sim/commands/demolish.hpp"
 #include "oa4/sim/commands/execute.hpp"
@@ -104,6 +105,26 @@ TEST_CASE("demolish goods: the plan names the target and the Ctrl delete; nothin
     const auto before = lone.snapshot();
     CHECK(lone.apply(GoodsWorld::click()).reason == cmd::Reason::no_goods_room);
     CHECK(lone.snapshot() == before);
+}
+
+TEST_CASE("demolish goods: a pile on land the building search takes for a foreign building is still found (#389)",
+          "[sim][cmd][goods][demolish]") {
+    GoodsWorld w;
+    // Like a real map's tables: a building kind whose piece is the land sprite 1 (the airport's pieces entry here), so
+    // demolish_target answers "not the player's" (-9) for the pile's cell.
+    w.net.tables.set_u16(tr::kDsToolPriceCounts + 2 * ct::kAirportTool, 1);
+    w.c.tables.set_u8(ct::kDsFootprints + (0xBA - 0xA8), 0x11);
+    w.c.tables.set_u16(ct::kDsPieces, 1);
+    w.c.init_from_tables();
+    const auto building = ct::demolish_target(w.c, w.state, kPile.x, kPile.y - 2 * kLevel, 15);
+    REQUIRE(building.code == ct::kRemoveNotOwned);  // the premise: the building search refuses this cell
+    const cmd::Target t = w.target();
+    const cmd::DemolishPlan plan =
+        cmd::plan_demolish(w.net, &w.c, w.state, kPile.x, kPile.y - 2 * kLevel, 15, cmd::DemolishScope::everything,
+                           [&t](const cmd::Command& command) { return cmd::validate(command, t); });
+    CHECK(plan.kind == cmd::DemolishKind::goods);
+    CHECK(plan.ok());
+    CHECK(plan.goods_delete.has_value());
 }
 
 TEST_CASE("demolish goods: Ctrl + click deletes the pile and nothing else", "[sim][cmd][goods]") {

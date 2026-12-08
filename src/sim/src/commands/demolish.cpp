@@ -324,9 +324,12 @@ DemolishPlan plan_demolish(const transport::Network& net, const city::City* city
         building = city::demolish_target(*city, state, x, ys, view_level);
     }
     // A building the tool acts on (own, town) or refuses as not the player's (-9).
-    const bool building_found =
-        building && (building->target != city::DemolishTarget::none || building->code == city::kRemoveNotOwned);
     const Found transport = find_transport(net, x, ys, view_level);
+    // A building the player may act on, or (not over a pile) one refused as not the player's. A pile's cell holds land
+    // or a yard that the building search takes for a foreign building (#389): the pile is what the click is for.
+    const bool building_found =
+        building && (building->target != city::DemolishTarget::none ||
+                     (building->code == city::kRemoveNotOwned && transport.kind != DemolishKind::goods));
     if (building_found && building->level >= transport.level) {
         out.kind = DemolishKind::building;
         out.level = building->level;
