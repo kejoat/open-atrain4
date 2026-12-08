@@ -153,6 +153,17 @@ ui::HitTable panel_hit_table(int window, const PanelGeometry& g) {
     if (window == 0) {
         t.push_back(make_box(abs, panel::bmp, c + 6, 329, c + 40, 343, kHoverBmp));  // window 1: id 0, no box
     }
+    if (g.edge_right) {
+        // #311: the boxes of the right column's last pixel columns (c + 42 .. 47 are dead in the original) take the
+        // click too, without a highlight of their own (the original box keeps its hover look).
+        const std::size_t n = t.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const ui::HitEntry e = t[i];
+            if (e.x1 >= c + 6 && e.x2 >= c + 32 && e.x2 < c + kPanelColumn - 1) {
+                t.push_back(make_box(abs, static_cast<std::int32_t>(e.id), e.x2 + 1, e.y1, c + kPanelColumn - 1, e.y2));
+            }
+        }
+    }
     t.push_back(ui::HitEntry{});
     return t;
 }

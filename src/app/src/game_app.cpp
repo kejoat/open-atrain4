@@ -1912,6 +1912,21 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
         bottom.push_back(make_box(abs, code::sales + static_cast<std::int32_t>(i), bar.x + kBottom[i].first, bar.y + 3,
                                   bar.x + kBottom[i].second, bar.y + 28, kHoverInvert));
     }
+    if (!settings_.extras.classic_canvas) {
+        // #311 (full edge hit areas, Modern only): the buttons also take the bar's last rows down to the window's
+        // bottom edge (the original's boxes end at bar.y + 28), the outer ones reach the bar's corners; no highlight of
+        // their own. A bar that does not touch the window's left / right edge ends at the bar picture (the gap fill
+        // beside it belongs to the corner button).
+        const ui::Extension& b = layout_.bottom_bar;
+        const std::int32_t left = layout_.bottom_left_gap.w > 0 ? 0 : bar.x;
+        const std::int32_t right = bar.x + ui::kBottomBarWidth + b.extra.w - 1;
+        for (std::size_t i = 0; i < kBottom.size(); ++i) {
+            const std::int32_t x1 = i == 0 ? left : bar.x + kBottom[i].first;
+            const std::int32_t x2 = i + 1 == kBottom.size() ? right : bar.x + kBottom[i].second;
+            bottom.push_back(make_box(abs, code::sales + static_cast<std::int32_t>(i), x1, bar.y + 3, x2,
+                                      bar.y + ui::kBottomBarHeight - 1));
+        }
+    }
     bottom.push_back(ui::HitEntry{});
     t.push_back(std::move(bottom));
     // Left panel: DS:0x3102, or DS:0x3140 for the MENUQK icon cells with SYMBOLLEISTE EIN (main loop 4.3).

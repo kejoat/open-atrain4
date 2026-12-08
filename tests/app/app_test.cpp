@@ -4828,6 +4828,37 @@ bool has_window(const app::GameApp& a, std::string_view name) {
 
 }  // namespace
 
+TEST_CASE(
+    "Bottom edge: the bottom bar's buttons and corners react at the last pixel row in Modern, not in Classic (#311)",
+    "[app][ui][edge]") {
+    Fixture fx;
+    for (const bool full : {true, false}) {
+        CAPTURE(full);
+        for (const render::Size size : {render::Size{800, 600}, render::Size{1280, 600}}) {
+            CAPTURE(size.w, size.h);
+            const std::int32_t bar_x = (size.w - 640) / 2;
+            const std::int32_t last = size.h - 1;
+            std::vector<std::pair<render::Point, std::string_view>> probes{{{bar_x + 60, last}, "sales_bar"},
+                                                                           {{bar_x + 160, last}, "report"}};
+            // The bar's left padding (original x 0..15) belongs to Umsatz: with the panels down to the screen bottom
+            // the corner itself is the left panel's.
+            probes.push_back({{bar_x + 2, last}, "sales_bar"});
+            for (const auto& [p, window] : probes) {
+                CAPTURE(p.x, p.y, window);
+                app::Settings s;
+                s.extras.classic_canvas = !full;
+                app::GameApp a(fx.resources(), fx.config(), s);
+                start_map_game(a);
+                a.set_canvas(size);
+                a.frame(0);
+                const bool before = has_window(a, window);
+                click(a, p);
+                CHECK((has_window(a, window) && !before) == full);
+            }
+        }
+    }
+}
+
 TEST_CASE("Symbolleiste: EIN swaps the left panels for MENUQK at once, its cells start tools, 0x80..0x83 do nothing",
           "[app][options][ui][g1]") {
     Fixture fx;
