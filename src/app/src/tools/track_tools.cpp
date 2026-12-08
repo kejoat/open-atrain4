@@ -117,6 +117,8 @@ public:
 protected:
     [[nodiscard]] bool placeable() const noexcept override { return true; }
 
+    void on_window_drawn(WindowContext& /*ctx*/) override { mirrored_ = -1; }  // a fresh picture, not mirrored
+
     void draw_state(WindowContext& ctx) override {
         // Hook 454e:21c2: mode buttons, variant icons, the slope price.
         mark_buttons(ctx, mode_button(), 0, 1);
@@ -141,6 +143,8 @@ protected:
             return;
         }
         cancel(ctx);
+        axis_override_.reset();
+        set_picture_mirror(ctx, false);  // the old variant's picture back to normal before the variant changes
         variant_of(tool()) = icon;
         OA4_LOG_DEBUG("app", "track tool {}: variant {}", tool(), icon);
         draw_state(ctx);
@@ -188,6 +192,11 @@ protected:
             return;
         }
         if (!start_) {
+            drag_axis_.reset();
+            if (ctx.modern_ui() && (tunnel() || bridge()) && !remove_mode() && axis_override_ &&
+                axis_override_cell_ == cell) {
+                drag_axis_ = *axis_override_ % 4;  // #360: the manual (R) axis is the drag's
+            }
             start_ = cell;
             released_ = false;
             show_drag_dash(ctx);  // 454e:1262 calls 22f8(0, ...) before the drag handler 0006
@@ -211,11 +220,19 @@ protected:
     }
 
     void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        cursor_body(ctx, cell);
+        sync_tunnel_picture(ctx, cell);
+    }
+
+    void cursor_body(WindowContext& ctx, std::optional<ScreenCell> cell) {
         if (skip_click_ && !ctx.desktop().input().left_down()) {
             skip_click_ = false;  // that press never reached the map
         }
         view_ = view_level(ctx);
         read_extras(ctx);
+        if (axis_override_ && axis_override_cell_ != cell) {
+            axis_override_.reset();  // #360: the manual axis lasts while the pointer stays on its cell
+        }
         if (start_) {
             if (cell) {
                 preview(ctx, *cell);
@@ -273,7 +290,114 @@ protected:
         show_ghost(ctx, slope_command(*cell), remove_mode(), cells);
     }
 
+    // #360 (Modern): R / Shift+R turn the hover preview's axis of the tunnel and bridge tools; the choice holds until
+    // the pointer leaves the cell, the variant changes or the tool closes. The drag then starts in that axis.
+    bool cycle_variant(WindowContext& ctx, int dir) override {
+        if (!ctx.modern_ui() || !(tunnel() || bridge()) || start_ || remove_mode() || !cursor_cell()) {
+            return false;
+        }
+        const ScreenCell cell = *cursor_cell();
+        const int current = (axis_override_ && axis_override_cell_ == cell) ? *axis_override_ : hover_dir(ctx, cell);
+        const int base = ((current % 4) + 4) % 4;
+        const int next = axis_only() ? (base == 1 ? 3 : 1) : ((base + (dir < 0 ? 3 : 1)) % 4);
+        axis_override_ = next;
+        axis_override_cell_ = cell;
+        OA4_LOG_DEBUG("app", "track tool {}: preview axis {} -> {} at ({}, {})", tool(), base, next, cell.x, cell.ys);
+        on_cursor(ctx, cell);
+        return true;
+    }
+
 private:
+    // #360 (Modern, tunnel tool only): the selected variant's picture in the window is drawn mirrored while the preview
+    // axis is the other one (kFirstHoverDir is the picture's own), so it shows the direction the tunnel will be built.
+    // `mirrored_` is the hit-table entry flipped now (-1 = none). The pointer off the map keeps the state.
+    void sync_tunnel_picture(WindowContext& ctx, std::optional<ScreenCell> cell) {
+        if (tool() != 20 || !ctx.modern_ui()) {
+            return;
+        }
+        if (remove_mode()) {
+            set_picture_mirror(ctx, false);
+            return;
+        }
+        if (!start_ && !cell) {
+            return;
+        }
+        const int dir = start_ ? last_dir_of(tool()) : hover_dir(ctx, *cell);
+        set_picture_mirror(ctx, ((dir % 4) + 4) % 4 != kFirstHoverDir);
+    }
+
+    void set_picture_mirror(WindowContext& ctx, bool want) {
+        const int entry = 2 + variant_of(tool());
+        if (mirrored_ >= 0 && (!want || mirrored_ != entry)) {
+            flip_entry(ctx, static_cast<std::size_t>(mirrored_));
+            mirrored_ = -1;
+        }
+        if (want && mirrored_ < 0) {
+            flip_entry(ctx, static_cast<std::size_t>(entry));
+            mirrored_ = entry;
+        }
+    }
+
+    void flip_entry(WindowContext& ctx, std::size_t entry) {
+        if (hit_tables().empty() || entry >= hit_tables().front().size()) {
+            return;
+        }
+        const ui::HitEntry& e = hit_tables().front()[entry];
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        const bool hovered = desk.hover().suspend(desk.canvas());
+        render::Framebuffer8& fb = desk.canvas().framebuffer();
+        const std::int32_t x1 = std::max(e.x1, 0);
+        const std::int32_t x2 = std::min(e.x2, fb.width() - 1);
+        for (std::int32_t y = std::max(e.y1, 0); y <= e.y2 && y < fb.height(); ++y) {
+            for (std::int32_t a = x1, b = x2; a < b; ++a, --b) {
+                const std::uint8_t t = fb.at({a, y});
+                fb.put({a, y}, fb.at({b, y}));
+                fb.put({b, y}, t);
+            }
+        }
+        desk.hover().resume(desk.canvas(), hovered);
+    }
+
+    [[nodiscard]] bool bridge() const noexcept {
+        return track_tool() == tr::TrackTool::bridge_rail || track_tool() == tr::TrackTool::bridge_road;
+    }
+    // Directions of the preview's candidates: the axes (and diagonals for the rail bridge) with both senses.
+    [[nodiscard]] std::vector<int> axis_candidates(int first) const {
+        std::vector<int> out;
+        for (int k = 0; k < 4; ++k) {
+            const int d = (first + k) % 4;
+            if (!axis_only() || d % 2 == 1) {
+                out.push_back(d);
+                out.push_back(d + 4);
+            }
+        }
+        return out;
+    }
+    // Hover direction of the start ghost at `cell`: Classic the last drag's, Modern (#360) the manual choice (R) or the
+    // axis whose line the build would accept from this cell (the last used one first).
+    int hover_dir(WindowContext& ctx, ScreenCell cell) {
+        int fallback = last_dir_of(tool());
+        if (axis_only() && fallback % 2 == 0) {
+            fallback = kFirstHoverDir;  // the last bridge drag was a rail diagonal; the road variant takes axes only
+        }
+        if (!ctx.modern_ui() || !(tunnel() || bridge()) || remove_mode()) {
+            return fallback;
+        }
+        if (axis_override_ && axis_override_cell_ == cell) {
+            return *axis_override_;
+        }
+        sim::cmd::TrackDrag cmd = drag_command(cell, cell);
+        cmd.steps = 0;
+        for (const int d : axis_candidates(fallback % 4)) {
+            cmd.dir = d;
+            if (ctx.check(cmd).ok()) {
+                return d;
+            }
+        }
+        return fallback;
+    }
+
     [[nodiscard]] bool drag_follows_mouse() const noexcept override { return start_.has_value(); }
     [[nodiscard]] bool ctrl_removes() const noexcept override { return true; }
     [[nodiscard]] bool hover_removal_allowed() const noexcept override { return !start_.has_value(); }
@@ -378,6 +502,12 @@ private:
         if (tunnel() && line.steps == 0) {
             line.dir = -1;  // 454e:0006 takes the tunnel's direction from start to end: none when the end is the start
         }
+        if (modern && drag_axis_ && line.dir >= 0 && (tunnel() || bridge())) {
+            // #360: the drag goes along the previewed axis; the sense is the one nearer to the pointer's.
+            const int a = *drag_axis_ % 4;
+            const auto gap = [&line](int d) { return std::min((d - line.dir + 8) % 8, (line.dir - d + 8) % 8); };
+            line.dir = gap(a) <= gap(a + 4) ? a : a + 4;
+        }
         return {.tool = static_cast<std::int32_t>(track_tool()),
                 .remove = remove_mode() ? 1 : 0,
                 .x = start.x,
@@ -397,10 +527,7 @@ private:
             return;
         }
         sim::cmd::TrackDrag cmd = drag_command(cell, cell);
-        cmd.dir = last_dir_of(tool());
-        if (axis_only() && cmd.dir % 2 == 0) {
-            cmd.dir = kFirstHoverDir;  // the last bridge drag was a rail diagonal; the road variant takes axes only
-        }
+        cmd.dir = hover_dir(ctx, cell);
         cmd.steps = 0;
         show_ghost(ctx, cmd, false, {cell});
     }
@@ -601,11 +728,16 @@ private:
 
     void cancel(WindowContext& ctx) {
         start_.reset();
+        drag_axis_.reset();
         released_ = false;
         hide_outline(ctx);
     }
 
     std::optional<ScreenCell> start_{};
+    std::optional<int> axis_override_{};  // #360: the preview axis (0..3) chosen with R at axis_override_cell_
+    std::optional<ScreenCell> axis_override_cell_{};
+    std::optional<int> drag_axis_{};  // #360: the axis the running drag is fixed to (0..3)
+    int mirrored_ = -1;               // hit-table entry whose picture is drawn mirrored (#360), -1 = none
     bool released_ = false;
     bool skip_click_ = false;                      // the press and release of the question's button (on_resume)
     std::optional<tr::PortalSite> portal_site_{};  // #133: the cell the open question is about
