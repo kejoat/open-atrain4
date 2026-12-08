@@ -48,9 +48,16 @@ namespace oa4::editor_ui {
 
 // A map the open dialog offers (the player's MAP01..MAP10).
 struct KnownMap {
-    std::string name{};  // UTF-8 for the list
+    std::string name{};  // UTF-8 for the list (decoded from the game's encoding, #307)
     std::filesystem::path folder{};
+    std::string edition{};  // edition id of an imported original map ("de-cd", "en-floppy-a"), empty otherwise
 };
+
+// "BERLIN - Deutsche CD": the name and the edition the map comes from (#307); just the name without an edition.
+[[nodiscard]] std::string map_label(const KnownMap& map, Lang lang);
+
+// The maps grouped by edition (first appearance keeps its place), the order inside an edition kept.
+[[nodiscard]] std::vector<const KnownMap*> grouped_maps(const std::vector<KnownMap>& maps);
 
 // What the editor draws with: the game's map graphics and tables, or the built-in preview set (preview.hpp).
 struct EditorResources {
@@ -289,6 +296,9 @@ public:
     // Lines for the crash report (design 3): tool, document provenance, the last journal entries.
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> crash_info() const;
 
+    // With the "discard changes?" question where needed (New and Open on an unsaved map).
+    void request(Action action);
+
 private:
     void draw_picture();
     // The building tool's dry run at `cell` (cached): the command a click sends, accepted or the reason in words.
@@ -334,7 +344,6 @@ private:
     void ui_shortcuts();
     void ui_help();
     [[nodiscard]] std::string key_text(app::KeyAction action) const;  // as the menus and tooltips show a key
-    void request(Action action);  // with the "discard changes?" question where needed
     void run_action(Action action);
     bool run_tool_command(const ToolCommand& c);
     [[nodiscard]] bool is_transport_tool() const noexcept;

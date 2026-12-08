@@ -88,6 +88,9 @@ constexpr std::array<Entry, static_cast<std::size_t>(Str::count_)> kTexts{{
     {"aus einer Originalkarte: nur lokal", "derived from an original map: local only"},
     {"ungespeichert", "unsaved"},
     {"Ungespeicherte Änderungen verwerfen?", "Discard unsaved changes?"},
+    {"Die Karte hat ungespeicherte Änderungen. Speichern, verwerfen oder abbrechen?",
+     "The map has unsaved changes. Save them, discard them or cancel?"},
+    {"Verwerfen", "Discard"},
     {"Karteneditor verlassen", "Leave the map editor"},
     {"Ungespeicherte Änderungen speichern?", "Save the unsaved changes?"},
     {"Nicht speichern", "Don't save"},
@@ -206,6 +209,29 @@ const char* tr(Str id, Lang lang) noexcept {
         return "?";
     }
     return lang == Lang::de ? kTexts[i].de : kTexts[i].en;
+}
+
+std::string edition_label(std::string_view id, Lang lang) {
+    struct Name {
+        std::string_view id;
+        const char* de;
+        const char* en;
+    };
+    static constexpr std::array<Name, 7> kNames{{
+        {"de-cd", "Deutsche CD", "German CD"},
+        {"us-cd-ceo", "US-CD (C.E.O.)", "US CD (C.E.O.)"},
+        {"us-ceo-netplay", "US-CD (Netplay)", "US CD (netplay)"},
+        {"fr-cd", "Französische CD", "French CD"},
+        {"en-floppy-a", "Diskette (EN)", "Floppy (EN)"},
+        {"en-floppy-v1122", "Diskette (EN, v1.122)", "Floppy (EN, v1.122)"},
+        {"de-floppy-v106", "Diskette (DE, v1.06)", "Floppy (DE, v1.06)"},
+    }};
+    for (const Name& n : kNames) {
+        if (n.id == id) {
+            return lang == Lang::de ? n.de : n.en;
+        }
+    }
+    return std::string{id};
 }
 
 }  // namespace oa4::editor_ui
