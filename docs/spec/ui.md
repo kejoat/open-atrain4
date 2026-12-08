@@ -993,7 +993,11 @@ the label stays the picture's "BMP"):
   is dropped; on is its format); `picture_mode()` / `set_picture_mode()` map between the pair and the button. The BMP button of the panel shows the chosen format
   (`GameApp::draw_picture_label`: a flat patch of the button's grey over the picture's "BMP", the label in ASC08L; also
   redrawn with every panel redraw and when the setting changes). With BMP (CLASSIC) the button does what the
-  original does (window 29, the screen, the original's 8-bit BMP).
+  original does (window 29, the screen, the original's 8-bit BMP). **Right click (#364, Modern):** a right click on
+  the panel's BMP box steps the mode BMP (CLASSIC) -> BMP -> PNG -> JPG -> ... (`GameApp::cycle_picture_mode`, stored
+  like Optionen; the click is consumed, so it does not close a sub-menu). BMP (CLASSIC) is marked by a tiny "c" (3 x 4
+  px, `.XX / X.. / X.. / .XX`) at the label's bottom right, 1 px after "BMP" (columns +31..+33 of the box's x0, rows
+  336..339); the other modes show no mark. Classic has neither.
 - *Better pictures* (`Extras::better_pictures`, `extras.better_pictures`, default off; the BMP / PNG / JPG buttons of BILDER): the button writes the
   **whole map** and opens no name window. `render::render_full_map` is the map renderer itself drawn into a
   4144 x 1272 framebuffer (cell (0, 0) at the left margin, zoom 1, level D = 15, not rotated, mesh as the view: every

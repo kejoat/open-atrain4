@@ -2140,6 +2140,7 @@ void GameApp::draw_full_map_screen() {
             }
         });
     draw_overlay_button(true);
+    draw_picture_label(true);  // window 0's panel comes with the frame: its BMP label (and the #364 "c") goes on now
     sync_view_level();
     if (!fast_forward_ && !desk_->cursor().visible()) {  // turbo keeps the pointer hidden (#356)
         desk_->show_cursor();
@@ -2373,6 +2374,10 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         static_cast<void>(split_drag(map_screen_tables()));  // Modern: drag window 1's panel column (#127)
     }
     for (int i = 0; i < kPollsPerFrame && !fast_forward_ && !modal_open(); ++i) {
+        if (right_click_on_picture_button()) {
+            cycle_picture_mode();  // #364: Modern; the right click is not the Esc of the poll below
+            continue;
+        }
         const std::vector<const ui::HitTable*> tables = map_screen_tables();
         const ui::PollResult r = desk_->poll({.tables = tables});
         if (r.map_scroll) {
