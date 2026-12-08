@@ -78,8 +78,8 @@ businesses earn about twice as much as at 6 %. Build and buy in a slump, sell in
   water; small stations only at ground level. <Status kind="code" />
 - **Hardly anyone travels at night** (1:00–4:59): plan the first train of the day for the morning peak around 7:00.
   <Status kind="code" />
-- **Buses for short trips:** bus stops work best for distances under 15 blocks. No stops on slopes or elevated roads.
-  <Status kind="hypothesis" />
+- **Buses for short trips:** the manual advises distances under 15 blocks. The game has no such limit: a passenger's fare grows with distance up to 96 cells
+  and the steepest gain lies at 48 to 64 cells, so short trips are only a matter of bus speed. <Status kind="code" /> No stops on slopes or elevated roads.
 - **Default timetable:** a train stops one hour at every station. If it arrives later than its next departure time,
   it waits until that time on the next day, so check timetables after building long lines. <Status kind="code" />
 - **Construction material:** new buildings need material within 32 cells, town growth within 16. Keep own land near
@@ -97,13 +97,13 @@ businesses earn about twice as much as at 6 %. Build and buy in a slump, sell in
 | train stations / bus stops | 60 / 40 per map | <Status kind="code" /> |
 | monorail trains | 2 | <Status kind="code" /> |
 | ports | 5 per map | <Status kind="code" /> |
-| airport | 1 per map; the manual adds 128 free blocks, not found in the code | <Status kind="code" /> <Status kind="hypothesis" /> |
+| airport | 1 per map; footprint 8 x 16 = 128 free blocks (as the manual says) | <Status kind="code" /> |
 | levels | 16: 12 above the ground, the ground, 3 below; track up to the 8th above ground (the manual says 13 above) | <Status kind="verified" /> |
 | loans | 5 at a time (CD versions) | <Status kind="code" /> |
 | save slots | 10 | <Status kind="verified" /> |
 
 Further rules from the manual: **no diagonal roads**; **bridges only at ground level and only over water** (use
-elevated track over land); crossings need two switches forming a junction, no right-angle crossings. <Status kind="hypothesis" /> In the game a
+elevated track over land); crossings need two switches forming a junction, no right-angle crossings. The bridge rule and the crossing rule match the code (only rail over road makes a crossing; bridge cells exist only over ground below the normal level); "no diagonal roads" is only confirmed for road bridges (four axes), the plain road tool is not checked. <Status kind="code" /> In the game a
 bridge continues an elevated line over water or a valley: see
 [tunnels, bridges & monorail](/open-atrain4/guides/tunnels-and-bridges/) and
 [levels & heights](/open-atrain4/guides/levels/).

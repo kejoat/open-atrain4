@@ -88,8 +88,8 @@ Aufschwung.
   einem Hang, an einer Weiche oder auf Wasser; kleine Bahnhöfe nur auf Bodenhöhe. <Status kind="code" />
 - **Nachts fährt kaum jemand** (1:00–4:59): Leg den ersten Zug des Tages in die Morgenspitze um 7:00.
   <Status kind="code" />
-- **Busse für kurze Wege:** Bushaltestellen lohnen sich für Strecken unter 15 Blöcken. Keine Haltestellen an Hängen
-  oder auf Hochstraßen. <Status kind="hypothesis" />
+- **Busse für kurze Wege:** das Handbuch rät zu Strecken unter 15 Blöcken. Im Spiel gibt es diese Grenze nicht: der Fahrpreis wächst mit der Entfernung bis 96 Felder,
+  der steilste Zuwachs liegt bei 48 bis 64 Feldern, kurze Fahrten sind also nur eine Frage der Busgeschwindigkeit. <Status kind="code" /> Keine Haltestellen an Hängen oder auf Hochstraßen.
 - **Standardfahrplan:** Ein Zug hält an jedem Bahnhof eine Stunde. Kommt er später an als seine nächste Abfahrtszeit,
   wartet er bis zu dieser Zeit am nächsten Tag; prüf also die Fahrpläne nach dem Bau langer Strecken.
   <Status kind="code" />
@@ -109,17 +109,17 @@ Aufschwung.
 | Bahnhöfe / Haltestellen | 60 / 40 pro Karte | <Status kind="code" /> |
 | Monorail-Züge | 2 | <Status kind="code" /> |
 | Häfen | 5 pro Karte | <Status kind="code" /> |
-| Flughafen | 1 pro Karte; das Handbuch nennt zusätzlich 128 freie Felder, im Code nicht gefunden | <Status kind="code" /> <Status kind="hypothesis" /> |
+| Flughafen | 1 pro Karte; Grundfläche 8 x 16 = 128 freie Blöcke (wie im Handbuch) | <Status kind="code" /> |
 | Ebenen | 16: 12 über dem Boden, der Boden, 3 darunter; Gleise bis zur 8. über dem Boden (das Handbuch sagt 13 darüber) | <Status kind="verified" /> |
 | Kredite | 5 gleichzeitig (CD-Fassungen) | <Status kind="code" /> |
 | Speicherplätze | 10 | <Status kind="verified" /> |
 
 Weitere Regeln aus dem Handbuch: **keine diagonalen Straßen**; **Brücken nur auf Bodenhöhe und nur über Wasser** (über
-Land Hochgleise nutzen); Kreuzungen brauchen zwei Weichen, die einen Abzweig bilden, keine rechtwinkligen Kreuzungen. Im Spiel setzt eine
+Land Hochgleise nutzen); Kreuzungen brauchen zwei Weichen, die einen Abzweig bilden, keine rechtwinkligen Kreuzungen. Die Brücken- und die Kreuzungsregel stimmen mit dem Code überein (nur Schiene über Straße ergibt einen Übergang; Brückenfelder gibt es nur über Boden unter der normalen Ebene); „keine diagonalen Straßen“ ist nur für Straßenbrücken bestätigt (vier Achsen), das normale Straßenwerkzeug ist nicht geprüft. Im Spiel setzt eine
 Brücke eine Hochstrecke über Wasser oder ein Tal fort: siehe
 [Tunnel, Brücken & S-Bahn](/open-atrain4/de/guides/tunnels-and-bridges/) und
 [Ebenen & Höhen](/open-atrain4/de/guides/levels/).
-<Status kind="hypothesis" />
+<Status kind="code" />
 
 ## Zeit sparen
 
