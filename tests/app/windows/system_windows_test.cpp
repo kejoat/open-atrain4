@@ -13,6 +13,7 @@
 #include "../../ui/ui_test_support.hpp"
 #include "oa4/app/windows/bmp_export.hpp"
 #include "oa4/app/windows/options_layout.hpp"
+#include "oa4/app/windows/question.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/app/windows/text_input.hpp"
@@ -98,6 +99,12 @@ public:
         manager->update(*this);
     }
     [[nodiscard]] bool open(std::string_view name) { return open_window(name); }
+    [[nodiscard]] bool modern_ui() override { return modern; }
+    void enter() {
+        desk->input().key({.key = ui::Key::enter});
+        manager->update(*this);
+    }
+    bool modern = false;
 
     formats::BitmapFont font;
     formats::A4Fmt fmt;
@@ -627,6 +634,45 @@ TEST_CASE("text input: grid and typed characters, BS, DEL, length limit, OK acce
     r.ctx.click({at.x + 188 + 10, at.y + 40 + 5});
     REQUIRE(accepted.size() == 3);
     CHECK(accepted[2] == std::string(20, 'Q'));
+}
+
+TEST_CASE("Enter: Modern confirms the text input and the question, Classic only clicks at the mouse (ptk2)",
+          "[app][windows][system]") {
+    for (const bool modern : {true, false}) {
+        Rig r;
+        r.ctx.modern = modern;
+        std::vector<std::string> accepted;
+        std::vector<bool> answers;
+        const render::Point at{200, 140};
+        const auto edit = [&] {
+            app::request_text_input({.at = at, .text = "AB", .max_length = 5, .on_accept = [&](const std::string& s) {
+                                         accepted.push_back(s);
+                                     }});
+            return r.ctx.open("text_input");
+        };
+        const auto ask = [&] {
+            app::request_question({.lines = {"OK?"}, .on_answer = [&](bool yes) { answers.push_back(yes); }});
+            return r.ctx.open("question");
+        };
+        r.ctx.desk->input().mouse_move({5, 5});  // over no box
+        REQUIRE(edit());
+        r.ctx.enter();
+        CHECK(accepted.size() == (modern ? 1U : 0U));
+        CHECK(r.wm.empty() == modern);
+        if (!modern) {
+            r.ctx.click({10, 10}, ui::Button::right);  // Esc cancels in both
+            CHECK(r.wm.empty());
+        }
+        REQUIRE(ask());
+        r.ctx.enter();
+        CHECK(answers == (modern ? std::vector<bool>{true} : std::vector<bool>{}));
+        CHECK(r.wm.empty() == modern);
+        if (!modern) {
+            r.ctx.click({10, 10}, ui::Button::right);
+            CHECK(answers.empty());
+            CHECK(r.wm.empty());
+        }
+    }
 }
 
 TEST_CASE("text input without a request does nothing", "[app][windows][system]") {

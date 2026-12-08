@@ -372,6 +372,9 @@ public:
     // The window edits text and wants Esc itself (cancels the edit) instead of being closed by the manager; Esc then
     // arrives in on_event as ui::event::escape and the window returns Step::close when it is done.
     [[nodiscard]] virtual bool captures_escape() const noexcept { return false; }
+    // Modern only (Classic keeps the original's Enter = a click at the mouse position): the event code an Enter that
+    // hits no box confirms with (a dialog's OK / YES); 0 = Enter does nothing special.
+    [[nodiscard]] virtual std::uint16_t enter_confirm_code() const noexcept { return 0; }
     // Poll mode: true = report on press (dialogs), false = report while held (map tools, ui.md 16.1).
     [[nodiscard]] virtual bool report_on_press() const noexcept { return true; }
     // Better menus (#114): the left menu's cells are polled together with this window's own boxes, and a click on one

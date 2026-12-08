@@ -91,6 +91,8 @@ public:
         return Step::close;
     }
 
+    [[nodiscard]] std::uint16_t enter_confirm_code() const noexcept override { return kYes; }
+
 private:
     QuestionRequest request_;
 };
