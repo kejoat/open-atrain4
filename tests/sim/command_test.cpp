@@ -318,6 +318,26 @@ TEST_CASE("selling a train leaves the sell-mode flag set until a train is bought
     CHECK_FALSE(f.state.vehicle_value_discount);
 }
 
+TEST_CASE("a map saved in sell mode values vehicles at 60 % until the first train buy (#352, CD map 10)",
+          "[sim][cmd]") {
+    // Lock-step on CD map 10 (AV word 0x130 = 1): 1 April 218,530 (60 %); the train bought on 1 April 10:00 puts
+    // the window back in buy mode, so 1 May counts 100 % (863,218 in the original).
+    Fixture f;
+    f.state.vehicle_value_discount = true;  // as loaded from the map
+    REQUIRE(f.run(VehicleBuy{.slot = 30, .model = static_cast<std::int32_t>(test::kBusModel), .cars = 0}).ok());
+    CHECK(f.state.vehicle_value_discount);  // the bus window has its own mode
+    REQUIRE(f.run(VehicleBuy{.slot = 0, .model = static_cast<std::int32_t>(test::kTrainModel), .cars = 3}).ok());
+    CHECK_FALSE(f.state.vehicle_value_discount);
+    class PriceWorld final : public World {
+    public:
+        std::uint16_t vehicle_price(std::uint8_t /*model*/) override { return 3120; }
+    } world;
+    f.state.vehicle_records = {};
+    f.state.vehicle_records[0] = {.model = 3, .b = 3};
+    economy::assets_monthly_valuation(f.state, world, RuleOptions{});
+    CHECK(f.state.vehicles == 346'320);  // model 3, 3 cars: the full purchase price
+}
+
 TEST_CASE("vehicle placement and removal through commands (transport.md 6.2)", "[sim][cmd]") {
     Fixture f;
     const tr::Cell start{.x = 40, .y = 40};
