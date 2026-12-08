@@ -1014,7 +1014,12 @@ world::MapData network_map_data(const tr::Network& net, std::vector<std::uint8_t
     if (!mirror.empty()) {
         shown = net.map;
         for (const tr::MirroredStationCell& c : mirror) {
-            (void)shown->set_cell_sprite(c.x, c.y, c.level, c.sprite);
+            if (c.sprite != 0xFF) {
+                (void)shown->set_cell_sprite(c.x, c.y, c.level, c.sprite);
+            }
+            if (c.piece >= 0) {
+                (void)shown->set_track_sprite(c.x, c.y, c.level, static_cast<std::uint8_t>(c.piece));
+            }
         }
     }
     const tr::MapLayers& map = shown ? *shown : net.map;

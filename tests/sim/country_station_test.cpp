@@ -43,6 +43,20 @@ Car car_at(Cell c) {
     return Car{.x = static_cast<std::uint8_t>(c.x), .y = static_cast<std::uint8_t>(c.y), .level = 3};
 }
 
+// The map as drawn: a copy of the layers with the render-only cells applied (as app::network_map_data does).
+MapLayers drawn(const BuildWorld& w) {
+    MapLayers m = w.net.map;
+    for (const MirroredStationCell& c : country_station_mirror(w.net)) {
+        if (c.sprite != 0xFF) {
+            (void)m.set_cell_sprite(c.x, c.y, c.level, c.sprite);
+        }
+        if (c.piece >= 0) {
+            (void)m.set_track_sprite(c.x, c.y, c.level, static_cast<std::uint8_t>(c.piece));
+        }
+    }
+    return m;
+}
+
 }  // namespace
 
 TEST_CASE("larger country station: one expansion adds a second track and a second platform (#220)",
@@ -275,21 +289,16 @@ TEST_CASE("larger country station: the far platform shows the mirrored building,
     CHECK(country_station_mirror(w.net).empty());  // stage 1: no far platform yet
     REQUIRE(apply_station_stage(w.net, w.state, 0, true, 3).ok());
 
-    const std::vector<MirroredStationCell> cells = country_station_mirror(w.net);
-    REQUIRE(cells.size() == 3);  // the fixture's building covers cells 1..3 of row 0
+    const MapLayers shown = drawn(w);
     const std::uint8_t far_before = w.sprite(row_cell(w, 3, 1).x, row_cell(w, 3, 1).y);
-    // Point symmetry along the station: cell j of the building row -> cell 4 - j of the new platform, same level.
-    for (const MirroredStationCell& c : cells) {
-        bool found = false;
-        for (int j = 1; j <= 3; ++j) {
-            const Cell dst = row_cell(w, 3, 4 - j);
-            if (dst.x == c.x && dst.y == c.y) {
-                found = true;
-                CHECK(c.level == 3);
-                CHECK(c.sprite == w.sprite(row_cell(w, 0, j).x, row_cell(w, 0, j).y));
-            }
-        }
-        CHECK(found);
+    // Point symmetry along the station: cell j of the building row -> cell 4 - j of the new platform, same level; the
+    // entrance variant of the near building (j = 3) counts as plain (#374).
+    for (int j = 1; j <= 3; ++j) {
+        const Cell src = row_cell(w, 0, j);
+        const Cell dst = row_cell(w, 3, 4 - j);
+        const int near = shown.cell_sprite(src.x, src.y, 3);
+        CHECK(near == (j == 3 ? w.sprite(src.x, src.y) + 2 : w.sprite(src.x, src.y)));
+        CHECK(shown.cell_sprite(dst.x, dst.y, 3) == near);  // fixture: one sprite per type, orientation 1 -> 2 equal
     }
     // Nothing of the simulation changes: the layers still hold the bare platform.
     CHECK(w.sprite(row_cell(w, 3, 1).x, row_cell(w, 3, 1).y) == far_before);
@@ -329,8 +338,7 @@ TEST_CASE("larger country station: the mirrored building sits right in all four 
         CHECK(country_station_mirror(w.net).empty());
         REQUIRE(apply_station_stage(w.net, w.state, 0, true, 3).ok());
 
-        const std::vector<MirroredStationCell> cells = country_station_mirror(w.net);
-        REQUIRE(cells.size() == 3);
+        const MapLayers shown = drawn(w);
         const int other = 3 - o;  // the opposite orientation: same row direction, opposite track direction
         CHECK(kRow[other] == a);
         CHECK(kTrack[other] == ((c + 4) & 7));
@@ -338,15 +346,25 @@ TEST_CASE("larger country station: the mirrored building sits right in all four 
             const Cell src = row(0, j);
             const Cell dst = row(3, 4 - j);  // point mirror: row 0 -> row 3, cell j -> 4 - j
             const int delta = w.sprite(src.x, src.y) - (0xC8 + o);
-            bool found = false;
-            for (const MirroredStationCell& m : cells) {
-                if (m.x == dst.x && m.y == dst.y) {
-                    found = true;
-                    CHECK(m.level == 3);
-                    CHECK(m.sprite == 0xC8 + other + delta);
-                }
-            }
-            CHECK(found);
+            const int plain = delta == -2 ? 0 : delta;  // the entrance variant is drawn plain (#374)
+            CHECK(shown.cell_sprite(dst.x, dst.y, 3) == 0xC8 + other + plain);
+            CHECK(shown.cell_sprite(src.x, src.y, 3) == 0xC8 + o + plain);
         }
+        // No footbridge: no entrance piece / sprite is drawn on any cell of rows 1..3 (the simulation keeps them).
+        bool sim_has_entrance = false;
+        for (int r = 1; r <= 3; ++r) {
+            for (int j = 0; j < 5; ++j) {
+                const Cell at = row(r, j);
+                const int t = shown.track_sprite(at.x, at.y, 3);
+                const int s = shown.cell_sprite(at.x, at.y, 3);
+                CHECK(t != 0x81);
+                CHECK(t != 0x83);
+                CHECK(s != 0xD0);
+                CHECK(s != 0xD1);
+                const int st = w.net.map.track_sprite(at.x, at.y, 3);
+                sim_has_entrance = sim_has_entrance || st == 0x81 || st == 0x83;
+            }
+        }
+        CHECK(sim_has_entrance);
     }
 }

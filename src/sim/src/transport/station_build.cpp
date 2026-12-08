@@ -460,6 +460,39 @@ std::vector<MirroredStationCell> country_station_mirror(const Network& net) {
         const auto tpl = [&net](int type, int j) {
             return static_cast<int>(net.tables.u8(kTemplates + static_cast<std::uint32_t>(5 * type + j)));
         };
+        // #374: the entrance column (the original's footbridge over all rows) is drawn as the plain small station
+        // draws it: track pieces 0x81 / 0x83 -> 0x80 / 0x82, platform 0xD0 / 0xD1 -> 0xD2 / 0xD3, building cell plain.
+        const int entrance = static_cast<int>(net.tables.i16(word_at(kEntrance, g.type))) - 1;
+        if (entrance >= 0 && entrance < 5) {
+            for (int r = 1; r <= 3; ++r) {
+                const Cell c = row_cell(net, g, r, entrance);
+                if (!MapLayers::inside(c.x, c.y)) {
+                    continue;
+                }
+                if (r == 3) {
+                    const int s = net.map.cell_sprite(c.x, c.y, g.level);
+                    if (s == 0xD0 || s == 0xD1) {
+                        out.push_back(
+                            {.x = c.x, .y = c.y, .level = g.level, .sprite = static_cast<std::uint8_t>(s + 2)});
+                    }
+                } else {
+                    const int t = net.map.track_sprite(c.x, c.y, g.level);
+                    if (t == 0x81 || t == 0x83) {
+                        out.push_back({.x = c.x,
+                                       .y = c.y,
+                                       .level = g.level,
+                                       .sprite = kNoSprite,
+                                       .piece = static_cast<std::uint8_t>(t - 1)});
+                    }
+                }
+            }
+            const Cell b = row_cell(net, g, 0, entrance);
+            const int here = tpl(g.type, entrance);
+            if (MapLayers::inside(b.x, b.y) && here >= 0xC8 && here <= 0xCF &&
+                net.map.cell_sprite(b.x, b.y, g.level) == here - 2) {
+                out.push_back({.x = b.x, .y = b.y, .level = g.level, .sprite = static_cast<std::uint8_t>(here)});
+            }
+        }
         for (int j = 0; j < 5; ++j) {
             const int here = tpl(g.type, j);
             if (here < 0xC8 || here > 0xCF) {
@@ -470,8 +503,12 @@ std::vector<MirroredStationCell> country_station_mirror(const Network& net) {
             if (!MapLayers::inside(src.x, src.y) || !MapLayers::inside(dst.x, dst.y)) {
                 continue;
             }
-            // The building as stamped, plain or with the entrance / end adjustment of stamp_row (+-2).
-            const int delta = net.map.cell_sprite(src.x, src.y, g.level) - here;
+            // The building as stamped, plain or with the end adjustment of stamp_row (+-2); the entrance variant
+            // counts as plain (no footbridge, #374).
+            int delta = net.map.cell_sprite(src.x, src.y, g.level) - here;
+            if (j == entrance && delta == -2) {
+                delta = 0;
+            }
             if (delta < -2 || delta > 2) {
                 continue;
             }
