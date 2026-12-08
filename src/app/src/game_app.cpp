@@ -2316,7 +2316,7 @@ void GameApp::run_ticks(std::int64_t elapsed_us) {
         return;
     }
     if (replay_) {
-        auto_pause_pending_ = false;    // #267 pauses the player's game only, never a replay
+        auto_pause_pending_ = false;   // #267 pauses the player's game only, never a replay
         run_replay_ticks(elapsed_us);  // #266: the recording's pace, never the player's
         return;
     }

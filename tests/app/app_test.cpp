@@ -9723,6 +9723,8 @@ TEST_CASE("auto-pause (#267): after a message the game stays paused until a clic
         CHECK(a.session()->ticks() > ticks);
         CHECK(a.window_name().empty());  // one banner per message, not one per tick
     }
+}
+
 TEST_CASE("replay viewer (#266): a recorded game plays with the input locked and the keys steer it", "[app][replay]") {
     Fixture fx("replay-viewer");
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
