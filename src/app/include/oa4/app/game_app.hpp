@@ -596,8 +596,12 @@ private:
     bool refresh_overlay();
     void tint_overlay(render::Framebuffer8& fb, const render::MapViewport& view);
     void draw_overlay_legend(render::Rect clip);
-    // The panel button under the movement index (window 0's panel): the name of the overlay on a bevelled grey box.
-    void draw_overlay_button();
+    // The square panel button (window 0's panel): the original's picture, with the overlay's icon over it (#320).
+    void draw_overlay_button(bool fresh);
+    // The overlay menu beside the panel button of map window `window` (#320); choosing sets the overlay.
+    void open_overlay_menu(int window);
+    void set_overlay_kind(render::OverlayKind kind);
+    std::vector<std::uint8_t> overlay_base_;  // the square button's original pixels (icon off / panel redraw)
     MapOverlay overlay_;
     std::optional<StationRef> overlay_station_;  // the catchment overlay's station: last one under the mouse
     render::Point overlay_mouse_{-1, -1};        // where the mouse was when overlay_station_ was looked up

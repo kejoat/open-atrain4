@@ -76,7 +76,7 @@ std::int32_t text_px(std::string_view game_text) noexcept {  // ASC08S: advance 
     return w;
 }
 
-std::uint8_t nearest_entry(const formats::Palette& palette, formats::Rgb c) noexcept {
+std::uint8_t nearest_entry_impl(const formats::Palette& palette, formats::Rgb c) noexcept {
     std::uint8_t best = 0;
     std::int32_t best_d = INT32_MAX;
     for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
@@ -94,6 +94,10 @@ std::uint8_t nearest_entry(const formats::Palette& palette, formats::Rgb c) noex
 }
 
 }  // namespace
+
+std::uint8_t nearest_palette_entry(const formats::Palette& palette, formats::Rgb c) noexcept {
+    return nearest_entry_impl(palette, c);
+}
 
 render::OverlayKind next_overlay(render::OverlayKind kind) noexcept {
     const auto next = (static_cast<std::size_t>(kind) + 1) % render::kOverlayKindCount;
@@ -395,7 +399,7 @@ render::Size draw_overlay_legend(ui::Canvas& canvas, const formats::BitmapFont& 
     }
     const auto swatch = [&](std::int32_t x, std::int32_t sy, int level) {
         canvas.box(x, sy, x + kSwatchW - 1, sy + kSwatchH - 1,
-                   nearest_entry(palette, render::overlay_colour(kind, level)));
+                   nearest_palette_entry(palette, render::overlay_colour(kind, level)));
     };
     canvas.box(at.x, at.y, at.x + size.w - 1, at.y + size.h - 1, ui::colour::black);
     canvas.box(at.x + 1, at.y + 1, at.x + size.w - 2, at.y + size.h - 2, ui::colour::light_grey);
@@ -419,6 +423,72 @@ render::Size draw_overlay_legend(ui::Canvas& canvas, const formats::BitmapFont& 
         ty += kLine;
     }
     return size;
+}
+
+// --- icons of the panel button (#320): own pixel art, 13 x 15 -----------------------------------------------------
+
+namespace {
+
+constexpr OverlayIcon kIconDm{
+    ".............", ".............", ".............", ".............", ".###..#...#..",
+    ".#..#.##.##..", ".#..#.#.#.#..", ".#..#.#...#..", ".#..#.#...#..", ".#..#.#...#..",
+    ".###..#...#..", ".............", ".............", ".aaaaabbbbbb.", ".............",
+};
+
+constexpr OverlayIcon kIconUsd{
+    ".............", ".............", ".............", "......#......", ".....#####...",
+    "....##.#.##..", "....##.#.....", ".....####....", ".......#.##..", "....##.#.##..",
+    ".....#####...", "......#......", ".............", ".aaaaabbbbbb.", ".............",
+};
+
+constexpr OverlayIcon kIconGbp{
+    ".............", ".............", ".............", ".............", "....###......",
+    "...#...#.....", "...#.........", "..#####......", "...#.........", "...#.........",
+    ".#######.....", ".............", ".............", ".aaaaabbbbbb.", ".............",
+};
+
+constexpr OverlayIcon kIconPopulation{
+    ".............", ".............", "....##.......", "...####..#...", "..######.###.",
+    ".########.###", "..#bb#b#.#a#.", "..#bb#b#.#a#.", "..######.###.", "..#..#.#.###.",
+    "..#..#.#.###.", ".............", ".............", ".............", ".............",
+};
+
+constexpr OverlayIcon kIconDemand{
+    ".............", ".............", ".............", ".##..........", ".##.....#....",
+    "####.....#...", "#.#......#...", "..#..######b.", "..#.......#..", ".#.#.....#...",
+    ".#.#....#....", ".............", ".............", ".............", ".............",
+};
+
+constexpr OverlayIcon kIconCatchment{
+    ".............", ".............", "....#####....", "..##.....##..", ".#.........#.",
+    ".#.........#.", "#...........#", "#.....b######", "#...........#", ".#.........#.",
+    ".#.........#.", "..##.....##..", "....#####....", ".............", ".............",
+};
+
+constexpr OverlayIcon kIconMaterial{
+    ".............", ".............", ".............", "..#########..", "..##.....##..",
+    "..#.#...#.#..", "..#..#.#..#..", "..#...b...#..", "..#..#.#..#..", "..#.#...#.#..",
+    "..##.....##..", "..#########..", ".............", ".............", ".............",
+};
+
+}  // namespace
+
+OverlayIcon overlay_icon(render::OverlayKind kind, sim::Currency currency) noexcept {
+    switch (kind) {
+        case render::OverlayKind::land_value:
+            return currency == sim::Currency::usd ? kIconUsd : (currency == sim::Currency::gbp ? kIconGbp : kIconDm);
+        case render::OverlayKind::population:
+            return kIconPopulation;
+        case render::OverlayKind::demand:
+            return kIconDemand;
+        case render::OverlayKind::catchment:
+            return kIconCatchment;
+        case render::OverlayKind::material:
+            return kIconMaterial;
+        case render::OverlayKind::none:
+            break;
+    }
+    return {};
 }
 
 }  // namespace oa4::app

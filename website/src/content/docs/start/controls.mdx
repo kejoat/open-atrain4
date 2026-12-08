@@ -37,12 +37,16 @@ The map fills the middle of the screen. Around it <Status kind="code" />:
 
 ## Split views
 
-The two small buttons on the right of the map (the split icon above the single-view icon) show the same city twice. In
+The split button on the right of the map (the split icon above the square button) shows the same city twice. In
 the original the split view has two map views side by side; each has its own panel with the satellite map and view
 tools, and a second split button moves the divider in steps of 32 pixels. In the OpenA4 remake (Modern) the divider is
 centred by default so that both views are equally wide, and you can drag it by an empty part of the panel column. Where
 the screen is wide enough (each view at least 320 pixels), the split button of the second view opens a **third view**;
-each view keeps its own camera, zoom, level and panel, and the single-view button of a panel closes that view.
+each view keeps its own camera, zoom, level and panel. In the remake splitting works **only through the split button**,
+as a toggle per view: in the main view it adds a second view and, pressed again, removes it; in the second view it adds
+a third and, pressed again, removes the third; in the main view it always removes every other view at once (the game
+does not remember whether two or three were open). The square button below it is the **map overlay** button in the
+remake (see *Map overlays*); in Classic mode it still ends the split view like the original.
 
 <Screenshot shot="r-triple-view" scale={1} alt="The map screen of the OpenA4 remake with three map views side by side, each with its own satellite map and view buttons in a panel column." caption="Three views of one game (OpenA4, Modern): the town at the left, the elevated line in the middle, the monorail station at the right." />
 

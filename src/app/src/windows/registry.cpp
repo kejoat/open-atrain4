@@ -82,6 +82,8 @@ std::vector<WindowEntry> make_registry() {
         entry("display_mode", T::child, 0, 20, "ANZEIGE", "G10", &f::map_window_options),
         entry("view_rotate", T::child, 0, 21, "180 GRAD", "G10", &f::map_window_options),
         entry("view_level", T::child, 0, 22, "EBENE", "G10", &f::map_window_options),
+        // Remake (#320, Modern only): the overlay menu beside the panel's square button; no A4.FMT window.
+        entry("overlay_menu", T::child, 0, -1, "OVERLAY", "#320", &f::overlay_menu),
         entry("fast_forward_banner", T::child, 0, 27, "SCHNELLGANG", "G10", &f::map_window_options),
         entry("online_codes", T::child, 0, -1, "CODES", "G10", &f::map_window_options),
         entry("info_overview", T::child, 0, 6, "GESAMTPLAN", "G11", &f::info),

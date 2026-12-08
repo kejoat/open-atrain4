@@ -26,6 +26,7 @@ std::unique_ptr<GameWindow> info(const WindowEntry& entry);                // G1
 std::unique_ptr<GameWindow> game_info(const WindowEntry& entry);           // G11, called by info() for window 5
 std::unique_ptr<GameWindow> bmp_export(const WindowEntry& entry);          // G10, called by info() for 29 / 59 / 92
 std::unique_ptr<GameWindow> station_window(const WindowEntry& entry);      // G2b
+std::unique_ptr<GameWindow> overlay_menu(const WindowEntry& entry);        // #320 (the remake's own)
 std::unique_ptr<GameWindow> question(const WindowEntry& entry);            // #133 (the remake's own)
 
 // tools/<name>.cpp

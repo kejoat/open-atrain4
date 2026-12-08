@@ -1,8 +1,6 @@
 // GameApp: the Modern map overlays (issue #261, docs/spec/ui.md 20): the O key and the right panel's button, the
 // refresh once per game hour, the tint over the map views and the legend. Classic never reaches any of it.
 #include <algorithm>
-#include <climits>
-#include <string>
 
 #include "oa4/app/game_app.hpp"
 #include "oa4/core/log.hpp"
@@ -13,10 +11,11 @@
 namespace oa4::app {
 namespace {
 
-constexpr std::int32_t kButtonFromColumn = 6;  // the panel's button column: column + 6 .. + 40 (like the BMP box)
-constexpr std::int32_t kButtonWidth = 35;
-constexpr std::int32_t kButtonTop = 257;  // between the pad (ends at 253) and the movement index (from 280)
-constexpr std::int32_t kButtonHeight = 21;
+// The panel's square button (the original's single-view picture, ui.md 4.4.1): column + 26..40 x 385..401.
+constexpr std::int32_t kButtonFromColumn = 26;
+constexpr std::int32_t kButtonTop = 385;
+constexpr std::int32_t kButtonWidth = 15;
+constexpr std::int32_t kButtonHeight = 17;
 constexpr std::int32_t kLegendMargin = 6;
 
 }  // namespace
@@ -40,7 +39,29 @@ void GameApp::cycle_overlay() {
     overlay_mouse_ = {-1, -1};  // look the station under the mouse up again
     static_cast<void>(refresh_overlay());
     map_dirty_ = true;
-    draw_overlay_button();
+    draw_overlay_button(false);
+}
+
+void GameApp::set_overlay_kind(render::OverlayKind kind) {
+    if (!overlay_allowed() || kind == overlay_.kind()) {
+        return;
+    }
+    overlay_.set_kind(kind);
+    overlay_mouse_ = {-1, -1};
+    static_cast<void>(refresh_overlay());
+    map_dirty_ = true;
+    draw_overlay_button(false);
+}
+
+void GameApp::open_overlay_menu(int window) {
+    if (!overlay_allowed()) {
+        return;
+    }
+    panel_window_ = window;
+    if (const WindowEntry* e = find_window("overlay_menu")) {
+        clear_satellite_hover();
+        open_registered(*e);
+    }
 }
 
 bool GameApp::refresh_overlay() {
@@ -103,48 +124,79 @@ void GameApp::draw_overlay_legend(render::Rect clip) {
         app::draw_overlay_legend(canvas, *font, *palette, {box.x, box.y}, overlay_.kind(), language(), picked, false));
 }
 
-void GameApp::draw_overlay_button() {
+// The button is the original's picture with the overlay's icon over its inside. `fresh`: the panel was just drawn, so
+// the pixels are the original's and become the base; else the base is put back first (icon change, overlay off).
+void GameApp::draw_overlay_button(bool fresh) {
     if (!overlay_allowed()) {
-        return;
-    }
-    const formats::BitmapFont* font = desk_->resources().fonts.asc08s;
-    if (font == nullptr) {
         return;
     }
     const render::Rect r = overlay_button_rect();
     const ui::CursorPause pause(*desk_);
-    ui::Canvas& canvas = desk_->canvas();
-    std::uint8_t fill = ui::colour::grey;
-    if (overlay_.active() && res_.palettes) {
-        const PaletteChoice pc = palette();
-        if (const formats::Palette* palette = res_.palettes(pc.file, pc.bank)) {
-            const formats::Rgb c = render::overlay_colour(overlay_.kind(), 3);
-            std::int32_t best_d = INT32_MAX;
-            for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
-                const formats::Rgb p = palette->colors[i];
-                const std::int32_t d =
-                    (p.r - c.r) * (p.r - c.r) + (p.g - c.g) * (p.g - c.g) + (p.b - c.b) * (p.b - c.b);
-                if (d < best_d) {
-                    best_d = d;
-                    fill = static_cast<std::uint8_t>(i);
-                }
+    const bool hovered = desk_->hover().suspend(desk_->canvas());
+    render::Framebuffer8& fb = desk_->canvas().framebuffer();
+    if (fresh) {
+        overlay_base_.clear();
+        for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+            for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                overlay_base_.push_back(fb.at({x, y}));
+            }
+        }
+    } else if (overlay_base_.size() == static_cast<std::size_t>(r.w * r.h)) {
+        std::size_t i = 0;
+        for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+            for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                fb.put({x, y}, overlay_base_[i++]);
             }
         }
     }
-    const std::int32_t x2 = r.x + r.w - 1;
-    const std::int32_t y2 = r.y + r.h - 1;
-    canvas.box(r.x, r.y, x2, y2, ui::colour::black);
-    canvas.box(r.x + 1, r.y + 1, x2 - 1, y2 - 1, fill);
-    canvas.line(r.x + 1, r.y + 1, x2 - 1, r.y + 1, ui::colour::white);  // light top and left
-    canvas.line(r.x + 1, r.y + 1, r.x + 1, y2 - 1, ui::colour::white);
-    canvas.line(r.x + 1, y2 - 1, x2 - 1, y2 - 1, ui::colour::dark);  // dark bottom and right
-    canvas.line(x2 - 1, r.y + 1, x2 - 1, y2 - 1, ui::colour::dark);
-    const std::string caption = to_small_text(to_game_text(overlay_short_name(overlay_.kind(), language())));
-    std::int32_t w = 0;
-    for (const char c : caption) {
-        w += c == ' ' ? 3 : 6;
+    // The icon sits over the inside only (the original's frame stays); only window 0's panel shows it (#320).
+    if (overlay_.active()) {
+        // The legend colours come from the screen palette; without one (tests) the marks are black and dark.
+        std::uint8_t low = ui::colour::dark;
+        std::uint8_t high = ui::colour::black;
+        if (res_.palettes) {
+            const PaletteChoice pc = palette();
+            if (const formats::Palette* palette = res_.palettes(pc.file, pc.bank)) {
+                low = nearest_palette_entry(*palette, render::overlay_colour(overlay_.kind(), 2));
+                high = nearest_palette_entry(*palette, render::overlay_colour(overlay_.kind(), 5));
+            }
+        }
+        const sim::Currency cur = sim::currency_rules(session_->rules().params.currency).id;
+        const OverlayIcon icon = overlay_icon(overlay_.kind(), cur);
+        const std::int32_t x0 = r.x + (r.w - kOverlayIconW) / 2;
+        const std::int32_t y0 = r.y + (r.h - kOverlayIconH) / 2;
+        // The button's own ground (the picture's inside, next to its bevel) keeps the original's shade.
+        const std::uint8_t ground = overlay_base_.size() == static_cast<std::size_t>(r.w * r.h)
+                                        ? overlay_base_[static_cast<std::size_t>(2 * r.w + 2)]
+                                        : ui::colour::light_grey;
+        fb.fill_rect({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, ground);
+        for (std::int32_t y = 0; y < kOverlayIconH; ++y) {
+            for (std::int32_t x = 0; x < kOverlayIconW; ++x) {
+                std::uint8_t c = 0;
+                switch (icon[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)]) {
+                    case '#':
+                        c = ui::colour::black;
+                        break;
+                    case 'o':
+                        c = ui::colour::dark;
+                        break;
+                    case 'w':
+                        c = ui::colour::white;
+                        break;
+                    case 'a':
+                        c = low;
+                        break;
+                    case 'b':
+                        c = high;
+                        break;
+                    default:
+                        continue;
+                }
+                fb.put({x0 + x, y0 + y}, c);
+            }
+        }
     }
-    ui::draw_text8(canvas, *font, caption, r.x + (r.w - w) / 2, r.y + (r.h - 8) / 2, ui::colour::black);
+    desk_->hover().resume(desk_->canvas(), hovered);
 }
 
 }  // namespace oa4::app
