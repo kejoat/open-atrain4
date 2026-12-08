@@ -10,10 +10,13 @@ public:
     Step open(WindowContext& ctx) override;
     // Draws the title-bar number and the green column for `level` (0..15).
     void set_level(WindowContext& ctx, int level);
+    // The map was repainted under the window: draws it again over the new map with a fresh saved background.
+    void refresh(WindowContext& ctx);
     [[nodiscard]] bool modal() const noexcept override { return false; }
 
 private:
     render::Point at_{};
+    int level_ = 0;
 };
 
 }  // namespace oa4::app

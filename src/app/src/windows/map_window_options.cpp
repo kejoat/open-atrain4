@@ -518,7 +518,15 @@ Step LevelPeek::open(WindowContext& ctx) {
     return Step::keep;
 }
 
+void LevelPeek::refresh(WindowContext& ctx) {
+    ctx.desktop().stack().discard(static_cast<std::int32_t>(factory::kLevelWindow));
+    close_fmt_windows(ctx);  // the slot is gone: nothing is restored, the bookkeeping is cleared
+    open(ctx);
+    set_level(ctx, level_);
+}
+
 void LevelPeek::set_level(WindowContext& ctx, int level) {
+    level_ = std::clamp(level, 0, factory::kLevels - 1);
     ui::Desktop& desk = ctx.desktop();
     const ui::CursorPause pause(desk);
     const bool hovered = desk.hover().suspend(desk.canvas());
