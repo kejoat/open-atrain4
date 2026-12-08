@@ -167,42 +167,46 @@ void WindowManager::update(WindowContext& ctx) {
     const render::Point offset = window->hit_offset();
     const ui::PollResult r = ctx.desktop().poll(
         {.dx = offset.x, .dy = offset.y, .report_on_press = window->report_on_press(), .tables = tables});
-    if (r.code == 0) {
+    std::uint16_t code = r.code;
+    if (code == 0 && r.enter && !wait_release && ctx.modern_ui()) {
+        code = window->enter_confirm_code();  // Modern: Enter confirms a dialog; Classic only clicks at the mouse
+    }
+    if (code == 0) {
         return;
     }
-    if (!menu.empty() && !wait_release && r.code != ui::event::escape) {
+    if (!menu.empty() && !wait_release && code != ui::event::escape) {
         const bool own =
-            std::ranges::any_of(window->hit_tables(), [&](const ui::HitTable& t) { return table_reports(t, r.code); });
+            std::ranges::any_of(window->hit_tables(), [&](const ui::HitTable& t) { return table_reports(t, code); });
         const bool menu_cell =
-            std::ranges::any_of(menu, [&](const ui::HitTable* t) { return table_reports(*t, r.code); });
+            std::ranges::any_of(menu, [&](const ui::HitTable* t) { return table_reports(*t, code); });
         if (!own && menu_cell) {
-            OA4_LOG_DEBUG("app", "window '{}': menu click {:#x} closes it", open_[top - 1].entry->name, r.code);
+            OA4_LOG_DEBUG("app", "window '{}': menu click {:#x} closes it", open_[top - 1].entry->name, code);
             close_at(ctx, top - 1);
-            ctx.menu_click(r.code);
+            ctx.menu_click(code);
             return;
         }
     }
-    if (window->passes_panel_events() && !wait_release && r.code != ui::event::escape &&
-        !std::ranges::any_of(window->hit_tables(), [&](const ui::HitTable& t) { return table_reports(t, r.code); }) &&
-        ctx.tool_panel_accepts(r.code)) {
+    if (window->passes_panel_events() && !wait_release && code != ui::event::escape &&
+        !std::ranges::any_of(window->hit_tables(), [&](const ui::HitTable& t) { return table_reports(t, code); }) &&
+        ctx.tool_panel_accepts(code)) {
         OA4_LOG_DEBUG("app", "window '{}': right-panel event {:#x} runs, the tool stays open",
-                      open_[top - 1].entry->name, r.code);
+                      open_[top - 1].entry->name, code);
         // One action per press, like the map click: the held poll repeats the event while the button is down.
         if (!open_[top - 1].panel_down) {
             open_[top - 1].panel_down = in.left_down();
-            paused(ctx, [&] { window->panel_event(ctx, r.code); });
+            paused(ctx, [&] { window->panel_event(ctx, code); });
         }
         return;
     }
-    if (wait_release && r.code != ui::event::escape) {
+    if (wait_release && code != ui::event::escape) {
         return;  // held-mode entries would otherwise report the opening click (a tool picture under the cursor)
     }
-    if ((r.code == ui::event::escape && !window->captures_escape()) || window->close_rule() == CloseRule::any_event) {
-        OA4_LOG_DEBUG("app", "window '{}': event {:#x} closes it", open_[top - 1].entry->name, r.code);
+    if ((code == ui::event::escape && !window->captures_escape()) || window->close_rule() == CloseRule::any_event) {
+        OA4_LOG_DEBUG("app", "window '{}': event {:#x} closes it", open_[top - 1].entry->name, code);
         close_at(ctx, top - 1);
         return;
     }
-    if (paused(ctx, [&] { return window->on_event(ctx, r.code); }) == Step::close) {
+    if (paused(ctx, [&] { return window->on_event(ctx, code); }) == Step::close) {
         if (const std::size_t i = index_of(window); i < open_.size()) {
             close_at(ctx, i);
         }

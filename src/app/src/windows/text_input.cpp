@@ -132,6 +132,8 @@ public:
         return Step::keep;
     }
 
+    [[nodiscard]] std::uint16_t enter_confirm_code() const noexcept override { return kOk; }
+
 private:
     void insert(char c) {
         if (c == 0 || text_input_cell(c) < 0 || text_.size() >= request_.max_length) {
