@@ -12,7 +12,8 @@
 //  - BMP-ABZUG: the whole page as the original's BMP (4ccc:0040, ui.md 17.4).
 //
 // All three pages are pixel-identical to the original's pictures in the Unicorn oracle (Berlin snapshot).
-// Window 5 is the original's window alone in every mode; the rule pages are reached from the System menu (#111).
+// Window 5 is the original's window alone in Classic; Modern adds the message log, the vehicle list, the station list
+// and the history graph as further buttons (#314). The rule pages are reached from the System menu (#111).
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -30,9 +31,11 @@
 
 #include "diagram_text.hpp"
 #include "factories.hpp"
+#include "info_menu.hpp"
 #include "month_chart.hpp"
 #include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/session.hpp"
+#include "oa4/app/texts.hpp"
 #include "oa4/app/windows/bmp_export.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/core/log.hpp"
@@ -58,6 +61,11 @@ constexpr std::uint32_t kNameBarFmt = 9;
 constexpr std::uint16_t kHitOverview = 1000;
 constexpr std::uint16_t kHitLines = 1001;
 constexpr std::uint16_t kHitDiagram = 1002;
+// The Modern menu's further buttons (#314): the message log and the vehicle list, station list and history graph.
+constexpr std::uint16_t kHitLog = 1003;
+constexpr std::uint16_t kHitVehicles = 1004;
+constexpr std::uint16_t kHitStations = 1005;
+constexpr std::uint16_t kHitHistory = 1006;
 // Vehicle number grid ids of the diagram page (ui.md 4.4, 9): 0x132 + train, 0x164 + bus.
 constexpr std::uint16_t kHitTrainFirst = 0x132;
 constexpr std::uint16_t kHitBusFirst = 0x164;
@@ -139,7 +147,19 @@ public:
             sound->interrupt_music(audio::music::spielinfo);
             music_ = true;
         }
-        menu_at_ = sys_ != nullptr ? sys_->menu_window_position(kMenuEvent, kMenuSize) : render::Point{240, 112};
+        build_modern_menu(ctx);
+        const render::Size menu_size = modern_menu_ ? render::Size{static_cast<std::int32_t>(modern_menu_->width),
+                                                                   static_cast<std::int32_t>(modern_menu_->height)}
+                                                    : kMenuSize;
+        menu_at_ = sys_ != nullptr ? sys_->menu_window_position(kMenuEvent, menu_size) : render::Point{240, 112};
+        if (modern_menu_) {
+            // A wider or taller window stays centred on the original's place and on the screen (#314).
+            const render::Framebuffer8& fb = ctx.desktop().canvas().framebuffer();
+            const render::Size screen{fb.width(), fb.height()};
+            menu_at_.x =
+                std::clamp(menu_at_.x - (menu_size.w - kMenuSize.w) / 2, 0, std::max(0, screen.w - menu_size.w));
+            menu_at_.y = std::clamp(menu_at_.y, 0, std::max(0, screen.h - menu_size.h));
+        }
         page_at_ = sys_ != nullptr ? sys_->menu_window_position(0, kPageAnchor) : render::Point{32, 96};
         if (sys_ != nullptr) {
             sys_->cover_system_menu();
@@ -203,8 +223,30 @@ private:
         set_hit_offset(menu_at_);
         const ui::CursorPause pause(desk);
         desk.hover().clear(desk.canvas());
-        draw_fmt(ctx, kMenuFmt, menu_at_);
+        if (modern_menu_) {
+            draw_fmt(ctx, *modern_menu_, menu_at_);
+        } else {
+            draw_fmt(ctx, kMenuFmt, menu_at_);
+        }
         page_open_ = false;
+    }
+
+    // Modern (#314): window 5 with the log and the lists below GESAMTPLAN, LINIEN and FAHRPLAENE. Classic and an
+    // A4.FMT of another shape keep the original three buttons.
+    void build_modern_menu(WindowContext& ctx) {
+        modern_menu_.reset();
+        const formats::A4Fmt* fmt = ctx.desktop().resources().fmt;
+        if (!ctx.modern_ui() || sys_ == nullptr || fmt == nullptr || fmt->windows().size() <= kMenuFmt) {
+            return;
+        }
+        const bool de = ctx.language() == Language::de;
+        const std::vector<std::string> labels{
+            to_game_text(de ? "NACHRICHTEN-LOG" : "MESSAGE LOG"), text(Text::vehicle_list, ctx.language()),
+            text(Text::station_list, ctx.language()), text(Text::history_graph, ctx.language())};
+        modern_menu_ = info_menu::build(fmt->window(kMenuFmt), labels);
+        if (!modern_menu_) {
+            OA4_LOG_WARN("app", "INFORMATION: window 5 of A4.FMT has another shape; the original three buttons stay");
+        }
     }
 
     void leave(WindowContext& ctx) {
@@ -222,6 +264,16 @@ private:
             case kHitLines:
             case kHitDiagram:
                 open_page(ctx, static_cast<Page>(code - kHitOverview));
+                return Step::keep;
+            case kHitLog:
+            case kHitVehicles:
+            case kHitStations:
+            case kHitHistory:
+                if (modern_menu_ && sys_ != nullptr) {
+                    // The app opens the window once this one has closed (SystemServices::open_info_tool).
+                    sys_->open_info_tool(code - kHitLog);
+                    return Step::close;
+                }
                 return Step::keep;
             default:
                 return Step::keep;
@@ -881,6 +933,7 @@ private:
     render::Point page_at_{};
     bool page_open_ = false;
     bool music_ = false;
+    std::optional<formats::FmtWindow> modern_menu_;  // the Modern window 5 (#314)
     Page page_ = Page::overview;
     int scale_ = 4;                                   // MASSSTAB: 8 = 1/8, 4 = 1/4 (the capture's default is 1/4)
     int marked_scale_ = 4;                            // the scale marked green: scale_ when the page opened

@@ -205,8 +205,8 @@ void alt_key(app::GameApp& a, char c) {
 }
 
 // System menu row n (0 = Neues Spiel) at x menu x + 20, y 13 + 20 n. The remake items sit in rows 4.. after Optionen:
-// on the map screen Patches, Gameplay tweaks, Mods (Spielinfo = row 7; Fahrzeugliste, Stationsliste and Verlauf sit
-// directly above Beenden, #264), on the title also Karteneditor (row 7) and,
+// on the map screen Patches, Gameplay tweaks, Mods (Spielinfo = row 7; the lists, the log and the history are buttons
+// of Spielinfo since #314), on the title also Karteneditor (row 7) and,
 // outside Classic, Klassisch starten (row 8).
 // The menu opens under the System button: x 248 on the title and the Classic map screen, centred on wider ones.
 render::Point menu_item(int n, int menu_x = 248) {
@@ -215,7 +215,7 @@ render::Point menu_item(int n, int menu_x = 248) {
 constexpr int kMenuX800 = (800 - 144) / 2;  // the System button of an 800 wide map screen
 constexpr int kMapInfoRow = 7;
 constexpr int kMapSpeedRow = 8;
-constexpr int kMapQuitRow = 13;        // after the list and history rows (#264) directly above it
+constexpr int kMapQuitRow = 10;        // the lists and the log are in INFORMATION since #314
 constexpr int kClassicMapQuitRow = 7;  // a Classic game has the original's rows only (#87)
 // The remake's title menu: Neues Spiel, Spiel laden, Optionen, Patches, Spielregeln, Mods, Karteneditor, Spieltakt,
 // Klassisch, Beenden (Spiel sichern, Spielinfo and Pause Prog. are hidden without a game).
@@ -4482,36 +4482,31 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(autosave.x == 8);
     CHECK(autosave.w == 194);
     CHECK(autosave.y + autosave.h + 11 + 111 == app::kOptionsContentHeight);
-    // NACHRICHTEN-LOG (#262): the right cell beside AUTOSAVE.
-    const render::Rect log_button = opt_box(app::kOptionsLog);
-    CHECK(log_button.y == format.y + 37);
-    CHECK(log_button.x == 206);
-    CHECK(log_button.w == 194);
-    CHECK(log_button.y + log_button.h + 11 + 111 == app::kOptionsContentHeight);
-    // AUTO-PAUSE and COLOUR-BLIND MODE (#267) in the next row.
+    // AUTO-PAUSE (#267) beside AUTOSAVE (the message log moved to INFORMATION, #314), COLOUR-BLIND MODE below it.
     const render::Rect auto_pause = opt_box(app::kOptionsAutoPause);
     const render::Rect colour_blind = opt_box(app::kOptionsColourBlind);
     const render::Rect pack = opt_box(app::kOptionsLanguagePack);
-    CHECK(auto_pause.y == log_button.y + 37);
-    CHECK(auto_pause.x == 8);
-    CHECK(colour_blind.y == auto_pause.y);
-    CHECK(colour_blind.x == 206);
-    // LARGER TEXT (#286) left, LANGUAGE PACK right of it.
+    CHECK(auto_pause.y == autosave.y);
+    CHECK(auto_pause.x == 206);
+    CHECK(auto_pause.w == 194);
+    CHECK(colour_blind.y == autosave.y + 37);
+    CHECK(colour_blind.x == 8);
+    // LARGER TEXT (#286) right of COLOUR-BLIND MODE, LANGUAGE PACK (#269) left in the row below.
     const render::Rect larger = opt_box(app::kOptionsLargerText);
-    CHECK(larger.y == auto_pause.y + 37);
-    CHECK(larger.x == 8);
+    CHECK(larger.y == colour_blind.y);
+    CHECK(larger.x == 206);
     CHECK(larger.w == 194);
-    CHECK(pack.y == larger.y);
-    CHECK(pack.x == 206);
+    CHECK(pack.y == larger.y + 37);
+    CHECK(pack.x == 8);
     CHECK(pack.w == 194);
-    // AUFZEICHNEN (#288) and MUSIKQUELLE (#289): the last row, left and right cell; their buttons end the page.
+    // AUFZEICHNEN (#288) right of LANGUAGE PACK; MUSIKQUELLE (#289) alone in the last row, as wide as the page.
     const render::Rect replays_button = opt_box(app::kOptionsReplays);
     const render::Rect music_button = opt_box(app::kOptionsMusicSource);
-    CHECK(replays_button.y == larger.y + 37);
-    CHECK(replays_button.x == 8);
-    CHECK(music_button.y == replays_button.y);
-    CHECK(music_button.x == 206);
-    CHECK(music_button.w == 194);
+    CHECK(replays_button.y == pack.y);
+    CHECK(replays_button.x == 206);
+    CHECK(music_button.y == pack.y + 37);
+    CHECK(music_button.x == 8);
+    CHECK(music_button.w == 392);
     CHECK(music_button.y + music_button.h + 11 == app::kOptionsContentHeight);
     // The captions in the large label font with the real umlaut (composed from O and two dots, #146).
     const std::vector<formats::FmtRecord> de =
@@ -9565,6 +9560,74 @@ TEST_CASE("insight windows (#264): V, T and G open the lists and the graph; digi
     CHECK(a.insight().kind() == app::InsightKind::vehicles);
     press_key(a, {.key = ui::Key::del});
     CHECK_FALSE(a.insight().is_open());
+}
+
+TEST_CASE(
+    "INFORMATION menu (#314, #315): the log and the lists are its buttons, the key I opens it, Classic keeps three",
+    "[app][info][i314][i315]") {
+    namespace sm = ui::system_menu;
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    const auto button = [&](int row) {
+        const render::Point at = ui::system_menu_slot_position(kMapInfoRow, 248);
+        return render::Point{at.x + 20, at.y + 28 + 19 * row + 5};
+    };
+    // The key I opens the menu, and I again closes it (#315).
+    press_key(a, {.key = ui::Key::character, .ch = 'i'});
+    REQUIRE(a.window_name() == "info");
+    press_key(a, {.key = ui::Key::character, .ch = 'i'});
+    CHECK_FALSE(a.window_open());
+    // Each further button opens its window and closes the menu (#314).
+    struct Entry {
+        int row;
+        bool log;
+        app::InsightKind kind;
+    };
+    for (const Entry e : {Entry{3, true, app::InsightKind::vehicles}, Entry{4, false, app::InsightKind::vehicles},
+                          Entry{5, false, app::InsightKind::stations}, Entry{6, false, app::InsightKind::history}}) {
+        a.press(sm::info);
+        REQUIRE(a.window_name() == "info");
+        click(a, button(e.row));
+        for (int i = 0; i < 3; ++i) {
+            a.frame(0);
+        }
+        CHECK_FALSE(a.window_open());
+        if (e.log) {
+            CHECK(a.message_log_window().is_open());
+            press_key(a, {.key = ui::Key::escape});
+            CHECK_FALSE(a.message_log_window().is_open());
+        } else {
+            REQUIRE(a.insight().is_open());
+            CHECK(a.insight().kind() == e.kind);
+            press_key(a, {.key = ui::Key::escape});
+            CHECK_FALSE(a.insight().is_open());
+        }
+    }
+    // The System menu no longer carries the lists, and Optionen no longer the log.
+    a.press(sm::info);
+    REQUIRE(a.window_name() == "info");
+    click(a, button(0));  // GESAMTPLAN still opens its page
+    CHECK(a.window_name() == "info");
+
+    // Classic: the original's three buttons, no key.
+    Fixture fc("info-classic");
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fc.resources(), fc.config(), classic);
+    c.set_canvas({640, 480});
+    REQUIRE(c.new_game(0));
+    c.frame(0);
+    press_key(c, {.key = ui::Key::character, .ch = 'i'});
+    CHECK_FALSE(c.window_open());
+    c.press(sm::info);
+    REQUIRE(c.window_name() == "info");
+    const render::Point at = ui::system_menu_slot_position(kMapInfoRow, 248);
+    click(c, {at.x + 20, at.y + 28 + 19 * 3 + 5});  // where the log would be
+    CHECK(c.window_name() == "info");
+    CHECK_FALSE(c.message_log_window().is_open());
 }
 
 TEST_CASE("insight windows (#264): the keys are rebindable, Classic has none", "[app][insights][keys]") {
