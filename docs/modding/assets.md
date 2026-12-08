@@ -139,8 +139,8 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `off` | OFF | caption |
 | `messages` | MESSAGES | caption |
 | `clock` | CLOCK | caption |
-| `clock_24` | 24 HOURS | caption |
-| `clock_12` | AM/PM | caption |
+| `clock_24` | 24 HRS | caption |
+| `clock_12` | AM / PM | caption |
 | `day_night` | DAY AND NIGHT | caption |
 | `language` | LANGUAGE | caption |
 | `language_name` | ENGLISH | caption |

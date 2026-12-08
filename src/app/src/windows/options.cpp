@@ -282,6 +282,17 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
                      records.size());
         records = options_builtin_records();
     }
+    // The two clock buttons (records 2 = 12 ST., 3 = 24 ST.) in English when the page has no English text for them (the
+    // German CD's labels, or none in an edition's window), #249.
+    if (lang == Language::en) {
+        const std::array<std::pair<std::size_t, Text>, 2> clock{{{2, Text::clock_12}, {3, Text::clock_24}}};
+        for (const auto& [i, id] : clock) {
+            if (i < records.size() && records[i].type == 'B' &&
+                (records[i].text.empty() || records[i].text.ends_with(" ST."))) {
+                records[i].text = text(id, lang);
+            }
+        }
+    }
     // The original's sections in the order of use (#147): MUSIK first on the left, the right column ZEITANZEIGE,
     // RASTER, SYMBOLLEISTE, TAG/NACHT (and SPRACHE below), NACHRICHT the first of the rows of two.
     move_block(records, kBarClock, {kRightX, kTop, kRightW, kRightButtons});

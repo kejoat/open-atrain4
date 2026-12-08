@@ -4431,6 +4431,19 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(has(en, 'B', "FULLSCREEN"));
     CHECK(has(en, 'B', "WINDOW"));
     CHECK(has(en, 'B', "AUTO"));
+    // #249: both clock buttons have an English label that fits their box (the German page keeps 24 ST. / 12 ST.).
+    CHECK(has(en, 'B', "24 HRS"));
+    CHECK(has(en, 'B', "AM / PM"));
+    CHECK(has(de, 'B', "24 ST."));
+    for (const formats::FmtRecord& r : en) {
+        if (r.type == 'B' && (r.text == "24 HRS" || r.text == "AM / PM")) {
+            CHECK(static_cast<std::int32_t>(r.text.size()) * 8 <= r.numbers[2] - 2);
+        }
+    }
+    // An edition's window with an empty 24 h label gets the built-in English one too.
+    std::vector<formats::FmtRecord> blank = app::options_builtin_records();
+    blank[3].text.clear();
+    CHECK(has(app::options_modern_records(blank, app::Language::en), 'B', "24 HRS"));
 
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
