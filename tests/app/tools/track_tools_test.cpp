@@ -18,6 +18,7 @@
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/rule_window.hpp"
 #include "oa4/app/texts.hpp"
+#include "oa4/app/window_memory.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
@@ -128,6 +129,15 @@ public:
     [[nodiscard]] const sim::city::City* city_model() override { return &world.c; }
     std::int32_t deepest = 15;  // the view's deepest level D (2: the tunnel view of level 2)
     bool modern_ui_on = false;  // a Modern run's comfort keys (#198)
+    [[nodiscard]] bool ghost_preview() override { return ghost; }
+    bool ghost = false;  // the hover ghost (#360 records its commands)
+    std::optional<app::MapPreview> preview_map(const cmd::Command& c, bool /*free*/, render::Rect /*clip*/) override {
+        ghosts.push_back(c);
+        app::MapPreview p;
+        p.result = cmd::validate(c, target());
+        return p;
+    }
+    std::vector<cmd::Command> ghosts;
     std::optional<MapViewSettings> map_view_settings(int /*window*/) override {
         return MapViewSettings{.level = deepest};
     }
@@ -1463,5 +1473,64 @@ TEST_CASE("track tools: Modern's remove mode takes a rail tunnel with the road t
             CHECK(ctx.world.piece(start.x, start.y - 2, 2) !=
                   tr::kNoSprite);  // Classic: the road tunnel tool finds none
         }
+    }
+}
+
+TEST_CASE("track tools: the tunnel hover preview picks the axis that works; R turns it (#360)",
+          "[app][tools][g2a][tunnel]") {
+    namespace tr = sim::transport;
+    // The hill of #322: the axis up-right / down-left (3 / 7) has two exits, the axis 1 / 5 only one.
+    const tr::Cell start{38, 40};
+    struct Run {
+        ToolContext ctx;
+        explicit Run(bool modern) {
+            app::reset_window_memory();  // the last drag's axis of an earlier run
+            ctx.deepest = 2;
+            ctx.modern_canvas = modern;
+            ctx.ghost = true;
+            ctx.world.state.cash = 1'500'000'000;
+            ctx.world.valley(20, 34, 10, 70);
+            ctx.world.valley(42, 70, 10, 24);
+            REQUIRE(ctx.open("tool_tunnel"));
+            ctx.click(kTunnelBuild);
+        }
+        [[nodiscard]] const cmd::TrackDrag& ghost() const {
+            REQUIRE_FALSE(ctx.ghosts.empty());
+            const auto* d = std::get_if<cmd::TrackDrag>(&ctx.ghosts.back());
+            REQUIRE(d != nullptr);
+            return *d;
+        }
+    };
+    {
+        Run run(true);
+        run.ctx.move(cell_point(start));
+        CHECK(run.ghost().dir % 4 == 3);  // the default axis 1 refuses; the preview shows the working one
+        CHECK(cmd::validate(run.ghost(), run.ctx.target()).ok());
+        press_key(run.ctx, 'r');  // R turns the preview to the other axis
+        CHECK(run.ghost().dir % 4 == 1);
+        CHECK_FALSE(cmd::validate(run.ghost(), run.ctx.target()).ok());
+        press_key(run.ctx, 'r');
+        CHECK(run.ghost().dir % 4 == 3);
+        press_key(run.ctx, 'r');
+        run.ctx.move(cell_point({38, 41}));  // another cell: the manual choice is gone, auto again
+        run.ctx.move(cell_point(start));
+        CHECK(run.ghost().dir % 4 == 3);
+        // R chooses axis 1; the drag then starts in that axis although the pointer goes along axis 3.
+        press_key(run.ctx, 'r');
+        CHECK(run.ghost().dir % 4 == 1);
+        run.ctx.press(cell_point(start));
+        run.ctx.move(cell_point(run.ctx.world.step(start, 3, 2)));
+        run.ctx.release();
+        REQUIRE_FALSE(run.ctx.issued.empty());
+        CHECK(std::get<cmd::TrackDrag>(run.ctx.issued.back()).dir % 4 == 1);
+    }
+    {
+        Run run(false);  // Classic: the last drag's axis, R does nothing
+        run.ctx.move(cell_point(start));
+        CHECK(run.ghost().dir == 1);
+        const std::size_t n = run.ctx.ghosts.size();
+        press_key(run.ctx, 'r');
+        CHECK(run.ctx.ghosts.size() == n);
+        CHECK(run.ghost().dir == 1);
     }
 }

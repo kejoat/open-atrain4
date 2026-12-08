@@ -2048,6 +2048,12 @@ and a diagonal rail drag, a land rectangle, XOR value read back through the pale
   view is above ground. With the Modern rule switch `tweak.flexible_tunnels` (#202, transport.md 3.8.2 "Flexible
   tunnels") the tool also works in the view above ground (the sim finds the level under the press), the walks start
   where the drag line enters the terrain, and a line that never enters is drawn along the drag itself (refused).
+  **Hover axis (Modern, #360)**: before the press the start ghost of the tunnel tool (and the bridge tools) takes the
+  axis whose line the build accepts from the cell under the pointer (same check as the drag; both senses; the last used
+  axis first, so it only changes when that one is refused). R / Shift+R (`tool_variant`, rebindable) turns the preview
+  axis by hand (axis tools: 1 <-> 3; rail bridge: through the four directions); the choice holds while the pointer stays
+  on that cell and until the variant button or the tool changes. A press after R fixes the drag to the chosen axis (the sense
+  follows the pointer); after the automatic pick the drag follows the pointer as before. Classic keeps the last drag's axis, R does nothing.
   **Clip and picking of the drag lines** *(verified in DOSBox 2026-12-06, BERLIN, track tool, headless; #61)*: the line is
 clipped to the whole map view (Classic x 32...479, y 16...448: the first and last pixel rows were drawn), **not** to
 the part right of the tool window: a cursor at x 100 over the window (edge x 128) drew the line to the end cell's
