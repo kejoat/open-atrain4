@@ -512,7 +512,9 @@ Result run(const TrackDrag& c, const Target& t, bool free) {
                               .connect = c.connect != 0};
     const tr::DragResult r = tr::track_drag(*t.net, *t.state, req, free, true);
     if (!r.refusal.none()) {
-        return refuse(Reason::start_refused, r.refusal.a, r.refusal.b);
+        Result out = refuse(Reason::start_refused, r.refusal.a, r.refusal.b);
+        out.price = r.price.shown();  // the tunnel tool's failed extent still has a price in the preview (#322)
+        return out;
     }
     if (r.refused_cash) {
         Result out = refuse(Reason::cannot_afford, 0, kMsgCash);

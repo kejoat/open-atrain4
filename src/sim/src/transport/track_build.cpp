@@ -871,6 +871,24 @@ enum class DragPlan : std::uint8_t {
     walk,           // go on with the cells
 };
 
+// Price over the s + 1 cells of a line (454e:22f8 -> 25ec): cost + land, filtered by the price rules.
+DragPrice line_price(const Network& net, const GameState& state, const DragRequest& req, int level, Cell from, int dir,
+                     int steps) {
+    std::int32_t land = 0;
+    Cell c = from;
+    for (int n = 0; n <= steps; ++n) {
+        land += cell_land(net, c.x, c.y, level, req.view_level);
+        if (n < steps) {
+            c = neighbour(net.tables, c.x, c.y, dir);
+        }
+    }
+    DragPrice price = drag_price(req.tool, req.remove, steps, land, level, dir >= 0 && dir % 2 == 0,
+                                 net.rules.fix.drag_price_overflow, net.rules.params);
+    price.cost =
+        filtered_price(net, state, original_tool(req.tool), steps + 1, level, req.remove, price.shown()) - price.land;
+    return price;
+}
+
 // What 454e:0006 does before the cell walk - start level and checks, tunnel extent, the price 22f8 -> 25ec - reading
 // the map only. Fills out.level, refusal, start, dir, steps and price.
 DragPlan plan_drag(const Network& net, const GameState& state, const DragRequest& req, DragResult& out) {
@@ -893,6 +911,12 @@ DragPlan plan_drag(const Network& net, const GameState& state, const DragRequest
         const TunnelLine line = dir < 0 ? TunnelLine{} : tunnel_line(net, from, level, dir, steps);
         if (!line.valid()) {
             out.refusal = {.a = 0x14, .b = 0x28};
+            if (line.entered) {
+                // The preview (454e:184a) prices the line between the walks' ends all the same, found or not
+                // (verified: Goeteborg level 3, 57 steps, 192,375,000 DM, #322); the drag itself is refused.
+                out.price = line_price(net, state, req, level, line.ahead.end, (dir + 4) & 7,
+                                       line.ahead.count + line.back.count);
+            }
             return DragPlan::refused;
         }
         from = line.ahead.end;
@@ -903,20 +927,7 @@ DragPlan plan_drag(const Network& net, const GameState& state, const DragRequest
     out.start_y = from.y;
     out.dir = dir;
     out.steps = steps;
-    // Price over the s + 1 cells (454e:22f8 -> 25ec).
-    std::int32_t land = 0;
-    Cell c = from;
-    for (int n = 0; n <= steps; ++n) {
-        land += cell_land(net, c.x, c.y, level, req.view_level);
-        if (n < steps) {
-            c = neighbour(net.tables, c.x, c.y, dir);
-        }
-    }
-    out.price = drag_price(req.tool, req.remove, steps, land, level, dir >= 0 && dir % 2 == 0,
-                           net.rules.fix.drag_price_overflow, net.rules.params);
-    out.price.cost =
-        filtered_price(net, state, original_tool(req.tool), steps + 1, level, req.remove, out.price.shown()) -
-        out.price.land;
+    out.price = line_price(net, state, req, level, from, dir, steps);
     return nothing ? DragPlan::nothing : DragPlan::walk;
 }
 

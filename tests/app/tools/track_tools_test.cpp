@@ -720,6 +720,66 @@ TEST_CASE("track tools: tunnel drag directions - both axes, no vertical drag in 
     CHECK(no_drag.messages == std::vector<std::string>{"20/40"});
 }
 
+TEST_CASE(
+    "track tools: a hill with an exit on one axis only - the other axis shows line and price, then refuses (#322)",
+    "[app][tools][g2a][tunnel]") {
+    namespace tr = sim::transport;
+    // The original (Goeteborg, oracle and DOSBox) builds along an axis only when both ends are within 31 cells of the
+    // clicked cell: here valley A is close on the left, valley B only at the top right, so the axis up-right /
+    // down-left (3 / 7) has two exits and the axis up-left / down-right (1 / 5) has none on its down-right side.
+    const tr::Cell start{38, 40};
+    struct Outcome {
+        std::vector<std::string> messages;
+        bool built = false;
+        bool priced = false;  // the price field shows digits while the line follows the mouse
+        std::int64_t cash_change = 0;
+    };
+    const auto drag = [&start](int d, bool modern) {
+        ToolContext ctx;
+        ctx.deepest = 2;
+        ctx.modern_canvas = modern;
+        ctx.world.state.cash = 1'500'000'000;
+        ctx.world.valley(20, 34, 10, 70);
+        ctx.world.valley(42, 70, 10, 24);
+        REQUIRE(ctx.open("tool_tunnel"));
+        ctx.click(kTunnelBuild);
+        const tr::Cell end_cell = ctx.world.step(ctx.world.step(start, d), d);
+        ctx.click(cell_point(start));
+        ctx.move(cell_point(end_cell));
+        Outcome out;
+        out.priced = !field_ink(ctx, 198).empty();
+        const std::int64_t cash = ctx.world.state.cash;
+        ctx.click(cell_point(end_cell));
+        out.messages = ctx.messages;
+        if (!ctx.issued.empty()) {
+            const auto* issued = std::get_if<cmd::TrackDrag>(&ctx.issued.back());
+            REQUIRE(issued != nullptr);
+            out.built = ctx.world.piece(issued->x, issued->ys + 2 * 2, 2) != tr::kNoSprite;
+        }
+        out.cash_change = ctx.world.state.cash - cash;
+        return out;
+    };
+    for (const bool modern : {false, true}) {
+        CAPTURE(modern);
+        for (const int d : {3, 7}) {  // both ends found: built and paid
+            CAPTURE(d);
+            const Outcome o = drag(d, modern);
+            CHECK(o.priced);
+            CHECK(o.messages.empty());
+            CHECK(o.built);
+            CHECK(o.cash_change < 0);
+        }
+        for (const int d : {1, 5}) {  // no exit within 31 cells on one side: price and line, then (0x14, 0x28)
+            CAPTURE(d);
+            const Outcome o = drag(d, modern);
+            CHECK(o.priced);
+            CHECK(o.messages == std::vector<std::string>{"20/40"});
+            CHECK_FALSE(o.built);
+            CHECK(o.cash_change == 0);
+        }
+    }
+}
+
 TEST_CASE("track tools: windows of the bridge and monorail tools and their commands", "[app][tools][g2a]") {
     ToolContext ctx;
     REQUIRE(ctx.open("tool_bridge"));

@@ -372,7 +372,9 @@ private:
         }
         // 454e:184a -> 22f8: the price of the line, cost + land of all its cells (also cells a bridge skips over land,
         // and when the cash is short: the click refuses then); a line ending on its start shows that cell's price.
-        if (r.ok() || r.reason == sim::cmd::Reason::cannot_afford) {
+        // The tunnel tool prices a line whose extent failed too (the build is refused when it ends; #322).
+        if (r.ok() || r.reason == sim::cmd::Reason::cannot_afford ||
+            (tunnel() && r.reason == sim::cmd::Reason::start_refused && r.price > 0)) {
             show_price(ctx, r.price, kDragPriceWidth);
         }
         if (cmd.dir < 0 && !remove_mode()) {
