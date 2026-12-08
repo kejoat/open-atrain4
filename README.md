@@ -9,6 +9,8 @@
 </p>
 <p align="center"><sub>Donations are voluntary and support development. The game stays free.</sub></p>
 
+<p align="center"><sub>Full guide, game manual and modding docs (English and German)</sub></p>
+
 <h3 align="center">Wiki (English): <a href="https://kejoat.github.io/open-atrain4/">kejoat.github.io/open-atrain4</a><br>
 Wiki (Deutsch): <a href="https://kejoat.github.io/open-atrain4/de/">kejoat.github.io/open-atrain4/de</a></h3>
 
@@ -20,9 +22,6 @@ It contains no game data: you need **your own copy of the original** and import 
 **German CD** for now; the US *C.E.O.* CD and the English floppy release can be imported as well and add their maps
 (the floppy's Como and Vancouver), but OpenA4 cannot play with them alone yet. **Classic mode** plays exactly like the original; **Modern mode** adds optional
 extras and easy modding. The project is released under the AGPL-3.0 (see [License](#license)).
-
-Full guide, game manual and modding docs (English and German): <https://kejoat.github.io/open-atrain4/>
-(auf Deutsch: <https://kejoat.github.io/open-atrain4/de/>).
 
 ## Install
 
