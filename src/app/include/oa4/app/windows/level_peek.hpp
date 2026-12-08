@@ -10,11 +10,16 @@ public:
     Step open(WindowContext& ctx) override;
     // Draws the title-bar number and the green column for `level` (0..15).
     void set_level(WindowContext& ctx, int level);
-    // The map was repainted under the window: draws it again over the new map with a fresh saved background.
+    // The map is about to be repainted: takes the window off (restores what it covered, also the part outside the map
+    // view), so the new saved background never contains the window itself (#346).
+    void lift(WindowContext& ctx);
+    // The map was repainted: draws the window again at its place with a fresh saved background.
     void refresh(WindowContext& ctx);
+    [[nodiscard]] render::Point at() const noexcept { return at_; }
     [[nodiscard]] bool modal() const noexcept override { return false; }
 
 private:
+    void draw(WindowContext& ctx);
     render::Point at_{};
     int level_ = 0;
 };

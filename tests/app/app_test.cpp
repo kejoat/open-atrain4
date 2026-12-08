@@ -9970,6 +9970,74 @@ TEST_CASE("split views (#336): Alt + wheel steps the level of the view under the
     }
 }
 
+TEST_CASE("split views (#347, #346): the level window follows the view under the mouse and leaves no remnant",
+          "[app][split][level]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    const std::vector<std::vector<int>> runs{{1}, {2, 1}, {1, 2}, {1, 1}, {0, 2, 1, 2}};
+    for (const auto& seq : runs) {
+        std::string name;
+        for (const int w : seq) {
+            name += std::to_string(w);
+        }
+        INFO("sequence " << name);
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        app::GameApp ref(fx.resources(), fx.config(), app::Settings{});
+        for (app::GameApp* g : {&a, &ref}) {
+            start_wide(*g, {1920, 1080});
+            open_three(*g);
+            g->frame(0);
+        }
+        REQUIRE(a.map_views() == 3);
+        a.set_alt_held(true);
+        std::vector<int> at;
+        for (const int w : seq) {
+            const render::Rect r = a.map_window_rect(w);
+            a.wheel(0, -1, false, {r.x + r.w / 2, 300});
+            a.frame(0);
+            REQUIRE(a.level_peek_shown());
+            at.push_back(a.level_peek_at().x);
+        }
+        for (std::size_t i = 0; i < seq.size(); ++i) {
+            for (std::size_t j = 0; j < i; ++j) {
+                CHECK((seq[i] == seq[j]) == (at[i] == at[j]));  // #347: one window place per view
+            }
+        }
+        a.set_alt_held(false);
+        a.frame(0);
+        CHECK_FALSE(a.level_peek_shown());
+        // The same level steps without Alt held between them: no part of the window may stay (#346).
+        for (const int w : seq) {
+            ref.set_alt_held(true);
+            const render::Rect r = ref.map_window_rect(w);
+            ref.wheel(0, -1, false, {r.x + r.w / 2, 300});
+            ref.set_alt_held(false);
+            ref.frame(0);
+        }
+        const auto pa = frame_pixels(a);
+        const auto pr = frame_pixels(ref);
+        int x0 = 99999;
+        int y0 = 99999;
+        int x1 = -1;
+        int y1 = -1;
+        int n = 0;
+        const int w = a.framebuffer().width();
+        for (std::size_t i = 0; i < pa.size(); ++i) {
+            if (pa[i] != pr[i]) {
+                const int x = static_cast<int>(i) % w;
+                const int y = static_cast<int>(i) / w;
+                ++n;
+                x0 = std::min(x0, x);
+                x1 = std::max(x1, x);
+                y0 = std::min(y0, y);
+                y1 = std::max(y1, y);
+            }
+        }
+        INFO("pixels differing " << n << ", box " << x0 << ',' << y0 << ' ' << x1 << ',' << y1);
+        CHECK(n == 0);
+    }
+}
+
 TEST_CASE("split views (#336): the BMP button, movement index, stage and satellite boxes work in every view",
           "[app][split][panel]") {
     Fixture fx;
