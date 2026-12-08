@@ -23,6 +23,9 @@ constexpr std::uint32_t kCdRate = 44100;
 constexpr std::uint16_t kCdChannels = 2;
 // The music channel is topped up with the next loop while less than this is queued (2 s of CD audio).
 constexpr std::size_t kMusicLowWater = std::size_t{kCdRate} * kCdChannels * 2;
+// AdLib music is synthesised in chunks of this many frames (at most kAdlibChunksPerUpdate per update call).
+constexpr std::size_t kAdlibChunkFrames = 4096;
+constexpr int kAdlibChunksPerUpdate = 4;
 
 std::string upper(std::string_view s) {
     std::string out(s);
@@ -56,6 +59,20 @@ std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
 
 // --- library ----------------------------------------------------------------------------------------------------
 
+std::optional<int> music_number_of_adlib_file(std::string_view file_name) {
+    const std::string name = upper(file_name);
+    if (name.size() < 7 || !name.starts_with("NW") || !name.ends_with(".ADD")) {
+        return std::nullopt;
+    }
+    const std::string digits = name.substr(2, name.size() - 6);
+    if (digits.empty() || digits.size() > 2 ||
+        !std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; })) {
+        return std::nullopt;
+    }
+    const int n = std::stoi(digits);
+    return n >= 1 && n <= music::max_number ? std::optional<int>{n} : std::nullopt;
+}
+
 std::optional<int> music_number_of_track_file(std::string_view file_name) {
     const std::string u = upper(file_name);
     constexpr std::string_view prefix = "TRACK";
@@ -80,6 +97,10 @@ SoundLibrary SoundLibrary::from_data_set(const viewer::DataSet& data) {
     for (const viewer::AssetFile& f : data.files()) {
         if (f.kind == viewer::AssetKind::sound_voc) {
             lib.clips.emplace(f.key, f.path);  // the first one of a name wins
+        } else if (f.kind == viewer::AssetKind::other) {
+            if (const std::optional<int> n = music_number_of_adlib_file(f.name)) {
+                lib.adlib.emplace(*n, f.path);
+            }
         } else if (f.kind == viewer::AssetKind::sound_flac) {
             const std::optional<int> n = music_number_of_track_file(f.name);
             if (!n) {
@@ -93,9 +114,11 @@ SoundLibrary SoundLibrary::from_data_set(const viewer::DataSet& data) {
             }
         }
     }
-    OA4_LOG_INFO("audio", "sound data: {} clips, {} music tracks{}", lib.clips.size(), lib.tracks.size(),
-                 music_edition && !music_edition->empty() ? " (edition " + *music_edition + ")" : std::string{});
-    if (lib.tracks.empty()) {
+    OA4_LOG_INFO("audio", "sound data: {} clips, {} music tracks{}, {} AdLib songs", lib.clips.size(),
+                 lib.tracks.size(),
+                 music_edition && !music_edition->empty() ? " (edition " + *music_edition + ")" : std::string{},
+                 lib.adlib.size());
+    if (lib.tracks.empty() && lib.adlib.empty()) {
         OA4_LOG_INFO("audio", "no CD-audio tracks in {} (import a CD edition with audio): the game plays no music",
                      data.root().string());
     }
@@ -105,6 +128,11 @@ SoundLibrary SoundLibrary::from_data_set(const viewer::DataSet& data) {
 const std::filesystem::path* SoundLibrary::find_clip(std::string_view name) const {
     const auto it = clips.find(upper(name));
     return it != clips.end() ? &it->second : nullptr;
+}
+
+const std::filesystem::path* SoundLibrary::find_adlib(int number) const {
+    const auto it = adlib.find(number);
+    return it != adlib.end() ? &it->second : nullptr;
 }
 
 const std::filesystem::path* SoundLibrary::find_track(int number) const {
@@ -345,6 +373,9 @@ void SoundBoard::apply(MusicAction action) {
             stop_music_output();
             return;
         case MusicAction::hold: {
+            if (adlib_) {
+                return;  // the floppy build drops the request before it stops the music: the old song plays on
+            }
             // Silent until the old track would have ended (the DOS-clock end time of music_loop_check 4820:0214).
             std::size_t left = 0;
             if (playing_ != 0 && sink_ != nullptr && !track_.empty()) {
@@ -362,6 +393,7 @@ void SoundBoard::stop_music_output() {
         sink_->stop(Channel::music);
     }
     playing_ = 0;
+    adlib_.reset();
 }
 
 void SoundBoard::start_track(int n) {
@@ -382,6 +414,9 @@ void SoundBoard::start_track(int n) {
     std::optional<content::MusicFile> mod =
         mod_sounds_ != nullptr ? mod_sounds_->mod_music(n) : std::optional<content::MusicFile>{};
     const std::filesystem::path* path = library_.find_track(n);
+    if (path == nullptr && !mod && library_.find_adlib(n) != nullptr && start_adlib(n)) {
+        return;
+    }
     if (path == nullptr && !mod) {
         if (bad_tracks_.insert(n).second) {
             OA4_LOG_WARN("audio", "music {}: no CD track {:02} (audio/track{:02}.flac) in the data folder; silent", n,
@@ -436,6 +471,45 @@ void SoundBoard::start_track(int n) {
     });
 }
 
+bool SoundBoard::start_adlib(int n) {
+    // A song that does not parse is logged once and the music stays silent (returns true: handled, nothing to fall
+    // back to); false only when the file is not there at all.
+    const std::filesystem::path* path = library_.find_adlib(n);
+    if (path == nullptr || bad_tracks_.contains(n)) {
+        return bad_tracks_.contains(n);
+    }
+    try {
+        const std::vector<std::uint8_t> bytes = read_file(*path);
+        formats::AdlibSong song = formats::parse_adlib_music(bytes, path->filename().string());
+        // The floppy build's music_play (_.EXE 24b5c): 5, 6, 7 and 10 play once, every other number loops.
+        const bool loop = !(n == 5 || n == 6 || n == 7 || n == 10);
+        adlib_ = std::make_unique<formats::AdlibPlayer>(std::move(song), loop);
+    } catch (const std::exception& e) {
+        bad_tracks_.insert(n);
+        OA4_LOG_WARN("audio", "music {}: cannot read AdLib song {}: {}; silent", n, path->string(), e.what());
+        director_.start_failed();
+        return true;
+    }
+    OA4_LOG_INFO("audio", "music {}: AdLib song {} ({})", n, path->filename().string(),
+                 n == 5 || n == 6 || n == 7 || n == 10 ? "once" : "looping");
+    std::vector<std::int16_t> first(kAdlibChunkFrames * 2);
+    adlib_->render(first);
+    sink_->play(Channel::music, first, formats::Opl2::kSampleRate, 2);
+    playing_ = n;
+    return true;
+}
+
+void SoundBoard::top_up_adlib() {
+    if (!adlib_ || sink_ == nullptr || adlib_->finished()) {
+        return;
+    }
+    std::vector<std::int16_t> chunk(kAdlibChunkFrames * 2);
+    for (int i = 0; i < kAdlibChunksPerUpdate && sink_->queued_samples(Channel::music) < kMusicLowWater; ++i) {
+        adlib_->render(chunk);
+        sink_->queue(Channel::music, chunk);
+    }
+}
+
 void SoundBoard::wait_for_music() {
     if (decoding_.valid()) {
         decoding_.wait();
@@ -486,7 +560,9 @@ void SoundBoard::update(std::int64_t elapsed_us) {
             start_track(director_.current());
         }
     }
-    if (playing_ != 0 && sink_ != nullptr && sink_->queued_samples(Channel::music) < kMusicLowWater) {
+    if (adlib_) {
+        top_up_adlib();
+    } else if (playing_ != 0 && sink_ != nullptr && sink_->queued_samples(Channel::music) < kMusicLowWater) {
         sink_->queue(Channel::music, track_);  // endless loop (music_loop_check 4820:0214)
     }
     if (speech_restore_ && sink_ != nullptr && sink_->queued_samples(Channel::effects) == 0) {

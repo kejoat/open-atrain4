@@ -4,6 +4,7 @@ openA4_add_module(formats
         src/byte_source.cpp
         src/disc_image.cpp
         src/accred.cpp
+        src/adlib_music.cpp
         src/font.cpp
         src/hd_image.cpp
         src/disc_readers.cpp
@@ -13,6 +14,7 @@ openA4_add_module(formats
         src/indexed_image.cpp
         src/lbm.cpp
         src/mux.cpp
+        src/opl2.cpp
         src/palette.cpp
         src/png.cpp
         src/sprites.cpp

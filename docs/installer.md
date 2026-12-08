@@ -247,7 +247,7 @@ tracks without decoding.
 **Merge rules.** Editions are ordered by the manifest `priority` (German CD first as the reference, then the other CD
 editions, then floppies). `primary` in `import.json` is the first imported edition in that order (texts and rules);
 `music` is `cd-audio:<id>` of the first CD edition with audio, otherwise `opl:<id>` (synthesizer music of a floppy
-edition, played through OPL emulation). Maps of all editions are listed; a map whose four 128×128 grids (`MA/MB/MH/MR.DAT`)
+edition, played through OPL emulation: `NW<n>.ADD`, [adlib-music.md](spec/formats/adlib-music.md)). Maps of all editions are listed; a map whose four 128×128 grids (`MA/MB/MH/MR.DAT`)
 equal those of a map of a preferred edition is marked `duplicate_of` it (same map under another name or with other
 company data: the floppy's Göteborg, Cleveland and Cayman Islands are the CD's Göteborg, Seattle and Kaiman Inseln;
 Como and Vancouver are new). The map name comes from `AV.DAT` offset `0x20` (16 bytes; the game's font draws `g` as Ö).

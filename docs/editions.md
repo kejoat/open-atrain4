@@ -198,7 +198,7 @@ AdLib music (issue #279); see "Candidate options".
 5. **Gender-neutral vs F/H dialogue** (FR and English floppy have two variants).
 6. **Protection/UI items to drop**, not options: save-game protection and code questions, the "format and copy" dialog
    (empty in `de-cd`), CD check.
-7. Presentation: speech language (needs the CD voice files), music (CD audio vs AdLib), news pictures vs video.
+7. Presentation: speech language (needs the CD voice files), music (CD audio vs AdLib: the floppy's `NW<n>.ADD` songs play since #279, [formats/adlib-music.md](spec/formats/adlib-music.md)), news pictures vs video.
 
 ## Recommended merge rules for the importer (several sources can be imported)
 

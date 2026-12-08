@@ -3043,6 +3043,14 @@ in the original).
   number still follows the rules, so turning the volume up plays the right season.
 - *Hypotheses (not checked in DOSBox):* a new game starts the season music like a loaded one; the hold of the speed >
   61 rule lasts the rest of the old track.
+- **English floppy edition (#279):** there is no CD audio; music number n plays `NW<n>.ADD` through the AdLib driver
+  (format and driver: [`formats/adlib-music.md`](formats/adlib-music.md)). The sound board uses it when neither a mod
+  nor a CD track provides number n: the song is synthesised live (own OPL2 emulation `formats::Opl2`, sequencer
+  `formats::AdlibSequencer` = a port of the driver, register-exact against the original driver) and queued on the
+  music channel at 49,716 Hz. Differences from the CD build, read from the floppy's `music_play` (`_.EXE` 24b5c):
+  numbers 5, 6, 7 and 10 play once and then stay silent, all others loop in the driver; at game speed > 61 a dropped
+  request (6, 8, 9, 11) is ignored **before** the old music is stopped, so the old song simply plays on (no silent
+  hold).
 - Settings (`openA4.json`, `Settings` in `user_data.hpp`): `music_volume` and `effects_volume`, 0…100, default 100;
   0 = off (effects 0 = the original's digital sound off, which also silences the voices). They belong to the remake
   section of the Optionen window (its last content row; not in Classic), which calls `settings_changed()`: it passes
