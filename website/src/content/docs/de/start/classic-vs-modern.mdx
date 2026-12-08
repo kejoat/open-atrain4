@@ -1,0 +1,44 @@
+---
+title: Classic oder Modern?
+description: Die zwei Modi des OpenA4-Remakes nebeneinander - was Classic genau wie das Original lässt, was Modern dazugibt und wie du jeden startest.
+sidebar:
+  order: 4
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+OpenA4 hat zwei Modi. **Modern** bekommst du, wenn du das Spiel einfach startest. **Classic** spielt das Original genau
+so, im Bild von 640 × 480, für den Fall, dass du das Spiel von 1995 und sonst nichts willst.
+
+## Auf einen Blick
+
+| | Classic | Modern |
+| --- | --- | --- |
+| Start | die Verknüpfung *OpenA4 Classic*, `--classic` oder **KLASSISCH** im System-Menü des Titelbilds | der normale Start; immer die Voreinstellung |
+| Bild | das originale 640 × 480 | Auflösung deines Monitors, scharfer ganzzahliger Zoom, Breitbild, Wahl von Format und Auflösung |
+| Regeln | die des Originals, Fehler inklusive (bei Geld, Feiertagen und Sieg die Regeln der importierten Fassung) | standardmäßig dieselben; [Patches](/open-atrain4/de/remake/rules/) und [Spielregeln](/open-atrain4/de/remake/rules/) sind zuschaltbar |
+| Mods | keine | [Mod-Verwaltung](/open-atrain4/de/modding/remake-mods/) |
+| System-Menü | nur die Zeilen des Originals | zusätzlich Patches, Spielregeln, Mods, Fahrzeugliste, Stationsliste, Verlauf |
+| Spielstände | die 10 Plätze des Originals | 40 benannte Plätze mit Bild, Schnellspeichern (F5 / F9), [Autosave](/open-atrain4/de/reference/maps-and-saves/#mehr-plätze-namen-vorschaubilder-und-autosave-modern) |
+| Pfeiltasten | bewegen den Mauszeiger wie im Original | verschieben die Karte (umbelegbar) |
+| Zusatzwerkzeuge | keine | Nachrichten-Log (L), Karten-Overlays (O), Tastenhilfe (F1), Ebenentasten (E / Q, Alt + Rad), Bauvorschau, Entfernen mit Strg, mehr Stufen der Sanduhr, Bildexport der ganzen Karte |
+| Enter | ein Linksklick am Mauszeiger | bestätigt ein Text- oder Fragefenster überall |
+
+## Faustregeln
+
+- **Classic wird nie gespeichert.** Wenn du das Spiel schließt und normal startest, ist wieder Modern aktiv; deine
+  Modern-Einstellungen bleiben unberührt, während du Classic spielst. Innerhalb von Classic gibt es keinen Weg zurück:
+  schließen und neu starten.
+- **Spielstände gehen in beide Richtungen.** Ein in Classic gespeicherter Stand ist ein normaler Originalstand. Ein
+  Stand mit Regeln des Remakes oder mit Mods wird in Classic mit einer Meldung abgelehnt; die Spielinfo kennzeichnet
+  Modern-Spiele mit **geänderten Regeln**.
+- **Ein einfaches Modern-Spiel ist trotzdem das Spiel des Originals.** Jede Annehmlichkeit und jede Regeländerung ist
+  ab Werk aus oder berührt die Regeln nicht; die Simulation wird Tick für Tick gegen das Original geprüft
+  ([so wird geprüft](/open-atrain4/de/remake/verification/)).
+- **Das Original selbst?** Es läuft mit deiner eigenen Kopie in DOSBox Staging; siehe
+  [Steuerung und DOSBox-Einrichtung](/open-atrain4/de/start/controls/#spielen-in-dosbox-staging).
+
+<CardGrid>
+	<LinkCard title="Installieren und importieren" href="/open-atrain4/de/remake/install/" description="OpenA4 bauen und deine eigene Kopie importieren." />
+	<LinkCard title="Spielregeln" href="/open-atrain4/de/remake/rules/" description="Jeder Regelschalter in Spielersprache." />
+</CardGrid>

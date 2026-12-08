@@ -25,9 +25,16 @@ original, on current systems, with your own copy of the game.
 ## What the preview can do
 
 - **The original's screens and rules.** Title screen and *System* menu as in the original: new game on the maps of
-  your copy, ten save slots, options, game speed, the programmed pause, quit. The map is drawn by a renderer that
+  your copy, ten save slots (40 in Modern), options, game speed, the programmed pause, quit. The map is drawn by a renderer that
   produces the same pixels as the original, and the economy and transport simulation runs in lock-step with it.
-- **Saves in the original format.** Saves of the remake load in the original game too, and the other way round.
+- **Saves in the original format.** Saves of the remake load in the original game too, and the other way round. Modern
+  adds quick save (F5 / F9), autosave, 40 named slots and a message log
+  ([saving and loading](/open-atrain4/reference/maps-and-saves/#more-slots-names-thumbnails-and-autosave-modern)).
+- **Overview tools (Modern):** [map overlays](/open-atrain4/guides/map-overlays/) (land value, density, demand,
+  catchment, material), the [vehicle and station lists and history graphs](/open-atrain4/remake/lists-and-history/),
+  and the key help on F1.
+- **Four editions:** the German CD, the US CD and the English floppy each play alone, with their own currency and
+  rules ([editions](/open-atrain4/reference/editions/)).
 - **Widescreen without blur.** On first start the game fills your monitor with a sharp, whole-number zoom that keeps
   menus and windows at about their original size (for example 2× on a 1080p screen, 4× on 4K); on a wide screen the
   map shows more. *CLASSIC* on the title menu or the *OpenA4 Classic* shortcut brings back the original picture; F11 switches between fullscreen and a
@@ -65,6 +72,8 @@ The remake is C++20 with SDL3 and no game engine: like the original it draws int
 palette, and only the final scaling uses the graphics card. Mod scripts use Lua 5.5.
 
 <CardGrid>
+	<LinkCard title="Classic or Modern?" href="/open-atrain4/start/classic-vs-modern/" description="What changes between the two modes, at a glance." />
+	<LinkCard title="FAQ and troubleshooting" href="/open-atrain4/start/faq/" description="Quick answers when something does not work or does not look right." />
 	<LinkCard title="Install and import" href="/open-atrain4/remake/install/" description="Build OpenA4, import your copy of the game and start playing." />
 	<LinkCard title="Roadmap" href="/open-atrain4/remake/roadmap/" description="The milestones, what is done and what comes next." />
 </CardGrid>

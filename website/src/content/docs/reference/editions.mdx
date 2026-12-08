@@ -29,8 +29,9 @@ comparison.
 
 ## What differs
 
-All findings in this section come from comparing the files and the program code of the editions side by side.
-They were not yet checked in the running game. <Status kind="code" />
+Most findings in this section come from comparing the files and the program code of the editions side by side
+<Status kind="code" />; those marked <Status kind="verified" /> were also seen in the running game (see
+[what you notice when playing](#what-you-notice-when-playing)).
 
 ### Money is rebalanced per currency
 
@@ -59,11 +60,34 @@ main loop) are identical in all CD versions. <Status kind="code" />
 
 ## What this means for the remake
 
-OpenA4 uses the **German CD as its reference**; so far only the German CD can drive the game, the English editions
-are planned. Content of other editions (such as the floppy-only maps) can be imported in addition, and rule
-differences (currency scale, holiday calendar, loan limit) are planned as selectable options. <Status kind="planned" />
+OpenA4 uses the **German CD as its reference**. The German CD, the US CD and the English floppy can each drive the game
+alone ([install and import](/open-atrain4/remake/install/)); the French CD is recognised but not playable yet. With
+several editions imported, the German CD leads and the others add their maps. In Classic, the game follows the rules of
+the imported edition: its currency scale, holidays, date order and win rule.
 
-### Menu language and the game's own texts
+## What you notice when playing
+
+| Topic | German CD | US CD (*C.E.O.*) | English floppy |
+| --- | --- | --- | --- |
+| money at the start of a new game | 125 million DM <Status kind="verified" /> | 83,333,330 dollars <Status kind="verified" /> | 50 million pounds <Status kind="verified" /> |
+| bank and exchange between Christmas and New Year | closed from 26 December to 3 January <Status kind="verified" /> | open between Christmas and New Year and on 2 and 3 January <Status kind="verified" /> | as the German CD <Status kind="code" /> |
+| date in the top bar | German order | year first, for example *YEAR 1 APR 2 (WED) 3 AM* <Status kind="verified" /> | the same as the US CD <Status kind="verified" /> |
+| reaching 19 billion | the game is won <Status kind="verified" /> | the game is won <Status kind="code" /> | a newspaper once, but you keep playing; cash stops at 20 billion <Status kind="verified" /> |
+| low-cash warning when you pick a build tool | yes, with the *Message* option on <Status kind="verified" /> | yes <Status kind="code" /> | never |
+| limits on subsidiary sales | the "recently sold" counter drops by 3 a month <Status kind="verified" /> | 3 a month <Status kind="code" /> | drops by 4 a month on the learning map Como <Status kind="verified" /> |
+
+- **Currency scale:** prices, income and costs follow the edition's currency, so the balance of the game is the same
+  everywhere: a station that costs 1000 DM in the German game costs about 667 dollars in the US game and about 400
+  pounds on the floppy. <Status kind="code" />
+- **Low-cash warning:** with little money left (under about 1 million DM) and the *Message* option on, picking a build,
+  track or vehicle tool makes the bookkeeper warn "our funds are shrinking" and wait for a click. It judges by the
+  tool's typical price, not by the item you will place. <Status kind="verified" />
+- **The floppy's learning map (Como):** it is a tutorial. Buses, bus stops, the level window, tunnels, bridges, the
+  S-Bahn and both super projects are refused with the message "THIS IS THE LEARNING MODE". <Status kind="code" />
+- **The floppy's copy question:** the original floppy asks, once your cash reaches 7 million, for a share price from the
+  manual, every game hour until you answer. OpenA4 never asks. <Status kind="verified" />
+
+## Menu language and the game's own texts
 
 The menus can be German or English (Options > LANGUAGE). The game's own windows follow that language, each window
 in one language:

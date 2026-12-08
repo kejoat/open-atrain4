@@ -29,8 +29,9 @@ Vergleich.
 
 ## Was sich unterscheidet
 
-Alle Befunde dieses Abschnitts stammen aus dem Vergleich der Dateien und des Programmcodes der Fassungen. Im laufenden
-Spiel sind sie noch nicht geprüft. <Status kind="code" />
+Die meisten Befunde dieses Abschnitts stammen aus dem Vergleich der Dateien und des Programmcodes der Fassungen
+<Status kind="code" />; die mit <Status kind="verified" /> wurden auch im laufenden Spiel gesehen (siehe
+[Was man beim Spielen merkt](#was-man-beim-spielen-merkt)).
 
 ### Geld ist je Währung neu abgestimmt
 
@@ -59,11 +60,35 @@ Bilanz und Steuern, Hauptschleife) sind in allen CD-Fassungen gleich. <Status ki
 
 ## Was das für das Remake bedeutet
 
-OpenA4 nutzt die **deutsche CD als Referenz**; bisher kann nur sie das Spiel antreiben, die englischen Fassungen sind
-geplant. Inhalte anderer Fassungen (etwa die Karten, die es nur auf Diskette gibt) können zusätzlich importiert
-werden, und Regelunterschiede (Währungsskala, Feiertagskalender, Kreditgrenze) sind als wählbare Optionen geplant. <Status kind="planned" />
+OpenA4 nutzt die **deutsche CD als Referenz**. Die deutsche CD, die US-CD und die englische Diskette können das Spiel
+jeweils allein antreiben ([Installieren und importieren](/open-atrain4/de/remake/install/)); die französische CD wird
+erkannt, ist aber noch nicht spielbar. Sind mehrere Fassungen importiert, führt die deutsche CD, die anderen bringen
+ihre Karten mit. Im Classic-Modus gelten die Regeln der importierten Fassung: Währungsskala, Feiertage, Datumsreihenfolge
+und Siegregel.
 
-### Menüsprache und die Texte des Spiels
+## Was man beim Spielen merkt
+
+| Thema | Deutsche CD | US-CD (*C.E.O.*) | Englische Diskette |
+| --- | --- | --- | --- |
+| Geld bei Spielbeginn | 125 Millionen DM <Status kind="verified" /> | 83.333.330 Dollar <Status kind="verified" /> | 50 Millionen Pfund <Status kind="verified" /> |
+| Bank und Börse zwischen Weihnachten und Neujahr | geschlossen vom 26. Dezember bis 3. Januar <Status kind="verified" /> | offen zwischen Weihnachten und Neujahr sowie am 2. und 3. Januar <Status kind="verified" /> | wie die deutsche CD <Status kind="code" /> |
+| Datum in der oberen Leiste | deutsche Reihenfolge | Jahr zuerst, zum Beispiel *YEAR 1 APR 2 (WED) 3 AM* <Status kind="verified" /> | wie die US-CD <Status kind="verified" /> |
+| 19 Milliarden erreicht | das Spiel ist gewonnen <Status kind="verified" /> | das Spiel ist gewonnen <Status kind="code" /> | einmal eine Zeitung, aber du spielst weiter; die Kasse steigt nur bis 20 Milliarden <Status kind="verified" /> |
+| Warnung bei knapper Kasse beim Wählen eines Bauwerkzeugs | ja, mit eingeschalteter Option *Nachricht* <Status kind="verified" /> | ja <Status kind="code" /> | nie |
+| Grenze für den Verkauf von Filialen | der Zähler „zuletzt verkauft" sinkt um 3 im Monat <Status kind="verified" /> | 3 im Monat <Status kind="code" /> | sinkt auf der Lernkarte Como um 4 im Monat <Status kind="verified" /> |
+
+- **Währungsskala:** Preise, Einnahmen und Kosten folgen der Währung der Fassung, das Gleichgewicht des Spiels bleibt
+  also überall gleich: Eine Station, die im deutschen Spiel 1000 DM kostet, kostet im US-Spiel etwa 667 Dollar und auf
+  der Diskette etwa 400 Pfund. <Status kind="code" />
+- **Warnung bei knapper Kasse:** Bei wenig Geld (unter etwa 1 Million DM) und eingeschalteter Option *Nachricht* warnt
+  der Buchhalter beim Wählen eines Bau-, Gleis- oder Fahrzeugwerkzeugs „unsere Mittel verringern sich" und wartet auf
+  einen Klick. Er urteilt nach dem typischen Preis des Werkzeugs, nicht nach dem Stück, das du setzt. <Status kind="verified" />
+- **Die Lernkarte der Diskette (Como):** Sie ist ein Tutorial. Busse, Bushaltestellen, das Ebenenfenster, Tunnel,
+  Brücken, die S-Bahn und beide Superprojekte werden mit der Meldung „THIS IS THE LEARNING MODE" abgelehnt. <Status kind="code" />
+- **Die Kopierfrage der Diskette:** Die Original-Diskette fragt, sobald deine Kasse 7 Millionen erreicht, jede Spielstunde
+  nach einem Aktienkurs aus dem Handbuch, bis du antwortest. OpenA4 fragt nie. <Status kind="verified" />
+
+## Menüsprache und die Texte des Spiels
 
 Die Menüs gibt es auf Deutsch und Englisch (Optionen > SPRACHE). Die Fenster des Spiels folgen dieser Sprache, jedes
 Fenster in einer Sprache:
