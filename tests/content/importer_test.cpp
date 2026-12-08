@@ -7,6 +7,7 @@
 
 #include "fake_edition.hpp"
 #include "oa4/content/flac.hpp"
+#include "oa4/content/source.hpp"
 #include "oa4/core/log.hpp"
 
 using Catch::Matchers::ContainsSubstring;
@@ -314,4 +315,24 @@ TEST_CASE("import accepts a settings file the game rewrote (DIP.DAT is user data
     CHECK(is_user_data(m));
     m.path = "A4/DIP.DAT.BAK";
     CHECK_FALSE(is_user_data(m));
+}
+
+TEST_CASE("a folder holding one CD image is that image", "[content][import][probe]") {
+    const TempDir dir("cd-folder");
+    write_cd_image(dir.path() / "disc");
+    write_file(dir.path() / "disc" / "notes.txt", text_bytes("notes"));
+    write_file(dir.path() / "game" / "A4.EXE", text_bytes("x"));
+    write_file(dir.path() / "game" / "fake.cue", text_bytes("x"));  // a game folder, not a dump
+    const EditionDb db = fake_db();
+
+    const ProbeResult probe = probe_sources({.sources = {dir.path() / "disc"}}, db);
+    INFO(probe.message);
+    REQUIRE(probe.sources.size() == 1);
+    CHECK(probe.sources[0].edition == "test-cd");
+    CHECK(probe.sources[0].audio);
+
+    const ImportResult r = run_import({.sources = {dir.path() / "disc"}, .target = dir.path() / "data"}, db);
+    CHECK(r.status == ImportStatus::ok);
+
+    CHECK(open_source(dir.path() / "game")->type() == "folder");
 }

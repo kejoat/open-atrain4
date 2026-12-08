@@ -306,6 +306,35 @@ std::vector<std::filesystem::path> floppy_images_of(const std::filesystem::path&
     return images;
 }
 
+std::filesystem::path cd_image_in_folder(const std::filesystem::path& dir) {
+    std::error_code ec;
+    std::vector<std::filesystem::path> descriptors;
+    std::vector<std::filesystem::path> isos;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+        const std::filesystem::path& p = entry.path();
+        std::string ext = p.extension().string();
+        std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (!entry.is_regular_file(ec)) {
+            return {};  // a sub folder: a game folder
+        }
+        if (ext == ".cue" || ext == ".mds" || ext == ".ccd") {
+            descriptors.push_back(p);
+        } else if (ext == ".iso") {
+            isos.push_back(p);
+        } else if (ext != ".bin" && ext != ".mdf" && ext != ".img" && ext != ".sub" && ext != ".txt" && ext != ".nfo" &&
+                   ext != ".diz" && ext != ".sbi" && ext != ".m3u") {
+            return {};  // any other file: a game folder, not a disc dump
+        }
+    }
+    if (descriptors.size() == 1 && isos.empty()) {
+        return descriptors.front();
+    }
+    if (descriptors.empty() && isos.size() == 1) {
+        return isos.front();
+    }
+    return {};
+}
+
 std::unique_ptr<Source> make_floppy_source(std::vector<std::shared_ptr<const formats::ByteSource>> disks) {
     if (disks.empty()) {
         throw ContentError("no floppy image given");
@@ -375,6 +404,9 @@ std::unique_ptr<Source> open_source(const std::filesystem::path& given) {
     if (std::filesystem::is_directory(status)) {
         if (auto images = floppy_images_of(path); !images.empty()) {
             return open_floppy_source(images);
+        }
+        if (const std::filesystem::path image = cd_image_in_folder(path); !image.empty()) {
+            return open_source(image);
         }
         return open_folder_source(path);
     }
