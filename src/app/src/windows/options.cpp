@@ -145,16 +145,20 @@ constexpr std::array<std::int32_t, kPictureModes> kPictureButtonW{158, 78, 78, 7
 // drop-down button each) side by side in the row below.
 constexpr int kLastRestSlot = kRestCells - 1 < kCellsAbovePictures ? kRestCells - 1 : kRestCells + 1;
 constexpr int kGraphicsRow = kLastRestSlot / 2 + 1;
-static_assert(kRestY + kRestPitch * (kGraphicsRow + 1) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
+static_assert(kRestY + kRestPitch * (kGraphicsRow + 2) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
 
 Place rest_cell(int cell) {
     const int slot = cell < kCellsAbovePictures ? cell : cell + 2;  // the pictures row takes slots 6 and 7
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
 
-// GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK.
+// GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK;
+// AUTOSAVE (4, #260) on a row of its own after them.
 Place graphics_place(int i) {
-    const int slot = i == 0 ? 2 * kGraphicsRow : i == 3 ? 2 * kGraphicsRow + 1 : 2 * (kGraphicsRow + 1) + i - 1;
+    const int slot = i == 0   ? 2 * kGraphicsRow
+                     : i == 3 ? 2 * kGraphicsRow + 1
+                     : i == 4 ? 2 * (kGraphicsRow + 2)  // AUTOSAVE (#260): the row below FORMAT / AUFLÖSUNG
+                              : 2 * (kGraphicsRow + 1) + i - 1;
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
 
@@ -276,7 +280,7 @@ bool options_records_match(const std::vector<formats::FmtRecord>& records) {
 }
 
 std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang,
-                                                       const DisplaySettings& display) {
+                                                       const DisplaySettings& display, AutosaveMode autosave) {
     if (!options_records_match(records)) {
         OA4_LOG_WARN("app", "options: window 93 of A4.FMT has another shape ({} records); the built-in copy is used",
                      records.size());
@@ -364,6 +368,15 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
         rec('6', {keys.x + std::max(4, (keys.w - caption_width(keys_caption)) / 2), keys.y + 3}, keys_caption));
     records.push_back(rec('B', {keys.x, keys.y + keys.buttons, keys.w, kButtonH},
                           to_game_text(lang == Language::de ? "TASTENBELEGUNG" : "KEYBINDINGS")));
+    // AUTOSAVE (#260): the button shows the mode and a click steps to the next (kOptionsAutosave).
+    const Place as = graphics_place(4);
+    const std::string as_caption = to_small_text(text(Text::autosave, lang));
+    const Text as_value = autosave == AutosaveMode::monthly     ? Text::autosave_monthly
+                          : autosave == AutosaveMode::quarterly ? Text::autosave_quarterly
+                                                                : Text::autosave_off;
+    records.push_back(rec('D', {as.x, as.y, as.w, kBarH}));
+    records.push_back(rec('6', {as.x + std::max(4, (as.w - caption_width(as_caption)) / 2), as.y + 3}, as_caption));
+    records.push_back(rec('B', {as.x, as.y + as.buttons, as.w, kButtonH}, text(as_value, lang)));
     return records;
 }
 
@@ -539,6 +552,12 @@ public:
                 OA4_LOG_INFO("app", "option TASTENBELEGUNG pressed");
                 sys_->open_keybindings();
                 return Step::keep;
+            case kOptionsAutosave:
+                s.autosave = s.autosave == AutosaveMode::off       ? AutosaveMode::monthly
+                             : s.autosave == AutosaveMode::monthly ? AutosaveMode::quarterly
+                                                                   : AutosaveMode::off;
+                OA4_LOG_INFO("app", "option AUTOSAVE: {}", autosave_mode_name(s.autosave));
+                break;
             default:
                 if (code >= kMusicFirst && code <= kMusicLast) {
                     u.music_mode = code - kMusicFirst;
@@ -1032,7 +1051,8 @@ private:
             chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + offset));
         }
         chosen_.push_back(static_cast<std::size_t>(s.fullscreen ? kOptionsFullscreen : kOptionsWindowed) - 1000);
-        set_layout(options_modern_records(std::move(records), lang, display_of(s)), size_.w, kContentHeight);
+        set_layout(options_modern_records(std::move(records), lang, display_of(s), s.autosave), size_.w,
+                   kContentHeight);
     }
 
     void set_layout(std::vector<formats::FmtRecord> records, std::int32_t width, std::int32_t height) {

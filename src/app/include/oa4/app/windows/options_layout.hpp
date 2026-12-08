@@ -7,6 +7,7 @@
 
 #include "oa4/app/display_settings.hpp"
 #include "oa4/app/texts.hpp"
+#include "oa4/app/user_data.hpp"
 #include "oa4/content/image_export.hpp"
 #include "oa4/formats/texts.hpp"
 #include "oa4/render/geometry.hpp"
@@ -16,7 +17,7 @@ namespace oa4::app {
 
 inline constexpr std::int32_t kOptionsWidth = 408;          // the original's width
 inline constexpr std::int32_t kOptionsScrollWidth = 428;    // with the scroll column at x 407
-inline constexpr std::int32_t kOptionsContentHeight = 589;  // the Modern content (last row's buttons + 11)
+inline constexpr std::int32_t kOptionsContentHeight = 626;  // the Modern content (last row's buttons + 11)
 // The settings pages outside Classic (Optionen, Patches, Spielregeln; #158): as tall as their content, at most the
 // room the canvas leaves between the top menu bar (16 rows) and the bottom bar (32 rows; the original's windows never
 // cover it), centred like every window and moved up where that would reach the bottom bar; a taller content scrolls
@@ -46,6 +47,8 @@ inline constexpr std::uint16_t kOptionsFormat = 1049;
 inline constexpr std::uint16_t kOptionsResolution = 1050;
 // TASTENBELEGUNG / KEYBINDINGS (#212): the right cell of the GRAFIK row, the last button of the page.
 inline constexpr std::uint16_t kOptionsKeys = 1051;
+// AUTOSAVE (#260): one button in the row below, the last of the page; a click steps AUS -> MONATLICH -> QUARTAL -> AUS.
+inline constexpr std::uint16_t kOptionsAutosave = 1052;
 
 // Window 93 of the German CD's A4.FMT (ui.md 17), the copy used when the player's file has none.
 [[nodiscard]] std::vector<formats::FmtRecord> options_builtin_records();
@@ -56,7 +59,8 @@ inline constexpr std::uint16_t kOptionsKeys = 1051;
 // buttons, #181, is the last section); the FORMAT and AUFLÖSUNG buttons (#180) show the values of `display`.
 [[nodiscard]] std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> original,
                                                                      Language language,
-                                                                     const DisplaySettings& display = {});
+                                                                     const DisplaySettings& display = {},
+                                                                     AutosaveMode autosave = AutosaveMode::off);
 // The box of the clickable record with hit id `id` (1000 + its index among the `B` records); empty when none.
 [[nodiscard]] render::Rect options_button_box(const std::vector<formats::FmtRecord>& records, std::uint16_t id);
 

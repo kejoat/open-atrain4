@@ -923,14 +923,20 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     click(a, menu_item(2, kMenuX800));
     REQUIRE(a.list_open());
     click(a, {ui::system_menu_slot_position(0, kMenuX800).x + 70, 80 + 30});
+    // Modern asks for a name first (#263); Esc leaves the slot alone, the direct call saves without asking.
+    REQUIRE(a.window_name() == "text_input");
+    click(a, {300, 200}, ui::Button::right);
+    CHECK_FALSE(fs::exists(fx.root / "user" / "saves" / "SAV01"));
     CHECK_FALSE(a.modal_open());
+    REQUIRE(a.save_slot(1));
     const fs::path slot1 = fx.root / "user" / "saves" / "SAV01";
     CHECK(fs::exists(slot1 / "AV.DAT"));
     CHECK(fs::exists(slot1 / "CJ.DAT"));
     CHECK(fs::exists(slot1 / "OPENA4.JSON"));
-    // German rows (4917:0cf8): "PL", map number, date, time in their fields; an empty slot prints dashes.
-    CHECK(a.list_rows(ui::system_menu::load_game)[0] == "PL\t1\t01 APR J 001\t00:00");
-    CHECK(a.list_rows(ui::system_menu::load_game)[1] == "PL\t-\t-- --- -----\t--:--");
+    CHECK(fs::exists(slot1 / "SLOT.JSON"));
+    // Modern rows (#263): one text field, the map name, the date and the value; an empty slot prints dashes.
+    CHECK(a.list_rows(ui::system_menu::load_game)[0].starts_with("   TESTSTADT  001-04-01"));
+    CHECK(a.list_rows(ui::system_menu::load_game)[1] == "   --");
 
     a.frame(3'000'000);
     const std::uint16_t hour_before = a.session()->state().hour;
@@ -951,8 +957,11 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     click(a, menu_item(2, kMenuX800));
     REQUIRE(a.list_open());
     click(a, {ui::system_menu_slot_position(0, kMenuX800).x + 70, 80 + 30});
+    REQUIRE(a.window_name() == "text_input");
+    click(a, {300, 200}, ui::Button::right);
     CHECK_FALSE(a.modal_open());
-    CHECK(a.list_rows(ui::system_menu::load_game)[0] != "PL\t1\t01 APR J 001\t00:00");
+    REQUIRE(a.save_slot(1));  // the same slot again: overwritten at once, without a question
+    CHECK(app::read_slot_meta(fx.root / "user" / "saves" / "SAV01").has_value());
 
     // An empty slot shows a notice and keeps the list open.
     alt_key(a, 's');
@@ -4412,7 +4421,11 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(format.w == 194);
     CHECK(res.w == 194);
     CHECK(format.y == res.y);
-    CHECK(format.y + format.h + 11 == app::kOptionsContentHeight);
+    const render::Rect autosave = opt_box(app::kOptionsAutosave);  // #260: the last row, below FORMAT / AUFLÖSUNG
+    CHECK(autosave.y == format.y + 37);
+    CHECK(autosave.x == 8);
+    CHECK(autosave.w == 194);
+    CHECK(autosave.y + autosave.h + 11 == app::kOptionsContentHeight);
     // The captions in the large label font with the real umlaut (composed from O and two dots, #146).
     const std::vector<formats::FmtRecord> de =
         app::options_modern_records(app::options_builtin_records(), app::Language::de,
@@ -8199,13 +8212,13 @@ TEST_CASE("keybindings (#212): RESET puts one key back, ALLE ZURUECK all of them
     open_keybindings_from_options(a);
     for (const auto& [action, key] :
          {std::pair{app::KeyAction::help, ui::KeyInput{.key = ui::Key::function, .ch = 2}},
-          std::pair{app::KeyAction::fullscreen, ui::KeyInput{.key = ui::Key::function, .ch = 5}}}) {
+          std::pair{app::KeyAction::fullscreen, ui::KeyInput{.key = ui::Key::function, .ch = 6}}}) {
         click(a, keybind_row(a, action));
         press_key(a, key);
     }
     CHECK(a.settings().key_overrides.size() == 2);
     click(a, keybind_reset(a, app::KeyAction::help));  // the row's own button
-    CHECK(a.settings().key_overrides == app::KeyOverrideMap{{"fullscreen", "f5"}});
+    CHECK(a.settings().key_overrides == app::KeyOverrideMap{{"fullscreen", "f6"}});
     CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));
     // RESET ALL: left of OK in the footer.
     const render::Rect r = a.keybindings().rect();
@@ -8827,4 +8840,186 @@ TEST_CASE("Pause Prog.: the date text starts on the window row 92, like the orig
         }
     }
     CHECK(top == 92);
+
+// --- Modern save slots: autosave, quick save / load, the paged list (#260, #263) ---------------------------------
+
+namespace {
+constexpr ui::KeyInput kF5{.key = ui::Key::function, .ch = 5};
+constexpr ui::KeyInput kF9{.key = ui::Key::function, .ch = 9};
+}  // namespace
+
+TEST_CASE("quick save writes its own slot and F9 loads it back, asking first when the game is unsaved",
+          "[app][saves]") {
+    Fixture fx("quick");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    a.key(kF9);  // no quick save yet: a notice, nothing is replaced
+    a.frame(0);
+    CHECK(a.message_open());
+    click(a, {300, 200});
+    a.frame(0);
+    const std::uint64_t original = a.session()->id();
+    CHECK(a.session()->id() == original);
+    const fs::path saves = fx.root / "user" / "saves";
+    const std::int64_t cash = a.session()->state().cash;
+    a.key(kF5);
+    CHECK(fs::exists(saves / "QUICK" / "AV.DAT"));
+    CHECK(fs::exists(saves / "QUICK" / "SLOT.JSON"));
+    CHECK_FALSE(fs::exists(saves / "SAV01"));  // a player's slot is never touched
+
+    // Nothing changed since the save: F9 loads at once.
+    const std::uint64_t first = a.session()->id();
+    a.key(kF9);
+    a.frame(0);
+    CHECK(a.session()->id() != first);
+
+    // A changed game asks first; NO keeps it, YES loads the quick save.
+    a.session()->state().cash = cash + 5000;
+    a.session()->tick();
+    REQUIRE(a.session()->ticks() > 0);
+    const std::uint64_t second = a.session()->id();
+    a.key(kF9);
+    REQUIRE(a.window_name() == "question");
+    a.key({.key = ui::Key::character, .ch = 'n'});
+    a.frame(0);
+    a.frame(0);
+    CHECK(a.session()->id() == second);
+    CHECK(a.session()->state().cash == cash + 5000);
+    a.key(kF9);
+    REQUIRE(a.window_name() == "question");
+    a.key({.key = ui::Key::character, .ch = 'y'});
+    a.frame(0);
+    a.frame(0);
+    CHECK(a.session()->id() != second);
+    CHECK(a.session()->state().cash == cash);
+}
+
+TEST_CASE("quick save and autosave do nothing in Classic", "[app][saves]") {
+    Fixture fx("quick-classic");
+    app::Settings s;
+    s.extras.classic_canvas = true;
+    s.autosave = app::AutosaveMode::monthly;
+    app::GameApp a(fx.resources(), fx.config(), s);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    a.key(kF5);
+    CHECK_FALSE(a.autosave());
+    CHECK_FALSE(fs::exists(fx.root / "user" / "saves" / "QUICK"));
+    CHECK_FALSE(fs::exists(fx.root / "user" / "saves" / "AUTO01"));
+    // Classic saves in place, with the original's files only and its ten slots.
+    CHECK_FALSE(a.save_slot(app::kSaveSlots + 1));
+    REQUIRE(a.save_slot(1));
+    const fs::path slot = fx.root / "user" / "saves" / "SAV01";
+    CHECK(fs::exists(slot / "AV.DAT"));
+    CHECK_FALSE(fs::exists(slot / "SLOT.JSON"));
+    CHECK_FALSE(fs::exists(slot / "THUMB.PNG"));
+    const auto rows = a.list_rows(ui::system_menu::load_game);
+    CHECK(rows.size() == 10);
+    CHECK(rows[0] == "PL\t1\t01 APR J 001\t00:00");
+}
+
+TEST_CASE("autosaves rotate through AUTO01..03 and never touch a player's slot", "[app][saves]") {
+    Fixture fx("autosave");
+    app::Settings s;
+    s.autosave = app::AutosaveMode::monthly;
+    app::GameApp a(fx.resources(), fx.config(), s);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    REQUIRE(a.save_slot(1, "KEEP"));
+    const fs::path saves = fx.root / "user" / "saves";
+    const auto slot_bytes = [&] {
+        std::ifstream in(saves / "SAV01" / "AV.DAT", std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    const std::string before = slot_bytes();
+    for (int i = 0; i < 4; ++i) {
+        a.session()->state().cash += 1000;
+        REQUIRE(a.autosave());
+    }
+    for (const char* name : {"AUTO01", "AUTO02", "AUTO03"}) {
+        CHECK(fs::exists(saves / name / "AV.DAT"));
+        CHECK(fs::exists(saves / name / "SLOT.JSON"));
+    }
+    CHECK(app::read_slot_meta(saves / "AUTO01")->sequence == 4);  // the fourth replaced the first
+    CHECK(app::read_slot_meta(saves / "AUTO02")->sequence == 2);
+    CHECK(slot_bytes() == before);
+    CHECK(app::read_slot_meta(saves / "SAV01")->label == "KEEP");
+    // They are listed after the quick save on the load list only.
+    const auto load = a.list_rows(ui::system_menu::load_game);
+    CHECK(load.size() == app::kModernSaveSlots + 1 + app::kAutosaveSlots);
+    CHECK(load[app::kModernSaveSlots + 1].find("1") != std::string::npos);
+    CHECK(a.list_rows(ui::system_menu::save_game).size() == app::kModernSaveSlots);
+}
+
+TEST_CASE("a new game month starts the autosave the setting asks for", "[app][saves]") {
+    for (const app::AutosaveMode mode : {app::AutosaveMode::off, app::AutosaveMode::monthly}) {
+        Fixture fx(mode == app::AutosaveMode::off ? "autosave-off" : "autosave-month");
+        app::Settings s;
+        s.autosave = mode;
+        app::GameApp a(fx.resources(), fx.config(), s);
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.frame(0);
+        a.set_speed(80);
+        const unsigned month = a.session()->state().month;
+        a.session()->state().day = 28;  // close to the month's end (the map starts in April: 30 days)
+        for (int i = 0; i < 400 && a.session()->state().month == month; ++i) {
+            if (a.modal_open()) {
+                click(a, {300, 200});
+            }
+            a.frame(2'000'000);
+        }
+        REQUIRE(a.session()->state().month != month);
+        CHECK(fs::exists(fx.root / "user" / "saves" / "AUTO01" / "AV.DAT") == (mode == app::AutosaveMode::monthly));
+        CHECK_FALSE(fs::exists(fx.root / "user" / "saves" / "SAV01"));
+    }
+}
+
+TEST_CASE("the Modern save list shows name, date and value per slot, pages beyond ten and takes names",
+          "[app][saves]") {
+    Fixture fx("slot-list");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    REQUIRE(a.save_slot(2, "MY SAVE"));
+    REQUIRE(a.save_slot(app::kModernSaveSlots));  // far beyond the original's ten
+    CHECK_FALSE(a.save_slot(app::kModernSaveSlots + 1));
+    CHECK(fs::exists(fx.root / "user" / "saves" / std::format("SAV{}", app::kModernSaveSlots) / "AV.DAT"));
+    const auto rows = a.list_rows(ui::system_menu::save_game);
+    REQUIRE(rows.size() == app::kModernSaveSlots);
+    CHECK(rows[0].find("--") != std::string::npos);                     // empty slot
+    CHECK(rows[1].find("MY SAVE") != std::string::npos);                // the player's name
+    CHECK(rows[1].find("001-04-01") != std::string::npos);              // the game date
+    CHECK(rows[1].find("TESTSTADT") == std::string::npos);              // the name replaces the map's
+    CHECK(rows[app::kModernSaveSlots - 1].find("TESTSTADT") != std::string::npos);  // unnamed: the map name
+    CHECK(rows[1].find('\t') == std::string::npos);                     // one text field, the thumbnail has room
+    CHECK(rows[1].size() <= 31);
+    CHECK(rows[1].starts_with("   "));
+    // The slot's metadata: a name, the map and the equity.
+    const auto meta = app::read_slot_meta(fx.root / "user" / "saves" / "SAV02");
+    REQUIRE(meta.has_value());
+    CHECK(meta->label == "MY SAVE");
+    CHECK(meta->map_name == "TESTSTADT");
+    CHECK(meta->company_value == a.session()->state().capital[sim::fiscal_column(a.session()->state().month)]);
+    CHECK_FALSE(meta->saved_at.empty());
+    // A save of the original's format has no metadata and still lists (and loads): the original's file set only.
+    fs::remove(fx.root / "user" / "saves" / "SAV02" / "SLOT.JSON");
+    CHECK(a.list_rows(ui::system_menu::save_game)[1].find("TESTSTADT") != std::string::npos);
+    CHECK(a.load_slot(2));
+
+    // Clicking a slot in the list asks for a name first; Esc leaves it unsaved.
+    alt_key(a, 's');
+    click(a, menu_item(2));
+    REQUIRE(a.list_open());
+    const fs::path slot3 = fx.root / "user" / "saves" / "SAV03";
+    click(a, {ui::system_menu_slot_position(2).x + 70, 80 + 30 + 40});
+    CHECK(a.window_name() == "text_input");
+    CHECK_FALSE(fs::exists(slot3));
+    click(a, {300, 200}, ui::Button::right);
+    CHECK_FALSE(fs::exists(slot3));
 }

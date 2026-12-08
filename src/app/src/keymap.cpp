@@ -913,6 +913,24 @@ constexpr std::array kBindings{
                "KARTE ZIEHEN, PFEILTASTEN VERSCHIEBEN SIE ZELLENWEISE",
                "DRAG THE MAP, THE ARROW KEYS SCROLL IT BY CELLS",
                {mouse(Pointer::middle_drag)}},
+    KeyBinding{KeyAction::quick_save,
+               G::extras,
+               C::anywhere,
+               true,
+               "F5",
+               "F5",
+               "SCHNELL SPEICHERN (EIGENER PLATZ, ÜBERSCHREIBT KEINEN SPIELSTAND)",
+               "QUICK SAVE (OWN SLOT, NEVER OVERWRITES A SAVED GAME)",
+               {fkey(5)}},
+    KeyBinding{KeyAction::quick_load,
+               G::extras,
+               C::anywhere,
+               true,
+               "F9",
+               "F9",
+               "SCHNELLSPEICHERUNG LADEN, MIT FRAGE BEI UNGESICHERTEM SPIEL",
+               "LOAD THE QUICK SAVE, ASKS FIRST WHEN THE GAME IS UNSAVED",
+               {fkey(9)}},
 };
 
 // Every action exactly once, in the enum's order of the groups (checked at compile time).
@@ -1149,7 +1167,9 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "editor_build_over",
                                                                    "editor_level_wheel",
                                                                    "editor_zoom_wheel",
-                                                                   "editor_pan"};
+                                                                   "editor_pan",
+                                                                   "quick_save",
+                                                                   "quick_load"};
 
 // The active overrides (the app sets them from the settings; empty = the table). One per action.
 std::array<std::optional<KeyChord>, kKeyActionCount> g_override{};
@@ -1239,6 +1259,8 @@ bool key_rebindable(KeyAction action) noexcept {
         case KeyAction::help:
         case KeyAction::fullscreen:
         case KeyAction::diagnostics:
+        case KeyAction::quick_save:
+        case KeyAction::quick_load:
         case KeyAction::tool_variant:
         case KeyAction::super_project_turn:
         case KeyAction::map_arrow_up:

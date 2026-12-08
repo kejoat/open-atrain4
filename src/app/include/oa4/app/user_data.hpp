@@ -26,7 +26,12 @@
 
 namespace oa4::app {
 
-inline constexpr unsigned kSaveSlots = 10;
+inline constexpr unsigned kSaveSlots = 10;  // the original's SAV01..SAV10 (Classic shows only these)
+// Modern (#263): the paged list offers more slots; SAV11.. are folders the original never reads. Autosaves (#260)
+// rotate through their own folders AUTO01..AUTO03 and the quick save has QUICK, so none of them can overwrite a
+// player's slot.
+inline constexpr unsigned kModernSaveSlots = 40;
+inline constexpr unsigned kAutosaveSlots = 3;
 inline constexpr std::string_view kPortableMarker = "portable.txt";
 
 struct UserDirs {
@@ -39,8 +44,11 @@ struct UserDirs {
     bool portable = false;
 
     [[nodiscard]] std::filesystem::path config_file() const { return root / "openA4.json"; }
-    // Slot folder SAV01..SAV10 (slot 1..10).
+    // Slot folder SAV01..SAV10 (slot 1..10; Modern up to kModernSaveSlots).
     [[nodiscard]] std::filesystem::path slot_folder(unsigned slot) const;
+    // AUTO01..AUTO03 (n = 1..kAutosaveSlots) and QUICK: the Modern saves outside the player's slots.
+    [[nodiscard]] std::filesystem::path autosave_folder(unsigned n) const;
+    [[nodiscard]] std::filesystem::path quick_folder() const;
 };
 
 // `override_dir` (command line) wins; then portable mode; then the per-user folder of the platform. Nothing is created.
@@ -137,6 +145,11 @@ struct ModChoices {
 
 // What the player chose on the Patches page (openA4.json "fixes_profile"): "all" keeps every fix on, also those added
 // by later versions; "none" every fix off; "custom" uses the per-key values, a missing key is off.
+// Optionen AUTOSAVE (#260, Modern only): a save into the rotating autosave slots at the start of every game month or of
+// every quarter (January, April, July, October).
+enum class AutosaveMode : std::uint8_t { off, monthly, quarterly };
+[[nodiscard]] std::string_view autosave_mode_name(AutosaveMode mode) noexcept;
+
 enum class FixesProfile : std::uint8_t { custom, all, none };
 
 [[nodiscard]] std::string_view fixes_profile_name(FixesProfile p) noexcept;
@@ -185,6 +198,8 @@ struct Settings {
     // Host setting (#178, openA4.json "mouse_confine"): the mouse pointer stays inside the game window (borderless and
     // windowed; released on focus loss, during system dialogs and while Ctrl+Alt is held). No game rule; Classic too.
     bool mouse_confine = false;
+    // Modern (#260, openA4.json "autosave": "off" | "monthly" | "quarterly"); the Classic run never autosaves.
+    AutosaveMode autosave = AutosaveMode::off;
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 

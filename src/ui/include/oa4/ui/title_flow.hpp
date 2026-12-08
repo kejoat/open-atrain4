@@ -86,6 +86,11 @@ public:
     // rows as in A4.FMT. More than ten rows make the list scroll (remake extra, ui.md 5.4): the window shows rows
     // list_top() .. list_top() + 9, row box 1001 + i is entry list_top() + i.
     std::function<std::vector<std::string>(std::uint16_t item)> list_rows;
+    // Called after the rows of a list window were drawn (and again after every scroll), for pictures beside the text
+    // (#263: the save slots' map thumbnails): the menu item, the entry shown in the first row and the screen boxes of
+    // the visible rows, first row first. Empty hook = nothing extra.
+    std::function<void(Desktop&, std::uint16_t item, std::size_t first, std::span<const render::Rect> rows)>
+        list_decorate;
     // The drive letter shown in the list window of a menu item ('\0' or empty hook = none drawn).
     std::function<char(std::uint16_t item)> list_drive;
     // Called when a list window opens, before its rows are drawn (the new-game list starts at its first drive).
@@ -169,6 +174,7 @@ private:
     void open_list_window(Desktop& desktop, std::uint16_t id);
     // Draws the list window with `rows` rows (grown beyond ten when needed) at list_pos_.
     void draw_list_window(Desktop& desktop, std::size_t rows);
+    void decorate_list(Desktop& desktop) const;
     const formats::IndexedImage* menu_picture(Desktop& desktop);
 
     State state_ = State::closed;
