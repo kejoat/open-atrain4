@@ -2,6 +2,8 @@
 // The map editor's own texts in German and English (ADR 0012). UTF-8 for the ImGui panels (the default ImGui font
 // covers Latin-1, so umlauts work); never game data.
 #include <cstdint>
+#include <string>
+#include <string_view>
 
 namespace oa4::editor_ui {
 
@@ -90,6 +92,8 @@ enum class Str : std::uint16_t {
     local_only,
     unsaved,
     discard_changes,
+    discard_message,
+    discard_button,
     exit_title,
     exit_save_question,
     exit_dont_save,
@@ -181,5 +185,9 @@ enum class Str : std::uint16_t {
 
 // The text in UTF-8; never null.
 [[nodiscard]] const char* tr(Str id, Lang lang) noexcept;
+
+// #307: the player-facing name of an imported edition for the map lists ("Deutsche CD", "Diskette (EN)"); an unknown id
+// comes back as it is, an empty one as an empty string.
+[[nodiscard]] std::string edition_label(std::string_view edition_id, Lang lang);
 
 }  // namespace oa4::editor_ui

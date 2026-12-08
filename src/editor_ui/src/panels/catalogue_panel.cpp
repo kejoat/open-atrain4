@@ -202,7 +202,7 @@ void CataloguePanel::ui_stacks(const ed::Document& doc, const std::vector<KnownM
             ? std::string{txt(lang, "This map", "Diese Karte")}
             : (source_ == Source::custom ? std::string{txt(lang, "Custom stack", "Eigener Stapel")}
                                          : (other_map_ >= 0 && other_map_ < static_cast<int>(maps.size())
-                                                ? maps[static_cast<std::size_t>(other_map_)].name
+                                                ? map_label(maps[static_cast<std::size_t>(other_map_)], lang)
                                                 : std::string{"?"}));
     if (ImGui::BeginCombo(txt(lang, "Source", "Quelle"), current.c_str())) {
         if (ImGui::Selectable(txt(lang, "This map", "Diese Karte"), source_ == Source::this_map)) {
@@ -210,7 +210,7 @@ void CataloguePanel::ui_stacks(const ed::Document& doc, const std::vector<KnownM
             selected_row_ = -1;
         }
         for (std::size_t i = 0; i < maps.size(); ++i) {
-            const std::string label = std::format("{}###src{}", maps[i].name, i);
+            const std::string label = std::format("{}###src{}", map_label(maps[i], lang), i);
             if (ImGui::Selectable(label.c_str(), source_ == Source::other_map && other_map_ == static_cast<int>(i))) {
                 other_map_ = static_cast<int>(i);
                 load_source(maps[i].folder);

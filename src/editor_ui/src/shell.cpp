@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cfloat>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -1277,6 +1278,23 @@ std::string title(const char* text, const char* id) {
     return std::string{text} + id;
 }
 
+// #308: AlwaysAutoResize sizes a popup to its content only, so a short body cut the title off. The title (and the
+// window padding around it) is the window's minimum width.
+bool begin_modal(const char* text, const char* id) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float min_w = ImGui::CalcTextSize(text).x + 2.0F * style.WindowPadding.x + 2.0F * style.FramePadding.x;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(min_w, 0.0F), ImVec2(FLT_MAX, FLT_MAX));
+    return ImGui::BeginPopupModal(title(text, id).c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+}
+
+// A question that wraps at about 32 characters of font height instead of making the dialog as wide as one line.
+void dialog_message(const char* text) {
+    const float wrap = std::min(ImGui::CalcTextSize(text).x + 1.0F, 32.0F * ImGui::GetFontSize());
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrap);
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+}
+
 // Canvas pixel <-> ImGui point (ImGui works in points, the presentation in window pixels).
 ImVec2 to_points(const render::Presentation& where, render::Point canvas) {
     const ImVec2 s = ImGui::GetIO().DisplayFramebufferScale;
@@ -2030,15 +2048,47 @@ void EditorShell::ui_history() {
     ImGui::End();
 }
 
+std::string map_label(const KnownMap& map, Lang lang) {
+    const std::string edition = edition_label(map.edition, lang);
+    return edition.empty() ? map.name : std::format("{} - {}", map.name, edition);
+}
+
+std::vector<const KnownMap*> grouped_maps(const std::vector<KnownMap>& maps) {
+    std::vector<std::string> order;  // editions by first appearance
+    const auto rank = [&order](const KnownMap* m) {
+        const auto it = std::ranges::find(order, m->edition);
+        return static_cast<std::size_t>(it - order.begin());
+    };
+    std::vector<const KnownMap*> out;
+    for (const KnownMap& m : maps) {
+        if (std::ranges::find(order, m.edition) == order.end()) {
+            order.push_back(m.edition);
+        }
+        out.push_back(&m);
+    }
+    std::ranges::stable_sort(out, {}, rank);
+    return out;
+}
+
 void EditorShell::ui_dialogs() {
     auto& path = path_buf_;
     auto& name = name_buf_;
     if (pending_) {
         ImGui::OpenPopup("###discard");
     }
-    if (ImGui::BeginPopupModal(title(t(Str::discard_changes), "###discard").c_str(), nullptr,
-                               ImGuiWindowFlags_AlwaysAutoResize)) {
-        if (ImGui::Button(t(Str::ok))) {
+    if (begin_modal(t(Str::discard_changes), "###discard")) {
+        dialog_message(t(Str::discard_message));
+        // #308: Save, Discard or Cancel. A save that needs "Save as" (a new or original map) or fails cancels.
+        if (ImGui::Button(t(Str::file_save))) {
+            const Action a = pending_.value_or(Action::none);
+            pending_.reset();
+            ImGui::CloseCurrentPopup();
+            if (save() && doc_ && !doc_->dirty()) {
+                run_action(a);
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(t(Str::discard_button))) {
             const Action a = pending_.value_or(Action::none);
             pending_.reset();
             ImGui::CloseCurrentPopup();
@@ -2054,10 +2104,9 @@ void EditorShell::ui_dialogs() {
     if (exit_stage_ != ExitStage::none) {
         ImGui::OpenPopup("###exit");
     }
-    if (ImGui::BeginPopupModal(title(t(Str::exit_title), "###exit").c_str(), nullptr,
-                               ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (begin_modal(t(Str::exit_title), "###exit")) {
         if (exit_stage_ == ExitStage::save) {
-            ImGui::TextUnformatted(t(Str::exit_save_question));
+            dialog_message(t(Str::exit_save_question));
             if (ImGui::Button(t(Str::file_save))) {
                 exit_save(true);
             }
@@ -2085,16 +2134,20 @@ void EditorShell::ui_dialogs() {
         open_dialog_ = false;
         ImGui::OpenPopup("###open");
     }
-    if (ImGui::BeginPopupModal(title(t(Str::open_title), "###open").c_str(), nullptr,
-                               ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (begin_modal(t(Str::open_title), "###open")) {
         ImGui::SetNextItemWidth(480.0F);
         ImGui::InputText(t(Str::open_folder), path.data(), path.size());
         std::optional<fs::path> chosen;
         if (!res_.maps.empty() || !config_.user_root.empty()) {
             ImGui::TextDisabled("%s", t(Str::open_known));
-            for (const KnownMap& m : res_.maps) {
-                if (ImGui::Selectable(std::format("{}  ({})", m.name, log::path_str(m.folder)).c_str())) {
-                    chosen = m.folder;
+            // #307: "NAME - edition" in the game's own spelling (decoded to UTF-8); the folder is the tooltip.
+            int row = 0;
+            for (const KnownMap* m : grouped_maps(res_.maps)) {
+                if (ImGui::Selectable(std::format("{}###known{}", map_label(*m, lang_), row++).c_str())) {
+                    chosen = m->folder;
+                }
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", log::path_str(m->folder).c_str());
                 }
             }
             std::error_code ec;
@@ -2126,8 +2179,7 @@ void EditorShell::ui_dialogs() {
         to_buffer(name, doc_ ? doc_->name() : std::string{});
         ImGui::OpenPopup("###saveas");
     }
-    if (ImGui::BeginPopupModal(title(t(Str::save_as_title), "###saveas").c_str(), nullptr,
-                               ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (begin_modal(t(Str::save_as_title), "###saveas")) {
         ImGui::InputText(t(Str::save_as_name), name.data(), name.size());
         const fs::path root = config_.user_root.empty() ? fs::current_path() : config_.user_root;
         const fs::path target = editor::editor_dirs(root).maps / editor::folder_name(name.data());
@@ -2178,7 +2230,7 @@ void EditorShell::ui_export_dialog() {
     }
     const std::array<Str, 4> titles{Str::export_map, Str::export_save, Str::export_package, Str::export_dosbox};
     const Str heading = titles[static_cast<std::size_t>(std::clamp(dialog_kind_, 1, 4) - 1)];
-    if (!ImGui::BeginPopupModal(title(t(heading), "###export").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (!begin_modal(t(heading), "###export")) {
         return;
     }
     if (dialog_kind_ == 4) {

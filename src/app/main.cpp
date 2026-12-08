@@ -56,6 +56,7 @@
 #include "oa4/editor_ui/run.hpp"
 #include "oa4/editor_ui/ui_scale.hpp"
 #include "oa4/formats/byte_source.hpp"
+#include "oa4/formats/font.hpp"
 #include "oa4/formats/png.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
@@ -1252,7 +1253,9 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
         res.tables = oa4::editor::tables_from_game(data->tables);
         res.palette = *pal;
         for (const oa4::app::MapEntry& m : data->game.maps) {
-            res.maps.push_back({.name = m.name, .folder = m.folder});
+            // The AV.DAT name is in the game's encoding (umlauts as f/g/h): the editor's UI font needs UTF-8 (#307).
+            res.maps.push_back(
+                {.name = oa4::formats::game_text_to_utf8(m.name), .folder = m.folder, .edition = m.edition});
         }
     } else {
         OA4_LOG_INFO("app", "editor without --data: built-in preview graphics");

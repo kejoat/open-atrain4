@@ -18,9 +18,11 @@
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/editor_ui/tools.hpp"
 #include "oa4/editor_ui/view.hpp"
+#include "oa4/formats/font.hpp"
 #include "oa4/save/sidecar.hpp"
 
 using namespace oa4;
+namespace formats = oa4::formats;
 using editor_ui::Action;
 using editor_ui::Chord;
 using render::Point;
@@ -492,4 +494,79 @@ TEST_CASE("the undo and redo buttons do what the shortcuts do", "[editor_ui]") {
     shell.begin_stroke("x");
     CHECK_FALSE(shell.undo());
     shell.end_stroke();
+}
+
+TEST_CASE("the map list shows decoded names with the edition and groups by edition (#307)", "[editor_ui]") {
+    using editor_ui::KnownMap;
+    // The game spells O-umlaut as 'g'; the editor list takes UTF-8 from formats::game_text_to_utf8 (main.cpp).
+    CHECK(formats::game_text_to_utf8("GgTEBORG") == "G\xC3\x96TEBORG");
+    const std::vector<KnownMap> maps{{.name = "BERLIN", .folder = "a", .edition = "de-cd"},
+                                     {.name = "COME", .folder = "b", .edition = "en-floppy-a"},
+                                     {.name = "BERLIN", .folder = "c", .edition = "de-floppy-v106"},
+                                     {.name = "PARIS", .folder = "d", .edition = "de-cd"},
+                                     {.name = "MINE", .folder = "e"}};
+    CHECK(editor_ui::map_label(maps[0], editor_ui::Lang::de) == "BERLIN - Deutsche CD");
+    CHECK(editor_ui::map_label(maps[1], editor_ui::Lang::en) == "COME - Floppy (EN)");
+    CHECK(editor_ui::map_label(maps[2], editor_ui::Lang::de) == "BERLIN - Diskette (DE, v1.06)");
+    CHECK(editor_ui::map_label(maps[4], editor_ui::Lang::de) == "MINE");
+    CHECK(editor_ui::edition_label("future-edition", editor_ui::Lang::de) == "future-edition");
+    const auto grouped = editor_ui::grouped_maps(maps);
+    REQUIRE(grouped.size() == 5);
+    CHECK(grouped[0]->folder == "a");
+    CHECK(grouped[1]->folder == "d");  // same edition as the first, kept together
+    CHECK(grouped[2]->folder == "b");
+    CHECK(grouped[3]->folder == "c");
+    CHECK(grouped[4]->folder == "e");
+}
+
+TEST_CASE("the editor's question dialogs are as wide as their title and text (#308)", "[editor_ui]") {
+    const auto res = resources();
+    for (const auto lang : {editor_ui::Lang::de, editor_ui::Lang::en}) {
+        for (const char* which : {"discard", "exit", "open"}) {
+            INFO(which << (lang == editor_ui::Lang::de ? " de" : " en"));
+            editor_ui::EditorShell shell(res, {.autosave = false, .can_return_to_title = true});
+            shell.set_language(lang);
+            shell.new_blank(2);
+            const std::string name = std::string{"###"} + which;
+            const fs::path dir = temp_dir("dialogs");
+            if (name == "###open") {
+                REQUIRE(shell.save_as(dir / "MAP02"));  // clean map: Open goes straight to the list
+            } else {
+                shell.stroke_height({40, 40}, 4);
+            }
+            if (name == "###discard") {
+                shell.request(Action::open);
+            } else if (name == "###exit") {
+                shell.request_exit();
+            } else {
+                shell.request(Action::open);  // a clean map: straight to the list
+            }
+            ImGui::CreateContext();
+            ImGuiIO& io = ImGui::GetIO();
+            io.IniFilename = nullptr;
+            io.DisplaySize = ImVec2(1280, 720);
+            io.DeltaTime = 1.0F / 60.0F;
+            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            const render::Presentation where{
+                .logical = {1280, 720}, .dest = {0, 0, 1280, 720}, .scale = 1, .smooth = false};
+            for (int frame = 0; frame < 5; ++frame) {
+                ImGui::NewFrame();
+                shell.frame(where);
+                ImGui::Render();
+            }
+            const ImGuiWindow* w = ImGui::FindWindowByName(name.c_str());
+            REQUIRE(w != nullptr);
+            const char* title = editor_ui::tr(name == "###discard" ? editor_ui::Str::discard_changes
+                                              : name == "###exit"  ? editor_ui::Str::exit_title
+                                                                   : editor_ui::Str::open_title,
+                                              lang);
+            CHECK(w->Size.x >= ImGui::CalcTextSize(title).x + 2.0F * ImGui::GetStyle().WindowPadding.x);
+            if (name == "###discard") {
+                CHECK(w->Size.x >= ImGui::CalcTextSize(editor_ui::tr(editor_ui::Str::discard_message, lang)).x * 0.3F);
+                CHECK(w->Size.y > 3.0F * ImGui::GetFontSize());  // the question and the buttons are there
+            }
+            ImGui::DestroyContext();
+        }
+    }
 }
