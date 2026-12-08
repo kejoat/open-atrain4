@@ -2421,14 +2421,6 @@ void GameApp::queue_news(unsigned n, ui::PortraitRemap remap) {
         notice.picture = floppy_news_picture(n, k);
         notice.palette = {.file = kFloppyNewsPalette, .bank = static_cast<int>(k)};
     }
-    // The standalone install's fixed picture for every news (news_notices.hpp, #301).
-    bool fixed_picture = false;
-    if (res_.ui.pictures != nullptr && res_.ui.pictures->picture(notice.picture) == nullptr &&
-        res_.ui.pictures->picture(kStandaloneNewsPicture) != nullptr) {
-        notice.picture = kStandaloneNewsPicture;
-        notice.palette = {.file = kStandaloneNewsPalette, .bank = PaletteChoice::kPalFile};
-        fixed_picture = true;
-    }
     notice.clip = std::string{audio::clip::news};
     const unsigned dialog = news_dialog(n);
     bool logged = false;
@@ -2457,8 +2449,8 @@ void GameApp::queue_news(unsigned n, ui::PortraitRemap remap) {
     }
     // 2767:08ae: with video on (not /NV) and n != 3, an existing RE_<n>.256 turns the show into the animated variant
     // (ui.md 3.2): that picture over PLTJ.COL bank 3 with RE_<n>.FLC playing inside it.
-    if (!fixed_picture && settings_.news_videos && config_.news_videos && n != kNewsNeverAnimated &&
-        res_.ui.pictures != nullptr && res_.ui.pictures->picture(news_animation_picture(n)) != nullptr) {
+    if (settings_.news_videos && config_.news_videos && n != kNewsNeverAnimated && res_.ui.pictures != nullptr &&
+        res_.ui.pictures->picture(news_animation_picture(n)) != nullptr) {
         notice.picture = news_animation_picture(n);
         notice.palette = {.file = kNewsAnimationPalette, .bank = kNewsAnimationBank};
         notice.animation = news_animation(n);
@@ -2892,8 +2884,8 @@ void GameApp::show_next_message() {
     }
     const formats::IndexedImage* image = res_.ui.pictures != nullptr ? res_.ui.pictures->picture(n.picture) : nullptr;
     if (image == nullptr) {
-        // The CD build stops with a file error here; the standalone build (picture file not at C:\) goes on without
-        // a picture, as does the remake (#301). Logged once, no warning per news.
+        // The CD build stops with a file error here; the standalone build (its picture path is not at C:\ in a normal
+        // install) goes on with the message alone, as does the remake, Classic and Modern alike (#301). Logged once.
         if (!news_picture_gap_logged_) {
             news_picture_gap_logged_ = true;
             OA4_LOG_INFO("app",

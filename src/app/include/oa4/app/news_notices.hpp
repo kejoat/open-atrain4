@@ -17,13 +17,6 @@ inline constexpr int kSecretary = 0x23;  // PNAME record of the private secretar
 // "NEWS0056.256" for n = 0x38 (decimal, four digits) and its palette file.
 [[nodiscard]] std::string news_picture(unsigned n);
 [[nodiscard]] std::string news_palette(unsigned n);
-// The US standalone install with NETPLAY (us-ceo-netplay, #301): its program has the fixed paths C:\NEWS0141.256 and
-// C:\RE_001.256 instead of the CD's numbered ones, so every news shows this one newspaper (headless-verified; at the
-// root of C: it shows, elsewhere the original shows no picture and goes on). Used when a data folder has no
-// numbered NEWS<n>.256 for the event (an imported CD edition's pictures win), then without animation.
-inline constexpr const char* kStandaloneNewsPicture = "NEWS0141.256";
-inline constexpr const char* kStandaloneNewsPalette = "NEWS0141.PAL";
-
 // The animated variant (2767:08ae with video on, ui.md 3.2): "RE_057.256" / "RE_057.FLC" for n = 0x39 (decimal, three
 // digits), shown over PLTJ.COL bank 3. News 3 never animates (its RE_003 files exist but are not used).
 [[nodiscard]] std::string news_animation_picture(unsigned n);

@@ -133,12 +133,13 @@ starts from the imported data.
   program there reads the fixed `C:\NEWS0141.256` for every news (headless-verified: with the file at the root of C: the
   newspaper "Investor's Business Daily" showed for a news whose message was about something else; with the files only
   in the game folder, or missing, the news showed no picture and the game went on without error or wait; its installer
-  does not copy `NEWS0141`/`RE_001` at all). OpenA4 (both modes) shows `NEWS0141` for every news whose numbered picture
-  is not in the data folder, without animation; without it the message alone shows (one log line, no warning per
-  news). Importing a CD edition together with it brings the numbered pictures, the videos and the CD music: lookups
-  take each file from the preferred edition that has it (`us-cd-ceo` has priority 20, the standalone install 25) and
-  the music from the first edition with CD tracks, so it is automatic. Music cannot come from the standalone install:
-  an import without a CD image warns once that there is no CD music.
+  does not copy `NEWS0141`/`RE_001` at all). OpenA4 (Classic and Modern alike) does what that normal install does: a news whose numbered picture is not in the
+  data folder shows its message only, without picture, animation, error or wait (one info log line; a lone `NEWS0141`
+  is deliberately not used as a stand-in, it would show a newspaper unrelated to the message). Classic uses only the
+  edition's own data. Importing a CD edition together with it brings the numbered pictures, the videos and the CD music:
+  lookups take each file from the preferred edition that has it (`us-cd-ceo` has priority 20, the standalone install
+  25) and the music from the first edition with CD tracks, so Modern players get the real pictures automatically.
+  Music cannot come from the standalone install: an import without a CD image warns once that there is no CD music.
 
 ## Code (game EXE)
 
