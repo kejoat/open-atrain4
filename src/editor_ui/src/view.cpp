@@ -21,7 +21,14 @@ world::MapData map_data(const editor::Document& doc) {
                       .av = file(save::SaveFile::av),
                       .at = file(save::SaveFile::at),
                       .mx = {},
-                      .pieces = doc.map().pieces};  // #195: freely placed buildings
+                      .pieces = doc.map().pieces,  // #195: freely placed buildings
+                      .at_extra = {}};
+    if (const auto& net = doc.network(); net.extra_buses_used()) {  // #382: buses 21..30 drawn after AT's records
+        for (unsigned slot = sim::transport::kFirstExtraBusSlot; slot < sim::transport::kAllSlots; ++slot) {
+            const auto b = net.vehicles[slot].to_bytes();
+            f.at_extra.insert(f.at_extra.end(), b.begin(), b.end());
+        }
+    }
     if (doc.map().extended()) {
         // Unlimited catalogue (M9.16): all DB rows and the high type byte of every cell.
         f.db = doc.map().db;
