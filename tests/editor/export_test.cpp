@@ -19,6 +19,7 @@
 #include "oa4/editor/validator.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/save/sidecar.hpp"
 
 using namespace oa4::editor;
 namespace fs = std::filesystem;
@@ -94,6 +95,28 @@ TEST_CASE("export: buses 21..30 are reported before and by a MAPnn export (#387)
     const ExportResult r = export_map(*doc, dir / "MAP03");
     REQUIRE(r.ok);  // a warning, not a refusal
     CHECK_FALSE(r.notes.empty());
+}
+
+TEST_CASE("export: a scenario save with buses 21..30 carries tweak.more_buses (#390)", "[editor][export][i390]") {
+    const fs::path dir = temp_dir("extra-bus-save");
+    auto doc = own_map(3);
+    REQUIRE(doc->execute(SimCommand{sc::VehicleBuy{.slot = 52, .model = 44, .cars = 1}}).ok());
+    REQUIRE(export_scenario_save(*doc, dir / "SAV01").ok);
+    oa4::save::IoReport report;
+    const auto set = oa4::save::SaveSet::read(dir / "SAV01", oa4::save::SetKind::detect, report);
+    REQUIRE(report.ok());
+    REQUIRE(set.sidecar_opt().has_value());
+    const oa4::sim::RuleOptions rules = oa4::save::options_from_json(set.sidecar_opt()->options);
+    CHECK(rules.tweak.more_buses);
+    CHECK(set.sidecar_opt()->remake_only);
+
+    // Without extra buses the options stay as the caller gave them (vanilla here).
+    auto plain = own_map(3);
+    REQUIRE(export_scenario_save(*plain, dir / "SAV02").ok);
+    const auto set2 = oa4::save::SaveSet::read(dir / "SAV02", oa4::save::SetKind::detect, report);
+    if (set2.sidecar_opt()) {
+        CHECK_FALSE(oa4::save::options_from_json(set2.sidecar_opt()->options).tweak.more_buses);
+    }
 }
 
 TEST_CASE("export: a MAPnn folder is byte-valid, loads in the remake and passes the validator", "[editor][export]") {

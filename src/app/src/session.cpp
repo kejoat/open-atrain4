@@ -586,6 +586,13 @@ std::unique_ptr<GameSession> GameSession::load(save::SaveSet files, const std::s
             OA4_LOG_INFO("app", "{}: using the rule options stored with the game: {}", origin,
                          list.empty() ? std::string("none (vanilla)") : list);
         }
+        const save::Json* extra_buses = sc->unknown.find(save::kExtraBusesKey);
+        const save::Json* extra_vehicles = extra_buses != nullptr ? extra_buses->find("vehicles") : nullptr;
+        if (!game_rules.tweak.more_buses && extra_vehicles != nullptr && !extra_vehicles->items().empty()) {
+            // #390: a save that holds buses 21..30 (e.g. a map editor export) needs the rule; without it they are dropped.
+            game_rules.tweak.more_buses = true;
+            OA4_LOG_INFO("app", "{}: the save holds buses 21..30; tweak.more_buses is turned on", origin);
+        }
         if (save::options_had_retired_cash_cap(sc->options)) {
             // #213: the 21 bn cap is gone; a game that held more than the original cap keeps it with 64-bit cash.
             const sim::GameState saved_state = s->set_.av().state;

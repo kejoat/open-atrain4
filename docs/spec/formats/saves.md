@@ -602,7 +602,9 @@ fields differs from a fresh record:
   remake-only (`"remake_extras": ["more_buses"]`); the replay state hash includes the object. **Do not edit such a
   save with the original**: when it builds or deletes stops or junctions it moves the later SB / PB records down and
   cannot move the timetables and junction choices of buses 21..30 along, so after that they can point to the wrong
-  stops (they are matched by record number only). Tests:
+  stops (they are matched by record number only). The map editor's scenario save export (`SAVnn`) with buses 21..30
+  writes `"options": {"tweak.more_buses": true}` and the remake-only marker itself, and a load turns the rule on when
+  the sidecar holds extra bus records but the options lack it (issue #390), so a re-save keeps the buses. Tests:
   `tests/save/extra_buses_test.cpp`.
 
 ## 15. Remake piece layer of freely placed buildings (issue #195, `tweak.free_building_placement`)

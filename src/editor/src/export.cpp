@@ -365,6 +365,20 @@ ExportResult export_scenario_save(Document& doc, const fs::path& folder, const E
     } catch (const formats::FormatError& e) {
         return refused(std::string{"scenario-as-save export refused: "} + e.what());
     }
+    if (doc.network().extra_buses_used()) {
+        // #390: buses 21..30 only exist with tweak.more_buses; the save carries the rule (and says it is remake-only)
+        // so that loading and re-saving it keeps them.
+        sim::RuleOptions with_buses = rules;
+        with_buses.tweak.more_buses = true;
+        save::Sidecar& sc = set.sidecar();
+        sc.options = save::options_to_json(with_buses);
+        sc.vanilla = false;
+        sc.remake_only = true;
+        save::Json extras = save::Json::array();
+        extras.push_back(save::Json::string("more_buses"));
+        sc.unknown.set("remake_extras", std::move(extras));
+        OA4_LOG_INFO("editor.export", "scenario save: buses 21..30 in use, tweak.more_buses stored in the save");
+    }
     save::IoReport report;
     set.write(folder, save::WriteKind::save_folder, report);
     if (!report.ok()) {
