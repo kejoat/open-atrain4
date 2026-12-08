@@ -142,8 +142,8 @@ std::vector<Family> families() {
     f.push_back(one("economy.newgame.map_divisor", RT::i16, "economy.md 12",
                     "the map's Stammkapital, profit and loans are divided by this at a new game", 1, 32767));
     f.push_back(one("economy.currency", RT::u8, "economy.md 17",
-                    "money scale of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6), 2 pounds "
-                    "(English floppy, / 10)",
+                    "money scale and code rules of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6, no New "
+                    "Year rest), 2 pounds (English floppy, / 10, the win does not end the game)",
                     0, 2));
     f.push_back(one("economy.cash.max", RT::i32, "economy.md 2", "upper clamp of the saturating bookings"));
     f.push_back(one("economy.cash.min", RT::i32, "economy.md 2", "lower clamp of the saturating bookings"));

@@ -121,6 +121,7 @@ TEST_CASE("real exe of every known edition (A4_TEST_EXE_<EDITION>)", "[app][real
             CHECK(clock.weekday[0] == "MON");
             CHECK(clock.month[11] == "DEC");
         }
+        CHECK(clock.english_order == (layout->id != "de-cd"));  // the English builds' top bar order (#280)
         const oa4::app::VehicleTexts vt = oa4::app::read_vehicle_texts_from_exe(exe);
         CHECK(vt.loaded());
         CHECK(std::ranges::all_of(vt.model_name, [](const std::string& s) { return s.size() == 7; }));

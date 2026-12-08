@@ -13,8 +13,11 @@ namespace oa4::sim::clock {
 
 // Day type of the current date (calendar_day_type 1177:244c -> 5c31:0xDDB4, economy.md "Day type"): 2 holiday (1 Jan,
 // 25/26 Dec and the Monday windows in April, May and August), then 1 Sunday, 6 Saturday, and 4 New Year (Jan 1-3,
-// Dec 26-31) over everything; else 0 (working day).
-[[nodiscard]] std::uint8_t calendar_day_type(const GameState& state) noexcept;
+// Dec 26-31) over everything; else 0 (working day). `new_year_rest` = false is the US CD's rule (no type 4; issue #280,
+// CurrencyRules::new_year_rest): 1 January and 26 December stay holidays, the other days of that period are normal days.
+[[nodiscard]] std::uint8_t calendar_day_type(const GameState& state, bool new_year_rest = true) noexcept;
+// The same with the imported edition's rule (economy.currency).
+[[nodiscard]] std::uint8_t calendar_day_type(const GameState& state, const RuleOptions& rules) noexcept;
 
 // Advances one tick. Returns true when a new hour started (sub-tick 0). Weekly jobs, month news and season change
 // are reported to `world` / `events` exactly where the original runs them. With tweak.no_year_limit the year stays

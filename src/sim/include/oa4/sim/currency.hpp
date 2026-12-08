@@ -5,7 +5,7 @@
 // 10, and most money constants v became about v x 4 / D. A few constants were changed in another way (or not at all);
 // they are listed per currency here. The rule key economy.currency (RuleParams::currency) selects the profile; the
 // keys whose vanilla value depends on the edition (start cash, asset values, share price limits) get the edition's
-// value from RuleSet::vanilla. All values were read from the code of each build (static, see the spec), the important
+// value from RuleSet::vanilla. The profile also carries the edition's few code rules that are not money (#280). All values were read from the code of each build (static, see the spec), the important
 // ones checked in the running original.
 
 #include <array>
@@ -36,9 +36,12 @@ struct CurrencyRules {
     std::int32_t bus_revenue_divisor = 100;   // bus fare income = fare x q x load / this
     std::int32_t end_code_first = 2'500'000;  // end code: profit band 1 below this
     std::int32_t end_code_step = 3'750'000;   // then band i up to i x this
-    std::int32_t sales_decay = 3;             // monthly decay of the subsidiary sales counter DS:0x15FC
     bool interest_cap = true;     // loan interest: 0 above the rich cash, capped at economy.bank.max_interest
     bool loan_slot_dialog = false;  // a sixth loan is refused with dialogue line 0x5A (no own text in the build)
+    // Code rules of the edition that are not money (issue #280, economy.md 17.1).
+    bool new_year_rest = true;      // calendar_day_type: day type 4 from 1 to 3 January and 26 to 31 December
+    bool holiday_music_slow_only = false;  // the holiday tune is only requested at speed <= 61 (US CD)
+    bool win_ends_game = true;      // cash >= economy.win_cash ends the game; the floppy shows news 0x3A and goes on
 };
 
 [[nodiscard]] const CurrencyRules& currency_rules(Currency c) noexcept;

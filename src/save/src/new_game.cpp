@@ -109,7 +109,7 @@ NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world,
                                   .start_cash = start.cash,
                                   .start_date = start.date},
                                  rules);
-    s.day_type = sim::clock::calendar_day_type(s);
+    s.day_type = sim::clock::calendar_day_type(s, rules);
 
     set.set_save(true);
     set.set_av(av, AvWriteMode::canonical);

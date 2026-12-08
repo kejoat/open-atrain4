@@ -5,6 +5,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "oa4/sim/bank.hpp"
+#include "oa4/sim/clock.hpp"
+#include "oa4/sim/economy.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/transport/construction.hpp"
 
@@ -120,4 +122,73 @@ TEST_CASE("English floppy bank: dialogue line for the sixth loan, no interest ca
     s.cash = 0;
     CHECK(bank::loan_interest(s, 2'000'000'000, 20, 3, rules.params) == 1'200'000'000);
     CHECK(bank::loan_interest(s, 2'000'000'000, 20, 3, de.params) == 999'999'999);
+}
+
+namespace {
+
+RuleOptions rules_of(Currency c) {
+    RuleOptions r;
+    r.params = params_of(c);
+    return r;
+}
+
+GameState day(unsigned month, unsigned d, unsigned weekday) {
+    GameState s;
+    s.year = 1;
+    s.month = static_cast<std::uint16_t>(month);
+    s.day = static_cast<std::uint16_t>(d);
+    s.weekday = static_cast<std::uint16_t>(weekday);
+    return s;
+}
+
+struct WinNewsWorld final : World {
+    int calls = 0;
+    void on_win_news(GameState& /*state*/) override { ++calls; }
+};
+
+}  // namespace
+
+TEST_CASE("US calendar: no New Year rest (#280)", "[sim][currency][clock]") {
+    // Verified headless in both builds: 2 January and 27 December (weekdays) are type 4 in the German build, 0 in the
+    // US one; 1 January and 26 December stay holidays (2) in the US build.
+    const RuleOptions de = rules_of(Currency::dm);
+    const RuleOptions us = rules_of(Currency::usd);
+    const RuleOptions en = rules_of(Currency::gbp);
+    CHECK(clock::calendar_day_type(day(1, 2, 1), de) == 4);
+    CHECK(clock::calendar_day_type(day(1, 2, 1), us) == 0);
+    CHECK(clock::calendar_day_type(day(1, 2, 1), en) == 4);  // the floppy keeps the German calendar
+    CHECK(clock::calendar_day_type(day(12, 27, 4), de) == 4);
+    CHECK(clock::calendar_day_type(day(12, 27, 4), us) == 0);
+    CHECK(clock::calendar_day_type(day(1, 1, 2), us) == 2);
+    CHECK(clock::calendar_day_type(day(12, 26, 3), us) == 2);
+    CHECK(clock::calendar_day_type(day(1, 3, 4), us) == 0);
+    CHECK(clock::calendar_day_type(day(1, 4, 5), us) == 6);   // weekend as before
+    CHECK(clock::calendar_day_type(day(4, 15, 0), us) == 2);  // Easter Monday window as before
+    CHECK(currency_rules(Currency::usd).holiday_music_slow_only);
+    CHECK_FALSE(currency_rules(Currency::dm).holiday_music_slow_only);
+}
+
+TEST_CASE("English floppy: the win cash shows news 0x3A and the game goes on (#280)", "[sim][currency][economy]") {
+    Events ev;
+    WinNewsWorld world;
+    GameState s;
+    s.cash = 1'950'000'000;
+    CHECK(economy::check_game_end(s, ev, rules_of(Currency::gbp), &world) == Outcome::running);
+    CHECK(world.calls == 1);
+    CHECK(s.cash == 1'950'000'000);
+    CHECK((ev.empty() || ev.back().kind != EventKind::game_won));
+    // The 2,000,000,000 clamp of check_game_end is reached there.
+    s.cash = 2'100'000'000;
+    CHECK(economy::check_game_end(s, ev, rules_of(Currency::gbp), &world) == Outcome::running);
+    CHECK(s.cash == 2'000'000'000);
+    CHECK(world.calls == 2);
+    // Below the win cash: no news.
+    s.cash = 1'000'000;
+    (void)economy::check_game_end(s, ev, rules_of(Currency::gbp), &world);
+    CHECK(world.calls == 2);
+    // German and US builds end the game.
+    s.cash = 1'950'000'000;
+    CHECK(economy::check_game_end(s, ev, rules_of(Currency::dm), &world) == Outcome::won);
+    CHECK(economy::check_game_end(s, ev, rules_of(Currency::usd), &world) == Outcome::won);
+    CHECK(world.calls == 2);
 }

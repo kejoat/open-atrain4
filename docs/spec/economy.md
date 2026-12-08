@@ -52,8 +52,10 @@ Evaluated in this order, later rules overwrite earlier ones (m = month, d = day,
 3. Mondays (w = 0) → 2 when m = 4 and 14 ≤ d ≤ 20, m = 5 and 1 ≤ d ≤ 7, m = 5 and 24 ≤ d ≤ 30, or m = 8 and
    24 ≤ d ≤ 30 (Easter, May Day, Whit and August bank-holiday Mondays as date windows).
 4. w = 6 (Sunday) → 1; w = 5 (Saturday) → 6.
-5. m = 1 and d ≤ 3, or m = 12 and d ≥ 26 → 4 (New-Year period).
-6. If the result is 2, a music change is requested (`DS:0x2A86` = 8, CD audio; no simulation effect).
+5. m = 1 and d ≤ 3, or m = 12 and d ≥ 26 → 4 (New-Year period). **Not in the US CD** (`1178:2450`, issue #280,
+   verified): there 1 January and 26 December stay 2 and the other days of the period are working days (17.1).
+6. If the result is 2, a music change is requested (`DS:0x2A86` = 8, CD audio; no simulation effect; the US CD
+   requests it only at speed ≤ 61).
 
 Only type 0 is a working day (stock prices at 04:00, exchange and bank open, transport day tables). Rules 2 and 3 were
 missing from the remake: Como's lock-step run diverged on Monday 14 April year 1 (a type-2 holiday in the original).
@@ -430,7 +432,8 @@ At sub-tick 0 of every hour (same tick as the hourly jobs):
    lock-step, Washington starts with AV level 4 and 929 cells and falls to 3 on day 1)*. Rule keys
    `economy.milestone2.<n>.length` / `.down`.
 
-No other money-based loss exists; negative cash is impossible to keep for more than one hour.
+No other money-based loss exists; negative cash is impossible to keep for more than one hour. The English floppy does
+not end the game at the win cash (news 0x3A only, section 17.1).
 
 **Remake options: endless game and raised limits** (issues #57, #58; off in Classic, rule options in the save's
 `options` like every `tweak.*`). Each of the four end conditions above can be switched off on its own; the preset
@@ -663,8 +666,33 @@ Other rule differences of the **English floppy** (not money):
   loan and a loan above 1,000,000,000 cash both get the banker's dialogue line **0x5A** (the build has no own text for
   the sixth loan, so the five-loan limit stays). The interest `58ff:0710` is a plain 32-bit `amount / 100 × rate ×
   term`: no 0 above the rich cash, no 999,999,999 cap.
-- The subsidiary sales counter `DS:0x15FC` decays by **1** a month, not 3 (sim_daily).
 - Newspaper pictures: see [`ui.md`](ui.md) 3.1 (JOURNAL / TITRE / PHOTO instead of `NEWS<n>.256`).
-- Not modelled yet: the music (AdLib `NW<n>.ADD`, issue #279); the missing low-cash warning routine, the end code's
-  digit formula, the save-game protection question, the extra main-loop events and the US build's holiday calendar
-  (`1177:244c`) (issue #280).
+- The music (AdLib `NW<n>.ADD`) is not modelled yet (issue #279).
+
+### 17.1 Code rules of the editions that are not money (issue #280)
+
+Each item compared routine by routine (same method as above), the marked ones checked in the running original
+(headless DOSBox). Classic follows the imported edition through the same profile (`economy.currency`,
+`CurrencyRules`).
+
+| Item | German CD (reference) | US CD | English floppy | OpenA4 Classic |
+|---|---|---|---|---|
+| `calendar_day_type` `1177:244c` (day type at 0:00, bank and exchange closed when ≠ 0) | holiday table, Monday windows, weekend, then type **4** for 1–3 January and 26–31 December | **no type 4**: 1 January and 26 December stay holidays (2), 2–3 January and 27–31 December are working days **(verified: US 0 / German 4 on 2 Jan and 27 Dec, US 2 on 1 Jan and 26 Dec)** | as German | follows (`new_year_rest`) |
+| holiday tune (`1177:2588`, track 8 at 0:00 of a type-2 day) | `music_play(8)` at every speed (above speed 61 it stops the CD and drops the request) | requested only at speed ≤ 61, so a fast game keeps its track | as German | follows (`holiday_music_slow_only`) |
+| status clock `1177:2154`, date printer `28ad:0768`, pause window `586a:023e` cursor | `WDAY d MON … y`, `TT MMM J JJJ` | `YEAR y MON d (WDAY)`, `Y JJJ MMM TT` **(verified: captures)** | as US | follows ([`ui.md`](ui.md) 1, 17) |
+| CD driver requests `4864:03bc` / `04fe` (MSCDEX IOCTL control blocks for the CD audio) | sub-channel / control codes 13 and 4 | 12 and 3 | no CD | no game rule (OpenA4 plays decoded tracks) |
+| level window `1177:2650` | Esc closes via the window code | an extra `ui_event == 0x1B` test closes it | (learning mode, below) | no rule change |
+| sim_clock_advance `1177:14de`, music_play `4820:0196` | | identical (the matcher's "changed" was a jump table) | | — |
+| subsidiary sales limit (`0x1C00 / 3 + 10` against `DS:0x15FC`, text 0x13) | | identical | identical | — |
+| monthly decay of `DS:0x15FC` | −3, not below 0 | −3 | −3, **one more in the learning mode** **(verified: 10 → 7, 5 → 2, 2 → 0; with scenario 1: 10 → 6)** (the "−1" noted in #274 was a misreading) | −3; learning mode: #281 |
+| win `check_game_end` `1177:1b0e` (cash ≥ 1,900,000,000) | news 0x3A, CODES window, game won | as German | **news 0x3A only** (once: its used bit), the game goes on; the check then clamps cash to 2,000,000,000 **(verified: cover shown once, game ran 11 more hours at 1.95 × 10⁹)** | follows (`win_ends_game`; the news through `World::on_win_news`) |
+| lose sequence | OVER0x pictures, then `wait_any_event` `2965:006d` | as German | no wait after the pictures | not followed (OpenA4 shows its own closing text) |
+| end code `4c42:000c` | | bands only | other register allocation, **same digit formula** (the bands differ, section 17 table) **(verified: the three original routines run under an emulator against OpenA4's formula, 4,920 inputs each, 0 differences)** | follows (bands) |
+| save-game protection (floppy `check_game_end` + `1e24:0608`) | — | — | while flag `DS:0x2A70` ≠ 0 and cash ≥ 7,000,000, every game hour a question about the manual (an A IV share price of a past month); a wrong answer repeats it, a right one clears the flag ("WELCOME TO AIV NETWORKS...") **(verified)** | dropped (copy protection, ADR 0011) |
+| low-cash warning `1177:2f1a` (after the construction price `2142:0a9c`) | message 0x35 below 100,000 | as German | an empty routine: never | OpenA4 has no warning yet (#282) |
+| learning mode (scenario `DS:0x0FA4` = 1) | only the satellite train / bus toggle is blocked | as German | many tools and windows refused (dialogue lines 0x78–0x7A), other tower turnover, extra sales decay | #281 |
+
+The floppy's other "unmatched" routines (about 300 by the function matcher) were walked with the byte-window
+alignment of section 17: apart from the money sites, the items above and presentation (vehicle follow, options
+window, message digits, music timing), the city and economy routines are the same (e.g. `city_block_update`, the
+subsidiary sales limit).

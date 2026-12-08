@@ -28,7 +28,6 @@ constexpr std::array<CurrencyRules, kCurrencyCount> kRules{{
      .bus_revenue_divisor = 100,
      .end_code_first = 2'500'000,
      .end_code_step = 3'750'000,
-     .sales_decay = 3,
      .interest_cap = true,
      .loan_slot_dialog = false},
     {.id = Currency::usd,
@@ -48,9 +47,10 @@ constexpr std::array<CurrencyRules, kCurrencyCount> kRules{{
      .bus_revenue_divisor = 100,
      .end_code_first = 1'666'666,
      .end_code_step = 2'500'000,
-     .sales_decay = 3,
      .interest_cap = true,
-     .loan_slot_dialog = false},
+     .loan_slot_dialog = false,
+     .new_year_rest = false,
+     .holiday_music_slow_only = true},
     {.id = Currency::gbp,
      .name = "pounds (English floppy)",
      .divisor = 10,
@@ -68,9 +68,9 @@ constexpr std::array<CurrencyRules, kCurrencyCount> kRules{{
      .bus_revenue_divisor = 130,
      .end_code_first = 1'000'000,
      .end_code_step = 1'500'000,
-     .sales_decay = 1,
      .interest_cap = false,
-     .loan_slot_dialog = true},
+     .loan_slot_dialog = true,
+     .win_ends_game = false},
 }};
 
 // clang-format off

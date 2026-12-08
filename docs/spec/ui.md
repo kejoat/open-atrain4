@@ -94,6 +94,13 @@ right-aligned printer `28ad:0150` with the same style. The capture shows rows 2â
 The cursor is hidden while the weekday is drawn if it is in x 553â€“583, y < 16. `DS:0x0EE8` (12 or 24) comes from
 the settings file `DIP.DAT` (default 24) *(code)*.
 
+**English builds** (US CD `1178:2158`, English floppy `11c1:2276`; issue #280): same routine, other x so the fields fit
+their top bar picture (`YEAR 1 APR 2 (WED) 3 AM`): year last digit 465, month 481, day last digit 520, weekday 538;
+the hour and suffix as above *(code; verified: headless captures of both builds)*. OpenA4 takes the English order
+for the US and floppy layouts (`ClockNames::english_order`). The shared date printer `28ad:0768` (pause window, bank
+due dates, save list) likewise writes `Y JJJ MMM TT` in the English builds instead of `TT MMM J JJJ` *(code)*;
+OpenA4's English windows use that order.
+
 ## 2. `A4.FMT` window rendering (`fmt_draw_window` `1822:0376`)
 
 Grammar, record types and the loader are in [`formats/texts.md`](formats/texts.md). This section gives the pixels.
@@ -2667,8 +2674,10 @@ right, 1004 up, 1005 down (the cross of four `C` buttons), `T/M/J` label. Code d
 ("01 APR J 001"); a yellow (0xB7) cursor mark 7 wide sits at the last glyph of the chosen part (x 112..118, rows 90-91
 above and row 106 below the field, for the year). The field is grey 0x0C also in the original *(verified: capture
 `system/08` and two headless captures 3 s apart, 2026-12-06; the UI audit's "white field" was not reproducible)*.
-**Hypothesis (not in the spec):** left / right choose day, month or
-year, up / down change it by one with wrap; EIN turns the programmed pause on. When the game date reaches it
+In the English builds the field reads `Y 001 APR 01` and the cursor starts on the
+day (the original's cursor `DS:0x0FD0` counts digit cells from the right: German 0..2 year, 7 month, 10..11 day;
+English 0..1 day, 5 month, 7..9 year; *code*, #280). **Hypothesis (not in the spec):** left / right choose day, month
+or year, up / down change it by one with wrap; EIN turns the programmed pause on. When the game date reaches it
 (`PauseProgram::due`) the game stops and banner 15 (448 x 40, centred; the original's position is unknown) waits for a
 key or click, then the program is off. The original keeps the date in `DS:0x0FD2..0x0FD8` and in the saves
 ([`formats/saves.md`](formats/saves.md)); the remake keeps it for the session only.

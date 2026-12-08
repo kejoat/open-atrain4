@@ -503,7 +503,7 @@ void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirk
     s.sub_tick = 10000;
     sim::Events dropped;
     sim::clock::advance(s, world, dropped, rules);
-    s.day_type = sim::clock::calendar_day_type(s);
+    s.day_type = sim::clock::calendar_day_type(s, rules);
     s.land_row = 0;
     s.new_game_setup = false;
     s.fast_forward = false;

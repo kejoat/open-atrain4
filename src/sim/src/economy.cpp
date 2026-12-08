@@ -18,6 +18,7 @@ namespace {
 constexpr unsigned kDay = 0;
 constexpr unsigned kMonth = 1;
 constexpr unsigned kYear = 2;
+constexpr std::int32_t kWinClampCash = 2'000'000'000;  // check_game_end 1177:1c84 (a constant, not economy.cash.max)
 
 std::size_t idx(Category cat) {
     return static_cast<std::size_t>(cat);
@@ -396,7 +397,7 @@ void hourly(GameState& s, World& world, Rng& rng, Events& events, const RuleOpti
     OA4_LOG_SCOPE("sim_hourly", "date={}-{}-{} hour={} cash={}", s.year, s.month, s.day, s.hour, s.cash);
     switch (s.hour) {
         case 0:
-            s.day_type = clock::calendar_day_type(s);
+            s.day_type = clock::calendar_day_type(s, rules);
             break;
         case 9:
             tax_payment_9h(s, events, rules);
@@ -472,9 +473,9 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
     }
     if (first_of_month) {
         world.on_month_start(s);
-        // DS:0x15FC, the subsidiary sales counter: -3, not below 0 (main-loop.md step 6); the floppy: -1 (#274).
-        const std::int32_t decay = currency_rules(rules.params.currency).sales_decay;
-        s.subsidiary_sales = static_cast<std::int16_t>(std::max(0, s.subsidiary_sales - decay));
+        // DS:0x15FC, the subsidiary sales counter: -3, not below 0 (main-loop.md step 6); the same in every edition
+        // (verified in the floppy build, #280; its learning mode on map 1 takes one more, not modelled: #281).
+        s.subsidiary_sales = static_cast<std::int16_t>(std::max(0, s.subsidiary_sales - 3));
         accounts_roll(s, kMonth);
         if (april_first) {
             accounts_roll(s, kYear);
@@ -498,14 +499,22 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
     balance_sheet_update(s, rules);
 }
 
-Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
+Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules, World* world) {
     OA4_LOG_SCOPE("check_game_end", "cash={} level={} year_overflow={} takeover={}", s.cash, s.milestone_level,
                   s.year_overflow, s.takeover);
     const TweakOptions& t = rules.tweak;
+    const bool win_ends_game = currency_rules(rules.params.currency).win_ends_game;
     if (s.cash >= rules.params.win_cash && !t.no_win) {
-        OA4_LOG_INFO("sim", "game won: cash {} units", s.cash);
-        events.push_back({EventKind::game_won, clamp_i32(s.cash), 0});
-        return Outcome::won;
+        if (win_ends_game) {
+            OA4_LOG_INFO("sim", "game won: cash {} units", s.cash);
+            events.push_back({EventKind::game_won, clamp_i32(s.cash), 0});
+            return Outcome::won;
+        }
+        // English floppy (#280, verified headless): news 0x3A (shown once, its used bit), no ending.
+        OA4_LOG_DEBUG("sim", "win cash reached ({} units): news 0x3A, the floppy edition plays on", s.cash);
+        if (world != nullptr) {
+            world->on_win_news(s);
+        }
     }
     // The takeover (news 0x17) sets the same game-over bit as the year overflow (city-and-market.md 7). Each end
     // condition can be switched off on its own (#58); the bits stay as the original sets them.
@@ -522,6 +531,10 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
                      reason, why, s.cash, s.shares_held[0], s.year, s.month, s.day, s.hour);
         events.push_back({EventKind::game_lost, clamp_i32(s.cash), reason});
         return Outcome::lost;
+    }
+    // The 2,000,000,000 clamp of check_game_end, unreachable where the win ends the game (economy.md 2); 1177:1c74, before the fast-forward test).
+    if (!win_ends_game && !t.cash_64bit && s.cash >= kWinClampCash) {
+        s.cash = kWinClampCash;
     }
     if (s.fast_forward) {
         return Outcome::running;

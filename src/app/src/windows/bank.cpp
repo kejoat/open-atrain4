@@ -284,9 +284,11 @@ private:
     // "01 APR J 002" in the grey box (capture: 96 x 14 at the FÄLLIG field).
     static void draw_due(ui::Canvas& canvas, const formats::BitmapFont& font, std::uint32_t due, unsigned month,
                          Language language, std::int32_t x, std::int32_t y) {
-        // The year letter J (Jahr) of the German build; Y in an English window (#169).
-        const std::string text_due = std::format("{:02} {} {} {:03}", due & 0xFFU, month_name(language, month),
-                                                 language == Language::de ? 'J' : 'Y', due >> 16U);
+        // The German build's order; an English window uses the English builds' "Y 002 APR 01" (date_draw, #169, #280).
+        const std::string text_due =
+            language == Language::de
+                ? std::format("{:02} {} J {:03}", due & 0xFFU, month_name(language, month), due >> 16U)
+                : std::format("Y {:03} {} {:02}", due >> 16U, month_name(language, month), due & 0xFFU);
         canvas.box(x, y, x + 8 * static_cast<std::int32_t>(text_due.size()) - 1, y + 13, kRateBox);
         std::int32_t pen = x;
         for (const char c : text_due) {

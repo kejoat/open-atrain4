@@ -28,6 +28,7 @@
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/commands/execute.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/game_tables.hpp"
@@ -1218,6 +1219,8 @@ void GameApp::enter_map_screen() {
     handle_events(session_->take_events());
     const sim::GameState& st = session_->state();
     audio_->set_speed(settings_.speed);
+    const sim::CurrencyRules& edition = sim::currency_rules(session_->rules().params.currency);
+    audio_->set_edition_rules(edition.new_year_rest, edition.holiday_music_slow_only);
     audio_->game_started(st, system_state_.music_mode != 0);  // MUSIK OHNE keeps the music off
     OA4_LOG_INFO("app", "map screen: '{}' {:03}-{:02}-{:02} {:02}:00, cash {} DM, view at cell ({}, {})",
                  session_->name(), st.year, st.month, st.day, st.hour, dm(st.cash), camera_.cell_x, camera_.cell_y);

@@ -4,6 +4,7 @@
 #include <cstddef>
 
 #include "oa4/core/log.hpp"
+#include "oa4/sim/currency.hpp"
 
 namespace oa4::sim::clock {
 
@@ -18,7 +19,7 @@ unsigned season_of_month(unsigned month) noexcept {
     return m <= 9 ? 1U : 2U;
 }
 
-std::uint8_t calendar_day_type(const GameState& state) noexcept {
+std::uint8_t calendar_day_type(const GameState& state, bool new_year_rest) noexcept {
     // Rules in order, later ones overwrite (economy.md "Day type"). Fixed holidays: two signed day bytes per month
     // (DS:0x3296; 0 never matches): 1 January, 25 and 26 December.
     constexpr std::array<std::array<std::int8_t, 2>, 12> kHolidays{
@@ -43,10 +44,15 @@ std::uint8_t calendar_day_type(const GameState& state) noexcept {
     } else if (state.weekday == 5) {
         type = 6;
     }
-    if ((m == 1 && d <= 3) || (m == 12 && d >= 26)) {
+    // The US CD has no New Year rest (#280): 2 to 3 January and 27 to 31 December are working days there.
+    if (new_year_rest && ((m == 1 && d <= 3) || (m == 12 && d >= 26))) {
         type = 4;
     }
     return type;
+}
+
+std::uint8_t calendar_day_type(const GameState& state, const RuleOptions& rules) noexcept {
+    return calendar_day_type(state, currency_rules(rules.params.currency).new_year_rest);
 }
 
 void freeze_year_dates(GameState& s) noexcept {

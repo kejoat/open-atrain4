@@ -129,6 +129,12 @@ public:
     void start_failed() noexcept { current_ = 0; }
     // No game: forget the clock and the weekend flag.
     void reset() noexcept;
+    // Calendar rules of the imported edition (#280, sim::CurrencyRules): the US CD has no New Year rest and requests
+    // the holiday tune only at speed <= 61 (at a higher speed the German build's request stops the track first).
+    void set_edition_rules(bool new_year_rest, bool holiday_slow_only) noexcept {
+        new_year_rest_ = new_year_rest;
+        holiday_slow_only_ = holiday_slow_only;
+    }
 
     [[nodiscard]] int current() const noexcept { return current_; }
     [[nodiscard]] bool weekend_flag() const noexcept { return weekend_; }
@@ -138,6 +144,8 @@ private:
     int current_ = 0;
     bool weekend_ = false;  // DS:0x2A88
     bool holiday_ = false;  // DS:0x2A86 != 0: today is a holiday, the season music returns at 0:00 of the next day
+    bool new_year_rest_ = true;
+    bool holiday_slow_only_ = false;
     std::optional<int> saved_;
     std::optional<std::uint32_t> last_hour_;  // packed date and hour of the last on_tick
     std::uint16_t last_season_ = 0;
@@ -205,6 +213,10 @@ public:
     void set_volumes(int music_volume, int effects_volume);
     // Game speed (Spieltakt) for the speed > 61 rule.
     void set_speed(int speed) noexcept { speed_ = speed; }
+    // The imported edition's calendar rules (MusicDirector::set_edition_rules).
+    void set_edition_rules(bool new_year_rest, bool holiday_slow_only) noexcept {
+        director_.set_edition_rules(new_year_rest, holiday_slow_only);
+    }
     // Sounds of the cosmetic mods (null: none); must outlive the board.
     void set_mod_sounds(ModSounds* mods);
 

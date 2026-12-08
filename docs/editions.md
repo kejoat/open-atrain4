@@ -148,13 +148,15 @@ Findings:
    Every scaled site and constant of the US and floppy builds (and the few changed otherwise, e.g. news events 1 and
    2 unscaled in the US build) is listed in [spec/economy.md](spec/economy.md) 17 (issue #274); the start cash and
    the new game's division of the map's figures were verified in the running original of both editions.
-3. **Calendar.** `calendar_day_type` (`1177:244c`) differs in `us-cd-ceo` and `fr-cd` (holiday/closing-day rules:
-   the German rule for early January and the December range is replaced by a different test) and is identical in
-   `en-floppy-*`. Likely localised public holidays.
-4. **Floppy builds** add key/event handling in the main loop (event codes 152, 205, 262..265, 276..282 are handled
-   by extra code), have different module layout (no `sim_daily`/`map_tiles_hourly_scan` match), and extra strings:
-   a save-game protection ("saved game is protected by a secret code", "not the correct value"), a "bankrupt" message,
-   a welcome message. The CD builds instead have CD-ROM/MSCDEX detection strings and "Digital Copy prohibited".
+3. **Calendar.** `calendar_day_type` (`1177:244c`) differs in `us-cd-ceo` and `fr-cd`: the US build has no New Year
+   rest (type 4 for 1–3 January and 26–31 December), so 2–3 January and 27–31 December are working days there
+   (verified in the running original, issue #280); it is identical in `en-floppy-*`. Both English builds draw the
+   date year first (`YEAR 1 APR 2 (WED)`). Details: [spec/economy.md](spec/economy.md) 17.1.
+4. **Floppy builds** add a learning mode on map 1 (the main loop refuses event codes 152, 205, 262..265, 276..282
+   while the scenario is 1; issue #281), a save-game protection (a question about the manual once cash reaches
+   7,000,000), no game end at the win cash (news 0x3A only), and a different module layout (the routines are the same
+   apart from these and the money sites; [spec/economy.md](spec/economy.md) 17.1). The CD builds instead have
+   CD-ROM/MSCDEX detection strings and "Digital Copy prohibited".
 5. **Loan limit.** `de-cd`, `us-cd-ceo`, `fr-cd` contain a "cannot raise more than 5 loans" message; the floppy builds
    do not, but keep the limit: their `loan_take` refuses a sixth loan with the banker's dialogue line 0x5A (code,
    [spec/economy.md](spec/economy.md) 17).
@@ -184,15 +186,18 @@ What follows the imported edition: the DGROUP tables (their values are the same 
 per-category value and margin bytes), the own texts and vehicle names (English in the English builds), the cursor,
 the windows, messages and pictures of its files, and (issue #274) its money scale and the rule differences listed in
 [spec/economy.md](spec/economy.md) 17: Classic plays by the rules of the imported edition (rule key
-`economy.currency`), the floppy's newspaper pages are composed from its JOURNAL / TITRE / PHOTO pictures. What does not
-follow it yet: the US holiday calendar and the floppy's other main-loop differences (issue #280) and the floppy's
-AdLib music (issue #279); see "Candidate options".
+`economy.currency`), the floppy's newspaper pages are composed from its JOURNAL / TITRE / PHOTO pictures. Issue #280 added the
+code rules that are not money (the US calendar without New Year rest, the English date order, the floppy's win without
+ending; [spec/economy.md](spec/economy.md) 17.1). What does not follow it yet: the floppy's learning mode on map 1
+(#281), the floppy's AdLib music (#279) and the low-cash warning, which OpenA4 lacks in every edition (#282); the
+floppy's save-game protection is dropped (ADR 0011). See "Candidate options".
 
 ## Candidate options (ADR 0011: differences become options, vanilla stays German CD)
 
 1. **Economy scale / currency profile** (DM, USD x2/3, GBP x0.4, FRF x4). Decided in #274: the scale comes with the
    imported edition (rule key `economy.currency`, a mod may change it); the French CD is not mapped yet.
-2. **Public-holiday calendar** (German, US, French rules in `calendar_day_type`).
+2. **Public-holiday calendar** (German, US, French rules in `calendar_day_type`): decided in #280, the calendar comes
+   with the imported edition (US: no New Year rest); French not mapped.
 3. **Loan limit of 5**: in every build (the floppy only lacks the own text).
 4. **Scenario start states** for Berlin, Paris, London (German CD vs US/FR CD).
 5. **Gender-neutral vs F/H dialogue** (FR and English floppy have two variants).

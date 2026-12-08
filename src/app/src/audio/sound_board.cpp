@@ -197,9 +197,11 @@ MusicAction MusicDirector::on_tick(const sim::GameState& state, int speed) {
         take(play(season_music(state), speed));
     }
     // sim_hourly: the hour-0 job, then the weekday and date checks.
-    if (state.hour == 0 && sim::clock::calendar_day_type(state) == 2) {  // 1177:2588
+    if (state.hour == 0 && sim::clock::calendar_day_type(state, new_year_rest_) == 2) {  // 1177:2588
         holiday_ = true;
-        take(play(music::holiday, speed));
+        if (slow || !holiday_slow_only_) {  // the US CD skips the request when fast (1178:255c)
+            take(play(music::holiday, speed));
+        }
     }
     if (slow && state.weekday == 4 && state.hour == 19) {  // 1177:196c
         weekend_ = true;
