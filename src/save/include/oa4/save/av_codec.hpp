@@ -33,6 +33,9 @@ inline constexpr std::size_t random_b = 0x004A;            // u16 0..99
 inline constexpr std::size_t random_c = 0x0050;            // u16 0..1999
 inline constexpr std::size_t counter_15fc = 0x0184;        // u16 (DS:15FC): decays by 3 monthly, cleared at new game
 inline constexpr std::size_t population_history = 0x0E52;  // u16 x 18 (DS:1678): population, then 17 years back
+inline constexpr std::size_t airport = 0x0E82;             // u16 (DS:16A0): 1 while an airport stands
+inline constexpr std::size_t ports = 0x0E84;               // u16 (DS:16A2): number of ports
+inline constexpr std::size_t ship_current = 0x19AC;        // i16 (6a1a:6440): ship record under way, 0..4
 }  // namespace av
 
 // Byte ranges [offset, offset + size) the original neither writes nor reads (saves.md 4.3).

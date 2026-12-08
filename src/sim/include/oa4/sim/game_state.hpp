@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "oa4/sim/arith.hpp"
 
@@ -78,6 +79,8 @@ struct SuperProject {
 // Port ships (transport.md 4.12): the one ship under way, 20 saved words at 6a1a:0x6420 (AV 0x198C), and the five
 // ship records of the ports, 6a1a:0x6466 + 20 i (AV 0x19B4). All words are i16 like the original's.
 inline constexpr unsigned kShipRecords = 5;
+// Ports and records beyond the original's five (tweak.more_ports, #363): a bound for the sidecar reader.
+inline constexpr unsigned kMaxShipRecords = 1000;
 struct ShipCell {
     std::int16_t x = 0;
     std::int16_t y = 0;
@@ -104,9 +107,10 @@ struct Ships {
     ShipCell prev_mid{};                  // 0x6434: the cells before the last move (cleared when left)
     ShipCell prev_head{};                 // 0x6438
     ShipCell prev_tail{};                 // 0x643C
-    std::int16_t current = 0;             // 0x6440: record of the ship under way (0..4)
+    std::int16_t current = 0;             // 0x6440: record of the ship under way (0..4; more with tweak.more_ports)
     std::array<std::int16_t, 3> spare{};  // 0x6442..0x6447: saved, never used
-    std::array<ShipRecord, kShipRecords> records{};
+    // The original's five records (AV.DAT), then those of further ports (tweak.more_ports, #363; save sidecar).
+    std::vector<ShipRecord> records = std::vector<ShipRecord>(kShipRecords);
     bool operator==(const Ships&) const = default;
 };
 
@@ -114,6 +118,8 @@ struct Ships {
 // countdown reaches 0) and 5c31:0x1A7C (AV 0x195C, stepped at 6). All words are i16 like the original's; positions
 // wrap like 16-bit words (a plane that misses its turn flies on until it comes round again).
 inline constexpr unsigned kPlaneRecords = 2;
+// Plane records of further airports (tweak.more_airports, #363), two per airport: a bound for the sidecar reader.
+inline constexpr unsigned kMaxPlaneRecords = 512;
 struct PlaneCell {
     std::int16_t x = 0;
     std::int16_t y = 0;
@@ -142,11 +148,13 @@ struct PlaneRecord {
     bool operator==(const PlaneRecord&) const = default;
 };
 struct Planes {
-    std::array<PlaneRecord, kPlaneRecords> records{};
-    // DS:0xAE40, not saved: 11..1 while the airport stands (record 0 steps at 0, record 1 at 6). 0 at program start.
+    // The original's two records (AV.DAT), then two per further airport (tweak.more_airports, #363; save sidecar).
+    std::vector<PlaneRecord> records = std::vector<PlaneRecord>(kPlaneRecords);
+    // DS:0xAE40, not saved: 11..1 while the airport stands (even records step at 0, odd ones at 6). 0 at program
+    // start.
     std::int16_t countdown = 0;
-    // The record the original's pointer DS:0x76E2 last named (0, 1; -1 = none yet): removing the planes erases both
-    // with that record's ground level (4fa9:0a02 picks DB or DR by it).
+    // The record the original's pointer DS:0x76E2 last named (-1 = none yet): removing the planes erases both with
+    // that record's ground level (4fa9:0a02 picks DB or DR by it).
     std::int16_t last = -1;
     bool operator==(const Planes&) const = default;
 };

@@ -118,6 +118,10 @@ struct CursorSnap {
 // Remake rule #224 (tweak.green_without_material, transport.md 3.8.5d): true for the parks (tool 15, ids 0xB4..0xB7)
 // and woods (id 0xB8) while the switch is on; their click then skips the material dry run and takes no units.
 [[nodiscard]] bool material_free(const RuleOptions& rules, int tool, int id) noexcept;
+// Remake rules #363 (tweak.more_ports / more_airports, transport.md 3.8.5j): true while the game holds more than the
+// original allows: more than five ports or a ship record beyond the five in use / under way, more than one airport.
+[[nodiscard]] bool ports_over_limit(const City& city, const GameState& state) noexcept;
+[[nodiscard]] bool airports_over_limit(const City& city) noexcept;
 // The price 2142:0a9c tests when tool `tool` is chosen: the mean of the tool's price words (DS:0x3DC4 counts, the live
 // DS:0x0F02 words) x 1000; 1 for a tool without words (units of 10 DM).
 [[nodiscard]] std::int32_t tool_selection_price(const City& city, int tool);

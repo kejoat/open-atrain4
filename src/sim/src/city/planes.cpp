@@ -2,6 +2,7 @@
 #include "oa4/sim/city/planes.hpp"
 
 #include <cstddef>
+#include <utility>
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
@@ -272,7 +273,10 @@ void setup(const City& city, PlaneRecord& r, PlaneCell home) {
 
 }  // namespace
 
-void planes_place(const City& city, GameState& state, int x, int y) {
+namespace {
+
+// The parking cell of the first plane of an airport at (x, y) (4fa9:0000); the second parks one step further.
+PlaneCell first_home(const City& city, int x, int y) {
     PlaneCell c{.x = static_cast<std::int16_t>(x), .y = static_cast<std::int16_t>(y), .level = 0};
     for (int k = 0; k < 2; ++k) {
         c = nb(city, c, 5);
@@ -280,27 +284,75 @@ void planes_place(const City& city, GameState& state, int x, int y) {
     for (int k = 0; k < 7; ++k) {
         c = nb(city, c, kBack);
     }
+    return c;
+}
+
+}  // namespace
+
+void planes_place(const City& city, GameState& state, int x, int y) {
+    PlaneCell c = first_home(city, x, y);
     Planes& p = state.planes;
-    setup(city, p.records[0], c);
+    std::size_t first = 0;
+    // #363: a further airport (the count already includes it) gets its own pair; the original overwrites 0 and 1.
+    if (city.net->rules.tweak.more_airports && city.state.stats.airport > 1 &&
+        p.records.size() + 2 <= kMaxPlaneRecords) {
+        first = p.records.size();
+        p.records.resize(first + 2);
+    }
+    setup(city, p.records[first], c);
     c = nb(city, c, 5);
-    setup(city, p.records[1], c);
-    p.last = 1;
-    OA4_LOG_DEBUG("city", "airport at ({}, {}): planes park at ({}, {}) and ({}, {}), entries ({}, {}) / ({}, {})", x,
-                  y, p.records[0].home_x, p.records[0].home_y, p.records[1].home_x, p.records[1].home_y,
-                  p.records[0].entry.x, p.records[0].entry.y, p.records[1].entry.x, p.records[1].entry.y);
+    setup(city, p.records[first + 1], c);
+    p.last = static_cast<std::int16_t>(first + 1);
+    const PlaneRecord& a = p.records[first];
+    const PlaneRecord& b = p.records[first + 1];
+    OA4_LOG_DEBUG(
+        "city", "airport at ({}, {}): planes {} / {} park at ({}, {}) and ({}, {}), entries ({}, {}) / ({}, {})", x, y,
+        first, first + 1, a.home_x, a.home_y, b.home_x, b.home_y, a.entry.x, a.entry.y, b.entry.x, b.entry.y);
 }
 
 void planes_remove(City& city, GameState& state) {
     Planes& p = state.planes;
-    p.records[0].active = 0;
-    p.records[1].active = 0;
+    for (PlaneRecord& r : p.records) {
+        r.active = 0;
+    }
     // The original erases with the ground level of the record its pointer names (none yet: undefined memory there;
     // the record's own is taken).
     for (const PlaneRecord& r : p.records) {
         const PlaneRecord& owner =
-            p.last >= 0 && p.last < static_cast<int>(kPlaneRecords) ? p.records[static_cast<std::size_t>(p.last)] : r;
+            p.last >= 0 && std::cmp_less(p.last, p.records.size()) ? p.records[static_cast<std::size_t>(p.last)] : r;
         put(city, owner, r.pos, transport::kNoSprite);
     }
+    // #363: the pairs of further airports go with them; records 0 and 1 stay (AV.DAT).
+    p.records.resize(kPlaneRecords);
+    if (p.last >= static_cast<int>(kPlaneRecords)) {
+        p.last = 1;
+    }
+}
+
+bool planes_remove_airport(City& city, GameState& state, int x, int y) {
+    Planes& p = state.planes;
+    const PlaneCell home = first_home(city, x, y);
+    for (std::size_t first = 0; first + 1 < p.records.size(); first += 2) {
+        if (p.records[first].home_x != home.x || p.records[first].home_y != home.y) {
+            continue;
+        }
+        for (std::size_t i = first; i < first + 2; ++i) {
+            put(city, p.records[i], p.records[i].pos, transport::kNoSprite);
+        }
+        p.records.erase(p.records.begin() + static_cast<std::ptrdiff_t>(first),
+                        p.records.begin() + static_cast<std::ptrdiff_t>(first + 2));
+        if (p.records.size() < kPlaneRecords) {
+            p.records.resize(kPlaneRecords);  // the last pair: switched off like the original's removal
+        }
+        if (p.last >= 0 && std::cmp_greater_equal(p.last, p.records.size())) {
+            p.last = static_cast<std::int16_t>(p.records.size() - 1);
+        }
+        OA4_LOG_DEBUG("city", "airport at ({}, {}) removed: plane records {} / {} erased, {} left", x, y, first,
+                      first + 1, p.records.size());
+        return true;
+    }
+    OA4_LOG_WARN("city", "airport at ({}, {}) removed: no plane pair parks at ({}, {})", x, y, home.x, home.y);
+    return false;
 }
 
 void planes_tick(City& city, GameState& state) {
@@ -309,11 +361,16 @@ void planes_tick(City& city, GameState& state) {
         return;
     }
     Planes& p = state.planes;
+    // Records 0 and 1 as in the original; the pairs of further airports (#363) step with them.
     if (--p.countdown == 0) {
-        step(city, state, 0);
+        for (std::size_t i = 0; i < p.records.size(); i += 2) {
+            step(city, state, i);
+        }
     }
     if (p.countdown == 6) {
-        step(city, state, 1);
+        for (std::size_t i = 1; i < p.records.size(); i += 2) {
+            step(city, state, i);
+        }
     }
     if (p.countdown < 1) {
         p.countdown = kPlaneTicks;

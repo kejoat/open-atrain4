@@ -136,4 +136,20 @@ inline constexpr std::string_view kFreightStopsKey = "freight_stops";
 std::size_t apply_freight_stops(const Json& json, sim::transport::FreightStops& freight,
                                 std::vector<std::string>* problems = nullptr);
 
+// Count limits lifted by the rules (tweak.more_ports / more_airports, issue #363, saves.md 14d): AV.DAT holds the
+// original's five ship records and two plane records; the sidecar's top-level object "count_limits" holds the rest:
+// "ships" = [[active, dock x, dock y, dir, entry x, entry y, course, edge x, edge y, cargo], ...] for records 5, 6,
+// ..., "ship_current" = the record under way when it is 5 or more (AV.DAT then says 4), "planes" = [[24 words in AV
+// order], ...] for records 2, 3, ... (two per further airport). The port count stays in AV.DAT (u16, the original
+// refuses a new port at 5 or more), the airport count is 1 + the further plane pairs while AV.DAT's flag is 1.
+inline constexpr std::string_view kCountLimitsKey = "count_limits";
+// The "count_limits" object, or a null Json when the state fits the original's tables.
+[[nodiscard]] Json count_limits_to_json(const sim::GameState& state);
+// Applies a "count_limits" object to a state decoded from AV.DAT whose port count word is `av_ports` and airport flag
+// `av_airport`. Stale parts are skipped: the ship records only while more than five ports are counted, the planes only
+// while the airport flag is set, ship_current only while AV.DAT says 4. Wrong kinds and values outside the i16 range
+// are skipped with a message in problems. Returns the number of records taken.
+std::size_t apply_count_limits(const Json& json, std::uint16_t av_ports, std::uint16_t av_airport,
+                               sim::GameState& state, std::vector<std::string>* problems = nullptr);
+
 }  // namespace oa4::save

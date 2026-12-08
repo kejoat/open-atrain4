@@ -69,9 +69,9 @@ std::int32_t caption_width(std::string_view s) {
 }
 
 // Every reason a running game's rule can be locked for (#148): the legend makes room for the longest.
-constexpr std::array kLockReasons{Text::rule_lock_new_game, Text::rule_lock_random, Text::rule_lock_saved,
-                                  Text::rule_lock_project,  Text::rule_lock_prices, Text::rule_lock_money,
-                                  Text::rule_lock_classic};
+constexpr std::array kLockReasons{Text::rule_lock_new_game, Text::rule_lock_random,    Text::rule_lock_saved,
+                                  Text::rule_lock_project,  Text::rule_lock_prices,    Text::rule_lock_money,
+                                  Text::rule_lock_classic,  Text::rule_lock_over_limit};
 
 // Why a running game's rule is locked (#148), wrapped to the legend's width.
 std::vector<std::string> lock_lines(Text reason, Language lang) {

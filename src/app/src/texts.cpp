@@ -218,6 +218,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"SCHNELL GESPEICHERT", "QUICK SAVED"},  // #331
     {"SCHNELL GELADEN", "QUICK LOADED"},
     {"KEIN SCHNELLSPEICHERSTAND", "NO QUICK SAVE"},
+    {"ES STEHEN MEHR HÄFEN ODER FLUGHÄFEN ALS IM ORIGINAL.", "MORE PORTS OR AIRPORTS STAND THAN THE ORIGINAL ALLOWS."},
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -397,6 +398,7 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "quick_saved_note",
     "quick_loaded_note",
     "no_quicksave_note",
+    "rule_lock_over_limit",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.

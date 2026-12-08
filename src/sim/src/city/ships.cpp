@@ -228,8 +228,9 @@ private:
 void start_next(City& city, Ships& s) {
     int i = s.current;
     bool found = false;
-    for (int k = 0; k < static_cast<int>(kShipRecords); ++k) {
-        if (++i > 4) {
+    const int n = static_cast<int>(s.records.size());  // 5 in the original; more with tweak.more_ports (#363)
+    for (int k = 0; k < n; ++k) {
+        if (++i > n - 1) {
             i = 0;
         }
         if (s.records[static_cast<std::size_t>(i)].active == 1) {
@@ -447,7 +448,14 @@ int ship_plan(const City& city, ShipRecord& r) {
 
 int ship_add(const City& city, GameState& state, int x, int y, int d) {
     Ships& s = state.ships;
-    for (std::size_t i = 0; i < kShipRecords; ++i) {
+    for (std::size_t i = 0;; ++i) {
+        if (i == s.records.size()) {
+            // #363: a port beyond the five records gets one of its own (the save sidecar keeps it).
+            if (!city.net->rules.tweak.more_ports || s.records.size() >= kMaxShipRecords) {
+                break;
+            }
+            s.records.emplace_back();
+        }
         ShipRecord& r = s.records[i];
         if (r.active != 0) {
             continue;
@@ -461,13 +469,13 @@ int ship_add(const City& city, GameState& state, int x, int y, int d) {
                       r.entry.x, r.entry.y, r.edge.x, r.edge.y);
         return static_cast<int>(i);
     }
-    OA4_LOG_DEBUG("city", "port at dock ({}, {}): all five ship records in use, no ship", x, y);
+    OA4_LOG_DEBUG("city", "port at dock ({}, {}): all {} ship records in use, no ship", x, y, s.records.size());
     return -1;
 }
 
 void ships_remove(GameState& state, int x, int y) {
     Ships& s = state.ships;
-    for (std::size_t i = 0; i < kShipRecords; ++i) {
+    for (std::size_t i = 0; i < s.records.size(); ++i) {
         ShipRecord& r = s.records[i];
         if (r.dock.x == x && r.dock.y == y) {
             r.active = 0;
@@ -475,6 +483,11 @@ void ships_remove(GameState& state, int x, int y) {
                 Voyage::leave_ships(s);  // even when no trip is under way (the original does the same)
             }
         }
+    }
+    // #363: free records beyond the original's five go away from the end (not the one of the ship under way).
+    while (s.records.size() > kShipRecords && s.records.back().active == 0 &&
+           s.current != static_cast<int>(s.records.size() - 1)) {
+        s.records.pop_back();
     }
 }
 
@@ -489,8 +502,9 @@ void ships_tick(City& city, GameState& state) {
         }
         return;
     }
-    if (s.current < 0 || s.current >= static_cast<int>(kShipRecords)) {
-        OA4_LOG_ERROR("city", "ship record index {} outside 0..4 (phase {}); the ship stops", s.current, s.phase);
+    if (s.current < 0 || std::cmp_greater_equal(s.current, s.records.size())) {
+        OA4_LOG_ERROR("city", "ship record index {} outside 0..{} (phase {}); the ship stops", s.current,
+                      s.records.size() - 1, s.phase);
         return;
     }
     Voyage v(city, state);

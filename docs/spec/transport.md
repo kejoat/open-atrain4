@@ -1532,6 +1532,71 @@ the original's course: a game in which one was made is **remake-only** (`"remake
 `[reserve]` (place, refusals, material and building block, multi-cell, removal, replay), `tests/app/app_test.cpp`
 (sidecar), `tests/app/tools/building_tools_test.cpp` (Alt click).
 
+#### 3.8.5j Count limits and the remake rules that lift them (issue #363) *(code; remake rules decided by Claude for the owner's request 2026-12-08)*
+
+Every count the original caps, where the cap comes from and what the remake does with it. Sources: R = an explicit
+rule check in the code, T = the size of a record table (in AV/AT/AS/SB/AP/PB, saved as is), U = a menu or list of the
+user interface, S = a fixed structure of the simulation.
+
+| What | Limit | Kind and source | Remake |
+|---|---|---|---|
+| Ports (tool 23) | 5 | R: build mode refuses with −15 (0x23, 0x76) when `DS:0x16A2` ≥ 5 (3.8.5d step 2); T: the 5 ship records `DS:0x6466` (AV `0x19B4`, 4.12) | **lifted**: `tweak.more_ports` (below) |
+| Airports (tool 22) | 1 | R: −14 (0x23, 0x75) when `DS:0x16A0` ≠ 0, after the booking (3.8.5d step 4, quirk); T: the 2 plane records `5c31:1AAC` / `1A7C` (AV `0x192C`, 4.13), set up for the one airport | **lifted**: `tweak.more_airports` (below) |
+| Monorails (S-Bahn, models 31, 32) | none of their own | the train dialog offers two monorail **models**; each of the 30 train slots 0…29 may hold one (6.1: buy needs only an empty slot, no model test; `33d2:0006`) | nothing to lift: as many monorails as free train slots; the start rule (platform 5) is `tweak.monorail_any_platform` |
+| Trains (passenger, monorail, freight) | 30 | T + S: AT slots 0…29 (2.1); one slot per tick of the 52-slot round robin (main-loop step 11, `4390:00e4`); per-slot bits in AS (`0x22…0x39`: TURN, PM, departure nibbles for slots 0…31) and AP (`3 + slot/8`) | not lifted: follow-up #368 |
+| Buses | 20 | T + S: AT slots 30…49; SB per-slot fields (`0x22…0x33`, room for 20 slots), PB one field byte per bus slot (3.5); bus dialog buttons 0x132…0x145 (U) | not lifted here: owner request for up to 30 buses is #377 (design there: slots 52…61 stepped right after 30…39, SB / PB extensions in the sidecar) |
+| Super Project trains | 2 | T + S: slots 50 / 51 hard-wired to HGV / Schwebebahn (models 53 / 54, `5051:1250`) | not lifted: follow-up #370 |
+| Train stations | 60 | T: AS records (`1f6e:16bc` returns −1 when all are used, 3.8.4b); the station index lives in bytes of schedules and statistics; the stop-length quirk of slots 50 / 51 reads the **next** record (6.3) | not lifted: follow-up #369 |
+| Bus stops | 40 | T: SB records (`1f6e:1802`) | not lifted: follow-up #369 |
+| Junction choices | 100 rail / 150 road | T: AP / PB records (`track_build` `junction_insert`, message (0x17, 0x33 + class) when full) | not lifted: follow-up #369 (same record-table design) |
+| Super Projects | 2, each once | T + R: two project records (AV `0x12CA` / `0x12E0`, state 0 → 1 → 2, no cancel or second line; super-projects.md 2) | not lifted: follow-up #370 |
+| Subsidiaries (buildings of tools 10…14, 16…18: hotels, offices, factories, leisure, towers, ski slopes, water projects) | 512 in all | T: the subsidiary table (AV `0x0194` …, sorted by category, city-and-market.md 3.1); −11 (0x23, 0x0F) after the booking (quirk); the market window's 512 rating bytes `AE70` (U) | not lifted: follow-up #371 |
+| Tool-15 objects (parks, woods, church, school, …) | none | no counter, no table | – |
+| Cell catalogue (DB.DAT stacks) | 511 | T (saves.md 8) | lifted before: `tweak.unlimited_catalogue` (M9.16) |
+| Cars per train | 2…5 | R + U: dialog buttons 0x3F2…0x3F5; a train is laid on n cells | not a count of buildings; not part of #363 |
+
+Why the four follow-ups are not lifted here: each limit is a record table whose index the simulation stores in fixed
+fields (station bytes of schedules, per-slot bit fields of AS / SB / AP / PB, the 52-slot tick order) or reads past
+(the 6.3 stop-length quirk), and the original's files have no place for the extra records. A remake-only table would
+change the timing of every vehicle (the round robin) or need new, wider record layouts throughout the transport model
+(movement, schedules, statistics, the windows), a redesign of its own; and a save would put stations, vehicles or
+projects on the map that the original then meets without records. Each issue (milestone 1.0, label `deferred`) holds
+the design questions.
+
+**`tweak.more_ports`** (off by default; never in Classic, which has no rule options; group SPIELABLAUF / GAME):
+
+- The build click skips the cap test (−15); the count `DS:0x16A2` grows past 5 (the AV word is a u16: the original
+  reads it and refuses new ports while it is ≥ 5, its removal decrements it).
+- A port's ship: `ship_add` takes the first free record as before; when all are in use it appends a record (at most
+  1,000). The hourly ship step starts the trips round all records (after the last one record 0), still one ship at a
+  time, so five or fewer ports behave exactly as in the original. Removing a port frees its record; free records
+  beyond the fifth are dropped from the end (not the one of the ship under way).
+- Save (saves.md 14d): AV.DAT keeps records 0…4; a ship of a later record under way is written as record 4 there (the
+  original continues that trip with record 4's dock), the sidecar keeps the rest.
+
+**`tweak.more_airports`** (same rules):
+
+- The build click skips −14; `DS:0x16A0` becomes a count in the remake (news 0x39 only for the first airport). A
+  further airport gets a pair of plane records of its own (`planes_place`; records 2k, 2k + 1, at most 512 records),
+  set up like the original's; the plane step runs the even records at countdown 0 and the odd ones at 6, so each
+  plane still steps every 11 ticks and lands for +700.
+- Removing one of several airports (cursor on its anchor, as the remove validation requires) erases only its pair
+  (matched by the first parking cell) and moves the later pairs up, so records 0 / 1 always belong to a standing
+  airport; the last airport is removed as in the original (both records off, every plane erased).
+- Save: AV.DAT keeps the flag 1 and records 0 / 1 (an airport that stands), the sidecar the further pairs; the load
+  counts 1 + the further pairs.
+
+Both: a game with more than the original's count lists `more_ports` / `more_airports` in `"remake_extras"` (remake-only:
+the remake in Classic refuses it); the switch can be turned off in a running game only while the count is back within
+the original's (`MidGame::unless_over_limit`, `cmd::RuleLock::over_limit`, text "ES STEHEN MEHR HÄFEN ODER FLUGHÄFEN ALS
+IM ORIGINAL." / "MORE PORTS OR AIRPORTS STAND THAN THE ORIGINAL ALLOWS."); every change goes through `set_rule` and the
+journal (#148). The replay state hash covers the sidecar's `"count_limits"`. Tests:
+`tests/sim/city_buildings_test.cpp` `[limits]` (airports: refused off, three on, removal order, lock, two identical
+runs), `tests/sim/ships_test.cpp` and `planes_test.cpp` `[limits]` (records beyond the tables, trip order, step order,
+removal), `tests/save/count_limits_test.cpp` (AV.DAT / sidecar split, round trip, stale parts, malformed records).
+*Hypothesis, not checked in DOSBox:* the original loading such a save refuses further ports / airports and runs the
+first five ships / the first airport's planes.
+
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 
 ### 4.1 AT record (64 bytes) *(code; corrects saves.md 5)*

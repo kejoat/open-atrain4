@@ -826,7 +826,7 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
     };
     if (!req.remove) {
         if (out.cls == BuildingClass::port) {
-            if (stats.ports >= kMaxPorts) {
+            if (stats.ports >= kMaxPorts && !city.net->rules.tweak.more_ports) {  // #363 lifts the cap
                 fail(kPortsFull);
                 return;
             }
@@ -872,12 +872,15 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
                 }
             }
         } else if (req.tool == kAirportTool) {
-            if (stats.airport != 0) {
+            const bool more = city.net->rules.tweak.more_airports;  // #363: no limit of one airport
+            if (stats.airport != 0 && !more) {
                 fail(kAirportExists);
                 return;
             }
-            out.news.push_back(0x39);
-            stats.airport = 1;
+            if (stats.airport == 0) {
+                out.news.push_back(0x39);  // the airport news only for the first one
+            }
+            stats.airport = more ? static_cast<std::uint16_t>(stats.airport + 1) : std::uint16_t{1};
             planes_place(city, state, c.x, c.y);
             out.effects.push_back({.kind = BuildingEffect::Kind::planes_place, .x = c.x, .y = c.y});
         } else if (req.tool != 15) {
@@ -933,7 +936,12 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
         return;
     }
     if (req.tool == kAirportTool) {
-        if (stats.airport == 1) {
+        if (stats.airport > 1 && city.net->rules.tweak.more_airports) {
+            // #363: one of several airports: only its own planes go.
+            --stats.airport;
+            (void)planes_remove_airport(city, state, c.x, c.y);
+            out.effects.push_back({.kind = BuildingEffect::Kind::planes_remove, .x = c.x, .y = c.y});
+        } else if (stats.airport == 1) {
             stats.airport = 0;
             planes_remove(city, state);
             out.effects.push_back({.kind = BuildingEffect::Kind::planes_remove, .x = c.x, .y = c.y});
@@ -1015,6 +1023,19 @@ Message building_message(int code) noexcept {
         default:
             return {};
     }
+}
+
+bool ports_over_limit(const City& city, const GameState& state) noexcept {
+    const Ships& s = state.ships;
+    if (city.state.stats.ports > kMaxPorts || std::cmp_greater_equal(s.current, kShipRecords)) {
+        return true;
+    }
+    return std::any_of(s.records.begin() + static_cast<std::ptrdiff_t>(kShipRecords), s.records.end(),
+                       [](const ShipRecord& r) { return r.active != 0; });
+}
+
+bool airports_over_limit(const City& city) noexcept {
+    return city.state.stats.airport > 1;
 }
 
 bool material_free(const RuleOptions& rules, int tool, int id) noexcept {
@@ -1650,7 +1671,7 @@ bool removable_own(const City& city, int tool, const BuildingKind& kind, Cell p)
         return true;
     }
     if (tool == kAirportTool) {
-        return city.state.stats.airport == 1;
+        return city.state.stats.airport == 1 || (city.net->rules.tweak.more_airports && city.state.stats.airport > 1);
     }
     if (kind.cls == BuildingClass::port) {
         return city.state.stats.ports > 0;

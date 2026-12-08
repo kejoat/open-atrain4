@@ -4,6 +4,7 @@
 #include "oa4/sim/city/ships.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <optional>
 
 #include "city_test_util.hpp"
 
@@ -175,4 +176,38 @@ TEST_CASE("ships: no record in use leaves the machine idle (-1)", "[sim][ships]"
     f.state.ships.records[2].active = 1;
     ct::ships_tick(f.c, f.state);
     CHECK(f.state.ships.phase == -1);  // only sub-tick 7 counts
+}
+
+// --- tweak.more_ports (issue #363, transport.md 3.8.5j) ---
+
+TEST_CASE("ships: a sixth port gets no record without the switch, its own with tweak.more_ports",
+          "[sim][ships][limits]") {
+    Harbour f;
+    for (int k = 0; k < 5; ++k) {
+        REQUIRE(ct::ship_add(f.c, f.state, 20 + 8 * k, 30, f.shore) == k);
+    }
+    CHECK(ct::ship_add(f.c, f.state, kDockX, kDockY, f.shore) == -1);  // the original's five records
+    CHECK(f.state.ships.records.size() == kShipRecords);
+
+    f.net.rules.tweak.more_ports = true;
+    REQUIRE(ct::ship_add(f.c, f.state, kDockX, kDockY, f.shore) == 5);
+    REQUIRE(ct::ship_add(f.c, f.state, kDockX + 8, kDockY, f.shore) == 6);
+    CHECK(f.state.ships.records.size() == 7);
+    // The trips go round all seven records: after record 4 come 5 and 6, then 0 again.
+    f.state.ships.current = 4;
+    f.state.ships.phase = 0;
+    f.hour(14);
+    CHECK(f.state.ships.current == 5);
+    REQUIRE(f.until(0, 2000));
+    f.hour(14);
+    CHECK(f.state.ships.current == 6);
+    REQUIRE(f.until(0, 2000));
+    f.hour(14);
+    CHECK(f.state.ships.current == 0);
+    // Removing the last port drops its record; record 5 stays while its port stands.
+    ct::ships_remove(f.state, kDockX + 8, kDockY);
+    CHECK(f.state.ships.records.size() == 6);
+    ct::ships_remove(f.state, kDockX, kDockY);
+    CHECK(f.state.ships.records.size() == kShipRecords);
+    CHECK(f.state.validate() == std::nullopt);
 }

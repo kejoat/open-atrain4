@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <utility>
 
 namespace oa4::sim {
 
@@ -33,8 +34,14 @@ std::optional<std::string> GameState::validate() const {
     if (vehicle_slot >= kVehicleSlots) {
         return std::format("vehicle slot {} outside 0..51", vehicle_slot);
     }
-    if (ships.current < 0 || ships.current >= static_cast<int>(kShipRecords)) {
-        return std::format("ship record index {} outside 0..4", ships.current);  // the original reads past the table
+    if (ships.records.size() < kShipRecords || planes.records.size() < kPlaneRecords ||
+        planes.records.size() % 2 != 0) {
+        return std::format("{} ship / {} plane records (at least 5 / 2, planes in pairs)", ships.records.size(),
+                           planes.records.size());
+    }
+    if (ships.current < 0 || std::cmp_greater_equal(ships.current, ships.records.size())) {
+        // the original reads past its table
+        return std::format("ship record index {} outside 0..{}", ships.current, ships.records.size() - 1);
     }
     return std::nullopt;
 }

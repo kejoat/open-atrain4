@@ -113,6 +113,8 @@ constexpr std::array kLabels{
     Label{"tweak.freight_stop_control", "Fracht je Halt", "Freight per stop"},
     Label{"tweak.larger_country_station", "Größerer Landbahnhof", "Larger rural station"},
     Label{"tweak.green_without_material", "Grün ohne Baumaterial", "Greenery: no material"},
+    Label{"tweak.more_ports", "Mehr als 5 Häfen", "More than 5 ports"},
+    Label{"tweak.more_airports", "Mehrere Flughäfen", "Several airports"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
@@ -138,7 +140,11 @@ constexpr std::array kTweakGroups{
                {"tweak.demolish_town", kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
                 "tweak.unlimited_catalogue", "tweak.free_building_placement", kExtraReserve}},
     TweakGroup{"Spielende", "Game end", {kPresetEndless, "tweak.no_win", "tweak.no_year_limit"}},
-    TweakGroup{"Spielablauf", "Game", {"tweak.freight_stop_control", "tweak.real_time_rng"}},
+    // #363: the switches that lift the original's count limits join the game group (its other limits:
+    // docs/spec/transport.md 3.8.5j); a group of their own would make the page scroll on a 1200-row canvas.
+    TweakGroup{"Spielablauf",
+               "Game",
+               {"tweak.freight_stop_control", "tweak.real_time_rng", "tweak.more_ports", "tweak.more_airports"}},
     TweakGroup{"Mogeln",
                "Cheats",
                {"tweak.monthly_payment", "tweak.start_capital", "tweak.higher_loan_limit", "tweak.no_tax",
@@ -743,6 +749,20 @@ constexpr std::array kDetails{
            "ORIGINAL: City parks and woods need building material within 32 blocks too (park 2 units, woods 1); "
            "without it nothing is built.\n"
            "TWEAK: Parks and woods need no material and take none. Every other building still needs it."},
+    Detail{"tweak.more_ports",
+           "ORIGINAL: Es gibt höchstens 5 Häfen; der sechste wird abgelehnt.\n"
+           "ÄNDERUNG: Beliebig viele Häfen, jeder mit eigenem Schiff. Weiter fährt immer nur ein Schiff zur Zeit, "
+           "reihum. Ein Spiel mit mehr als 5 Häfen ist nur für das Remake; der Schalter bleibt dann an.",
+           "ORIGINAL: There are at most 5 ports; the sixth is refused.\n"
+           "TWEAK: Any number of ports, each with its own ship. Still only one ship sails at a time, in turn. A game "
+           "with more than 5 ports is for the remake only; the switch then stays on."},
+    Detail{"tweak.more_airports",
+           "ORIGINAL: Es gibt nur einen Flughafen.\n"
+           "ÄNDERUNG: Mehrere Flughäfen, jeder mit seinen zwei Flugzeugen und deren Landegebühren. Ein Spiel mit "
+           "mehr als einem Flughafen ist nur für das Remake; der Schalter bleibt dann an.",
+           "ORIGINAL: There is only one airport.\n"
+           "TWEAK: Several airports, each with its own two planes and their landing income. A game with more than "
+           "one airport is for the remake only; the switch then stays on."},
 };
 
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {
@@ -997,6 +1017,7 @@ std::optional<Text> rule_lock_text(sim::MidGame m) noexcept {
         case sim::MidGame::unless_planned:
         case sim::MidGame::unless_over_cap:
         case sim::MidGame::unless_free_placed:
+        case sim::MidGame::unless_over_limit:
             break;
     }
     return std::nullopt;
@@ -1020,6 +1041,8 @@ std::optional<Text> rule_lock_text(sim::cmd::RuleLock l) noexcept {
             return Text::rule_lock_money;
         case sim::cmd::RuleLock::free_placed:
             return Text::rule_lock_free_placed;
+        case sim::cmd::RuleLock::over_limit:
+            return Text::rule_lock_over_limit;
     }
     return std::nullopt;
 }

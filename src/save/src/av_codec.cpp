@@ -4,6 +4,7 @@
 #include <bit>
 #include <format>
 #include <type_traits>
+#include <utility>
 
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
@@ -351,6 +352,12 @@ AvImage decode_av(std::span<const std::uint8_t> bytes) {
 
 std::vector<std::uint8_t> encode_av(const AvImage& image, AvWriteMode mode) {
     sim::GameState state = image.state;
+    // #363: a ship of a port beyond the original's five records under way is written as record 4's; the save
+    // sidecar keeps the real index (count_limits).
+    if (state.ships.records.size() > sim::kShipRecords &&
+        std::cmp_greater_equal(state.ships.current, sim::kShipRecords)) {
+        state.ships.current = static_cast<std::int16_t>(sim::kShipRecords - 1);
+    }
     std::vector<std::uint8_t> out(image.raw.begin(), image.raw.end());
     Fields f(out.data(), false);
     visit(f, state);

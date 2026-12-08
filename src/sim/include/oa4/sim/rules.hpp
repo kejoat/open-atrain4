@@ -151,6 +151,13 @@ struct TweakOptions {
     // #224 (transport.md 3.8.5d): the building tool's parks (tool 15 variants 0..3) and woods (variants 4, 5) skip
     // the material dry run and take no material units.
     bool green_without_material = false;
+    // #363 (transport.md 3.8.5j): count limits of the building tools. more_ports lifts the port tool's cap of five
+    // (DS:0x16A2 >= 5 -> -15); a port beyond the fifth ship record gets a record of its own (kept in the save
+    // sidecar). more_airports lifts the one-airport rule (DS:0x16A0 != 0 -> -14); every further airport gets its own
+    // pair of planes (sidecar) and AV.DAT keeps the flag at 1. Off only while the game keeps the original's count
+    // (MidGame::unless_over_limit).
+    bool more_ports = false;
+    bool more_airports = false;
 
     bool operator==(const TweakOptions&) const = default;
 };
@@ -218,6 +225,7 @@ enum class MidGame : std::uint8_t {
     unless_planned,   // fix.construction.super_project_cost: not while a Super Project is picked but not accepted
     unless_over_cap,  // tweak.cash_64bit: off only while the money fits the lower cap
     unless_free_placed,  // tweak.free_building_placement: off only while no freely placed building stands (#195)
+    unless_over_limit,   // tweak.more_ports / more_airports: off only while the original's count is kept (#363)
 };
 [[nodiscard]] MidGame option_mid_game(std::string_view id) noexcept;
 // True for the options a running game never changes (new_game_only, random_source, price_base).
