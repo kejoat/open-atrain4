@@ -36,6 +36,8 @@
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_art.hpp"
 #include "oa4/app/game_data.hpp"
+#include "oa4/app/game_input.hpp"
+#include "oa4/app/game_script.hpp"
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/keymap.hpp"
 #include "oa4/app/mouse_confine.hpp"
@@ -144,6 +146,8 @@ void print_usage(std::FILE* stream) {
         "                      --editor the editor's map picture\n"
         "  --window-shot <png> the last frame as the window shows it (canvas scaled, title edge fill in the bars);\n"
         "                      with --editor the whole editor window with its panels (needs --frames)\n"
+        "  --game-script <f>   headless: play a script of key / click / drag / wheel / expect steps through the\n"
+        "                      real input path and exit 1 at the first failing step (docs/building.md, #252)\n"
         "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
         "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
         "                      options, bugfixes, tweaks, mods, info, speed, pause, new_game, load, save (the\n"
@@ -205,6 +209,7 @@ struct Options {
     std::optional<int> speed;
     fs::path shot;
     fs::path window_shot;
+    fs::path game_script;              // --game-script
     std::vector<std::uint16_t> press;  // one name may stand for several clicks (triple)
     std::string shot_view;             // --view
     std::string press_window;          // --press with a window registry name (windows/registry.hpp)
@@ -331,6 +336,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.shot = fs::path{v};
         } else if (take_option("--window-shot", args, i, v, error)) {
             o.window_shot = fs::path{v};
+        } else if (take_option("--game-script", args, i, v, error)) {
+            o.game_script = fs::path{v};
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
@@ -421,6 +428,13 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
     }
     if (o.editor && (!o.press.empty() || !o.press_window.empty())) {
         print(stderr, "openA4: --press is not supported with --editor (use --editor-mode for its modes)\n");
+        return kExitUsage;
+    }
+    if (!o.game_script.empty() && (!o.headless || o.editor || o.frames != 0 || !o.press.empty() ||
+                                   !o.press_window.empty() || o.bench_frames != 0)) {
+        print(stderr,
+              "openA4: --game-script needs --headless and replaces --frames, --press and --bench-frames (not with "
+              "--editor)\n");
         return kExitUsage;
     }
     if (o.no_audio && o.import_sources.empty()) {
@@ -588,30 +602,6 @@ void show_error_screen(oa4::platform::Window& window, const std::string& message
     }
 }
 
-std::optional<oa4::render::ScrollDir> arrow_direction(oa4::ui::Key key) {
-    using oa4::render::ScrollDir;
-    switch (key) {
-        case oa4::ui::Key::up:
-            return ScrollDir::up;
-        case oa4::ui::Key::down:
-            return ScrollDir::down;
-        case oa4::ui::Key::left:
-            return ScrollDir::left;
-        case oa4::ui::Key::right:
-            return ScrollDir::right;
-        case oa4::ui::Key::home:
-            return ScrollDir::up_left;
-        case oa4::ui::Key::page_up:
-            return ScrollDir::up_right;
-        case oa4::ui::Key::end:
-            return ScrollDir::down_left;
-        case oa4::ui::Key::page_down:
-            return ScrollDir::down_right;
-        default:
-            return std::nullopt;
-    }
-}
-
 std::optional<std::size_t> find_map(const std::vector<oa4::app::MapEntry>& maps, const std::string& wanted) {
     unsigned number = 0;
     if (parse_number(wanted, number)) {
@@ -690,8 +680,6 @@ public:
 private:
     oa4::platform::Window& window_;
 };
-constexpr oa4::platform::Scancode kScancodeLeftAlt = 226;
-constexpr oa4::platform::Scancode kScancodeRightAlt = 230;
 
 class Game {
 public:
@@ -730,6 +718,7 @@ public:
                 .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); },
                 .news_videos = !o.no_news_anims},
                settings),
+          input_(app_),
           composer_(data.art.get()) {}
 
     // The title menu's "map editor" entry ended the game loop.
@@ -744,6 +733,11 @@ public:
         auto last = std::chrono::steady_clock::now();
         bool started = false;
         WindowGrabber grabber(window);
+        ScriptHost script_host{*this, window, rgba};
+        std::optional<oa4::app::GameScriptRunner> script;
+        if (!load_script(script_host, script)) {
+            return kExitError;
+        }
         oa4::app::MouseConfine confine(grabber);  // #178: the setting, read every frame
         app_.set_display_info(window.fullscreen_modes(), window.usable_display_size());
         if (opts_.headless || opts_.window.w > 0) {
@@ -767,6 +761,9 @@ public:
             while (auto e = window.poll_event()) {
                 handle(*e, window);
             }
+            if (script && script->pump() != oa4::app::GameScriptRunner::State::running) {
+                break;  // the script ended (or failed): the last frame stays for --shot / --window-shot
+            }
             const auto now = std::chrono::steady_clock::now();
             std::int64_t elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - last).count();
             last = now;
@@ -786,12 +783,12 @@ public:
                 app_.open_game_window(opts_.press_window);
             }
             confine.update({.wanted = app_.settings().mouse_confine && !opts_.headless,
-                            .focused = focused_,
-                            .ctrl_alt_held = (ctrl_left_ || ctrl_right_) && (alt_left_ || alt_right_)});
-            app_.frame(elapsed, mouse_inside_);
+                            .focused = input_.focused(),
+                            .ctrl_alt_held = input_.ctrl_alt_held()});
+            app_.frame(elapsed, input_.mouse_inside());
             const auto after_frame = std::chrono::steady_clock::now();
-            window.set_system_cursor_visible(oa4::app::system_cursor_visible({.focused = focused_,
-                                                                              .in_window = mouse_inside_,
+            window.set_system_cursor_visible(oa4::app::system_cursor_visible({.focused = input_.focused(),
+                                                                              .in_window = input_.mouse_inside(),
                                                                               .over_overlay = window.ui_wants_mouse(),
                                                                               .relative = window.relative_mouse()}));
             begin_pointer_overlay(window);
@@ -844,6 +841,9 @@ public:
                             .total = ms(end - frame_start)});
             }
             ++frame;
+            if (script) {
+                script->frame_done();
+            }
             if (opts_.frames != 0 && frame >= opts_.frames) {
                 OA4_LOG_INFO("app", "stopping after {} frames (--frames)", frame);
                 break;
@@ -861,28 +861,20 @@ public:
             result = kExitError;
         }
         if (!opts_.shot.empty()) {
-            // The canvas only: pixels that showed HD art underneath are opaque again (their 8-bit colour).
-            for (std::size_t i = 3; i < rgba.bytes.size(); i += 4) {
-                rgba.bytes[i] = 0xFF;
+            if (const std::string e = write_canvas_png(opts_.shot, rgba); !e.empty()) {
+                OA4_LOG_ERROR("app", "{}", e);
+                result = kExitError;
             }
-            oa4::formats::write_png_rgba(opts_.shot, static_cast<std::uint32_t>(rgba.size.w),
-                                         static_cast<std::uint32_t>(rgba.size.h), rgba.bytes);
-            OA4_LOG_INFO("app", "last frame {}x{} written to {}", rgba.size.w, rgba.size.h, opts_.shot.string());
         }
         if (!opts_.window_shot.empty()) {
-            oa4::render::Rgba32Image shown;
-            if (focus_view_) {
-                oa4::render::compose_window(edge_fill_shown_, focus_rgba_, window.pixel_size(), focus_.image, shown);
-            } else {
-                oa4::render::compose_window(edge_fill_shown_, rgba, window.pixel_size(), where_, shown);
+            if (const std::string e = write_window_png(opts_.window_shot, rgba, window); !e.empty()) {
+                OA4_LOG_ERROR("app", "{}", e);
+                result = kExitError;
             }
-            for (std::size_t i = 3; i < shown.bytes.size(); i += 4) {
-                shown.bytes[i] = 0xFF;
-            }
-            oa4::formats::write_png_rgba(opts_.window_shot, static_cast<std::uint32_t>(shown.size.w),
-                                         static_cast<std::uint32_t>(shown.size.h), shown.bytes);
-            OA4_LOG_INFO("app", "last window frame {}x{} written to {}", shown.size.w, shown.size.h,
-                         opts_.window_shot.string());
+        }
+        if (script && script->state() == oa4::app::GameScriptRunner::State::failed) {
+            print(stderr, "openA4: game script failed: " + script->error() + "\n");
+            result = kExitError;
         }
         if (const oa4::app::GameSession* s = app_.session()) {
             const auto& st = s->state();
@@ -893,6 +885,100 @@ public:
     }
 
 private:
+    // The script's window on the program: events go through handle() like the platform's own, pictures are written
+    // from the last frame.
+    struct ScriptHost final : oa4::app::GameScriptHost {
+        ScriptHost(Game& g, oa4::platform::Window& w, const oa4::render::Rgba32Image& r)
+            : game(g), window(w), rgba(r) {}
+        void inject(const oa4::platform::Event& event) override { game.handle(event, window); }
+        oa4::app::PointerMapping mapping() override { return game.pointer_mapping(); }
+        std::string shot(const fs::path& file, bool window_picture) override {
+            return window_picture ? game.write_window_png(file, rgba, window) : game.write_canvas_png(file, rgba);
+        }
+        Game& game;
+        oa4::platform::Window& window;
+        const oa4::render::Rgba32Image& rgba;
+    };
+
+    // Reads --game-script; false (logged) when it cannot be read or parsed. `script` stays empty without the option.
+    bool load_script(ScriptHost& host, std::optional<oa4::app::GameScriptRunner>& script) {
+        if (opts_.game_script.empty()) {
+            return true;
+        }
+        std::string text;
+        try {
+            const oa4::formats::FileSource src(opts_.game_script);
+            const std::vector<std::uint8_t> bytes = src.read_vector(0, static_cast<std::size_t>(src.size()));
+            text.assign(bytes.begin(), bytes.end());
+        } catch (const std::exception& e) {
+            OA4_LOG_ERROR("app", "--game-script {}: {}", opts_.game_script.string(), e.what());
+            print(stderr, std::format("openA4: cannot read the game script: {}\n", e.what()));
+            return false;
+        }
+        std::string error;
+        auto parsed = oa4::app::parse_game_script(text, opts_.game_script.filename().string(), error);
+        if (!parsed) {
+            OA4_LOG_ERROR("app", "game script: {}", error);
+            print(stderr, "openA4: game script: " + error + "\n");
+            return false;
+        }
+        script.emplace(std::move(*parsed), app_, host);
+        return true;
+    }
+
+    // The last frame's canvas (pixels that showed HD art underneath are opaque again, their 8-bit colour); the error
+    // text, empty when it worked.
+    static std::string write_canvas_png(const fs::path& file, const oa4::render::Rgba32Image& rgba) {
+        try {
+            std::vector<std::uint8_t> bytes = rgba.bytes;
+            for (std::size_t i = 3; i < bytes.size(); i += 4) {
+                bytes[i] = 0xFF;
+            }
+            oa4::formats::write_png_rgba(file, static_cast<std::uint32_t>(rgba.size.w),
+                                         static_cast<std::uint32_t>(rgba.size.h), bytes);
+            OA4_LOG_INFO("app", "last frame {}x{} written to {}", rgba.size.w, rgba.size.h, file.string());
+            return {};
+        } catch (const std::exception& e) {
+            return std::format("{}: {}", file.string(), e.what());
+        }
+    }
+
+    // The last frame as the window shows it (canvas scaled, title edge fill in the bars).
+    std::string write_window_png(const fs::path& file, const oa4::render::Rgba32Image& rgba,
+                                 oa4::platform::Window& window) const {
+        try {
+            oa4::render::Rgba32Image shown;
+            if (focus_view_) {
+                oa4::render::compose_window(edge_fill_shown_, focus_rgba_, window.pixel_size(), focus_.image, shown);
+            } else {
+                oa4::render::compose_window(edge_fill_shown_, rgba, window.pixel_size(), where_, shown);
+            }
+            for (std::size_t i = 3; i < shown.bytes.size(); i += 4) {
+                shown.bytes[i] = 0xFF;
+            }
+            oa4::formats::write_png_rgba(file, static_cast<std::uint32_t>(shown.size.w),
+                                         static_cast<std::uint32_t>(shown.size.h), shown.bytes);
+            OA4_LOG_INFO("app", "last window frame {}x{} written to {}", shown.size.w, shown.size.h, file.string());
+            return {};
+        } catch (const std::exception& e) {
+            return std::format("{}: {}", file.string(), e.what());
+        }
+    }
+
+    // What the window did with every event: the game's input handler, then what only the window can do.
+    void handle(const oa4::platform::Event& event, oa4::platform::Window& window) {
+        const oa4::app::InputEffects fx =
+            input_.handle(event, pointer_mapping(),
+                          {.ui_wants_mouse = window.ui_wants_mouse(), .ui_wants_keyboard = window.ui_wants_keyboard()});
+        if (fx.quit) {
+            OA4_LOG_INFO("app", "window closed");
+            running_ = false;
+        }
+        if (fx.toggle_overlay) {
+            overlay_ = !overlay_;
+        }
+    }
+
     bool start_requested() {
         if (opts_.speed) {
             app_.set_speed(*opts_.speed);
@@ -1006,16 +1092,14 @@ private:
         return {.where = where_, .focus_view = focus_view_, .focus = focus_};
     }
 
-    Point to_canvas(float x, float y) const { return oa4::app::window_to_canvas(pointer_mapping(), x, y); }
-
     // Modern title: the pointer image reaches beyond the canvas, so the window draws it (also over the bars) and the
     // canvas cursor leaves this frame's picture. Returns whether the canvas cursor was taken off (give it back with
     // end_pointer_overlay after presenting).
     bool begin_pointer_overlay(oa4::platform::Window& window) {
         pointer_overlay_ = false;
         const oa4::formats::Palette* palette = find_palette(app_.palette_layers().screen);
-        if (app_.free_title_pointer() && mouse_inside_ && raw_pointer_ && palette != nullptr && where_.scale >= 1 &&
-            !where_.smooth && oa4::render::pointer_leaves_canvas(where_, *raw_pointer_)) {
+        if (app_.free_title_pointer() && input_.mouse_inside() && input_.raw_pointer() && palette != nullptr &&
+            where_.scale >= 1 && !where_.smooth && oa4::render::pointer_leaves_canvas(where_, *input_.raw_pointer())) {
             if (pointer_sprite_.bytes.empty() || pointer_scale_ != where_.scale || pointer_palette_ != *palette) {
                 const oa4::ui::CursorImage& image = app_.cursor_image();
                 pointer_sprite_ = oa4::render::pointer_sprite(image.mask, image.colour, *palette, where_.scale);
@@ -1024,7 +1108,7 @@ private:
                 ++pointer_generation_;
             }
             window.set_pointer_overlay(&pointer_sprite_, pointer_generation_,
-                                       oa4::render::pointer_window_pos(where_, *raw_pointer_));
+                                       oa4::render::pointer_window_pos(where_, *input_.raw_pointer()));
             if (oa4::ui::Desktop* desk = app_.desktop(); desk != nullptr && desk->cursor().visible()) {
                 desk->hide_cursor();
                 pointer_overlay_ = true;
@@ -1041,107 +1125,6 @@ private:
                 desk->show_cursor();
             }
             pointer_overlay_ = false;
-        }
-    }
-
-    void handle(const oa4::platform::Event& event, oa4::platform::Window& window) {
-        using namespace oa4::platform;
-        if (std::holds_alternative<QuitEvent>(event)) {
-            OA4_LOG_INFO("app", "window closed");
-            running_ = false;
-        } else if (const auto* key = std::get_if<KeyEvent>(&event)) {
-            handle_key(*key, window);
-        } else if (const auto* m = std::get_if<MouseMotionEvent>(&event)) {
-            mouse_inside_ = true;
-            raw_pointer_ = oa4::render::window_to_logical(
-                where_, {static_cast<std::int32_t>(std::floor(m->x)), static_cast<std::int32_t>(std::floor(m->y))});
-            const Point p = to_canvas(m->x, m->y);
-            app_.input().mouse_move(p);
-            app_.drag_move(p);
-        } else if (const auto* b = std::get_if<MouseButtonEvent>(&event)) {
-            if (window.ui_wants_mouse() && b->down) {
-                return;
-            }
-            const Point p = to_canvas(b->x, b->y);
-            if (b->button == MouseButton::middle) {
-                if (b->down) {
-                    app_.drag_begin(p);
-                } else {
-                    app_.drag_end();
-                }
-            } else if (b->button == MouseButton::left || b->button == MouseButton::right) {
-                app_.input().mouse_move(p);
-                app_.input().mouse_button(
-                    b->button == MouseButton::left ? oa4::ui::Button::left : oa4::ui::Button::right, b->down);
-            }
-        } else if (const auto* w = std::get_if<MouseWheelEvent>(&event)) {
-            if (!window.ui_wants_mouse()) {
-                oa4::app::wheel_event(app_, pointer_mapping(), w->dx, w->dy, w->x, w->y, shift_left_ || shift_right_);
-            }
-        } else if (const auto* we = std::get_if<WindowEvent>(&event)) {
-            if (we->kind == WindowEvent::Kind::focus_lost) {
-                focused_ = false;
-                // The key-up of a Shift released in another window never arrives.
-                shift_left_ = shift_right_ = false;
-                app_.set_shift_held(false);
-                ctrl_left_ = ctrl_right_ = false;
-                app_.set_ctrl_held(false);
-                alt_left_ = alt_right_ = false;
-                app_.set_alt_held(false);
-            } else if (we->kind == WindowEvent::Kind::focus_gained) {
-                focused_ = true;
-            }
-            if (we->kind == WindowEvent::Kind::mouse_left || we->kind == WindowEvent::Kind::focus_lost) {
-                mouse_inside_ = false;
-                app_.release_scroll_keys();
-            } else if (we->kind == WindowEvent::Kind::mouse_entered) {
-                mouse_inside_ = true;
-            }
-        }
-    }
-
-    void handle_key(const oa4::platform::KeyEvent& key, oa4::platform::Window& window) {
-        if (key.scancode == oa4::viewer::kScancodeLeftCtrl || key.scancode == oa4::viewer::kScancodeRightCtrl) {
-            // Only the held state is new (#120); the key goes on to the game as before (Ctrl-S and the like).
-            (key.scancode == oa4::viewer::kScancodeLeftCtrl ? ctrl_left_ : ctrl_right_) = key.down;
-            app_.set_ctrl_held(ctrl_left_ || ctrl_right_);
-        }
-        if (key.scancode == kScancodeLeftAlt || key.scancode == kScancodeRightAlt) {
-            (key.scancode == kScancodeLeftAlt ? alt_left_ : alt_right_) = key.down;  // #210: Alt + wheel = level
-            app_.set_alt_held(alt_left_ || alt_right_);
-        }
-        if (key.scancode == oa4::viewer::kScancodeLeftShift) {
-            shift_left_ = key.down;
-            app_.set_shift_held(shift_left_ || shift_right_);
-            return;
-        }
-        if (key.scancode == oa4::viewer::kScancodeRightShift) {
-            shift_right_ = key.down;
-            app_.set_shift_held(shift_left_ || shift_right_);
-            if (!key.down) {
-                app_.release_scroll_keys();
-            }
-            return;
-        }
-        const oa4::ui::KeyInput input = oa4::viewer::translate_key(key, shift_left_, shift_right_);
-        if (const auto dir = arrow_direction(input.key); dir && !key.repeat) {
-            app_.scroll_key_held(*dir, key.down && shift_right_);
-        }
-        if (!key.down) {
-            return;
-        }
-        // The executable's own keys come from the key table too (keymap.hpp); F1 and H go on to the app (the help).
-        const bool capturing = app_.key_capture_active();  // the keybindings window takes F11 and Ctrl+F1 as a key
-        if (!capturing && oa4::app::key_matches(oa4::app::KeyAction::fullscreen, input)) {
-            app_.toggle_fullscreen();  // stored; sync_display switches the window in the next frame
-            return;
-        }
-        if (!capturing && oa4::app::key_matches(oa4::app::KeyAction::diagnostics, input)) {
-            overlay_ = !overlay_;
-            return;
-        }
-        if (!window.ui_wants_keyboard()) {
-            app_.key(input);
         }
     }
 
@@ -1184,6 +1167,7 @@ private:
     BenchLog bench_;
     oa4::app::audio::PlatformAudioSink sink_;  // before app_: the sound board plays to it until the end
     oa4::app::GameApp app_;
+    oa4::app::GameInput input_;                    // after app_: it acts on it
     oa4::app::HdComposer composer_;                // HD art layers (D6 (b)); idle without HD art
     std::vector<oa4::render::Rect> flat_changed_;  // parts of the HD window picture drawn again this frame
     bool hd_composed_ = false;                     // the last convert_frame() went through composer_
@@ -1195,7 +1179,6 @@ private:
     oa4::render::EdgeFill edge_fill_;                            // title edge fill of the bars
     const oa4::render::Rgba32Image* edge_fill_shown_ = nullptr;  // this frame's fill, null = black bars
     // The game pointer drawn by the window where the canvas cursor cannot go (#150).
-    std::optional<oa4::render::Point> raw_pointer_;  // canvas point of the last mouse move, not clamped
     oa4::render::Rgba32Image pointer_sprite_;
     oa4::formats::Palette pointer_palette_;
     std::int32_t pointer_scale_ = 0;
@@ -1203,14 +1186,6 @@ private:
     bool pointer_overlay_ = false;  // this frame the window draws the pointer and the canvas cursor is taken off
     bool running_ = true;
     bool overlay_ = false;
-    bool mouse_inside_ = false;
-    bool focused_ = true;
-    bool alt_left_ = false;
-    bool alt_right_ = false;
-    bool shift_left_ = false;
-    bool shift_right_ = false;
-    bool ctrl_left_ = false;
-    bool ctrl_right_ = false;
 };
 
 // The map editor (M9.3) on the player's data, or on the built-in preview graphics without --data.

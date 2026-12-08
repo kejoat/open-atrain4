@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -31,6 +32,8 @@
 #include "oa4/app/display_fit.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_data.hpp"
+#include "oa4/app/game_input.hpp"
+#include "oa4/app/game_script.hpp"
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/pacing.hpp"
@@ -8481,4 +8484,190 @@ TEST_CASE("right panel with and without a tool (#245): each control, Classic and
             }
         }
     }
+}
+
+// --game-script (#252): scripted input through the game's real input handler (GameInput), as openA4 --headless runs it.
+namespace {
+
+// The program around the game in a test: a canvas shown 1:1 in a window of its size, the events through GameInput.
+class ScriptTestHost final : public app::GameScriptHost {
+public:
+    ScriptTestHost(app::GameApp& a, render::Size canvas, std::int32_t scale = 1)
+        : app_(a),
+          input_(a),
+          where_{.logical = canvas, .dest = {0, 0, canvas.w * scale, canvas.h * scale}, .scale = scale} {}
+    void inject(const platform::Event& e) override { input_.handle(e, mapping(), {}); }
+    app::PointerMapping mapping() override { return {.where = where_}; }
+    std::string shot(const fs::path& file, bool window) override {
+        shots.emplace_back(file, window);
+        return {};
+    }
+    std::vector<std::pair<fs::path, bool>> shots;
+
+private:
+    app::GameApp& app_;
+    app::GameInput input_;
+    render::Presentation where_;
+};
+
+// Runs `text` like the main loop does: pump, frame, count down. Returns the error ("name:line: what"), empty when it
+// ran through.
+std::string run_game_script(app::GameApp& a, ScriptTestHost& host, const std::string& text,
+                            const std::string& name = "test.jsonl") {
+    std::string error;
+    auto script = app::parse_game_script(text, name, error);
+    if (!script) {
+        return error;
+    }
+    app::GameScriptRunner runner(std::move(*script), a, host);
+    for (int guard = 0; guard < 200'000; ++guard) {
+        if (runner.pump() != app::GameScriptRunner::State::running) {
+            return runner.error();
+        }
+        a.frame(16'667);
+        runner.frame_done();
+    }
+    return "the script did not end";
+}
+
+formats::A4Fmt tool_game_fmt() {
+    return make_fmt(100, {win(13, 192, 64, {rec('D', {8, 9, 175, 13}, ""), rec('B', {8, 26, 175, 18}, " <OK>")}),
+                          win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}),
+                          win(30, 112, 372,
+                              {rec('C', {6, 302, 99, 20}, "VERLEGEN"), rec('C', {6, 322, 99, 20}, "ENTFERNEN"),
+                               rec('D', {6, 342, 99, 20}, ""), rec('D', {6, 9, 99, 20}, "GLEIS")})});
+}
+
+// A flat-ground game with the track tool window and every transport table: rail drags build.
+struct ToolGame {
+    ToolGame() : fx("game-script-tools"), fmt(tool_game_fmt()) {
+        tables = market_tables();
+        flat_ground(fx.map_folder, tables);
+        const sim::test::BuildWorld w;
+        for (world::DgroupWindow& win : tables.transport.windows) {
+            for (std::size_t i = 0; i < win.bytes.size(); ++i) {
+                win.bytes[i] = w.net.tables.u8(win.ds + static_cast<std::uint32_t>(i));
+            }
+        }
+        app::AppResources res = fx.resources();
+        res.ui.fmt = &fmt;
+        res.tables = &tables;
+        a = std::make_unique<app::GameApp>(std::move(res), fx.config(), app::Settings{});
+        a->set_canvas({640, 480});
+        REQUIRE(a->new_game(0));
+        for (int i = 0; i < 20; ++i) {  // the first game's greeting and news: a right click each
+            a->frame(0);
+            if (a->message_open() || a->modal_open()) {
+                click(*a, {300, 200}, ui::Button::right);
+            }
+        }
+        REQUIRE_FALSE(a->modal_open());
+    }
+    Fixture fx;
+    world::GameTables tables;
+    formats::A4Fmt fmt;
+    std::unique_ptr<app::GameApp> a;
+};
+
+}  // namespace
+
+TEST_CASE("game script (#252): a rail tool drag builds a track, Ctrl+drag removes it", "[app][script][tools]") {
+    ToolGame g;
+    ScriptTestHost host(*g.a, {640, 480});
+    const std::string drag = R"({"do":"drag","cell_x":6,"cell_y":30,"to_cell_x":9,"to_cell_y":30,"level":3,"steps":3})";
+    REQUIRE(run_game_script(*g.a, host, R"({"do":"press","code":256}
+{"do":"expect","window":"tool_rail"}
+{"do":"mark"}
+)" + drag + "\n") == "");
+    // The command the drag issued says where the track is (its ys is the tool's screen row, 6 above the cell).
+    const std::optional<sim::cmd::TrackDrag> built = last_track_drag(*g.a);
+    REQUIRE(built);
+    CHECK(built->remove == 0);
+    const std::string cell = std::format(R"("x":{},"y":{},"level":3)", built->x, built->ys + 6);
+    CHECK(run_game_script(*g.a, host, R"({"do":"expect",)" + cell + R"(,"piece_not":255})") == "");
+    // Ctrl + the same drag is the remove mode of the Modern build tools (#120).
+    const std::string ctrl_drag =
+        R"({"do":"drag","cell_x":6,"cell_y":30,"to_cell_x":9,"to_cell_y":30,"level":3,"steps":3,"mods":["ctrl"]})";
+    CHECK(run_game_script(*g.a, host, ctrl_drag + "\n{\"do\":\"expect\"," + cell + R"(,"piece":255}
+)") == "");
+    const std::optional<sim::cmd::TrackDrag> removed = last_track_drag(*g.a);
+    REQUIRE(removed);
+    CHECK(removed->remove == 1);
+}
+
+TEST_CASE("game script (#252): the hourglass clicks raise the turbo, Esc ends it", "[app][script][turbo]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_turbo_game(a);
+    ScriptTestHost host(a, {640, 480});
+    CHECK(run_game_script(a, host, R"(# the hourglass of window 0 at 640 x 480
+{"do":"click","x":625,"y":411}
+{"do":"expect","fast_forward":true,"turbo":0,"speed":80}
+{"do":"click","x":625,"y":411}
+{"do":"click","x":625,"y":411}
+{"do":"expect","fast_forward":true,"turbo":2}
+{"do":"frames","n":5}
+{"do":"key","name":"escape"}
+{"do":"expect","fast_forward":false,"turbo":0}
+)") == "");
+}
+
+TEST_CASE("game script (#252): the first failing step names file:line and later steps do not run", "[app][script]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    ScriptTestHost host(a, {640, 480});
+    const std::string error = run_game_script(a, host, R"({"do":"frames","n":2}
+
+# a comment
+{"do":"expect","views":2}
+{"do":"expect","views":1}
+)",
+                                              "play.jsonl");
+    CHECK(error == "play.jsonl:4: expected views 2, it is 1");
+    // Typos and wrong values are failures too, not silent no-ops.
+    CHECK(
+        run_game_script(a, host, R"({"do":"click","x":1,"y":1,"buton":"left"})").find("test.jsonl:1: unknown field") ==
+        0);
+    CHECK(run_game_script(a, host, R"({"do":"key","name":"nokey"})") == "test.jsonl:1: unknown key \"nokey\"");
+    CHECK(run_game_script(a, host, R"({"do":"expect","cash_change":"decrease"})") ==
+          "test.jsonl:1: \"cash_change\" needs a {\"do\":\"mark\"} step before");
+    CHECK(run_game_script(a, host, R"({"do":"click","x":9999,"y":1})").find("outside the 640x480 canvas") !=
+          std::string::npos);
+    CHECK(run_game_script(a, host, "{\"do\":\"frames\",\"n\":1}\nnot json\n").find("test.jsonl:2:") == 0);
+    CHECK(run_game_script(a, host, R"({"nodo":1})").find("test.jsonl:1: an object with a \"do\" string") == 0);
+}
+
+TEST_CASE("game script (#252): keys with modifiers, wheel, rules, shots, wait_days and save / load", "[app][script]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.set_tick_time_budget(std::chrono::seconds(60));
+    ScriptTestHost host(a, {640, 480}, 2);  // a window twice the canvas: positions must map back
+    const std::uint16_t day = a.session()->state().day;
+    CHECK(run_game_script(a, host, R"({"do":"expect","screen":"map","views":1,"year":1,"month":4,"day":1}
+{"do":"expect","rule":"fix.economy.saturating_cash","value":false}
+{"do":"key","name":"ctrl","action":"down"}
+{"do":"key","name":"s","mods":["ctrl"]}
+{"do":"key","name":"ctrl","action":"up"}
+{"do":"key","name":"escape"}
+{"do":"wheel","dy":-1,"x":300,"y":200,"mods":["shift"]}
+{"do":"move","x":320,"y":240}
+{"do":"speed","value":80}
+{"do":"wait_days","n":2}
+{"do":"shot","file":"a.png"}
+{"do":"shot","file":"b.png","window":true}
+{"do":"save","slot":1}
+{"do":"load","slot":1}
+{"do":"expect","speed":80}
+)") == "");
+    CHECK(a.session()->state().day != day);
+    REQUIRE(host.shots.size() == 2);
+    CHECK_FALSE(host.shots[0].second);
+    CHECK(host.shots[1].second);
+    CHECK(run_game_script(a, host, R"({"do":"expect","rule":"fix.economy.saturating_cash","value":true})") ==
+          "test.jsonl:1: expected rule fix.economy.saturating_cash = 1, it is 0");
 }

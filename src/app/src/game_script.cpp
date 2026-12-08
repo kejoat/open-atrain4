@@ -1,0 +1,779 @@
+#include "oa4/app/game_script.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <exception>
+#include <format>
+#include <utility>
+
+#include "oa4/app/game_app.hpp"
+#include "oa4/app/session.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/formats/error.hpp"
+#include "oa4/render/picking.hpp"
+#include "oa4/render/scaling.hpp"
+#include "oa4/sim/rules.hpp"
+#include "oa4/sim/transport/network.hpp"
+#include "oa4/world/map_data.hpp"
+
+namespace oa4::app {
+
+namespace {
+
+using render::Point;
+using save::Json;
+
+constexpr std::int64_t kMaxWaitFrames = 10'000'000;
+constexpr std::uint64_t kMaxDayFrames = 2'000'000;  // wait_days gives up after this many frames
+
+// Typed field access; every failure names the field. finish() rejects fields no step reads (typos).
+struct Fields {
+    const Json& j;
+    std::string error{};
+    std::vector<std::string> used{"do"};
+
+    [[nodiscard]] const Json* get(std::string_view key, Json::Kind kind, bool required) {
+        used.emplace_back(key);
+        const Json* v = j.find(key);
+        if (v == nullptr) {
+            if (required && error.empty()) {
+                error = std::format("field \"{}\" is missing", key);
+            }
+            return nullptr;
+        }
+        if (v->kind() != kind) {
+            if (error.empty()) {
+                error = std::format("field \"{}\" has the wrong type", key);
+            }
+            return nullptr;
+        }
+        return v;
+    }
+    [[nodiscard]] std::optional<std::int64_t> opt_int(std::string_view key) {
+        const Json* v = get(key, Json::Kind::number, false);
+        return v != nullptr ? std::optional<std::int64_t>{v->as_int()} : std::nullopt;
+    }
+    [[nodiscard]] std::int64_t integer(std::string_view key, std::int64_t fallback, bool required = false) {
+        const Json* v = get(key, Json::Kind::number, required);
+        return v != nullptr ? v->as_int(fallback) : fallback;
+    }
+    [[nodiscard]] std::string text(std::string_view key, std::string fallback = {}, bool required = false) {
+        const Json* v = get(key, Json::Kind::string, required);
+        return v != nullptr ? v->as_string() : fallback;
+    }
+    [[nodiscard]] std::optional<bool> opt_flag(std::string_view key) {
+        const Json* v = get(key, Json::Kind::boolean, false);
+        return v != nullptr ? std::optional<bool>{v->as_bool()} : std::nullopt;
+    }
+    [[nodiscard]] std::string finish() {
+        if (!error.empty()) {
+            return error;
+        }
+        for (const std::string& k : j.keys()) {
+            if (std::ranges::find(used, k) == used.end()) {
+                return std::format("unknown field \"{}\"", k);
+            }
+        }
+        return {};
+    }
+};
+
+struct KeyCode {
+    platform::Scancode scancode = 0;
+    platform::Keycode keycode = 0;
+};
+
+constexpr platform::Keycode kNonPrintable = 0x40000000;
+constexpr KeyCode scan_key(platform::Scancode sc) {
+    return {sc, kNonPrintable | sc};
+}
+
+// SDL scancodes (USB HID usage ids) and keycodes of the keys a script may press.
+std::optional<KeyCode> key_code(std::string name) {
+    std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (name.size() == 1) {
+        const char c = name[0];
+        if (c >= 'a' && c <= 'z') {
+            return KeyCode{static_cast<platform::Scancode>(4 + (c - 'a')), static_cast<platform::Keycode>(c)};
+        }
+        if (c >= '1' && c <= '9') {
+            return KeyCode{static_cast<platform::Scancode>(30 + (c - '1')), static_cast<platform::Keycode>(c)};
+        }
+        if (c == '0') {
+            return KeyCode{39, '0'};
+        }
+    }
+    if (name.size() >= 2 && name.size() <= 3 && name[0] == 'f') {
+        int n = 0;
+        for (std::size_t i = 1; i < name.size(); ++i) {
+            if (name[i] < '0' || name[i] > '9') {
+                return std::nullopt;
+            }
+            n = n * 10 + (name[i] - '0');
+        }
+        if (n >= 1 && n <= 12) {
+            return scan_key(static_cast<platform::Scancode>(58 + n - 1));
+        }
+        return std::nullopt;
+    }
+    struct Named {
+        std::string_view name;
+        KeyCode code;
+    };
+    static constexpr std::array<Named, 28> kNamed{
+        {{"enter", {40, 0x0D}},    {"escape", {41, 0x1B}},   {"esc", {41, 0x1B}},        {"backspace", {42, 0x08}},
+         {"tab", {43, 0x09}},      {"space", {44, 0x20}},    {"minus", {45, '-'}},       {"equals", {46, '='}},
+         {"plus", {46, '+'}},      {"delete", {76, 0x7F}},   {"insert", scan_key(73)},   {"home", scan_key(74)},
+         {"pageup", scan_key(75)}, {"end", scan_key(77)},    {"pagedown", scan_key(78)}, {"right", scan_key(79)},
+         {"left", scan_key(80)},   {"down", scan_key(81)},   {"up", scan_key(82)},       {"ctrl", scan_key(224)},
+         {"shift", scan_key(225)}, {"alt", scan_key(226)},   {"lctrl", scan_key(224)},   {"lshift", scan_key(225)},
+         {"lalt", scan_key(226)},  {"rctrl", scan_key(228)}, {"rshift", scan_key(229)},  {"ralt", scan_key(230)}}};
+    for (const Named& n : kNamed) {
+        if (n.name == name) {
+            return n.code;
+        }
+    }
+    return std::nullopt;
+}
+
+struct Modifier {
+    KeyCode key;
+    std::uint16_t bit = 0;
+};
+
+// "mods": ["ctrl", "shift", "alt"].
+std::vector<Modifier> modifiers(Fields& f) {
+    std::vector<Modifier> out;
+    const Json* v = f.get("mods", Json::Kind::array, false);
+    if (v == nullptr) {
+        return out;
+    }
+    for (const Json& m : v->items()) {
+        const std::string name = m.kind() == Json::Kind::string ? m.as_string() : std::string{};
+        if (name == "ctrl") {
+            out.push_back({scan_key(224), platform::mods::ctrl});
+        } else if (name == "shift") {
+            out.push_back({scan_key(225), platform::mods::shift});
+        } else if (name == "alt") {
+            out.push_back({scan_key(226), platform::mods::alt});
+        } else if (f.error.empty()) {
+            f.error = std::format("unknown modifier \"{}\" (ctrl, shift, alt)", name);
+        }
+    }
+    return out;
+}
+
+std::uint16_t mask_of(const std::vector<Modifier>& mods) {
+    std::uint16_t mask = 0;
+    for (const Modifier& m : mods) {
+        mask = static_cast<std::uint16_t>(mask | m.bit);
+    }
+    return mask;
+}
+
+platform::Event key_event(KeyCode code, bool down, std::uint16_t mods) {
+    return platform::KeyEvent{
+        .down = down, .repeat = false, .scancode = code.scancode, .keycode = code.keycode, .mods = mods};
+}
+
+platform::Event motion(Point w) {
+    return platform::MouseMotionEvent{.x = static_cast<float>(w.x), .y = static_cast<float>(w.y)};
+}
+
+platform::Event button(platform::MouseButton b, bool down, Point w) {
+    return platform::MouseButtonEvent{
+        .down = down, .button = b, .clicks = 1, .x = static_cast<float>(w.x), .y = static_cast<float>(w.y)};
+}
+
+// The window pixel in the middle of canvas pixel `p` (so window_to_canvas gives `p` back at every scale).
+std::string to_window(const PointerMapping& m, Point p, Point& out) {
+    if (m.focus_view) {
+        return "a focus view (a full-screen picture or video) is up: the canvas is not shown as it is";
+    }
+    const render::Rect d = m.where.dest;
+    if (d.w <= 0 || d.h <= 0 || m.where.logical.w <= 0 || m.where.logical.h <= 0) {
+        return "the window has no canvas area";
+    }
+    if (p.x < 0 || p.y < 0 || p.x >= m.where.logical.w || p.y >= m.where.logical.h) {
+        return std::format("canvas pixel ({}, {}) is outside the {}x{} canvas", p.x, p.y, m.where.logical.w,
+                           m.where.logical.h);
+    }
+    out = {d.x + (2 * p.x + 1) * d.w / (2 * m.where.logical.w), d.y + (2 * p.y + 1) * d.h / (2 * m.where.logical.h)};
+    return {};
+}
+
+// The canvas pixel of map cell (x, y) in split view `view`: the middle of its diamond (on the working plane `level`
+// when given, else on the ground), where the tools pick it.
+std::string cell_to_canvas(GameApp& app, std::int64_t x, std::int64_t y, std::optional<std::int64_t> level,
+                           std::int64_t view, Point& out) {
+    if (app.session() == nullptr) {
+        return "no game is running";
+    }
+    if (x < 0 || y < 0 || x >= 128 || y >= 128) {
+        return std::format("cell ({}, {}) is outside the map", x, y);
+    }
+    if (view < 0 || view >= app.map_views()) {
+        return std::format("view {}: only {} map view(s) are shown", view, app.map_views());
+    }
+    if (app.map_magnify() != 1) {
+        return "cell positions need the map at magnification 1";
+    }
+    if (level && (*level < 0 || *level > 15)) {
+        return std::format("level {} is outside 0..15", *level);
+    }
+    const world::MapData map = app.session()->map_data();
+    const render::MapViewport viewport = app.map_window_viewport(static_cast<int>(view));
+    const render::Diamond d =
+        render::cell_diamond(viewport, map.files().mh, {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)},
+                             level ? std::optional<std::int32_t>{static_cast<std::int32_t>(*level)} : std::nullopt);
+    out = {d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+    if (!app.map_window_rect(static_cast<int>(view)).contains(out)) {
+        return std::format("cell ({}, {}) is not in view {} (camera {}, {})", x, y, view, viewport.cell_x,
+                           viewport.cell_y);
+    }
+    return {};
+}
+
+// A position: canvas pixels (`<prefix>x`, `<prefix>y`) or a map cell (`<prefix>cell_x`, `<prefix>cell_y`). `out` stays
+// empty when none is given. False with `error` set when it is wrong.
+bool position(Fields& f, GameApp& app, std::string_view prefix, std::optional<Point>& out, std::string& error) {
+    const auto px = f.opt_int(std::format("{}x", prefix));
+    const auto py = f.opt_int(std::format("{}y", prefix));
+    const auto cx = f.opt_int(std::format("{}cell_x", prefix));
+    const auto cy = f.opt_int(std::format("{}cell_y", prefix));
+    const auto level = f.opt_int("level");
+    const std::int64_t view = f.integer("view", 0);
+    if (!f.error.empty()) {
+        error = f.error;
+        return false;
+    }
+    if (px || py) {
+        if (!px || !py || cx || cy) {
+            error = std::format("give \"{0}x\" and \"{0}y\", or \"{0}cell_x\" and \"{0}cell_y\"", prefix);
+            return false;
+        }
+        out = Point{static_cast<std::int32_t>(*px), static_cast<std::int32_t>(*py)};
+    } else if (cx || cy) {
+        if (!cx || !cy) {
+            error = std::format("give both \"{0}cell_x\" and \"{0}cell_y\"", prefix);
+            return false;
+        }
+        Point p;
+        error = cell_to_canvas(app, *cx, *cy, level, view, p);
+        if (!error.empty()) {
+            return false;
+        }
+        out = p;
+    }
+    return true;
+}
+
+std::uint32_t date_key(const sim::GameState& s) {
+    return (static_cast<std::uint32_t>(s.year) << 16U) | (static_cast<std::uint32_t>(s.month) << 8U) | s.day;
+}
+
+std::string check_int(std::string_view what, std::int64_t want, std::int64_t have) {
+    return want == have ? std::string{} : std::format("expected {} {}, it is {}", what, want, have);
+}
+
+}  // namespace
+
+std::optional<GameScript> parse_game_script(std::string_view text, std::string name, std::string& error) {
+    GameScript script{.name = std::move(name), .steps = {}};
+    std::size_t line_no = 0;
+    while (!text.empty()) {
+        const std::size_t end = text.find('\n');
+        std::string_view line = text.substr(0, end);
+        text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
+        ++line_no;
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
+            line.remove_suffix(1);
+        }
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) {
+            line.remove_prefix(1);
+        }
+        if (line.empty() || line.front() == '#') {
+            continue;
+        }
+        try {
+            Json j = Json::parse(line);
+            const Json* what = j.is_object() ? j.find("do") : nullptr;
+            if (what == nullptr || what->kind() != Json::Kind::string) {
+                error = std::format("{}:{}: an object with a \"do\" string is expected", script.name, line_no);
+                return std::nullopt;
+            }
+            script.steps.push_back({.line = line_no, .json = std::move(j)});
+        } catch (const formats::FormatError& e) {
+            error = std::format("{}:{}: {}", script.name, line_no, e.what());
+            return std::nullopt;
+        }
+    }
+    return script;
+}
+
+GameScriptRunner::GameScriptRunner(GameScript script, GameApp& app, GameScriptHost& host)
+    : script_(std::move(script)), app_(app), host_(host) {}
+
+void GameScriptRunner::fail(const GameScriptStep& step, const std::string& what) {
+    error_ = std::format("{}:{}: {}", script_.name, step.line, what);
+    state_ = State::failed;
+    OA4_LOG_ERROR("game_script", "{}", error_);
+}
+
+GameScriptRunner::State GameScriptRunner::pump() {
+    while (state_ == State::running) {
+        if (wait_frames_ > 0 || days_left_ > 0) {
+            return state_;
+        }
+        if (!actions_.empty()) {
+            Action a = std::move(actions_.front());
+            actions_.pop_front();
+            if (a.event) {
+                host_.inject(*a.event);
+            }
+            wait_frames_ = a.frames;
+            continue;
+        }
+        if (next_ >= script_.steps.size()) {
+            state_ = State::done;
+            OA4_LOG_INFO("game_script", "{}: all {} steps ran", script_.name, script_.steps.size());
+            break;
+        }
+        const GameScriptStep& step = script_.steps[next_++];
+        OA4_LOG_INFO("game_script", "{}:{}: {}", script_.name, step.line, step.json.dump(false));
+        std::string result;
+        try {
+            result = run_step(step);
+        } catch (const std::exception& e) {
+            result = std::format("exception: {}", e.what());
+        }
+        if (!result.empty()) {
+            fail(step, result);
+        }
+    }
+    return state_;
+}
+
+void GameScriptRunner::frame_done() {
+    if (wait_frames_ > 0) {
+        --wait_frames_;
+    }
+    if (days_left_ == 0) {
+        return;
+    }
+    const GameSession* s = app_.session();
+    if (s == nullptr) {
+        days_left_ = 0;
+        return;
+    }
+    if (const std::uint32_t now = date_key(s->state()); now != last_date_) {
+        last_date_ = now;
+        --days_left_;
+    }
+    if (days_left_ > 0 && ++days_frames_ > kMaxDayFrames) {
+        fail(script_.steps[next_ - 1], std::format("wait_days: {} day(s) still to go after {} frames (speed {})",
+                                                   days_left_, kMaxDayFrames, app_.settings().speed));
+        days_left_ = 0;
+    }
+}
+
+std::string GameScriptRunner::run_step(const GameScriptStep& step) {
+    Fields f{step.json};
+    const std::string what = f.text("do", {}, true);
+    const auto push = [this](std::optional<platform::Event> e, std::uint32_t frames) {
+        actions_.push_back({std::move(e), frames});
+    };
+    // Modifier keys go down in order and come up in reverse around the other events.
+    const auto press_mods = [&](const std::vector<Modifier>& mods) {
+        std::uint16_t held = 0;
+        for (const Modifier& m : mods) {
+            held = static_cast<std::uint16_t>(held | m.bit);
+            push(key_event(m.key, true, held), 0);
+        }
+    };
+    const auto release_mods = [&](const std::vector<Modifier>& mods) {
+        std::uint16_t held = mask_of(mods);
+        for (auto it = mods.rbegin(); it != mods.rend(); ++it) {
+            held = static_cast<std::uint16_t>(held & ~it->bit);
+            push(key_event(it->key, false, held), 0);
+        }
+    };
+    const auto button_of = [](const std::string& name, platform::MouseButton& out) -> std::string {
+        if (name == "left") {
+            out = platform::MouseButton::left;
+        } else if (name == "right") {
+            out = platform::MouseButton::right;
+        } else if (name == "middle") {
+            out = platform::MouseButton::middle;
+        } else {
+            return std::format("unknown button \"{}\" (left, right, middle)", name);
+        }
+        return {};
+    };
+
+    if (what == "key") {
+        const std::string name = f.text("name", {}, true);
+        const std::string action = f.text("action", "tap");
+        const std::vector<Modifier> mods = modifiers(f);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        const auto code = key_code(name);
+        if (!code) {
+            return std::format("unknown key \"{}\"", name);
+        }
+        if (action != "tap" && action != "down" && action != "up") {
+            return std::format("unknown action \"{}\" (tap, down, up)", action);
+        }
+        const std::uint16_t mask = mask_of(mods);
+        if (action == "up") {
+            push(key_event(*code, false, mask), 1);
+            return {};
+        }
+        press_mods(mods);
+        push(key_event(*code, true, mask), 1);
+        if (action == "tap") {
+            push(key_event(*code, false, mask), 0);
+            release_mods(mods);
+            push({}, 1);
+        }
+        return {};
+    }
+    if (what == "click" || what == "drag" || what == "move") {
+        std::optional<Point> from;
+        std::optional<Point> to;
+        std::string error;
+        if (!position(f, app_, "", from, error)) {
+            return error;
+        }
+        if (what == "drag" && !position(f, app_, "to_", to, error)) {
+            return error;
+        }
+        const std::string button_name = f.text("button", "left");
+        const std::int64_t steps = f.integer("steps", 4);
+        const std::vector<Modifier> mods = modifiers(f);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (!from) {
+            return "a position is missing (\"x\"/\"y\" or \"cell_x\"/\"cell_y\")";
+        }
+        if (what == "drag" && !to) {
+            return "the drag end is missing (\"to_x\"/\"to_y\" or \"to_cell_x\"/\"to_cell_y\")";
+        }
+        if (steps < 1 || steps > 1000) {
+            return "\"steps\" must be 1..1000";
+        }
+        platform::MouseButton b{};
+        if (const std::string e = button_of(button_name, b); !e.empty()) {
+            return e;
+        }
+        Point wa;
+        Point wb;
+        if (const std::string e = to_window(host_.mapping(), *from, wa); !e.empty()) {
+            return e;
+        }
+        if (to) {
+            if (const std::string e = to_window(host_.mapping(), *to, wb); !e.empty()) {
+                return e;
+            }
+        }
+        press_mods(mods);
+        push(motion(wa), 1);
+        if (what != "move") {
+            push(button(b, true, wa), 1);
+            if (to) {
+                for (std::int64_t i = 1; i < steps; ++i) {
+                    push(motion({static_cast<std::int32_t>(wa.x + (wb.x - wa.x) * i / steps),
+                                 static_cast<std::int32_t>(wa.y + (wb.y - wa.y) * i / steps)}),
+                         1);
+                }
+                push(motion(wb), 1);
+                push(button(b, false, wb), 1);
+            } else {
+                push(button(b, false, wa), 1);
+            }
+        }
+        release_mods(mods);
+        return {};
+    }
+    if (what == "wheel") {
+        std::optional<Point> at;
+        std::string error;
+        if (!position(f, app_, "", at, error)) {
+            return error;
+        }
+        const std::int64_t dx = f.integer("dx", 0);
+        const std::int64_t dy = f.integer("dy", 0);
+        const std::vector<Modifier> mods = modifiers(f);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (!at) {
+            at = Point{host_.mapping().where.logical.w / 2, host_.mapping().where.logical.h / 2};
+        }
+        Point w;
+        if (const std::string e = to_window(host_.mapping(), *at, w); !e.empty()) {
+            return e;
+        }
+        press_mods(mods);
+        push(motion(w), 1);
+        push(platform::MouseWheelEvent{.dx = static_cast<float>(dx),
+                                       .dy = static_cast<float>(dy),
+                                       .x = static_cast<float>(w.x),
+                                       .y = static_cast<float>(w.y)},
+             1);
+        release_mods(mods);
+        return {};
+    }
+    if (what == "frames") {
+        const std::int64_t n = f.integer("n", 0, true);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (n < 0 || n > kMaxWaitFrames) {
+            return std::format("\"n\" must be 0..{}", kMaxWaitFrames);
+        }
+        push({}, static_cast<std::uint32_t>(n));
+        return {};
+    }
+    if (what == "wait_days") {
+        const std::int64_t n = f.integer("n", 0, true);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (n < 0 || n > 100'000) {
+            return "\"n\" must be 0..100000";
+        }
+        if (app_.session() == nullptr) {
+            return "no game is running";
+        }
+        days_left_ = static_cast<std::uint32_t>(n);
+        days_frames_ = 0;
+        last_date_ = date_key(app_.session()->state());
+        return {};
+    }
+    if (what == "speed") {
+        const std::int64_t v = f.integer("value", 0, true);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (v < 0 || v > 99) {
+            return "\"value\" must be 0..99";
+        }
+        app_.set_speed(static_cast<int>(v));
+        return {};
+    }
+    if (what == "press") {
+        const std::int64_t code = f.integer("code", 0, true);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (code < 1 || code > 0xFFFF) {
+            return "\"code\" must be an event code 1..65535";
+        }
+        app_.press(static_cast<std::uint16_t>(code));
+        push({}, 1);
+        return {};
+    }
+    if (what == "open_window") {
+        const std::string name = f.text("name", {}, true);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (!app_.open_game_window(name)) {
+            return std::format("window \"{}\" cannot be opened", name);
+        }
+        push({}, 1);
+        return {};
+    }
+    if (what == "shot") {
+        const std::string file = f.text("file", {}, true);
+        const bool window = f.opt_flag("window").value_or(false);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        return host_.shot(std::filesystem::path(std::u8string(file.begin(), file.end())), window);
+    }
+    if (what == "save" || what == "load") {
+        const std::int64_t slot = f.integer("slot", 0, true);
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (slot < 1 || slot > 10) {
+            return "\"slot\" must be 1..10";
+        }
+        const bool ok =
+            what == "save" ? app_.save_slot(static_cast<unsigned>(slot)) : app_.load_slot(static_cast<unsigned>(slot));
+        if (!ok) {
+            return std::format("{} of slot {} failed (see the log)", what, slot);
+        }
+        push({}, 1);
+        return {};
+    }
+    if (what == "mark") {
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (app_.session() == nullptr) {
+            return "no game is running";
+        }
+        marked_cash_ = app_.session()->state().cash;
+        return {};
+    }
+    if (what == "expect") {
+        const GameSession* s = app_.session();
+        const auto cash = f.opt_int("cash");
+        const std::string change = f.text("cash_change");
+        const auto x = f.opt_int("x");
+        const auto y = f.opt_int("y");
+        const auto level = f.opt_int("level");
+        const auto piece = f.opt_int("piece");
+        const auto piece_not = f.opt_int("piece_not");
+        const auto sprite = f.opt_int("sprite");
+        const auto sprite_not = f.opt_int("sprite_not");
+        const Json* window = f.get("window", Json::Kind::string, false);
+        const std::string rule = f.text("rule");
+        const Json* value = f.j.find("value");
+        f.used.emplace_back("value");
+        const auto speed = f.opt_int("speed");
+        const auto views = f.opt_int("views");
+        const auto fast = f.opt_flag("fast_forward");
+        const auto turbo = f.opt_int("turbo");
+        const std::string screen = f.text("screen");
+        const auto year = f.opt_int("year");
+        const auto month = f.opt_int("month");
+        const auto day = f.opt_int("day");
+        const auto message = f.opt_flag("message_open");
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        const bool needs_game = cash || !change.empty() || piece || piece_not || sprite || sprite_not ||
+                                !rule.empty() || year || month || day;
+        if (needs_game && s == nullptr) {
+            return "no game is running";
+        }
+        if (cash) {
+            if (const std::string e = check_int("cash", *cash, s->state().cash); !e.empty()) {
+                return e;
+            }
+        }
+        if (!change.empty()) {
+            if (change != "decrease" && change != "increase" && change != "none") {
+                return std::format("\"cash_change\" is decrease, increase or none, not \"{}\"", change);
+            }
+            if (!marked_cash_) {
+                return "\"cash_change\" needs a {\"do\":\"mark\"} step before";
+            }
+            const std::int64_t now = s->state().cash;
+            const std::int64_t before = *marked_cash_;
+            const char* actual = now < before ? "decrease" : (now > before ? "increase" : "none");
+            if (change != actual) {
+                return std::format("expected cash to {}, it went {} -> {} ({})", change, before, now, actual);
+            }
+        }
+        if (piece || piece_not || sprite || sprite_not) {
+            if (!x || !y || !level) {
+                return "a cell check needs \"x\", \"y\" and \"level\"";
+            }
+            const sim::transport::Network* net = s->network();
+            if (net == nullptr) {
+                return "the game has no transport model (no executable tables)";
+            }
+            if (*x < 0 || *y < 0 || *x >= 128 || *y >= 128) {
+                return std::format("cell ({}, {}) is outside the map", *x, *y);
+            }
+            const int cx = static_cast<int>(*x);
+            const int cy = static_cast<int>(*y);
+            const int lv = static_cast<int>(*level);
+            const std::int64_t have_piece = net->map.track_sprite(cx, cy, lv);
+            const std::int64_t have_sprite = net->map.cell_sprite(cx, cy, lv);
+            const std::string where = std::format("cell ({}, {}) level {}", cx, cy, lv);
+            if (piece && have_piece != *piece) {
+                return std::format("{}: expected piece {}, it is {}", where, *piece, have_piece);
+            }
+            if (piece_not && have_piece == *piece_not) {
+                return std::format("{}: the piece is {}, which was not expected", where, have_piece);
+            }
+            if (sprite && have_sprite != *sprite) {
+                return std::format("{}: expected sprite {}, it is {}", where, *sprite, have_sprite);
+            }
+            if (sprite_not && have_sprite == *sprite_not) {
+                return std::format("{}: the sprite is {}, which was not expected", where, have_sprite);
+            }
+        }
+        if (window != nullptr && app_.window_name() != window->as_string()) {
+            return std::format("expected window \"{}\", the open window is \"{}\"", window->as_string(),
+                               app_.window_name());
+        }
+        if (!rule.empty()) {
+            const sim::OptionInfo* info = sim::find_option(rule);
+            if (info == nullptr) {
+                return std::format("unknown rule \"{}\"", rule);
+            }
+            if (value == nullptr) {
+                return "a rule check needs \"value\"";
+            }
+            const std::int64_t have = info->is_switch() ? (sim::option_flag(s->rules(), *info) ? 1 : 0)
+                                                        : sim::option_number(s->rules(), *info);
+            const std::int64_t want =
+                value->kind() == Json::Kind::boolean ? (value->as_bool() ? 1 : 0) : value->as_int();
+            if (have != want) {
+                return std::format("expected rule {} = {}, it is {}", rule, want, have);
+            }
+        }
+        if (speed) {
+            if (const std::string e = check_int("speed", *speed, app_.settings().speed); !e.empty()) {
+                return e;
+            }
+        }
+        if (views) {
+            if (const std::string e = check_int("views", *views, app_.map_views()); !e.empty()) {
+                return e;
+            }
+        }
+        if (fast && *fast != app_.fast_forward()) {
+            return std::format("expected fast_forward {}, it is {}", *fast, app_.fast_forward());
+        }
+        if (turbo) {
+            if (const std::string e = check_int("turbo", *turbo, app_.turbo_step()); !e.empty()) {
+                return e;
+            }
+        }
+        if (!screen.empty()) {
+            if (screen != "title" && screen != "map") {
+                return "\"screen\" is title or map";
+            }
+            if ((screen == "title") != app_.on_title_screen()) {
+                return std::format("expected the {} screen, it is the {} screen", screen,
+                                   app_.on_title_screen() ? "title" : "map");
+            }
+        }
+        if (year) {
+            if (const std::string e = check_int("year", *year, s->state().year); !e.empty()) {
+                return e;
+            }
+        }
+        if (month) {
+            if (const std::string e = check_int("month", *month, s->state().month); !e.empty()) {
+                return e;
+            }
+        }
+        if (day) {
+            if (const std::string e = check_int("day", *day, s->state().day); !e.empty()) {
+                return e;
+            }
+        }
+        if (message && *message != app_.message_open()) {
+            return std::format("expected message_open {}, it is {}", *message, app_.message_open());
+        }
+        return {};
+    }
+    return std::format(
+        "unknown step \"{}\" (key, click, drag, move, wheel, frames, wait_days, speed, press, open_window, shot, "
+        "save, load, mark, expect)",
+        what);
+}
+
+}  // namespace oa4::app

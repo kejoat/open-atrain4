@@ -1,0 +1,104 @@
+#pragma once
+// `openA4 --headless --game-script <file>` (#252): a script drives the game through the same input path the SDL events
+// take (game_input.hpp, the #183 pointer seam), so scripted play-tests exercise the real key, mouse and wheel
+// handling. Deterministic: headless frames advance the game by a fixed step, and a script only acts between frames.
+// The first failing step names file:line (the runner's error()) and the run exits with 1.
+//
+// Format: one JSON object per line, "do" names the step; empty lines and lines starting with '#' are skipped (the map
+// editor's --editor-script has the same shape). Positions are canvas pixels ("x", "y": what --shot shows), or a map
+// cell ("cell_x", "cell_y", optional "level" = the working plane, "view" 0..2 = the split view).
+//   {"do":"key","name":"e","mods":["ctrl"],"action":"tap"}   tap (default) | down | up; names: a-z 0-9 f1-f12 enter
+//                                          escape space tab backspace delete insert home end pageup pagedown up down
+//                                          left right plus minus equals ctrl shift alt
+//   {"do":"click","x":625,"y":411,"button":"left","mods":["shift"]}        left (default) | right | middle
+//   {"do":"drag","cell_x":40,"cell_y":40,"to_cell_x":44,"to_cell_y":40,"steps":4}   (to_x / to_y for pixels)
+//   {"do":"move","x":10,"y":10}  {"do":"wheel","dy":1,"x":300,"y":200,"mods":["ctrl"]}
+//   {"do":"frames","n":30}  {"do":"wait_days","n":2}  {"do":"speed","value":80}
+//   {"do":"open_window","name":"tool_rail"}  {"do":"press","code":160}  (GameApp::press, a button's event code)
+//   {"do":"shot","file":"a.png","window":false}  {"do":"save","slot":1}  {"do":"load","slot":1}
+//   {"do":"mark"}  remembers the cash for expect's "cash_change"
+//   {"do":"expect", ...}  every given check must hold: "cash", "cash_change" (decrease | increase | none),
+//       "x","y","level" with "piece" / "piece_not" (track sprite) and "sprite" / "sprite_not" (cell sprite), "window"
+//       (name of the open window, "" = none), "rule" + "value", "speed", "views", "fast_forward", "turbo", "screen"
+//       (title | map), "year", "month", "day", "message_open"
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "oa4/app/pointer_input.hpp"
+#include "oa4/platform/events.hpp"
+#include "oa4/save/json.hpp"
+
+namespace oa4::app {
+
+class GameApp;
+
+struct GameScriptStep {
+    std::size_t line = 0;
+    save::Json json;
+};
+
+struct GameScript {
+    std::string name;  // the file name in error messages
+    std::vector<GameScriptStep> steps;
+};
+
+// nullopt and `error` ("line N: what") for text that is no script.
+[[nodiscard]] std::optional<GameScript> parse_game_script(std::string_view text, std::string name, std::string& error);
+
+// What the runner needs from the program around the game: the event path, the canvas mapping and pictures.
+class GameScriptHost {
+public:
+    virtual ~GameScriptHost() = default;
+    // The event as if the platform had delivered it (openA4: the handler of poll_event's events).
+    virtual void inject(const platform::Event& event) = 0;
+    // Where the canvas is in the window this frame.
+    [[nodiscard]] virtual PointerMapping mapping() = 0;
+    // Writes the last frame (the canvas, or with `window` the whole window); the error text, empty when it worked.
+    [[nodiscard]] virtual std::string shot(const std::filesystem::path& file, bool window) = 0;
+};
+
+class GameScriptRunner {
+public:
+    enum class State : std::uint8_t { running, done, failed };
+
+    GameScriptRunner(GameScript script, GameApp& app, GameScriptHost& host);
+
+    // Once per frame before the game's frame: runs the steps until one has to wait for frames.
+    State pump();
+    // Once per frame after it: counts the waits down.
+    void frame_done();
+
+    [[nodiscard]] State state() const noexcept { return state_; }
+    // "<script>:<line>: what" once failed.
+    [[nodiscard]] const std::string& error() const noexcept { return error_; }
+
+private:
+    struct Action {
+        std::optional<platform::Event> event;
+        std::uint32_t frames = 0;  // frames to wait after the event
+    };
+    // A step's result: the error text, empty when it worked.
+    std::string run_step(const GameScriptStep& step);
+    void fail(const GameScriptStep& step, const std::string& what);
+
+    GameScript script_;
+    GameApp& app_;
+    GameScriptHost& host_;
+    std::size_t next_ = 0;
+    std::deque<Action> actions_;
+    std::uint32_t wait_frames_ = 0;
+    std::uint32_t days_left_ = 0;
+    std::uint64_t days_frames_ = 0;
+    std::uint32_t last_date_ = 0;
+    std::optional<std::int64_t> marked_cash_;
+    State state_ = State::running;
+    std::string error_;
+};
+
+}  // namespace oa4::app

@@ -45,6 +45,8 @@ openA4_add_module(app
         src/game_app_panel.cpp
         src/game_art.cpp
         src/game_data.cpp
+        src/game_input.cpp
+        src/game_script.cpp
         src/game_mods.cpp
         src/news_notices.cpp
         src/original_texts.cpp

@@ -310,6 +310,31 @@ window registry name such as `--press tool_rail` opens that game window;
 `A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
 unit-tested on synthetic data (`tests/app`).
 
+Scripted play (`--game-script`, #252): `openA4 --headless --data <folder> --user-dir <tmp> --new-game 1 --load 1
+--game-script play.jsonl` plays a script through the same input path SDL's events take (`GameInput`, the #183 pointer
+seam: the window pixel is mapped to the canvas like a real click, Ctrl / Shift / Alt are held like real keys), so tools,
+modifiers, wheel zoom, the hourglass and the like can be checked without a display. It replaces `--frames`, `--press`
+and `--bench-frames`; the run ends with the last step (the last frame stays for `--shot` / `--window-shot`). Headless
+frames advance the game by a fixed 1/60 s and a script acts only between frames, so a run is repeatable. Every step is
+logged (`game_script`); the first failing step prints `play.jsonl:<line>: <what>` and the exit code is 1. The format is
+one JSON object per line (`#` lines and empty lines are skipped), like the editor's `--editor-script`:
+
+| Step | Fields |
+|---|---|
+| `key` | `name` (a-z 0-9 f1-f12 enter escape space tab backspace delete insert home end pageup pagedown up down left right plus minus equals ctrl shift alt), `action` `tap` (default) / `down` / `up`, `mods` `["ctrl","shift","alt"]` (held around a tap) |
+| `click`, `move`, `drag` | position: canvas pixels `x`, `y` (what `--shot` shows), or a map cell `cell_x`, `cell_y` (+ optional `level` = working plane, `view` 0..2 = split view; the cell's diamond centre under the current camera); a drag also `to_x`, `to_y` / `to_cell_x`, `to_cell_y`, `steps` (default 4); `button` `left` (default) / `right` / `middle`, `mods` |
+| `wheel` | `dy` (+ away from the user), `dx`, position (default canvas centre), `mods` |
+| `frames`, `wait_days` | `n`; `wait_days` runs until the game date changed `n` times (gives up after 2,000,000 frames) |
+| `speed`, `press`, `open_window` | `value` 0..99; `code` = a button's event code (`GameApp::press`); `name` of a window registry entry |
+| `shot` | `file`, `window` (true = the window as shown, else the canvas); the PNG is game data: keep it out of git |
+| `save`, `load` | `slot` 1..10 |
+| `mark` | remembers the cash for `cash_change` |
+| `expect` | every given check must hold: `cash`, `cash_change` (`decrease` / `increase` / `none` since `mark`), `x` `y` `level` with `piece` / `piece_not` (track sprite) and `sprite` / `sprite_not` (cell sprite), `window` (name of the open window, `""` = none), `rule` + `value` (switch or number), `speed`, `views`, `fast_forward`, `turbo`, `screen` (`title` / `map`), `year`, `month`, `day`, `message_open` |
+
+Unknown steps and fields are errors, so a typo cannot pass silently. The sources are `src/app/include/oa4/app/game_script.hpp`
+(the format in full) and `game_input.hpp`; the tests in `tests/app/app_test.cpp` ("game script (#252)") drive a track
+drag with Ctrl+drag removal and the hourglass turbo clicks through them.
+
 Frame-time check: `openA4 --headless --data <folder> --user-dir <tmp> --window 3840x2160 --zoom 4 --new-game 1
 --speed 40 --bench-frames 600` prints average, 95th percentile and maximum milliseconds per frame for simulation, map
 drawing, UI, palette conversion and present (vsync off during the bench; `--zoom` sets the canvas zoom for one run).
