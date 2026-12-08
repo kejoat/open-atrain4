@@ -35,6 +35,18 @@ Die Karte füllt die Mitte des Bildschirms. Rundherum <Status kind="manual" />:
   jeder Stufe dasselbe: Es vergeht nur mehr derselben Spielzeit pro Sekunde. Ein Rechtsklick oder Esc beendet ihn auf
   jeder Stufe sofort. Klassisch behält den einfachen Schnelllauf des Originals.
 
+## Geteilte Ansicht
+
+Die zwei kleinen Knöpfe rechts neben der Karte (das Teilungssymbol über dem Symbol für eine Ansicht) zeigen dieselbe Stadt
+zweimal. Im Original hat die geteilte Ansicht zwei Kartenansichten nebeneinander; jede hat ein eigenes Feld mit
+Satellitenkarte und Ansichtswerkzeugen, und ein zweiter Teilungsknopf verschiebt die Grenze in Schritten von 32
+Bildpunkten. Im OpenA4-Nachbau (Modern) liegt die Grenze standardmäßig in der Mitte, sodass beide Ansichten gleich breit
+sind, und du kannst sie an einer leeren Stelle der Feldspalte ziehen. Wo der Bildschirm breit genug ist (jede Ansicht
+mindestens 320 Bildpunkte), öffnet der Teilungsknopf der zweiten Ansicht eine **dritte Ansicht**; jede Ansicht behält
+ihre eigene Kamera, ihren Zoom, ihre Ebene und ihr Feld, und der Knopf für eine Ansicht schließt diese Ansicht.
+
+<Screenshot shot="r-triple-view" scale={1} alt="Der Kartenbildschirm des OpenA4-Nachbaus mit drei Kartenansichten nebeneinander, jede mit eigener Satellitenkarte und Ansichtsknöpfen in einer Feldspalte." caption="Drei Ansichten eines Spiels (OpenA4, Modern): links die Stadt, in der Mitte die Hochstrecke, rechts der Bahnhof der S-Bahn." />
+
 ## Tastatur
 
 | Taste | Aktion |
@@ -50,7 +62,9 @@ Die Karte füllt die Mitte des Bildschirms. Rundherum <Status kind="manual" />:
 | Alt + 9 | *Bank* |
 | Alt + S | *System*-Menü |
 | Strg + S | Satellitenkarte an/aus |
-| Strg + Rechtsklick | nur Remake: bei offenem Bauwerkzeug entfernt es dein eigenes Gebäude, deinen Bahnhof oder deine Bushaltestelle unter der Maus (Hinweis unter dem Werkzeugfenster; Shift baut stattdessen darüber) |
+| Strg (halten) | nur Remake: bei offenem Bauwerkzeug macht Strg es zum Abrisswerkzeug; **Strg + Rechtsklick** entfernt dein eigenes Gebäude, deinen Bahnhof oder deine Bushaltestelle unter der Maus |
+| Umschalt + Klick | nur Remake: mit der Regel *Überbauen (Shift)* ersetzt das Bauwerkzeug Gebäude, die dir nicht gehören (Hinweis unter dem Werkzeugfenster) |
+| Alt + Klick | nur Remake: mit der Regel *Gebäude reservieren* setzt das Bauwerkzeug auf eigenem Land einen blassen Platzhalter; ein normaler Klick baut ihn später |
 | Esc | aktuelle Menüaktion abbrechen (ein Rechtsklick tut dasselbe) <Status kind="code" /> |
 | Einfg / Entf | linke / rechte Maustaste |
 | Pfeiltasten | Mauszeiger in Schritten von 8 Bildpunkten bewegen <Status kind="code" /> |
@@ -71,6 +85,8 @@ oder H schließt es. Solange es offen ist, steht das Spiel still. Es ist dieselb
 nutzt, und passt deshalb immer zur gespielten Version.
 :::
 
+<Screenshot shot="r-keyhelp" scale={1} alt="Das Tastenhilfe-Fenster des OpenA4-Nachbaus: links die Tasten, rechts was sie tun, gruppiert nach Karte und Ansicht, Werkzeuge und Bauen, Menüs und Fenster." caption="Die Tastenhilfe (F1): der Anfang der Liste." />
+
 Die **Ebene** ist im Original die tiefste sichtbare Ebene der Karte (Knopf *Ebene* rechts). Die Werkzeuge bauen auf
 der obersten Strecke an oder unter dieser Ebene: Mit einer niedrigeren Ebene setzt man einen Bahnhof auf die Strecke
 unter einer Hochbahn, und der Tunnel entsteht auf der gewählten Ebene unter der Erde. Ein Bahnhof braucht immer
@@ -82,7 +98,7 @@ wiederholt sich der Schritt); sie lassen sich wie die anderen Tasten umbelegen. 
 sie wie im Original den Mauszeiger.
 
 :::tip[Tasten umbelegen]
-Im Nachbau (Modern) führt in den **Optionen** unten neben GRAFIK der Knopf **TASTENBELEGUNG** zu einem Fenster, das alle Tasten
+Im Nachbau (Modern) führt in den **Optionen** unten (Zeile **TASTEN**, neben GRAFIK) der Knopf **TASTENBELEGUNG** zu einem Fenster, das alle Tasten
 nach Bereichen ordnet (Kartenbild, Werkzeuge, Regelseiten, Fenster …). Zeile anklicken, dann die neue Taste drücken
 (Esc bricht ab); belegt schon eine andere Aktion im selben Bereich diese Taste, lehnt das Fenster sie ab und nennt die
 Aktion. Jede geänderte Zeile hat einen eigenen ZURÜCK-Knopf, ALLE ZURÜCK stellt alles wieder her. Umbelegbar sind alle
@@ -96,10 +112,14 @@ Originaltasten. Startest du OpenA4 mit `--reset-settings`, sichert es die alte E
 `openA4.json.bak-<Zeitstempel>` und beginnt mit den Standardeinstellungen und -tasten.
 :::
 
+<Screenshot shot="r-keybindings" scale={1} alt="Das Fenster Tastenbelegung: alle Tasten nach Bereichen mit ihrer Aktion, unten ALLE ZURÜCK und OK." caption="Das Fenster Tastenbelegung (Anfang der Liste; der Rest erscheint beim Blättern)." />
+
 ## Das *System*-Menü
 
 *Neues Spiel*, *Spiel laden*, *Spiel sichern*, Optionen, Spielinformationen, *Spieltakt*, Pausenzeitpunkt, Beenden.
 Das Öffnen hält die Uhr an. <Status kind="manual" />
+
+<Screenshot shot="r-options" scale={1} alt="Das Optionsfenster des OpenA4-Nachbaus mit Musik, Uhr, Raster, Mausrad, BILDER (BMP CLASSIC, BMP, PNG, JPG), Grafik, Tastenbelegung, Format und Auflösung." caption="Optionen im Nachbau: die Zeile BILDER, GRAFIK mit FORMAT und AUFLÖSUNG und die Zeile TASTEN." />
 
 - **Optionen:** 24-Stunden- oder AM/PM-Uhr, Jahreszeitenmusik oder Stille, Raster auf dem Boden, Schnellmenüs
   (Symbolleisten statt Textmenüs), Beraternachrichten an/aus, Tag-und-Nacht-Farben an/aus. Im Nachbau hält *Maus im

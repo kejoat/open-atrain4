@@ -35,6 +35,17 @@ The map fills the middle of the screen. Around it <Status kind="manual" />:
   the same game time passes per second. A right click or Esc stops it at once at any step. Classic keeps the
   original's single high-speed mode.
 
+## Split views
+
+The two small buttons on the right of the map (the split icon above the single-view icon) show the same city twice. In
+the original the split view has two map views side by side; each has its own panel with the satellite map and view
+tools, and a second split button moves the divider in steps of 32 pixels. In the OpenA4 remake (Modern) the divider is
+centred by default so that both views are equally wide, and you can drag it by an empty part of the panel column. Where
+the screen is wide enough (each view at least 320 pixels), the split button of the second view opens a **third view**;
+each view keeps its own camera, zoom, level and panel, and the single-view button of a panel closes that view.
+
+<Screenshot shot="r-triple-view" scale={1} alt="The map screen of the OpenA4 remake with three map views side by side, each with its own satellite map and view buttons in a panel column." caption="Three views of one game (OpenA4, Modern): the town at the left, the elevated line in the middle, the monorail station at the right." />
+
 ## Keyboard
 
 | Key | Action |
@@ -54,7 +65,9 @@ The map fills the middle of the screen. Around it <Status kind="manual" />:
 | Insert / Delete | left / right mouse button |
 | arrow keys | move the cursor in steps of 8 pixels <Status kind="code" /> |
 | right Shift + arrow keys | scroll the map (the left Shift key does nothing) <Status kind="code" /> |
-| Ctrl + right click | remake only: while a build tool is open, removes your own building, station or bus stop under the mouse (hint under the tool window; Shift builds over instead) |
+| Ctrl (hold) | remake only: while a build tool is open, Ctrl turns it into a remove tool; **Ctrl + right click** removes your own building, station or bus stop under the mouse |
+| Shift + click | remake only: with the rule *Build over (Shift)* on, the building tool replaces buildings that are not yours (hint under the tool window) |
+| Alt + click | remake only: with the rule *Reserve buildings* on, the building tool puts a faint placeholder on your own land; a normal click builds it later |
 | R / Shift + R | remake only: while a build tool is open, next / previous variant of the selected item (station and bus stop orientation, building variants); the selection and the ghost follow |
 | Alt + mouse wheel | remake only (not in Classic mode): over the map, wheel up / down steps the level up / down like *E* / *Q*, with or without a tool; the *Level* window shows on the right and closes about 1.5 s after the last notch (it stays open if you had opened it) |
 | E / Q | remake only (not in Classic mode): while a build or vehicle tool is open, one level up / down, like a row of the *Level* window (L−3 to L12, no wrap-around); map, price and ghost follow at once, a line you started is dropped ([levels](/open-atrain4/guides/levels/)) |
@@ -71,6 +84,8 @@ stands still while it is open. It is the same list the game's input code uses, s
 play.
 :::
 
+<Screenshot shot="r-keyhelp" scale={1} alt="The key help window of the OpenA4 remake: a list of keys on the left and what they do on the right, grouped as map and view, tools and building, menus and windows." caption="The key help (F1): the top of the list." />
+
 The **level** in the original is the deepest visible level of the map (the *Level* button on the right). The tools
 build on the topmost track at or below it: with a lower level you put a station on the track under an elevated line,
 and a tunnel is dug on the chosen level underground. A station always needs track first (in the remake too); without
@@ -79,7 +94,7 @@ track only the remake rule *Station with rails* builds one, and then on the grou
 In the remake (Modern) the plain arrow keys scroll the map (by the current scroll step, like Right Shift + arrow keys; holding a key repeats it); they can be rebound like the other keys. In Classic mode they move the mouse pointer as in the original.
 
 :::tip[Rebinding keys]
-In the remake (Modern), the button **KEYBINDINGS** next to GRAPHICS at the bottom of **Options** opens a window that lists every key by
+In the remake (Modern), the button **KEYBINDINGS** (row **KEYS**, next to GRAPHICS) at the bottom of **Options** opens a window that lists every key by
 context (map screen, tools, rule pages, windows ...). Click a row, then press the new key (Esc cancels); if another
 action in the same context already has that key, the window refuses it and names the action. A changed row has its own
 RESET button, RESET ALL restores everything. All of the remake's own keys can be rebound: help, full screen,
@@ -91,6 +106,8 @@ Ctrl / Shift / Alt with mouse or wheel, the Mods window's own keys and mouse act
 settings file as `openA4.json.bak-<timestamp>` next to it and starts with the default settings and keys.
 :::
 
+<Screenshot shot="r-keybindings" scale={1} alt="The key bindings window: every key listed by context with its action, a RESET ALL button and OK at the bottom." caption="The key bindings window (the top of the list; scroll for the rest)." />
+
 ## The *System* menu
 
 *New game*, *Load game*, *Save game*, *Options*, *Game info*, *Game speed*, *Pause set*, *Quit*. Opening it stops the
@@ -100,6 +117,8 @@ clock. <Status kind="manual" />
   text menus), advisor messages on/off, day and night colours on/off. In the remake, *Mouse in window* keeps the pointer
   inside the game window (off by default; it lets go when the window loses focus, while a file dialog is open and while
   you hold Ctrl+Alt).
+<Screenshot shot="r-options" scale={1} alt="The Options window of the OpenA4 remake with music, clock, grid, mouse wheel, PICTURES (BMP CLASSIC, BMP, PNG, JPG), graphics, key bindings, aspect ratio and resolution." caption="Options in the remake: the PICTURES row, GRAPHICS with ASPECT RATIO and RESOLUTION, and the KEYS row." />
+
 - **Pictures (the OpenA4 remake, Modern canvas):** the *BMP* button at the bottom of the right panel saves a picture.
   *Pictures* in Options (BMP (CLASSIC), BMP, PNG or JPG) is what the button writes and shows. With BMP, PNG or JPG chosen, the
   button saves the **whole map**, 1:1 as the game draws it (all cells and levels, buildings, vehicles, the colours of

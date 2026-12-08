@@ -1,0 +1,89 @@
+---
+title: Spielregeln und Patches
+description: Jeder Schalter der OpenA4-Seiten Patches und Spielregeln, gruppiert wie die Seite im Spiel - was er tut, wo er wirkt und was er kostet.
+sidebar:
+  order: 5
+  label: "Spielregeln"
+---
+
+import Screenshot from '../../../../components/Screenshot.astro';
+
+OpenA4 spielt die Regeln des Originals, solange du nichts einschaltest. Zwei Seiten im *System*-Menü enthalten die
+Schalter:
+
+- **Patches** listet die Korrekturen für Fehler und Eigenheiten des Originals, jede mit eigenem Schalter und *ALLES EIN* /
+  *ALLES AUS*.
+- **Spielregeln** (englisch *Gameplay tweaks*) enthält die Erleichterungen und Mogeleien unten.
+
+Alles ist **standardmäßig aus**. Die meisten Regeln wirken nur in **Modern** (Classic spielt die Regeln des Originals und
+blendet die Seite ab). Sie gelten für das nächste neue Spiel; in einem laufenden Modern-Spiel lassen sich die meisten
+ebenfalls umschalten, jeder Schalter wird mit den Befehlen des Spiels aufgezeichnet, und die Spielinformationen
+kennzeichnen ein Spiel mit **geänderten Regeln**. Einige sind im laufenden Spiel abgeblendet, und die Legende unter der
+Liste sagt, warum (zum Beispiel wirkt *Startgeld* nur bei einem neuen Spiel). Zeigst du auf eine Regel, erklärt die
+Legende in einfachen Worten, was das Original tut und was der Schalter ändert; ein Klick auf den Namen der Regel hält
+den Text fest. Ein Spielstand, der eine Regel nutzt, die das Original nicht darstellen kann, ist als Remake-Spielstand
+markiert.
+
+<Screenshot shot="r-tweaks" scale={1} alt="Das Fenster Spielregeln des OpenA4-Nachbaus: die Gruppen Strecken und Gebäude mit je einem EIN- und einem AUS-Knopf unter jedem Regelnamen." caption="Die Seite Spielregeln (Gruppen Strecken und Gebäude): jede Regel hat einen EIN- und einen AUS-Knopf; die Legende unter der Liste erklärt die Regel unter der Maus." />
+
+## Wirtschaft
+
+| Schalter | Was er tut |
+|---|---|
+| **Bank immer geöffnet** | Bank und Börse handeln an jedem Tag zu jeder Stunde (eine Nachricht über eine Schließung gilt weiter). |
+| **Kasse bis 9999 Bio. DM** (64-Bit-Kasse) | Geld ist 64-Bit: Kasse und Bilanz enden nicht mehr bei den 20 Milliarden des Originals; große Beträge werden in den Fenstern gekürzt (12.345 Bio.). Der Spielstand hält den vollen Wert für das Remake und den gekappten für das Original. Ausschalten geht nur, solange das Geld unter die niedrigere Grenze passt. |
+| **Volle Aktienmengen** | Die Wochenmengen der Aktien betragen die vorgesehenen 4 bis 9 Prozent. In einer Flaute kauft der Fremdinvestor dann etwa dreimal so viele deiner Aktien: kaufe regelmäßig eigene Aktien, sonst droht eine feindliche Übernahme. |
+| **Bebautes Land teurer** | Ein Feld oder ein Stadthaus kostet zusätzlich zum Grundstückspreis (standardmäßig +25 % und +50 %), sodass das Räumen einer Stadt nicht mehr so billig ist wie freies Land. |
+| **Grün ohne Baumaterial** | Parks und Wälder brauchen kein Baumaterial und nehmen keins; alle anderen Gebäude brauchen es weiter. |
+
+## Strecken
+
+| Schalter | Was er tut |
+|---|---|
+| **Rampen anschließen** | Eine Rampe neben einem Straßen- oder Gleisende, das keine Seite zu ihr hat, öffnet dieses Ende und ist so verbunden. Jederzeit umschaltbar. |
+| **Bahnhof mit Gleisen** | Ein Bahnhof legt die fehlenden geraden Gleise selbst, mit den Regeln und dem Preis des Gleiswerkzeugs, in einem Schritt (geht ein Teil nicht, wird nichts gebaut). Jederzeit umschaltbar. |
+| **Größerer Landbahnhof** | Ein kleiner Landbahnhof lässt sich einmal erweitern, um ein zweites Gleis und einen zweiten Bahnsteig, zum Preis des kleinen Bahnhofs im Original; ein drittes Gleis gibt es nicht. |
+| **Eigene Kartenportale** | Gerades Gleis bis an den Kartenrand lässt sich auf allen vier Seiten gegen eine einmalige Gebühr als Portal öffnen (standardmäßig 5 Mio. DM plus 2,5 Mio. je Stadtgrößenstufe). Mit dem Entfernen-Modus des Gleiswerkzeugs nimmst du es wieder weg. |
+| **Einfachere Tunnel** | Du darfst vor dem Hügel ansetzen und durch ihn ziehen; der Tunnel beginnt, wo die Linie auf den Hügel trifft, ohne die Grenze von 31 Feldern. Siehe [Tunnel und Brücken](/open-atrain4/de/guides/tunnels-and-bridges/). |
+| **S-Bahn an jedem Gleis** | Eine S-Bahn-Strecke darf an jedem Gleis eines Hochbahnhofs ab Ebene 4 beginnen, nicht nur an Bahnsteig 5 eines zweimal erweiterten Bahnhofs. Eine entlang des Bahnsteigs gezogene Strecke macht ihn zum S-Bahn-Gleis, das Züge nicht mehr befahren können. |
+
+## Gebäude
+
+| Schalter | Was er tut |
+|---|---|
+| **Stadt abreißen** | Das Abreißwerkzeug entfernt auch Stadthäuser, Felder und Gebäude, die niemandem gehören (Fabriken, große Türme). Du zahlst den Grundstückspreis plus den Abriss; das Land wird deins, und der Stadt fehlt, was dort stand. |
+| **Überbauen (Shift)** | Mit gehaltener Umschalttaste ersetzt das Bauwerkzeug einzellige Gebäude, die dir nicht gehören (Hotels, Läden, Häuser, Bürotürme); du zahlst das neue Gebäude, die alten zum Marktwert, ihren Abriss und das Land. Jederzeit umschaltbar. |
+| **Projekt überbauen** | Ein Superprojekt (HGV, Schwebebahn) kauft die Gebäude im Weg und reißt sie bei ANNEHMEN ab; geschützte Bauten blockieren weiter. |
+| **Projekt auf Karte** | Ein Superprojekt wird über ein Feld der Hauptkarte gewählt; R dreht die Richtung. Regeln und Preis bleiben gleich. |
+| **Unbegrenzter Katalog** | Hebt die Grenze des Originals von 511 verschiedenen Feldstapeln auf; siehe [Unbegrenzter Katalog](/open-atrain4/de/modding/unlimited-catalogue/). |
+| **Gebäude frei setzen** | Große Gebäude (Vergnügungspark, Stadion, Freizeitanlagen, Messehalle, Parks) lassen sich auf jedes Feld setzen statt auf jedes zweite, dritte oder vierte. Der Schalter bleibt an, solange ein solches Gebäude steht. |
+| **Gebäude reservieren** | Mit gehaltener **Alt**-Taste setzt ein Klick einen blassen Platzhalter des Gebäudes auf dein eigenes Land. Er kostet nichts und hält das Feld frei von Materialhaufen und anderen Bauten; ein normaler Klick baut und bezahlt ihn später, Abreißen oder Strg + Entfernen nimmt ihn weg. |
+
+## Spielende und Spielablauf
+
+| Schalter | Was er tut |
+|---|---|
+| **Endlosspiel** | Eine Voreinstellung: EIN schaltet *Kein Sieg durch Kasse*, *Kein Bankrott*, *Keine Übernahme* und *Kein Ende im Jahr 999* ein, AUS schaltet sie aus. |
+| **Kein Sieg durch Kasse** | Das Erreichen des Ziels von 19 Milliarden DM beendet das Spiel nicht mehr. |
+| **Kein Ende im Jahr 999** | Der Kalender bleibt im Jahr 999 stehen, statt wieder bei Jahr 1 zu beginnen (was das Spiel verliert). |
+| **Fracht je Halt** | Im Fahrplan eines Güterzugs hat jeder Halt zwei Schalter, **L** (laden) und **A** (abladen). Beide an ist die Regel des Originals, nur L füllt einen halb leeren Zug auf, nur A liefert nur ab. Bezahlt wird ab dem Halt, an dem die Ladung aufgenommen wurde. Ein Zug ohne Abladehalt bleibt voll und verdient nichts. |
+| **Echtzeit-Zufall** | Zufallszahlen folgen der echten Uhr: Läufe sind nicht mehr wiederholbar. Wird einmal für ein Spiel gewählt. |
+
+## Mogeln
+
+Alles aus, damit ein normales Spiel ein normales Spiel bleibt.
+
+| Schalter | Was er tut |
+|---|---|
+| **Monatliche Zahlung** | Ein fester Betrag (du wählst ihn) kommt am 1. jedes Monats in deine Kasse. |
+| **Startgeld** | Ein neues Spiel beginnt mit einem Betrag deiner Wahl. Nur für neue Spiele. |
+| **Höherer Kreditrahmen** | Die Bank leiht bis zu einem Prozentsatz deiner Aktiva nach deiner Wahl statt 70 %. |
+| **Keine Steuer** | Die Steuer im Juni entfällt. |
+| **Kein Bankrott** | Eine Kasse von null oder weniger verliert das Spiel nicht mehr. Sie darf bis minus 10 Milliarden DM sinken, die Bank und jeder Kauf lehnen weiter ab, und eine negative Kasse kostet Überziehungszinsen. |
+| **Keine Übernahme** | Eine Fremdmehrheit deiner Aktien zeigt die Warnung, beendet das Spiel aber nicht mehr. |
+
+:::note
+Die Turbo-Sanduhr, die Ebenen-Tasten, die Tastenhilfe und die Tastenbelegung sind keine Regeln; sie stehen auf der Seite
+[Steuerung](/open-atrain4/de/start/controls/). Mods ändern die Zahlen der Regeln, nicht diese Schalter
+([Mods im Remake](/open-atrain4/de/modding/remake-mods/)).
+:::

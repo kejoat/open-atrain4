@@ -39,6 +39,20 @@ Rückgängig: Strg+Z, Wiederholen: Strg+Y. Nichts ist endgültig, bis du speiche
 - Autospeichern alle 3 Minuten nach `<Benutzerdaten>/editor/autosave/`. `<Benutzerdaten>` ist unter Windows
   `%APPDATA%\OpenA4`, unter Linux `~/.local/share/OpenA4`, bei portabler Installation `userdata` neben dem Programm.
 
+## Der Bildschirm
+
+| Bereich | Zweck |
+|---|---|
+| Links: **Werkzeuge** | Zuerst die Leiste **Rückgängig / Wiederholen** (der Tooltip nennt den Schritt und die Taste, die Zeile darunter zählt die Schritte), dann die Werkzeugtasten und die Bilder und Einstellungen des gewählten Werkzeugs. |
+| Rechts: **Was ist hier?** | Die Zelle unter dem Zeiger in Worten. |
+| Unten: **Prüfung** (Validation) | Die Meldungen des Prüfers, nach Schwere gruppiert (Fehler zuerst). Der Reiter zeigt die Zahlen als `(Fehler\|Warnungen\|Hinweise)`. **Nächster Fehler** springt zur nächsten Meldung mit einer Zelle. Während du einen Strich ziehst, wartet die Liste und wird beim Loslassen aktualisiert. |
+| Unten: **Verlauf** (History) | Die Rückgängig-Schritte; ein Klick darauf geht zu diesem Schritt zurück. |
+
+Die Felder lassen sich andocken und verschieben; *Ansicht > Felder zurücksetzen* stellt die Standardanordnung wieder
+her. Sie werden neu aufgebaut, wenn du die Oberflächengröße (*Ansicht > UI-Größe*, Strg+Plus / Strg+Minus) oder die
+Fenstergröße änderst, sodass die Beschriftungen bei 100 bis 250 % passen; in einem sehr kleinen Fenster behält die
+Karte 40 % der Breite und lange Meldungen laufen seitlich.
+
 ## Die Werkzeuge
 
 | Taste | Werkzeug | Taste | Werkzeug |
@@ -126,6 +140,17 @@ Gleiche Stapel werden geteilt, Bodenvarianten kosten also wenig. Das Boden-Werkz
 „Kartenspeicher“ (das Katalogfeld des Expertenmodus immer `belegt / 512`); ist er voll, lehnt der Editor das Malen ab
 und meldet „Kartenspeicher voll.“ OpenA4 kann die 511-Grenze als reine
 Remake-Option aufheben: siehe [Unbegrenzter Katalog](/open-atrain4/de/modding/unlimited-catalogue/).
+
+## Skript-Modus (für Tester und Bilder)
+
+`openA4 --editor [Ordner] --headless --editor-script schritte.jsonl` lässt das echte Editorfenster ohne Maus laufen: ein
+JSON-Objekt pro Zeile, `#` beginnt einen Kommentar. Eine `"cmd"`-Zeile ist ein Editorbefehl (ein Rückgängig-Schritt),
+eine `"do"`-Zeile ein Schritt: `tool`, `brush`, `pick` (eine Kachel einer Bilderliste), `click`, `drag`, `panel` (ein
+Feld zeigen), `frames`, `shot` (ein Bild der Karte, mit `"window": true` des ganzen Fensters), `expect`, `undo`, `redo`,
+`save_as`. Ein abgelehnter Klick beendet den Lauf mit Exit-Code 1 und einer Logzeile `datei:zeile: Schritt -> Grund`
+(mit `"allow_refusal": true` geht es weiter). `--window 2560x1080` legt Größe und damit das Seitenverhältnis fest,
+`--ui-scale` die Feldgröße. Ein Skript endet mit `frames` vor dem letzten `shot`. Alle Schritte stehen in der
+[Anleitung im Repository](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/map-editor.md).
 
 ## Fehlersuche
 
