@@ -418,6 +418,8 @@ public:
     // must keep the offset at (0, 0): their tables are polled together with the map screen's absolute tables.
     [[nodiscard]] const std::vector<ui::HitTable>& hit_tables() const noexcept { return tables_; }
     [[nodiscard]] render::Point hit_offset() const noexcept { return offset_; }
+    // The canvas rectangles of the windows drawn with draw_fmt and still open (#355: the overlay legend keeps clear).
+    [[nodiscard]] std::vector<render::Rect> drawn_rects() const;
 
 protected:
     // Draws A4.FMT window `id` at `at` with its background saved, its hit boxes relative to hit_offset() (so they
@@ -443,6 +445,7 @@ private:
     struct Drawn {
         std::uint32_t id = 0;
         render::Point at{};
+        render::Rect rect{};
     };
     std::vector<Drawn> drawn_;
     std::vector<ui::HitTable> tables_;

@@ -119,7 +119,9 @@ public:
     // Recomputes the levels when something they read changed: the overlay, the game hour (or another game), the
     // station of the catchment overlay. Returns true when the picture must be drawn again. `net` may be null (no
     // transport model: nothing is tinted).
-    bool refresh(const GameSession& session, std::optional<StationRef> station);
+    // `peer`: another view's overlay; when it holds the same levels (kind, hour, station) they are copied, not computed
+    // again (#354).
+    bool refresh(const GameSession& session, std::optional<StationRef> station, const MapOverlay* peer = nullptr);
     [[nodiscard]] const render::OverlayGrid& grid() const noexcept { return grid_; }
     [[nodiscard]] bool station_picked() const noexcept { return picked_; }
     // How often the levels were computed (tests: no work between hours).

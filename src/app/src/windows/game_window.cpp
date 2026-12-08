@@ -112,7 +112,7 @@ ui::DrawnWindow GameWindow::draw_fmt(WindowContext& ctx, std::uint32_t id, rende
     options.hit_base = hit_base;
     options.hit_origin = offset_;
     ui::DrawnWindow drawn = desk.open_window(id, at.x, at.y, options);
-    drawn_.push_back({.id = id, .at = at});
+    drawn_.push_back({.id = id, .at = at, .rect = drawn.rect});
     tables_.push_back(drawn.hits);
     OA4_LOG_DEBUG("app", "A4.FMT window {} at {},{}: {} hit boxes from id {}, {} records skipped", id, at.x, at.y,
                   drawn.hits.empty() ? 0 : drawn.hits.size() - 1, 1000 + hit_base, drawn.skipped_records);
@@ -125,11 +125,20 @@ ui::DrawnWindow GameWindow::draw_fmt(WindowContext& ctx, const formats::FmtWindo
     options.satellite_stage = ctx.satellite_stage();
     options.hit_origin = offset_;
     ui::DrawnWindow drawn = desk.open_window(window, at.x, at.y, options);
-    drawn_.push_back({.id = window.id, .at = at});
+    drawn_.push_back({.id = window.id, .at = at, .rect = drawn.rect});
     tables_.push_back(drawn.hits);
     OA4_LOG_DEBUG("app", "built window {} at {},{}: {} hit boxes", window.id, at.x, at.y,
                   drawn.hits.empty() ? 0 : drawn.hits.size() - 1);
     return drawn;
+}
+
+std::vector<render::Rect> GameWindow::drawn_rects() const {
+    std::vector<render::Rect> out;
+    out.reserve(drawn_.size());
+    for (const Drawn& d : drawn_) {
+        out.push_back(d.rect);
+    }
+    return out;
 }
 
 void GameWindow::close_fmt_windows(WindowContext& ctx) {

@@ -499,7 +499,7 @@ void GameApp::tool_panel_event(std::uint16_t code) {
 
 bool GameApp::panel_event(std::uint16_t code) {
     if (code == ::oa4::app::code::overlay) {
-        cycle_overlay();  // #261: Modern only; no effect (and no event from the table) in Classic
+        cycle_overlay(overlay_view());  // #261, #354: Modern only; no effect (and no event from the table) in Classic
         return true;
     }
     if (code == panel::bmp && screen_ == Screen::map && session_ && desk_) {
@@ -739,6 +739,7 @@ void GameApp::set_dual(bool on) {
         views_[1].zoom = views_[0].zoom;
         views_[1].level = views_[0].level;
         views_[1].rotated = false;
+        overlays_[1] = overlays_[0];  // #354: the new view starts with the overlay of the one it splits off
         zoom_level_.magnify = 1;  // remake extra: no magnified map in the dual view
         scroller_.set_magnify(1);
         redraw_dual_panel();  // 3df6:0096(1, 3): window 0's panel stays as it is
@@ -768,6 +769,7 @@ void GameApp::open_third_view() {
     views_[2].zoom = views_[1].zoom;
     views_[2].level = views_[1].level;
     views_[2].rotated = false;
+    overlays_[2] = overlays_[1];
     sats_[2] = {};
     redraw_dual_panel();
     if (window_ctx_) {
@@ -786,6 +788,7 @@ void GameApp::close_view(int window) {
     clear_satellite_hover();
     if (window == 1) {
         views_[1] = views_[2];  // window 2 takes window 1's place, view and panel
+        overlays_[1] = overlays_[2];
         sats_[1] = {};
     }
     triple_ = false;
@@ -810,6 +813,8 @@ bool GameApp::fit_third_view() {
     views_[0] = views_[1];
     views_[0].step = step0;  // the movement index stays with window 0's scrolling options
     views_[1] = views_[2];
+    overlays_[0] = overlays_[1];
+    overlays_[1] = overlays_[2];
     zoom_level_ = {.zoom = views_[0].zoom, .magnify = 1};
     scroller_.set_magnify(1);
     sats_ = {};
