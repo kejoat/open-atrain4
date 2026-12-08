@@ -264,7 +264,8 @@ std::unique_ptr<Document> Document::create_blank(const Tables& tables, unsigned 
     set.set_marker("MAP", {});
     std::unique_ptr<Document> doc(new Document(tables, std::move(set)));
     doc->provenance_ = {.origin = Origin::blank, .base_sha256 = {}, .base_name = {}};
-    doc->journal_.set_base(doc->hash_);  // never saved: dirty until the first save
+    doc->saved_hash_ = doc->hash_;  // untouched = unmodified (#349); the first edit makes it dirty
+    doc->journal_.set_base(doc->hash_);
     OA4_LOG_INFO("editor", "new blank map '{}' (profile {}): hash {}", doc->name(), profile, doc->hash_);
     return doc;
 }
@@ -288,6 +289,7 @@ std::unique_ptr<Document> Document::create_cleared_copy(const Document& source) 
                              source.provenance_.base_name.empty() ? source.name() : source.provenance_.base_name}
             : Provenance{.origin = Origin::blank, .base_sha256 = {}, .base_name = {}};
     doc->map_info_ = source.map_info_;
+    doc->saved_hash_ = doc->hash_;
     doc->journal_.set_base(doc->hash_);
     OA4_LOG_INFO("editor", "new map from '{}' with the content cleared ({}): hash {}", source.name(),
                  origin_name(doc->provenance_.origin), doc->hash_);
