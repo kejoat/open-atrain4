@@ -20,8 +20,10 @@ Tags: *(data)* found by comparing the files, *(code)* confirmed at the instructi
 
 A build is recognised by size and SHA-256 (the hashes are in [`../../editions.md`](../../editions.md) and
 `data/editions/*.tsv`; `formats::known_exes()` must agree with them, a test checks that). The two US builds differ
-only in two data ranges OpenA4 does not read (the news picture path and a table zeroed in the NETPLAY install); the two
-floppy builds differ only in one code routine. Each pair therefore shares one layout *(data)*. DS:0 is where the
+only in data ranges OpenA4 does not read (file offsets 0x6C796, 0x6C7C6..0x6C853, 0x6E120 and 0x6E14D..0x6E161, i.e.
+DS:0x2526, 0x2556..0x25E3, 0x3EB0 and 0x3EDD..0x3EF1 of the US CD layout: a flag byte, a 142-byte table zeroed in the
+NETPLAY install and the two news picture path strings; no read window of the US blocks touches them, #299); the two
+floppy builds differ only in one 28-byte code range at file 0x245DF, outside DGROUP (#298). Each pair therefore shares one layout *(data)*. DS:0 is where the
 runtime's copyright string starts 8 bytes later in every build *(data)*.
 
 ## Method
