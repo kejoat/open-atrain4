@@ -67,6 +67,10 @@ public:
     virtual void on_season_changed(GameState& state);
     // tweak.no_year_limit kept the year at 999 at the turn of the year (#58): dates after 999 move one year closer.
     virtual void on_year_frozen(GameState& state);
+    // check_game_end of the English floppy reached the win cash (#280): news 0x3A, the game goes on.
+    virtual void on_win_news(GameState& state);
+    // The English floppy's learning mode is on (#281): its rules, the scenario word is 1. Only the city world knows.
+    [[nodiscard]] virtual bool learning_mode() const noexcept;
     virtual void on_hour(GameState& state);                         // hour 4 stock prices, tiles, city blocks, ...
     virtual void on_market_event(GameState& state);                 // Tuesday 10:00
     virtual void on_daily_start(GameState& state);                  // clear per-vehicle daily counters

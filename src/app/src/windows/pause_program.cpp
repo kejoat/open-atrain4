@@ -1,6 +1,7 @@
 // Pause Prog., window 11 PROGRAMMIERUNG PAUSE, and the banner 15 ZEITGEBER-PAUSE AKTIVIERT when the programmed date is
 // reached (ui.md 17). The records draw the frame, AUS / EIN, the four arrow buttons and the labels; the date
-// "TT MMM J JJJ" with its yellow cursor mark is drawn by code like in the original. How the original's arrows act is
+// "TT MMM J JJJ" (English builds: "Y JJJ MMM TT", date_draw 28ab:0764, #280) with its yellow cursor mark is drawn by
+// code like in the original. How the original's arrows act is
 // not in the spec (hypothesis, from the labels T/M/J and + / -): left / right choose day, month or year, up / down
 // change it by one.
 #include <algorithm>
@@ -65,6 +66,9 @@ class PauseWindow final : public GameWindow {
 public:
     Step open(WindowContext& ctx) override {
         sys_ = ctx.system();
+        english_ = ctx.window_language(kPauseWindow) != Language::de;
+        // The cursor starts on the rightmost digit: the year in the German build, the day in the English ones.
+        field_ = english_ ? Field::day : Field::year;
         GameSession* session = ctx.session();
         if (sys_ == nullptr || session == nullptr) {
             OA4_LOG_WARN("app", "pause program: needs a running game");
@@ -93,11 +97,11 @@ public:
                 p.on = code == kOn;
                 p.set = true;
                 break;
-            case kLeft:
-                field_ = field_ == Field::year ? Field::month : Field::day;
+            case kLeft:  // the part to the left on screen
+                field_ = field_ == right_part() ? Field::month : left_part();
                 break;
             case kRight:
-                field_ = field_ == Field::day ? Field::month : Field::year;
+                field_ = field_ == left_part() ? Field::month : right_part();
                 break;
             case kUp:
             case kDown:
@@ -113,6 +117,9 @@ public:
     }
 
 private:
+    [[nodiscard]] Field left_part() const noexcept { return english_ ? Field::year : Field::day; }
+    [[nodiscard]] Field right_part() const noexcept { return english_ ? Field::day : Field::year; }
+
     void step(PauseProgram& p, int delta) const {
         switch (field_) {
             case Field::day: {
@@ -153,15 +160,19 @@ private:
         if (fonts.asc16l == nullptr) {
             return;
         }
-        const bool de = ctx.window_language(kPauseWindow) == Language::de;  // #169
         char text[32];
-        std::snprintf(text, sizeof text, "%02d %s %c %03d", p.day,
-                      (de ? kMonthsDe : kMonthsEn).at(static_cast<std::size_t>(p.month - 1)), de ? 'J' : 'Y', p.year);
+        const char* month = (english_ ? kMonthsEn : kMonthsDe).at(static_cast<std::size_t>(p.month - 1));
+        if (english_) {
+            std::snprintf(text, sizeof text, "Y %03d %s %02d", p.year, month, p.day);
+        } else {
+            std::snprintf(text, sizeof text, "%02d %s J %03d", p.day, month, p.year);
+        }
         const std::int32_t x = at_.x + kDateX;
         c.box(x, at_.y + 92, x + kFieldW - 1, at_.y + 92 + kFieldRows - 1, sysui::kFieldFill);
         ui::draw_text16(c, *fonts.asc16l, text, x, at_.y + kTextY, sysui::kTextBlack);
         // Cursor mark on the last glyph of the chosen part: two rows above and one below the field.
-        const int last_glyph = field_ == Field::day ? 1 : field_ == Field::month ? 5 : 11;
+        const int last_glyph = english_ ? (field_ == Field::year ? 4 : field_ == Field::month ? 8 : 11)
+                                        : (field_ == Field::day ? 1 : field_ == Field::month ? 5 : 11);
         const std::int32_t mx = x + 8 * last_glyph;
         c.box(mx, at_.y + 90, mx + 6, at_.y + 91, sysui::kMarker);
         c.box(mx, at_.y + kDateBoxY + 17, mx + 6, at_.y + kDateBoxY + 17, sysui::kMarker);
@@ -169,7 +180,8 @@ private:
 
     SystemServices* sys_ = nullptr;
     render::Point at_{};
-    Field field_ = Field::year;  // the capture marks the last digit of the year
+    Field field_ = Field::year;  // the capture marks the last digit of the year (German build)
+    bool english_ = false;       // English window: the English builds' date order (#169, #280)
 };
 
 // Banner 15: the programmed pause fired; any key or click goes on.

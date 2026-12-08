@@ -239,7 +239,7 @@ Outcome Simulation::tick() {
     }
     s.vehicle_slot = static_cast<std::uint8_t>((s.vehicle_slot + 1U) % kVehicleSlots);
     if (s.sub_tick == 0) {
-        outcome_ = economy::check_game_end(s, events_, rules_);
+        outcome_ = economy::check_game_end(s, events_, rules_, world_);
         if (rules_.hooks != nullptr) {
             outcome_ = game_end_hooks(outcome_);
         }

@@ -109,7 +109,7 @@ rule catalogue version 3, 1483 keys
 |---|---|---|---|---|---|---|
 | `economy.newgame.cash` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 12 | cash of a new game on every map |
 | `economy.newgame.map_divisor` |  | i16 | 1..32767 | spec constant | economy.md 12 | the map's Stammkapital, profit and loans are divided by this at a new game |
-| `economy.currency` |  | u8 | 0..2 | spec constant | economy.md 17 | money scale of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6), 2 pounds (English floppy, / 10) |
+| `economy.currency` |  | u8 | 0..2 | spec constant | economy.md 17 | money scale and code rules of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6, no New Year rest), 2 pounds (English floppy, / 10, the win does not end the game) |
 | `economy.cash.max` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 2 | upper clamp of the saturating bookings |
 | `economy.cash.min` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 2 | lower clamp of the saturating bookings |
 | `economy.win_cash` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 11 | cash that wins the game |
@@ -150,7 +150,7 @@ rule catalogue version 3, 1483 keys
 | `economy.index.min` |  | i16 | -32768..32767 | spec constant | economy.md 10 | lowest economy index |
 | `economy.index.max` |  | i16 | -32768..32767 | spec constant | economy.md 10 | highest economy index |
 | `economy.index.drift_threshold` |  | i16 | -32768..32767 | spec constant | economy.md 10 | the 22:00 index drift moves only when the draw 1..99 is above this |
-| `economy.low_cash_warning` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 2 | low-cash warning below this after a price |
+| `economy.low_cash_warning` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 2 | the low-cash warning (message 0x35, issue #282) comes when the cash after a tool's price would be below this; not in the English floppy edition |
 | `transport.model.<m>.price` | m = 0..54 | u16 | 0..65535 | DS:0x00ea + 2m | transport.md 2.3, 6.1 | price base of the model (trains: book value formula; buses x 25 / 4) |
 | `transport.model.<m>.fare` | m = 0..54 | u16 | 0..65535 | DS:0x0158 + 2m | transport.md 2.3, 4.6 | fare: revenue = fare x q x load / 100 |
 | `transport.model.<m>.capacity` | m = 0..54 | u8 | 0..255 | DS:0x01c6 + m | transport.md 2.3, 4.6 | passengers per car (tens), cap = capacity x cars x 2 |

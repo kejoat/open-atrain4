@@ -70,7 +70,10 @@ void daily(GameState& state, World& world, Events& events, const RuleOptions& ru
 
 // check_game_end (11): win >= 1.9e9, lose cash <= 0 or year overflow (or the takeover's game-over bit), else the cash
 // milestones. tweak.no_win / no_bankruptcy / no_takeover / no_year_limit each skip one end condition (#58).
-[[nodiscard]] Outcome check_game_end(GameState& state, Events& events, const RuleOptions& rules = {});
+// English floppy (CurrencyRules::win_ends_game false, #280): the win cash only fires World::on_win_news (news 0x3A,
+// once) and the game goes on with cash clamped to 2,000,000,000; `world` may be null (no news then).
+[[nodiscard]] Outcome check_game_end(GameState& state, Events& events, const RuleOptions& rules = {},
+                                     World* world = nullptr);
 
 // New game (12) after the map's AV values are in `state` (A-IV price, phase, held shares, weekday and the clock as
 // the loader leaves it): cash 12.5 million units and the map values divided by 4, World::on_new_game_list, the date

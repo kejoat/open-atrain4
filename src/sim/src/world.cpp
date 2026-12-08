@@ -32,6 +32,10 @@ void World::on_new_month(GameState& /*state*/) {
     OA4_WORLD_TODO("new month news M7");
 }
 void World::on_year_frozen(GameState& /*state*/) {}
+void World::on_win_news(GameState& /*state*/) {}
+bool World::learning_mode() const noexcept {
+    return false;
+}
 void World::on_season_changed(GameState& /*state*/) {
     OA4_WORLD_TODO("season change M3");
 }

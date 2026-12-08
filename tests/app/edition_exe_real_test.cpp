@@ -4,6 +4,7 @@
 // A4_TEST_EXE_EN_FLOPPY_V1122 (A4_TEST_EXE also counts as the German CD). No game data in here: only properties the
 // specs state (values that are the same in every build) and comparisons between the user's own files.
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
 #include <map>
@@ -17,6 +18,7 @@
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/exe_layout.hpp"
 #include "oa4/sim/city/tables.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/tables.hpp"
@@ -121,6 +123,7 @@ TEST_CASE("real exe of every known edition (A4_TEST_EXE_<EDITION>)", "[app][real
             CHECK(clock.weekday[0] == "MON");
             CHECK(clock.month[11] == "DEC");
         }
+        CHECK(clock.english_order == (layout->id != "de-cd"));  // the English builds' top bar order (#280)
         const oa4::app::VehicleTexts vt = oa4::app::read_vehicle_texts_from_exe(exe);
         CHECK(vt.loaded());
         CHECK(std::ranges::all_of(vt.model_name, [](const std::string& s) { return s.size() == 7; }));
@@ -194,6 +197,56 @@ TEST_CASE("real exe: the money scale of every known edition (A4_TEST_EXE_<EDITIO
         CHECK(p.newgame_cash == (d == 4 ? 12'500'000 : (d == 6 ? 8'333'333 : 5'000'000)));
         const std::int32_t tool = tt.tool_price(3, 0);  // the station tool, type 0
         CHECK(oa4::sim::transport::station_build_price(tool, 0, false, p) == tool * 1000 / d);
+        ++tested;
+    }
+    if (tested == 0) {
+        SKIP("no A4_TEST_EXE_<EDITION> set");
+    }
+}
+
+namespace {
+
+// How often `push imm32` of (speaker, line) (the original's show_message(speaker, line) call) is in the file.
+std::size_t count_show_message(const std::vector<std::uint8_t>& exe, std::uint16_t speaker, std::uint16_t line) {
+    const std::array<std::uint8_t, 6> pattern{0x66,
+                                              0x68,
+                                              static_cast<std::uint8_t>(speaker & 0xFFU),
+                                              static_cast<std::uint8_t>(speaker >> 8U),
+                                              static_cast<std::uint8_t>(line & 0xFFU),
+                                              static_cast<std::uint8_t>(line >> 8U)};
+    std::size_t n = 0;
+    for (auto it = exe.begin(); (it = std::search(it, exe.end(), pattern.begin(), pattern.end())) != exe.end(); ++it) {
+        ++n;
+    }
+    return n;
+}
+
+}  // namespace
+
+// Issues #282 and #281: the German and US builds contain the low-cash warning (messages 0x35 / 0x36 of speaker 0x21),
+// the English floppy's routine is an empty stub; only the floppy has the learning-mode refusals (speaker 0x23, lines
+// 0x78 x 3, 0x79 x 2, 0x7A x 1). The currency profile's flags must say the same.
+TEST_CASE("real exe: low-cash warning and learning mode follow the profile (A4_TEST_EXE_<EDITION>)",
+          "[app][real][currency][learning]") {
+    std::size_t tested = 0;
+    for (const oa4::formats::KnownExe& k : oa4::formats::known_exes()) {
+        std::string path = env(env_name(k.edition));
+        if (path.empty() && k.edition == "de-cd") {
+            path = env("A4_TEST_EXE");
+        }
+        if (path.empty()) {
+            continue;
+        }
+        INFO("edition " << k.edition);
+        const std::vector<std::uint8_t> exe = read_file(path);
+        const oa4::formats::ExeLayout* layout = oa4::formats::find_exe_layout(exe);
+        REQUIRE(layout != nullptr);
+        const oa4::sim::CurrencyRules& profile = oa4::sim::currency_rules(oa4::sim::currency_of_layout(layout->id));
+        CHECK(count_show_message(exe, 0x21, 0x35) == (profile.low_cash_warning ? 1U : 0U));
+        CHECK(count_show_message(exe, 0x21, 0x36) == (profile.low_cash_warning ? 1U : 0U));
+        CHECK(count_show_message(exe, 0x23, 0x78) == (profile.learning_mode ? 3U : 0U));
+        CHECK(count_show_message(exe, 0x23, 0x79) == (profile.learning_mode ? 2U : 0U));
+        CHECK(count_show_message(exe, 0x23, 0x7A) == (profile.learning_mode ? 1U : 0U));
         ++tested;
     }
     if (tested == 0) {

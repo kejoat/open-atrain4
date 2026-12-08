@@ -28,6 +28,8 @@ public:
     void on_new_month(GameState& state) override;
     void on_season_changed(GameState& state) override;
     void on_year_frozen(GameState& state) override;
+    void on_win_news(GameState& state) override;
+    [[nodiscard]] bool learning_mode() const noexcept override;
     void on_hour(GameState& state) override;
     void on_market_event(GameState& state) override;
     void on_daily_start(GameState& state) override { inner_->on_daily_start(state); }

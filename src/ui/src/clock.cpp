@@ -65,6 +65,7 @@ ClockNames read_clock_names_from_exe(std::span<const std::uint8_t> exe) {
     };
     table(0x1ED4, 7, [&](std::size_t i, std::string s) { names.weekday[i] = std::move(s); });
     table(0x1F04, 12, [&](std::size_t i, std::string s) { names.month[i] = std::move(s); });
+    names.english_order = layout != nullptr && !layout->is_reference();
     return names;
 }
 
@@ -72,15 +73,20 @@ void draw_status_clock(Canvas& canvas, const formats::BitmapFont& font, const Cl
                        bool hour12, bool full, std::int32_t y_origin, std::int32_t x_offset) {
     const std::int32_t y = y_origin + 2;
     const std::int32_t d = x_offset;
+    // Field positions of 1177:2154 (German) and of the English builds (1178:2158; verified in captures of both).
+    struct Fields {
+        std::int32_t weekday, day, month, year;  // text start, last digit cell, text start, last digit cell
+    };
+    const Fields f = names.english_order ? Fields{538, 520, 481, 465} : Fields{402, 446, 464, 570};
     if (full || t.hour == 0) {
-        put_text(canvas, font, names.weekday.at(static_cast<std::size_t>(t.weekday)), d + 402, y);
+        put_text(canvas, font, names.weekday.at(static_cast<std::size_t>(t.weekday)), d + f.weekday, y);
     }
-    put_number(canvas, font, t.day, 2, d + 446, y);
+    put_number(canvas, font, t.day, 2, d + f.day, y);
     if (full || t.day == 1) {
-        put_text(canvas, font, names.month.at(static_cast<std::size_t>(t.month - 1)), d + 464, y);
+        put_text(canvas, font, names.month.at(static_cast<std::size_t>(t.month - 1)), d + f.month, y);
     }
     if (full || (t.month == 1 && t.day == 1)) {
-        put_number(canvas, font, t.year, 3, d + 570, y);
+        put_number(canvas, font, t.year, 3, d + f.year, y);
     }
     // Suffix first: the hour's last digit cell overlaps the suffix cell by one column and stays on top (verified).
     if (hour12) {

@@ -666,6 +666,10 @@ private:
     void apply_quick_menu();
     // A left-panel event reached the map screen (0x82 / 0x83 set DS:0x0EEE, command_button_dispatch 1177:0580).
     void note_left_panel_event(std::uint16_t code);
+    // The floppy's learning mode (#281) refuses event `code`: its message is queued and true returned.
+    [[nodiscard]] bool learning_refuses(std::uint16_t code);
+    // 2142:000a, after a tool window opened: the low-cash warning (#282).
+    void tool_chosen(int tool);
     // Right edge of the left menu as drawn (open sub-menu pictures, else the panel / SYMBOLLEISTE strip, #114).
     [[nodiscard]] std::int32_t left_menu_right() const;
     // Comfort option Extras::right_click_closes_menu: Esc / a right click on the map screen closes the left sub-menu

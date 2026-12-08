@@ -118,6 +118,13 @@ struct CursorSnap {
 // Remake rule #224 (tweak.green_without_material, transport.md 3.8.5d): true for the parks (tool 15, ids 0xB4..0xB7)
 // and woods (id 0xB8) while the switch is on; their click then skips the material dry run and takes no units.
 [[nodiscard]] bool material_free(const RuleOptions& rules, int tool, int id) noexcept;
+// The price 2142:0a9c tests when tool `tool` is chosen: the mean of the tool's price words (DS:0x3DC4 counts, the live
+// DS:0x0F02 words) x 1000; 1 for a tool without words (units of 10 DM).
+[[nodiscard]] std::int32_t tool_selection_price(const City& city, int tool);
+// 1177:2f1a(price) after it (#282): true when the warning (speaker kLowCashSpeaker, line kLowCashLine) is due, i.e.
+// cash - price < economy.low_cash_warning. Never for the schedule tools 4 and 9 (2142:000a does not call it), tools
+// past the original's 0x1A, or an edition without the routine (the English floppy).
+[[nodiscard]] bool low_cash_warning_due(const City& city, const GameState& state, int tool);
 // Subsidiary category of a building id (2282:1472), -1 = none.
 [[nodiscard]] int building_category(int id) noexcept;
 // The message of a status code (2282:339a); none for 0, -16, -17, -80.

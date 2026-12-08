@@ -99,6 +99,9 @@ public:
     // The map place of the construction the next message() is about (map cell and level; the message log's jump
     // target, #262). Call it right before message(); a message without a call has no place. Test fakes ignore it.
     virtual void note_site(int /*x*/, int /*y*/, int /*level*/) {}
+    // A tool window (event 0x100 + `tool`) was chosen: 2142:000a ends with the price check that may warn about low cash
+    // (1177:2f1a, #282). Test fakes do nothing.
+    virtual void tool_chosen(int /*tool*/) {}
     // Queues a message box with an own text (game encoding), always shown.
     virtual void own_message(const std::string& text) = 0;
     // The same with a speaker (PNAME record, e.g. kSiteManager); test fakes without speakers show it plainly.

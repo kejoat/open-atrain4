@@ -92,8 +92,7 @@ The patched RuleSet reaches the simulation in two ways:
 [`../spec/economy.md`](../spec/economy.md) 2; the asset sums of the monthly valuation keep the original's clamp); the
 option `tweak.cash_64bit` overrides the maximum with 999,999,999,999,999 and 64-bit cash (issue #152).
 
-Rule keys that are **not wired yet** and have no effect: `economy.low_cash_warning` (a message of the user interface),
-`transport.station.stat_cap` (belongs to the 16-bit statistic quirk, `fix.transport.station_stat_cap`) and
+Rule keys that are **not wired yet** and have no effect: `transport.station.stat_cap` (belongs to the 16-bit statistic quirk, `fix.transport.station_stat_cap`) and
 `construction.station.tool_price.<t>` (the station tools read their price from the price words: patch
 `construction.building_price.<k>` instead). They are accepted and recorded in the rules hash so a mod can already set
 them.

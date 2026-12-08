@@ -603,6 +603,17 @@ TEST_CASE("clock names from the executable and the clock layout", "[ui][clock]")
     CHECK(fb.at({402, 11}) == 0);
     CHECK(fb.at({402, 12}) == 12);  // only 10 rows
     CHECK(fb.at({402, 1}) == 12);   // y origin + 2
+
+    // English builds (#280): YEAR y MON d (WDAY) to fit their top bar.
+    ClockNames en = names;
+    en.english_order = true;
+    Framebuffer8 fe({640, 16}, 12);
+    Canvas ce(fe);
+    draw_status_clock(ce, font, en, {.weekday = 1, .day = 1, .month = 4, .year = 1, .hour = 10}, true, true);
+    CHECK(fe.at({538, 2}) == 0);   // weekday 'D'
+    CHECK(fe.at({481, 2}) == 0);   // month 'A'
+    CHECK(fe.at({402, 2}) == 12);  // nothing at the German weekday field
+    CHECK_FALSE(names.english_order);  // the reference layout
 }
 
 TEST_CASE("map frame draws the pictures in order", "[ui][map]") {

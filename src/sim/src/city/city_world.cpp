@@ -85,6 +85,16 @@ void CityWorld::on_year_frozen(GameState& state) {
     }
 }
 
+bool CityWorld::learning_mode() const noexcept {
+    return oa4::sim::city::learning_mode(*city_);
+}
+
+void CityWorld::on_win_news(GameState& state) {
+    last_state_ = &state;
+    inner_->on_win_news(state);
+    (void)news_event(*city_, state, 0x3A);  // English floppy: shown once (the event's used bit), no ending (#280)
+}
+
 void CityWorld::on_season_changed(GameState& state) {
     last_state_ = &state;  // the palette (stock bases) follows the season through BasePriceSource
 }

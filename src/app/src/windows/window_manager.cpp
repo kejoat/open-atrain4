@@ -50,6 +50,9 @@ bool WindowManager::open(WindowContext& ctx, const WindowEntry& entry) {
                 close_at(ctx, i);
                 return false;
             }
+            if (entry.trigger == Trigger::tool) {
+                ctx.tool_chosen(static_cast<int>(entry.event) - 0x100);  // the event runs the price check again
+            }
             return true;
         }
     }
@@ -85,6 +88,9 @@ bool WindowManager::open(WindowContext& ctx, const WindowEntry& entry) {
     }
     if (window->shrinks_map_view()) {
         ctx.view_bounds_changed();
+    }
+    if (entry.trigger == Trigger::tool) {
+        ctx.tool_chosen(static_cast<int>(entry.event) - 0x100);
     }
     OA4_LOG_INFO("app", "window '{}' open ({} {}, {} open)", entry.name, window->modal() ? "modal" : "non-modal",
                  entry.fmt_id, open_.size());
