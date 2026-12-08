@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <format>
 #include <string>
 #include <vector>
 
@@ -487,6 +488,57 @@ TEST_CASE("the toolbar's undo and redo follow the history; the panel layout fits
             (void)width_before;
             ImGui::DestroyContext();
         }
+    }
+}
+
+TEST_CASE("a fresh blank map is unmodified until the first edit (#349)", "[editor_ui]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(2);
+    CHECK_FALSE(shell.document()->dirty());
+    shell.stroke_height({40, 40}, 4);
+    CHECK(shell.document()->dirty());
+    shell.new_blank(2);
+    shell.new_cleared_copy();
+    CHECK_FALSE(shell.document()->dirty());
+}
+
+TEST_CASE("the Open dialog keeps OK and Cancel visible in a very small window (#350)", "[editor_ui]") {
+    auto res = resources();
+    for (int i = 0; i < 12; ++i) {
+        res.maps.push_back({.name = std::format("MAP{}", i), .folder = std::format("m{}", i), .edition = "de-cd"});
+    }
+    struct Size {
+        int w;
+        int h;
+        int scale;
+    };
+    for (const Size c : {Size{900, 330, 200}, Size{640, 240, 100}, Size{1280, 720, 100}}) {
+        INFO(c.w << "x" << c.h << " at " << c.scale << " %");
+        editor_ui::EditorShell shell(res, {.autosave = false});
+        shell.new_blank(2);
+        shell.request(Action::open);
+        ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = ImVec2(static_cast<float>(c.w), static_cast<float>(c.h));
+        io.DeltaTime = 1.0F / 60.0F;
+        io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        const float k = static_cast<float>(c.scale) / 100.0F;
+        ImGui::GetStyle().ScaleAllSizes(k);
+        ImGui::GetStyle().FontScaleDpi = k;
+        const render::Presentation where{.logical = {c.w, c.h}, .dest = {0, 0, c.w, c.h}, .scale = 1, .smooth = false};
+        for (int frame = 0; frame < 5; ++frame) {
+            ImGui::NewFrame();
+            shell.frame(where);
+            ImGui::Render();
+        }
+        const ImGuiWindow* w = ImGui::FindWindowByName("###open");
+        REQUIRE(w != nullptr);
+        CHECK(w->Size.y <= static_cast<float>(c.h));
+        CHECK(w->ScrollMax.y == 0.0F);  // nothing scrolls away: the list shrinks instead
+        ImGui::DestroyContext();
     }
 }
 

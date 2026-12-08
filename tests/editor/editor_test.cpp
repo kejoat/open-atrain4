@@ -278,7 +278,7 @@ TEST_CASE("editor: the blank template saves as a valid map set", "[editor]") {
     auto doc = Document::create_blank(test_tables(), 7, "NEUSTADT");
     CHECK(doc->provenance().origin == Origin::blank);
     CHECK_FALSE(doc->provenance().derived_from_original());
-    CHECK(doc->dirty());  // never saved
+    CHECK_FALSE(doc->dirty());  // untouched blank map is unmodified (#349)
     const fs::path folder = dir / "MAP07";
     REQUIRE(doc->save(folder).ok());
     CHECK_FALSE(doc->dirty());
