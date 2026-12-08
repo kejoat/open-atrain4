@@ -146,7 +146,8 @@ std::vector<std::uint8_t> explode(std::span<const std::uint8_t> in, std::size_t 
     BitReader bits(in, pos, what);
     while (out.size() < out_size) {
         if (bits.bits(1) != 0) {
-            out.push_back(static_cast<std::uint8_t>(literal_tree ? literals.decode(bits, what) : bits.bits(8)));
+            const unsigned literal = literal_tree ? static_cast<unsigned>(literals.decode(bits, what)) : bits.bits(8);
+            out.push_back(static_cast<std::uint8_t>(literal));
             continue;
         }
         const unsigned low = bits.bits(low_bits);
