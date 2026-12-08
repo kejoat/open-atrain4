@@ -350,7 +350,8 @@ TEST_CASE("larger country station: the mirrored building sits right in all four 
             CHECK(shown.cell_sprite(dst.x, dst.y, 3) == 0xC8 + other + plain);
             CHECK(shown.cell_sprite(src.x, src.y, 3) == 0xC8 + o + plain);
         }
-        // No footbridge: no entrance piece / sprite is drawn on any cell of rows 0..3 (#391: the near platform cell next to the building too) (the simulation keeps them).
+        // No footbridge: no entrance piece / sprite is drawn on any cell of rows 0..3 (#391: the near platform cell
+        // next to the building too) (the simulation keeps them).
         bool sim_has_entrance = false;
         for (int r = 0; r <= 3; ++r) {
             for (int j = 0; j < 5; ++j) {
