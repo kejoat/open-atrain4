@@ -951,7 +951,7 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK(fs::exists(slot1 / "SLOT.JSON"));
     // Modern rows (#263): one text field, the map name, the date and the value; an empty slot prints dashes.
     CHECK(a.list_rows(ui::system_menu::load_game)[0].starts_with("   TESTSTADT  001-04-01"));
-    CHECK(a.list_rows(ui::system_menu::load_game)[1].empty());  // #334: the load list has no empty slots
+    CHECK(a.list_rows(ui::system_menu::load_game).size() == 1);  // #334: no empty slots, no padding
 
     a.frame(3'000'000);
     const std::uint16_t hour_before = a.session()->state().hour;
@@ -9139,13 +9139,12 @@ TEST_CASE("autosaves rotate through AUTO01..03 and never touch a player's slot",
     CHECK(app::read_slot_meta(saves / "SAV01")->label == "KEEP");
     // The load list shows them up front under headings, the autosaves newest first; the save list is unchanged (#334).
     const auto load = a.list_rows(ui::system_menu::load_game);
-    CHECK(load.size() == 10);  // the original's window height at least; only used slots are listed
+    CHECK(load.size() == 6);  // only the entries: three autosaves, two headings, one slot
     CHECK(load[0] == "AUTOMATISCH");
     CHECK(load[1].find("001-04-01") != std::string::npos);
     CHECK(load[1].find(':') != std::string::npos);  // date and game time
     CHECK(load[4] == "SPIELSTAENDE");
     CHECK(load[5].find("KEEP") != std::string::npos);
-    CHECK(load[6].empty());                                                          // no empty slots on the load list
     CHECK(a.list_rows(ui::system_menu::save_game).size() == app::kModernSaveSlots);  // every slot is a save target
     // A heading does nothing; an autosave loads like a player slot.
     const std::uint64_t before_id = a.session()->id();
@@ -9175,10 +9174,9 @@ TEST_CASE("the Modern load list shows only used slots and scrolls only when they
     REQUIRE(a.save_slot(5));
     REQUIRE(a.save_slot(30));
     auto load = a.list_rows(ui::system_menu::load_game);
-    CHECK(load.size() == 10);  // few saves: the original's window, no scroll column
+    CHECK(load.size() == 2);  // few saves: just them (the window shrinks to them), no scroll column
     CHECK(load[0].find("TESTSTADT") != std::string::npos);
     CHECK(load[1].find("TESTSTADT") != std::string::npos);
-    CHECK(load[2].empty());
     CHECK(a.list_rows(ui::system_menu::save_game).size() == app::kModernSaveSlots);
     for (unsigned n = 1; n <= 14; ++n) {
         REQUIRE(a.save_slot(n));

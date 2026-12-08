@@ -620,6 +620,7 @@ void GameApp::reset_flow() {
         flow_.list_max_rows =
             settings_.extras.classic_canvas ? ui::system_menu::list_rows : ui::system_menu::list_max_rows;
         flow_.list_bottom = canvas_.size().h - 32;
+        flow_.list_shrink = !settings_.extras.classic_canvas && item == ui::system_menu::load_game;  // #334
     };
     flow_.on_quit = [this](ui::TitleFlow&, ui::Desktop&) { on_menu_item(ui::system_menu::quit); };
     flow_.has_game = screen_ == Screen::map && session_ != nullptr;
@@ -929,7 +930,9 @@ std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
         // Modern (#263): up to kModernSaveSlots player slots (scrolling), on the load list the quick save and the
         // autosaves after them; each row shows the name, the date and the company value, with the thumbnail beside it.
         const std::vector<SlotId> slots = list_slots(item);
-        rows.assign(std::max(rows.size(), slots.size()), std::string{});
+        // The load list has exactly its entries (#334: the window shrinks to them); the save list keeps ten at least.
+        rows.assign(item == ui::system_menu::load_game ? slots.size() : std::max(rows.size(), slots.size()),
+                    std::string{});
         for (std::size_t i = 0; i < slots.size(); ++i) {
             rows[i] = modern_slot_row(slots[i]);
         }

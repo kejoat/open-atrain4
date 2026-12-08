@@ -1092,8 +1092,10 @@ the label stays the picture's "BMP"):
    entry: SCHNELLSPEICHERSTAND / QUICK SAVE (the quick save), AUTOMATISCH / AUTOSAVE (the autosaves, newest `sequence`
    first, each row `AUTO yyy-mm-dd hh:mm value` with the game date and time), then SPIELSTAENDE / SAVE SLOTS (heading
    only when a section above exists). Headings are not loadable; none of these sections is on the Spiel sichern list,
-   which keeps all 40 slots as targets. The window is the original's ten rows at least, grows with the entries and
-   scrolls only when they do not fit (the original frame has no shorter variant). Spiel sichern is unchanged (saves.md 16). Each row is one text field, not the original's tab fields: three
+   which keeps all 40 slots as targets. The window has **as many rows as entries** (the list hook returns no padding) (fewest `list_min_rows` = 4, the height of the frame's
+   left strip with the drive box), grows with them and scrolls only when they do not fit; shorter than ten rows it is
+   drawn like the grown windows, the other way round: the last row boxes and 19 px of height each are dropped
+   (`ui::grown_list_window`, `TitleFlow::list_shrink`, set by `GameApp` for Spiel laden outside Classic). Spiel sichern is unchanged (saves.md 16). Each row is one text field, not the original's tab fields: three
    blank characters (24 px) for the **map thumbnail** (`THUMB.PNG`, drawn 24 x 16 at row x + 4, y + 1 through the
    nearest colours of the screen's palette, `TitleFlow::list_decorate`), then the name (the player's name, else the
    map name; QUICK / AUTO n for those slots; at most 10 characters), the date `YYY-MM-DD` and the company value (the
