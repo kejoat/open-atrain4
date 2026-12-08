@@ -118,6 +118,8 @@ struct PanelGeometry {
     // The original's SCHNELLGANG box starts one column left of the other buttons' (data: 25, they start at 26) and
     // inverts the button's light edge. Classic keeps that; the remake's other canvases start at 26 (#128).
     bool trim_fast_edge = false;
+    // Modern (#336): windows 1 and 2 get the BMP box too (code 0x42, the same action as window 0's).
+    bool bmp = false;
 };
 
 // The panel's hit table (DS:0x2B30 / 0x2DEE, data: Berlin snapshot) without the vehicle grid and TRAIN / BUS / info

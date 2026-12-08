@@ -9681,6 +9681,150 @@ TEST_CASE("split views (#321): TEILEN toggles per view, the main view removes al
     CHECK(a.map_views() == 2);
 }
 
+namespace {
+
+// Right edge of map window w's panel (window 0's panel ends at the canvas edge).
+std::int32_t panel_right(app::GameApp& a, int w) {
+    if (w == 0) {
+        return a.framebuffer().width();
+    }
+    const render::Rect c = a.split_column(w);
+    return c.x + c.w;
+}
+
+// A click at (dx, y) from the left edge of window w's right column (the 48 pixels with the pad and the buttons).
+void click_column(app::GameApp& a, int w, std::int32_t dx, std::int32_t y) {
+    click(a, {panel_right(a, w) - 48 + dx, y});
+}
+
+}  // namespace
+
+TEST_CASE("split views (#336): the overlay button and its menu work in every view, menus stay on the screen",
+          "[app][split][overlay]") {
+    using render::OverlayKind;
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    open_three(a);
+    REQUIRE(a.map_views() == 3);
+    a.frame(0);
+    for (const int w : {2, 1, 0}) {
+        INFO("window " << w);
+        const render::Rect r = a.overlay_button_rect(w);
+        click(a, {r.x + r.w / 2, r.y + r.h / 2});
+        REQUIRE(a.window_name() == "overlay_menu");
+        CHECK(a.map_views() == 3);
+        // The menu ends at the button, left of the panel column; its fourth row is the demand overlay.
+        const std::int32_t x = panel_right(a, w) - 48 - 198;
+        REQUIRE(x >= 0);
+        click(a, {x + 80, 282 + 6 + 3 * 18 + 8});
+        CHECK_FALSE(a.window_open());
+        CHECK(a.map_overlay().kind() == OverlayKind::demand);
+        click(a, {r.x + r.w / 2, r.y + r.h / 2});
+        REQUIRE(a.window_name() == "overlay_menu");
+        click(a, {x + 80, 282 + 6 + 8});  // OFF
+        CHECK(a.map_overlay().kind() == OverlayKind::none);
+    }
+}
+
+TEST_CASE("split views (#336): Alt + wheel steps the level of the view under the mouse, the level button is per view",
+          "[app][split][level]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    open_three(a);
+    REQUIRE(a.map_views() == 3);
+    a.frame(0);
+    a.set_alt_held(true);
+    for (const int w : {2, 1, 0}) {
+        INFO("window " << w);
+        const render::Rect r = a.map_window_rect(w);
+        a.wheel(0, -1, false, {r.x + r.w / 2, 300});
+        CHECK(a.map_window(w).level == 14);
+        CHECK(a.level_peek_shown());
+        for (int other = 0; other < 3; ++other) {
+            if (other != w) {
+                const bool done = other > w;  // views before this one in the loop (2, 1, 0 order) stay stepped
+                CHECK(a.map_window(other).level == (done ? 14 : 15));
+            }
+        }
+        a.set_alt_held(false);
+        CHECK_FALSE(a.level_peek_shown());
+        a.set_alt_held(true);
+    }
+    a.set_alt_held(false);
+    // The EBENE button of each panel opens the level window beside that panel, inside the screen.
+    for (const int w : {2, 1, 0}) {
+        INFO("window " << w);
+        click_column(a, w, 14, 402);
+        CHECK(a.window_name() == "view_level");
+        a.input().key({.key = ui::Key::escape});
+        a.frame(0);
+        CHECK_FALSE(a.window_open());
+    }
+}
+
+TEST_CASE("split views (#336): the BMP button, movement index, stage and satellite boxes work in every view",
+          "[app][split][panel]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    open_three(a);
+    REQUIRE(a.map_views() == 3);
+    a.frame(0);
+    for (const int w : {2, 1, 0}) {
+        INFO("window " << w);
+        // BMP (x 6..40, y 329..343): the export window opens left of this panel's column.
+        click_column(a, w, 23, 336);
+        REQUIRE(has_window(a, "bmp_export"));
+        const std::int32_t x = panel_right(a, w) - 48 - 152;
+        click(a, {x + 75 + 3, 232 + 34 + 3});  // ABBRECHEN
+        CHECK_FALSE(has_window(a, "bmp_export"));
+        // Movement index + (x 6..21, y 280..294).
+        const int before = a.map_window(w).step;
+        click_column(a, w, 13, 287);
+        CHECK(a.map_window(w).step == before + 1);
+        for (int other = 0; other < 3; ++other) {
+            if (other != w) {
+                CHECK(a.map_window(other).step == (other > w ? 2 : 1));
+            }
+        }
+        // The SATELLIT toggle (x_sat + 2..16, y 45..130) of this panel only.
+        const std::array<int, 3> stages{a.map_window(0).stage, a.map_window(1).stage, a.map_window(2).stage};
+        const std::int32_t x_sat = panel_right(a, w) - ui::satellite_panel_width(stages[static_cast<std::size_t>(w)]);
+        click(a, {x_sat + 8, 80});
+        CHECK(a.map_window(w).stage != stages[static_cast<std::size_t>(w)]);
+        for (int other = 0; other < 3; ++other) {
+            if (other != w) {
+                CHECK(a.map_window(other).stage == stages[static_cast<std::size_t>(other)]);
+            }
+        }
+        // The panel changed its width: the next view's columns moved, so re-read nothing and stop after one toggle.
+        click(a, {panel_right(a, w) - ui::satellite_panel_width(a.map_window(w).stage) + 8, 80});
+        CHECK(a.map_window(w).stage == stages[static_cast<std::size_t>(w)]);
+        REQUIRE(a.map_views() == 3);
+    }
+}
+
+TEST_CASE("split views (#336): Classic has no BMP box in the second view", "[app][split][classic]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(fx.resources(), fx.config(), classic);
+    start_wide(a, {640, 480});
+    a.press(app::panel::dual_on);
+    REQUIRE(a.dual_view());
+    a.frame(0);
+    const render::Rect c = a.split_column(1);
+    click(a, {c.x + c.w - 48 + 23, 336});
+    CHECK_FALSE(has_window(a, "bmp_export"));
+    CHECK(a.map_window(1).step == 1);
+}
+
 TEST_CASE("map overlays (#261): the key is rebindable", "[app][overlay][keys]") {
     app::Settings settings;
     settings.key_overrides = {{"map_overlay", "p"}};

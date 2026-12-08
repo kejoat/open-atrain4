@@ -933,6 +933,13 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
   canvas resize or a wider split panel that leaves no room for three closes the rightmost view and keeps the two
   leftmost (window 1's view and panel move into window 0, window 2's into window 1). The third view is remembered for
   the session only: AV.DAT keeps the original's two windows (dual flag set), a load starts with at most two.
+  **Panel parity (#336, Modern):** every control of window 0's panel works in the other views' panels on that view:
+  satellite and stage buttons, pad, movement index (each panel prints its own view's value, also window 0's in a split
+  layout), ANZEIGE / 180 degrees / EBENE (the window opens left of that panel's column, kept on the screen), the
+  overlay button with icon and menu (#320, #327), SCHNELLGANG, and the **BMP button** (code 0x42, one more box in
+  windows 1 and 2; the Classic dual view keeps window 1 without it; the export window opens left of the panel that
+  was pressed, the label shows the picture format like window 0's). Alt + wheel (#210) steps the level of the view
+  under the mouse and shows the EBENE window; the tool panel accepts the codes of all three windows.
 - **[changed 2026-12-06] Map clicks and tools work in window 1** *(code + verified in DOSBox, COMO)*: the cell under
   the mouse (`1e54:04a6`, and `1e54:05d4` back to the screen) uses the camera and zoom of window `5c31:0326`, which is
   1 in dual mode. The tool session polls window 1's panel table `DS:0x2DEE` in place of the empty table `DS:0x0DF4`

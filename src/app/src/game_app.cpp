@@ -3265,7 +3265,7 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
         return;
     }
     if (alt_held_ && !settings_.extras.classic_canvas && screen_ == Screen::map && !windows_.is_open() &&
-        !(flow_.active() && !flow_.covered()) && wheel_over_map(at) && wheel_level(dy)) {
+        !(flow_.active() && !flow_.covered()) && wheel_over_map(at) && wheel_level(dy, at)) {
         return;
     }
     if (windows_.is_open() || game_windows_.modal_open()) {
@@ -3314,8 +3314,8 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
     map_dirty_ = scroller_.wheel(camera_, dx, dy, shift, bounds()) || map_dirty_;
 }
 
-bool GameApp::wheel_level(float dy) {
-    const int window = dual_ ? 1 : 0;
+bool GameApp::wheel_level(float dy, render::Point at) {
+    const int window = dual_ ? view_at(at).value_or(1) : 0;  // #336: the view under the mouse
     const bool manual = game_windows_.contains("view_level");
     int notches = ui::take_wheel_notches(level_rest_, dy);
     int level = views_[static_cast<std::size_t>(window)].level;

@@ -108,7 +108,8 @@ PanelGeometry GameApp::panel_geometry(int window) const noexcept {
     return {.x_sat = right - ui::satellite_panel_width(stage),
             .column = right - kPanelColumn,
             .stage = stage,
-            .trim_fast_edge = !settings_.extras.classic_canvas};
+            .trim_fast_edge = !settings_.extras.classic_canvas,
+            .bmp = !settings_.extras.classic_canvas};
 }
 
 render::Rect GameApp::window_rect(int window) const noexcept {
@@ -217,11 +218,12 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
     // 3df6:034e prints the movement index of window 1 in dual mode, of window 0 otherwise (1e19:0094(DS:0x0EAA)),
     // whichever panel is drawn. Window 2 (#187) has no original counterpart and prints its own.
     if (const formats::BitmapFont* font = desk_->resources().fonts.asc16l) {
-        const int shown = window == 2 ? 2 : (dual_ ? 1 : 0);
+        // Modern (#336): every panel shows its own view's index.
+        const int shown = !settings_.extras.classic_canvas ? window : (window == 2 ? 2 : (dual_ ? 1 : 0));
         draw_movement_index(desk_->canvas(), *font, window_right_edge(shown), views_[view_slot(shown)].step);
     }
-    if (pictures && window == 0) {
-        draw_picture_label(true);  // #125: the BMP button shows the chosen format
+    if (pictures) {
+        draw_picture_label(true, window);  // #125, #336: the BMP button shows the chosen format
     }
     if (pictures) {
         draw_overlay_button(true, window);  // #320, #327: the overlay icon on the square button (Modern)
@@ -317,13 +319,26 @@ void GameApp::camera_changed(int window, bool marker) {
     }
 }
 
-void GameApp::export_screen_bmp() {
+int GameApp::bmp_window() const {
+    if (!desk_ || settings_.extras.classic_canvas) {
+        return 0;
+    }
+    const render::Point at = desk_->input().position();
+    for (int w = 1; w < map_views(); ++w) {
+        if (window_column(w).contains(at)) {
+            return w;
+        }
+    }
+    return 0;
+}
+
+void GameApp::export_screen_bmp(int window) {
     // 1177:0004 -> 4ccc:0324(window 29 at (440, 232), the rectangle (0, 0) 640 x 480): the whole screen as
     // <name>.BMP, written after window 29 is closed, so the picture is the screen without it (#124). The remake takes
     // the picture now (nothing moves while the window is open) and writes it into the export folder; a widescreen
     // canvas is written whole, window 29 keeps its place left of the panel's right column.
-    const PanelGeometry g = panel_geometry(0);
-    const render::Point at{g.column - kBmpWindowFromColumn, kBmpWindowY};
+    const PanelGeometry g = panel_geometry(window);
+    const render::Point at{std::max<std::int32_t>(0, g.column - kBmpWindowFromColumn), kBmpWindowY};
     auto picture = std::make_shared<render::Framebuffer8>();
     {
         const ui::CursorPause pause(*desk_);
@@ -423,7 +438,7 @@ void GameApp::poll_map_picture() {
     }
 }
 
-void GameApp::draw_picture_label(bool force) {
+void GameApp::draw_picture_label(bool force, int only) {
     if (!desk_ || screen_ != Screen::map || settings_.extras.classic_canvas) {
         return;
     }
@@ -436,19 +451,24 @@ void GameApp::draw_picture_label(bool force) {
     if (font == nullptr) {
         return;
     }
-    // The BMP box of window 0's panel (map_panel.cpp): column + 6..40 x 329..343, a bevelled grey button with the
+    // The BMP box of a map window's panel (map_panel.cpp): column + 6..40 x 329..343, a bevelled grey button with the
     // picture's own black "BMP". It is covered by a flat patch of the button's grey (taken from the row's middle, left
-    // of the lettering) and the label drawn over it.
-    const PanelGeometry g = panel_geometry(0);
-    const std::int32_t x0 = g.column + 6;
-    const ui::CursorPause pause(*desk_);
-    ui::Canvas& canvas = desk_->canvas();
-    const std::uint8_t ground = canvas.framebuffer().at({x0 + 3, 336});
-    canvas.box(x0 + 3, 332, x0 + 31, 340, ground);
+    // of the lettering) and the label drawn over it. #336: every shown panel has the button; `only` limits a redraw
+    // to one panel.
     const std::string label =
         shown >= 0 ? std::to_string(shown) + "%" : std::string(content::format_label(settings_.extras.picture_format));
     const auto width = static_cast<std::int32_t>(label.size()) * 9;
-    ui::draw_text8(canvas, *font, to_small_text(label), x0 + 3 + (29 - width) / 2, 333, ui::colour::black);
+    const ui::CursorPause pause(*desk_);
+    ui::Canvas& canvas = desk_->canvas();
+    for (int w = 0; w < map_views(); ++w) {
+        if (only >= 0 && only != w) {
+            continue;
+        }
+        const std::int32_t x0 = panel_geometry(w).column + 6;
+        const std::uint8_t ground = canvas.framebuffer().at({x0 + 3, 336});
+        canvas.box(x0 + 3, 332, x0 + 31, 340, ground);
+        ui::draw_text8(canvas, *font, to_small_text(label), x0 + 3 + (29 - width) / 2, 333, ui::colour::black);
+    }
 }
 
 bool GameApp::tool_panel_accepts(std::uint16_t code) const {
@@ -461,7 +481,7 @@ bool GameApp::tool_panel_accepts(std::uint16_t code) const {
     if (game_windows_.panel_reports(code)) {
         return true;
     }
-    const std::optional<PanelAction> a = decode_panel_event(code, dual_);
+    const std::optional<PanelAction> a = decode_panel_event(code, dual_, triple_);
     using K = PanelAction::Kind;
     // Verified in the original (#246): everything but the hourglass (and BMP, which has no decoded event) runs.
     return a && !(a->kind == K::button && a->arg == panel::fast);
@@ -487,7 +507,7 @@ bool GameApp::panel_event(std::uint16_t code) {
         if (settings_.extras.better_pictures && !settings_.extras.classic_canvas) {
             start_map_picture();
         } else {
-            export_screen_bmp();
+            export_screen_bmp(bmp_window());
         }
         return true;
     }
@@ -1038,7 +1058,7 @@ ui::HitTable GameApp::fast_forward_hits() const {
             if (e.kind != ui::kHitAbsolute && e.kind != ui::kHitOffset) {
                 continue;
             }
-            const std::optional<PanelAction> a = decode_panel_event(static_cast<std::uint16_t>(e.id), dual_);
+            const std::optional<PanelAction> a = decode_panel_event(static_cast<std::uint16_t>(e.id), dual_, triple_);
             if (a && a->kind == PanelAction::Kind::button && a->arg == panel::fast) {
                 t.push_back(e);
             }

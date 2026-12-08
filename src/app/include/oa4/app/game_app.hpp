@@ -576,14 +576,15 @@ private:
     [[nodiscard]] bool tool_panel_accepts(std::uint16_t code) const;
     void tool_panel_event(std::uint16_t code);
     // The right panel's BMP button (event 0x42, 4ccc:0324): window 29 asks for the name, the whole screen is written.
-    void export_screen_bmp();
+    void export_screen_bmp(int window = 0);  // window: the panel whose BMP button was pressed (#336)
+    [[nodiscard]] int bmp_window() const;    // the panel column under the pointer (Modern split views), else 0
     // BESSERE BILDER (#125): the BMP button writes the whole map in the chosen format on a worker thread; the label of
     // the button shows the progress, a message the file when it is done.
     void start_map_picture();
     void poll_map_picture();
     // The label of the BMP button in the chosen format (Modern): "BMP" / "PNG" / "JPG", or the percent while a picture
     // is written. Drawn over the panel picture's own "BMP".
-    void draw_picture_label(bool force = false);
+    void draw_picture_label(bool force = false, int only = -1);
     // Map overlays (#261, Modern only; game_app_overlay.cpp): O or the panel's button steps to the next overlay, the
     // levels are recomputed at most once per game hour (and when the catchment's station changes), the tint is drawn
     // over every map view after the map picture, the legend over the map's bottom left corner.
@@ -619,7 +620,7 @@ private:
     // True when the wheel at `at` belongs to the map view: inside it and no element on top.
     [[nodiscard]] bool wheel_over_map(render::Point at) const;
     // #210: Alt + wheel over the map. True when it was used (also at a limit); false hands the wheel on.
-    bool wheel_level(float dy);
+    bool wheel_level(float dy, render::Point at);
     void show_level_peek(int window, int level);
     void hide_level_peek();
     void set_sat_scroll(int window, std::int32_t x);
