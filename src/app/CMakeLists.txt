@@ -55,6 +55,8 @@ openA4_add_module(app
         src/pointer_input.cpp
         src/hd_layers.cpp
         src/help_window.cpp
+        src/insight_window.cpp
+        src/insights.cpp
         src/keybind_window.cpp
         src/log_window.cpp
         src/message_log.cpp

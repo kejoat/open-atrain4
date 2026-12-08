@@ -175,6 +175,9 @@ enum class Text : std::uint8_t {
     no_quicksave,  // #260: F9 without a quick save
     slot_quick,    // #263: the load list's names of the QUICK slot and the autosave slots (autosave: + number)
     slot_autosave,
+    vehicle_list,   // System menu (#264, Modern): the vehicle list
+    station_list,   // System menu (#264, Modern): the station list
+    history_graph,  // System menu (#264, Modern): the history graphs
     count_,
 };
 

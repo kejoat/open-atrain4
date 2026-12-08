@@ -517,6 +517,35 @@ Classic never writes it): the last 500 entries, oldest first.
   bad `at` only loses the place. A save without the key (older release, Classic, original game) loads with an empty log.
   The log is not part of the game state: it does not mark the save remake-only and does not enter any hash.
 
+## 14c. Remake vehicle ledgers and monthly history (issue #264, Modern only)
+
+*Remake format; layout decided by Claude 2026-12-08.* The original keeps no profit per vehicle and only short histories,
+so the vehicle list and the history graphs ([`../ui.md`](../ui.md) 17.9) have their own books. OPENA4.JSON gets the
+top-level object `"history"` once the Modern run has recorded anything (a Classic game never writes it):
+
+```json
+"history": {"version": 1,
+            "samples": [[1, 4, 12500000, 0, 4210, 500], ...],
+            "vehicles": [[3, 18, 1, 6, 8500, 1200, 0, 0, 91000, 200], ...]}
+```
+
+- `samples`: one `[game year 1..999, month 1..12, cash, retained profit (GameState::profit), population
+  (population_history[0]), own share price (share_price[0])]` per game month, taken on the first tick of the month (money
+  in units of 10 DM, 64-bit like the state). At most 12,000 samples.
+- `vehicles`: one `[slot 0..51, model 1..54, born year, born month, income this fiscal year, running cost this fiscal
+  year, income last year, cost last year, load sum, load samples]` per vehicle in use. The money columns come from the
+  vehicle's day counters `income_today` / `cost_today` (AT +0x1F / +0x21, reset at midnight): every tick the growth since
+  the last look is added, a new day starts from zero, and on 1 April "this year" becomes "last year". The load columns
+  accumulate the per-mille load factor (`load` against capacity x cars x 2 / 10, transport.md 4.6) over every tick the
+  vehicle is on the map and under way; freight vehicles and capacity-less models are not counted. A slot whose model
+  changes or becomes empty loses its record.
+- **Never changes the game:** `Insights::observe` takes the state and the network by const reference, draws no random
+  number and writes nothing back; the original-format files of a Modern and a Classic run are identical
+  (`tests/app/insights_test.cpp`). Without the record (a save from the original or an older release) the books start empty
+  at the next tick; a vehicle bought before then shows its age from that moment.
+- Reading keeps what is valid and skips malformed rows with a warning; a value that is not an object is ignored. The
+  object is read in every mode but kept up to date only in a Modern run.
+
 ## 15. Remake piece layer of freely placed buildings (issue #195, `tweak.free_building_placement`)
 
 *Remake format, not the original's; layout decided by Claude 2026-12-07.* With the Modern rule option

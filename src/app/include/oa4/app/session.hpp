@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "oa4/app/game_mods.hpp"
+#include "oa4/app/insights.hpp"
 #include "oa4/app/message_log.hpp"
 #include "oa4/app/windows/map_panel.hpp"
 #include "oa4/render/camera.hpp"
@@ -149,6 +150,9 @@ public:
     // The transport state for read-only views (vehicle panel, station window, Spielinfo); null without the transport
     // model.
     [[nodiscard]] const sim::transport::Network* network() const noexcept { return net_.get(); }
+    // Vehicle ledgers and the monthly history of the lists and graphs (#264, Modern only); read-only bookkeeping that
+    // never changes the simulation. Saved in the sidecar's "history" object.
+    [[nodiscard]] const Insights& insights() const noexcept { return insights_; }
     [[nodiscard]] std::uint64_t ticks() const noexcept { return ticks_; }
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
     [[nodiscard]] unsigned scenario() const noexcept { return scenario_; }
@@ -242,6 +246,7 @@ private:
     std::unique_ptr<sim::Simulation> sim_;
     sim::Events pending_;
     MessageLog message_log_;
+    Insights insights_;
     std::uint64_t ticks_ = 0;
     std::string name_;
     unsigned scenario_ = 0;

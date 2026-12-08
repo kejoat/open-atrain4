@@ -30,6 +30,7 @@
 #include "oa4/app/game_mods.hpp"
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/help_window.hpp"
+#include "oa4/app/insight_window.hpp"
 #include "oa4/app/keybind_window.hpp"
 #include "oa4/app/log_window.hpp"
 #include "oa4/app/map_overlay.hpp"
@@ -162,13 +163,16 @@ inline constexpr std::uint16_t stocks = 0x8D;
 inline constexpr std::uint16_t bank = 0x8E;
 inline constexpr std::uint16_t satellite = 0x94;  // Ctrl-S
 inline constexpr std::uint16_t map_view = 0xA0;
-inline constexpr std::uint16_t tool_first = 0x100;   // + k: tool k of the left sub-menus (ui.md 9, 16)
-inline constexpr std::uint16_t tool_last = 0x11B;    // tool 27, the remake's demolish tool (#81, Modern only)
-inline constexpr std::uint16_t rule_info = 0x1F2;    // the Patches page with an info box open (--press)
-inline constexpr std::uint16_t help = 0x1F3;         // the in-game help (--press, Modern only)
-inline constexpr std::uint16_t keybindings = 0x1F4;  // the keybindings window (--press, Modern only)
-inline constexpr std::uint16_t message_log = 0x1F5;  // the message log window (--press, Modern only)
-inline constexpr std::uint16_t overlay = 0x1F6;      // the right panel's overlay button (#261, --press, Modern only)
+inline constexpr std::uint16_t tool_first = 0x100;     // + k: tool k of the left sub-menus (ui.md 9, 16)
+inline constexpr std::uint16_t tool_last = 0x11B;      // tool 27, the remake's demolish tool (#81, Modern only)
+inline constexpr std::uint16_t rule_info = 0x1F2;      // the Patches page with an info box open (--press)
+inline constexpr std::uint16_t help = 0x1F3;           // the in-game help (--press, Modern only)
+inline constexpr std::uint16_t keybindings = 0x1F4;    // the keybindings window (--press, Modern only)
+inline constexpr std::uint16_t message_log = 0x1F5;    // the message log window (--press, Modern only)
+inline constexpr std::uint16_t overlay = 0x1F6;        // the right panel's overlay button (#261, --press, Modern only)
+inline constexpr std::uint16_t vehicle_list = 0x1F7;   // the vehicle list (--press, Modern only)
+inline constexpr std::uint16_t station_list = 0x1F8;   // the station list (--press, Modern only)
+inline constexpr std::uint16_t history_graph = 0x1F9;  // the history graphs (--press, Modern only)
 }  // namespace code
 
 class AppWindowContext;
@@ -223,6 +227,10 @@ public:
     // Optionen > TASTENBELEGUNG (#212, Modern only): the window to give the rebindable actions another key. False in
     // Classic, while a video, the form or a picture show is up, or when it could not open.
     bool open_keybindings();
+    // The vehicle list, the station list or the history graphs (#264; System menu rows or the keys V / T / G, --press
+    // vehicles / stations / history). Modern only, map screen with a running game. False when it could not open.
+    bool open_insight(InsightKind kind);
+    [[nodiscard]] const InsightWindow& insight() const noexcept { return insight_; }
     [[nodiscard]] const KeybindWindow& keybindings() const noexcept { return keybind_; }
     // The message log window (#262, Modern only; L, Optionen > NACHRICHTEN-LOG, --press): the messages and news items
     // of the running game. False in Classic, without a game, while a video, the form or a picture show is up, or when
@@ -797,6 +805,7 @@ private:
     WindowHost windows_;
     HelpWindow help_;        // the in-game help over everything (#211)
     LogWindow log_window_;   // the message log over everything (#262)
+    InsightWindow insight_;  // vehicle list, station list and history graphs (#264)
     KeybindWindow keybind_;  // Optionen > TASTENBELEGUNG, over everything (#212)
     WindowManager game_windows_;
     SystemUiState system_state_;  // options of the System-menu windows without a remake feature yet, the pause program

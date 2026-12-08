@@ -44,6 +44,10 @@ inline constexpr std::uint16_t map_editor = 0xAB;
 // KLASSISCH: only on the title screen and only in the remake (restarts the program in Classic mode). The
 // Classic title menu has none of the remake items (owner decision 2026-12-06).
 inline constexpr std::uint16_t classic_restart = 0xAC;
+// Lists and history of a running Modern game (#264): vehicle list, station list, history graphs.
+inline constexpr std::uint16_t vehicle_list = 0xAD;
+inline constexpr std::uint16_t station_list = 0xAE;
+inline constexpr std::uint16_t history_graph = 0xAF;
 inline constexpr std::int32_t width = 144;   // MENUSYS2.256
 inline constexpr std::int32_t height = 192;  // MENUSYS2.256
 inline constexpr std::int32_t first_item_y = 13;

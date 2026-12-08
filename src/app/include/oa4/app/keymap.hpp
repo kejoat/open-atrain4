@@ -178,12 +178,16 @@ enum class KeyAction : std::uint8_t {
     editor_level_wheel,
     editor_zoom_wheel,
     editor_pan,
-    quick_save,  // #260: F5, writes the QUICK slot
-    quick_load,  // #260: F9, loads it (asks first when the running game is unsaved)
+    quick_save,   // #260: F5, writes the QUICK slot
+    quick_load,   // #260: F9, loads it (asks first when the running game is unsaved)
     message_log,  // #262: the message log window
     map_overlay,  // #261: the map overlays (land value ... material), Modern only
+    // Lists and history (#264, Modern only)
+    vehicle_list,
+    station_list,
+    history_graph,
 };
-inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::map_overlay) + 1;
+inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::history_graph) + 1;
 
 struct KeyBinding {
     KeyAction action = KeyAction::help;

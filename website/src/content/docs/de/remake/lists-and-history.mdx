@@ -1,0 +1,56 @@
+---
+title: Fahrzeugliste, Stationsliste und Verlaufsgrafiken
+description: Die Zusatzfenster des Remakes für den Überblick - jeder Zug und Bus mit Gewinn und Auslastung, jede Station mit ihren Zahlen und Langzeitgrafiken von Kasse, Gewinn, Einwohnern und Aktienkurs.
+sidebar:
+  order: 4
+---
+
+import Status from '../../../../components/Status.astro';
+
+Diese drei Fenster gibt es nur im **Modern**-Modus des Remakes. Das Original führt keinen Gewinn je Fahrzeug und nur
+kurze Verläufe (12 Monate, 18 Jahre); das Remake führt eigene Bücher neben dem Spiel und legt sie im
+`OPENA4.JSON` deines Spielstands ab, das das Original ignoriert. Das Lesen ändert nie etwas am Spiel: Ein Spielstand
+läuft mit und ohne diese Bücher genau gleich. Im Classic-Modus gibt es nichts davon.
+
+## Öffnen
+
+| Fenster | Taste | Zeile im Systemmenü |
+| --- | --- | --- |
+| Fahrzeugliste | **V** | FAHRZEUGLISTE |
+| Stationsliste | **T** | STATIONSLISTE |
+| Verlaufsgrafiken | **G** | VERLAUF |
+
+Die Tasten gelten auf dem Kartenbild, wenn nichts anderes offen ist (nicht beim Tippen eines Namens); dieselbe Taste
+schließt das Fenster wieder, ebenso Esc, Entf, ein Rechtsklick und OK. Unter *Optionen > Tastenbelegung* kannst du den
+drei Aktionen andere Tasten geben. Solange ein Fenster offen ist, steht das Spiel still.
+
+## Fahrzeugliste
+
+Eine Zeile je Zug und Bus: Nummer (der Name, den du vergeben hast), Typ, **Alter** (Jahre und Monate seit dem Kauf),
+**Gewinn** des laufenden Geschäftsjahres und des Jahres davor, die durchschnittliche **Auslastung** und der **Status**
+(fährt, Halt, blockiert, im Depot).
+
+- *Gewinn* ist Einnahmen minus laufende Kosten des Geschäftsjahres (April bis März), in DM. Der Kaufpreis zählt nicht.
+- *Auslastung* ist der durchschnittliche Anteil der Fahrgastkapazität, der unterwegs an Bord war; Leerfahrten zählen
+  mit. Güterzüge zeigen „-“.
+- Klicke auf eine **Kopfzeile** (oder drücke **1** bis **7**), um nach dieser Spalte zu sortieren; ein zweiter Klick kehrt
+  die Reihenfolge um. Die sortierte Spalte ist weiß mit einem kleinen Pfeil.
+- Klicke auf eine **Zeile**, um die Liste zu schließen und die Karte zu diesem Fahrzeug zu bewegen.
+
+Die Zahlen werden gezählt, sobald du einen Spielstand im Modern-Remake lädst oder dort ein Spiel beginnst; ein früher
+gekauftes Fahrzeug zeigt das Alter ab diesem Zeitpunkt und einen Gewinn, der bei null beginnt.
+
+## Stationsliste
+
+Stationen und Bushaltestellen mit Name, Art, **Passagieren** und **Fracht** je Monat (die Zahlen des
+Stationsfensters), **Ertrag** und **Einzug**, dem Fahrgastbedarf des Stadtblocks unter der Station zur aktuellen
+Stunde (was das Einsteigen benutzt). Sortieren und Springen wie in der Fahrzeugliste (Tasten **1** bis **6**).
+
+## Verlaufsgrafiken
+
+Ein Liniendiagramm von **Kasse**, einbehaltenem **Gewinn**, **Einwohnern** und dem Kurs **deiner eigenen Aktie**, mit
+einem Wert je Spielmonat über das ganze Spiel. Wähle die Kurve (Tasten oder **1** bis **4**) und den Zeitraum **1 Jahr**,
+**5 Jahre** oder **alles** (Tasten **5** bis **7**). Die Achse zeigt höchsten, mittleren und niedrigsten Wert; darunter
+stehen die Daten des ersten und letzten Messwerts als Spieljahr / Monat.
+
+<Status kind="verified" /> Listen und Grafiken werden in der Testsuite des Remakes gegen den Spielzustand geprüft.

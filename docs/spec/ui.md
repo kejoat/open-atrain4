@@ -995,7 +995,8 @@ the label stays the picture's "BMP"):
    there; the remake leaves them out of the picture and the hit table (`TitleFlow::hidden_items`,
    `ui::menu_item_bit`) and the rows below move up. Top to bottom: Neues Spiel, Spiel laden, Optionen, Patches,
    Spielregeln, Mods, Karteneditor, Spieltakt, **KLASSISCH / CLASSIC** (0xAC, directly above Beenden:
-   `MenuItem::before`), Beenden. Classic and the System menu of a running game keep all original rows. **Wheel**
+   `MenuItem::before`), Beenden. A running Modern game's menu has FAHRZEUGLISTE, STATIONSLISTE and VERLAUF (0xAD..0xAF, 17.9)
+   directly above Beenden. Classic and the System menu of a running game keep all original rows. **Wheel**
    (remake only, not in Classic): the mouse wheel over the Spieltakt row steps the game speed by 2 per notch (up =
    faster), like the arrows of window 10; so does the wheel anywhere over window 10 itself (the slider, #183).
    **Classic System menu** *(owner decisions 2026-12-06 and #87)*: with the Classic canvas the System menu, on the title
@@ -2992,6 +2993,36 @@ wheel, arrows, Page Up / Down, Home / End and the scroll column; Esc, Delete, a 
   no window, no sidecar key); `tests/app/app_test.cpp` ("message log (#262)") checks the entries, filters, scrolling, the jump, the
   save round trip, Classic and that two games with and without the log write the same AV.DAT and map files.
 - **Saved** in the sidecar key `"message_log"`, the last 500 entries ([`formats/saves.md`](formats/saves.md) 14b).
+
+### 17.9 Remake: vehicle list, station list and history graphs (issue #264, Modern only) *(remake; owner request 2026-12-08)*
+
+One window class (`app/insight_window.hpp`, background id 2264), the remake's window look like the help (17.6): 616 pixels
+wide, centred, frame and white title bar FAHRZEUGE / VEHICLES, STATIONEN / STATIONS or VERLAUF / HISTORY, scroll column
+and the footer of the help (rule, two small-font hint lines, OK). It shows a **snapshot** taken when it opens; the game
+stands still while it is open (like the help). Esc, Delete, a right click, OK or the opening key close it and restore the
+pixels. Data and sorting are `app/insights.hpp` (no UI), tested in `tests/app/insights_test.cpp`.
+
+- **Opening:** the System menu rows FAHRZEUGLISTE / STATIONSLISTE / VERLAUF (ids 0xAD..0xAF, only in a running Modern game,
+  directly above BEENDEN so the original's rows keep their places) or the keys **V**, **T**, **G** (key table rows
+  `vehicle_list`, `station_list`, `history_graph`, context map screen, rebindable under Optionen > Tastenbelegung; they
+  do not act while a name is typed or anything modal is open). `--press vehicles | stations | history`. Classic has
+  neither the rows nor the keys (`open_insight` is false).
+- **Vehicle list:** columns NR (the record's name), TYP, ALTER (`nJ mM`), GEWINN (fiscal year so far, income minus running
+  cost, DM = units x 10), VORJAHR, AUSL. (average load factor, `-` for freight / unknown), STATUS. Rows: every slot in use
+  (trains 0..29, buses 30..49, Super Project trains 50, 51 shown as trains). Source: the ledgers (saves.md 14c) and the
+  vehicle records.
+- **Station list:** NAME, ART, PASSAG. (stat 6 x 10, as the station window), FRACHT (stat 0xA x 2, `-` for bus stops),
+  ERTRAG (stat 8, signed 16 bit, x 10 DM), EINZUG (`demand()` of the block under the station now, transport.md 5.1 - a
+  *hypothesis* for "catchment population": the original has no population per station).
+- **Sorting:** a click on a heading (hit ids 3000 + column) or the digit key of the column (1..7 / 1..6) sorts by it; the
+  same column again reverses. The sorted heading is a white box with a small triangle (up = ascending). Ties always
+  keep slot / record order (stable). **Clicking a row** (ids 3100 + row) closes the window and the app centres the map on
+  the vehicle's head cell or the station (`centre_map`).
+- **History:** buttons KASSE / CASH, GEWINN / PROFIT (retained profit), EINWOHNER / POPULATION, KURS / SHARE PRICE (keys
+  1..4) and 1 JAHR / 5 JAHRE / ALLES (keys 5..7; the last 12 / 60 / all monthly samples). A white plot with three quarter
+  lines, a zero line when the values cross it, the curve two pixels thick, the top / middle / bottom value left (small
+  font, money in DM with K / M / MRD style short numbers) and the first and last sample's date (J1/04 = game year 1,
+  month 4) below.
 
 ## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
 

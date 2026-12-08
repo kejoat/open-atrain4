@@ -155,7 +155,9 @@ void print_usage(std::FILE* stream) {
         "                      System menu's list windows, on the title or in a game), dual (split view on),\n"
         "                      triple (Modern: three map views where they fit, #187), overlay / overlay2 .. overlay5\n"
         "                      (Modern: the map overlay button pressed 1..5 times, #261), help (the key help of\n"
-        "                      Modern), keys (its keybindings window), or a window of the window registry by name\n"
+        "                      Modern), keys (its keybindings window), log (the message log of Modern, #262),\n"
+        "                      vehicles / stations / history (the lists and graphs of Modern, #264), or a window\n"
+        "                      of the window registry by name\n"
         "                      (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
         "  --frames <n>        exit after n frames\n"
         "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
@@ -343,7 +345,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
-            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 25> kNames{
+            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 28> kNames{
                 {{"system", c::system},
                  {"sales", c::sales},
                  {"report", c::report},
@@ -368,7 +370,10 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"dual", oa4::app::panel::dual_on},
                  {"help", c::help},
                  {"keys", c::keybindings},
-                 {"log", c::message_log}}};
+                 {"log", c::message_log},
+                 {"vehicles", c::vehicle_list},
+                 {"stations", c::station_list},
+                 {"history", c::history_graph}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
             // overlay, overlay2 .. overlay5 (Modern, #261): the map overlay button pressed 1..5 times in a row

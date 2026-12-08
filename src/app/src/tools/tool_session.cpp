@@ -10,8 +10,8 @@
 
 #include "../windows/factories.hpp"
 #include "oa4/app/keymap.hpp"
-#include "oa4/app/windows/map_panel.hpp"
 #include "oa4/app/message_log.hpp"
+#include "oa4/app/windows/map_panel.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/picking.hpp"
 #include "oa4/ui/desktop.hpp"

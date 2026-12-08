@@ -466,6 +466,34 @@ constexpr std::array kBindings{
                "VIDEO ÜBERSPRINGEN / ALLE VIDEOS ÜBERSPRINGEN",
                "SKIP THE VIDEO / SKIP ALL VIDEOS",
                {chars(' '), chars('s'), key(ui::Key::enter), key(ui::Key::escape)}},
+    // The lists and the history of the Modern run (#264); also rows of the System menu.
+    KeyBinding{KeyAction::vehicle_list,
+               G::windows,
+               C::map_screen,
+               true,
+               "V",
+               "V",
+               "FAHRZEUGLISTE ÖFFNEN UND SCHLIESSEN (ZEILE KLICKEN: ZUM FAHRZEUG)",
+               "OPEN AND CLOSE THE VEHICLE LIST (CLICK A ROW: GO TO THE VEHICLE)",
+               {chars('v')}},
+    KeyBinding{KeyAction::station_list,
+               G::windows,
+               C::map_screen,
+               true,
+               "T",
+               "T",
+               "STATIONSLISTE ÖFFNEN UND SCHLIESSEN (ZEILE KLICKEN: ZUR STATION)",
+               "OPEN AND CLOSE THE STATION LIST (CLICK A ROW: GO TO THE STATION)",
+               {chars('t')}},
+    KeyBinding{KeyAction::history_graph,
+               G::windows,
+               C::map_screen,
+               true,
+               "G",
+               "G",
+               "VERLAUF VON KASSE, GEWINN, EINWOHNERN UND KURS ÖFFNEN UND SCHLIESSEN",
+               "OPEN AND CLOSE THE GRAPHS OF CASH, PROFIT, POPULATION AND SHARE PRICE",
+               {chars('g')}},
 
     // Game speed.
     KeyBinding{KeyAction::fast_forward,
@@ -1189,7 +1217,10 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "quick_save",
                                                                    "quick_load",
                                                                    "message_log",
-                                                                   "map_overlay"};
+                                                                   "map_overlay",
+                                                                   "vehicle_list",
+                                                                   "station_list",
+                                                                   "history_graph"};
 
 // The active overrides (the app sets them from the settings; empty = the table). One per action.
 std::array<std::optional<KeyChord>, kKeyActionCount> g_override{};
@@ -1296,6 +1327,9 @@ bool key_rebindable(KeyAction action) noexcept {
         case KeyAction::rule_pin:
         case KeyAction::rule_scroll_down:
         case KeyAction::rule_scroll_up:
+        case KeyAction::vehicle_list:
+        case KeyAction::station_list:
+        case KeyAction::history_graph:
             return true;
         default:
             // The map editor's keys (its handlers ask the table); the held modifier and the mouse rows are listed only.

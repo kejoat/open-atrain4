@@ -1,0 +1,56 @@
+---
+title: Vehicle list, station list and history graphs
+description: The remake's extra windows for keeping an overview - every train and bus with profit and load, every station with its figures, and long-term graphs of cash, profit, population and share price.
+sidebar:
+  order: 4
+---
+
+import Status from '../../../components/Status.astro';
+
+These three windows exist only in the remake's **Modern** mode. The original keeps no per-vehicle profit and only short
+histories (12 months, 18 years); the remake keeps its own books next to the game and stores them in your save's
+`OPENA4.JSON`, which the original ignores. Reading them never changes the game: a save plays exactly the same with or
+without them. Classic mode has none of this.
+
+## Opening them
+
+| Window | Key | System menu row |
+| --- | --- | --- |
+| Vehicle list | **V** | VEHICLE LIST |
+| Station list | **T** | STATION LIST |
+| History graphs | **G** | HISTORY |
+
+The keys work on the map screen when nothing else is open (not while you type a name); the same key closes the window
+again, as do Esc, Delete, a right click and OK. You can give the three actions other keys under *Options > Keybindings*.
+The game stands still while a window is open.
+
+## Vehicle list
+
+One row per train and bus: number (the name you gave it), type, **age** (years and months since you bought it),
+**profit** of the running fiscal year and of the year before, the average **load** and the **status** (running, stopped,
+blocked, in depot).
+
+- *Profit* is revenue minus running costs of the fiscal year (April to March), in DM. The purchase price is not counted.
+- *Load* is the average share of the vehicle's passenger capacity that was on board while it was under way, so empty
+  runs count. Freight trains show "-".
+- Click a **heading** (or press **1** to **7**) to sort by that column; click it again to reverse the order. The sorted
+  column is white with a small arrow.
+- Click a **row** to close the list and jump the map to that vehicle.
+
+Figures start counting when you load a save in the Modern remake or start a game there; a vehicle bought earlier shows
+the age from that point and a profit that begins at zero.
+
+## Station list
+
+Stations and bus stops with their name, type, **passengers** and **freight** handled per month (the figures the station
+window shows), **revenue**, and **demand**, the passenger demand of the city block under the station at the current hour
+(what boarding uses). Sort and jump as in the vehicle list (keys **1** to **6**).
+
+## History graphs
+
+A line graph of **cash**, retained **profit**, **population** and the price of **your own share**, with one value per game
+month for the whole game. Choose the curve (buttons or keys **1** to **4**) and the time range **1 year**, **5 years**
+or **all** (keys **5** to **7**). The axis shows the highest, middle and lowest value; below it the dates of the first
+and last sample as game year / month.
+
+<Status kind="verified" /> The lists and graphs are tested against the simulation state in the remake's own test suite.
