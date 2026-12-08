@@ -8017,6 +8017,25 @@ TEST_CASE("turbo (#337): a left click anywhere steps the multiplier and acts on 
     CHECK_FALSE(a.fast_forward());
 }
 
+TEST_CASE("turbo (#356): the game pointer stays hidden for the whole phase and returns at the end", "[app][turbo]") {
+    Fixture fx("turbo-cursor");
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_turbo_game(a);
+    REQUIRE(a.desktop()->cursor().visible());
+    click(a, kHourglass640);
+    REQUIRE(a.fast_forward());
+    CHECK_FALSE(a.desktop()->cursor().visible());
+    click(a, {300, 200});  // #337: raises the multiplier, the pointer stays hidden
+    CHECK(a.turbo_step() == 1);
+    CHECK_FALSE(a.desktop()->cursor().visible());
+    a.frame(10'000);
+    CHECK_FALSE(a.desktop()->cursor().visible());
+    click(a, {300, 200}, ui::Button::right);
+    REQUIRE_FALSE(a.fast_forward());
+    CHECK(a.desktop()->cursor().visible());
+}
+
 TEST_CASE("turbo (#204): a right click or Esc ends fast-forward at once at every step", "[app][turbo]") {
     Fixture fx("turbo-stop");
     add_panel_pictures(fx);

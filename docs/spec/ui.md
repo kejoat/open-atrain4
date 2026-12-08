@@ -870,7 +870,7 @@ right click) restores the speed, clears `DS:0x0EC8`, closes window 27 and redraw
 game-end check also cancels it. Further clicks on the hourglass do nothing in the original (only the empty table is
 polled); the Classic mode keeps that.
 
-**Turbo (Modern only, #204).** The cursor stays visible, and the poll during fast-forward has the hourglass boxes of the
+**Turbo (Modern only, #204).** The pointer is hidden for the whole phase as in Classic (#356; shown again when it ends), and the poll during fast-forward has the hourglass boxes of the
 panels (0x9C, window 1's 0xD1; the hover starts at the button face as everywhere in Modern, #128) besides Esc and the
 right click. Each further left click raises the time multiplier ×1 → ×1.5 → ×2 → ×3 → ×4 → ×5 (a click at ×5 does
 nothing). #337: the click may be anywhere (the pointer can be hidden): a left click outside the boxes reports 0xFFFF and

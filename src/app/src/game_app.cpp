@@ -2104,7 +2104,7 @@ void GameApp::draw_full_map_screen() {
         });
     draw_overlay_button(true);
     sync_view_level();
-    if (!desk_->cursor().visible()) {
+    if (!fast_forward_ && !desk_->cursor().visible()) {  // turbo keeps the pointer hidden (#356)
         desk_->show_cursor();
     }
     // The right panel's vehicle grid and info (G13) lie over the panel pictures: open once, redraw with the screen.

@@ -1028,8 +1028,8 @@ void GameApp::start_fast_forward() {
     if (const WindowEntry* e = find_window("fast_forward_banner")) {
         open_registered(*e);
     }
-    if (desk_ && settings_.extras.classic_canvas) {
-        desk_->hide_cursor();  // the main loop hides the cursor every tick while it runs; Modern keeps it (#204)
+    if (desk_) {
+        desk_->hide_cursor();  // hidden for the whole phase in Classic and Modern (#356); a click still raises (#337)
     }
 }
 
