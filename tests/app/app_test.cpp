@@ -10099,8 +10099,7 @@ TEST_CASE("split views (#354): every view keeps its own overlay, tint and icon; 
     open_three(a);
     REQUIRE(a.map_views() == 3);
     a.frame(0);
-    const std::array<render::Rect, 3> btn{a.overlay_button_rect(0), a.overlay_button_rect(1),
-                                          a.overlay_button_rect(2)};
+    const std::array<render::Rect, 3> btn{a.overlay_button_rect(0), a.overlay_button_rect(1), a.overlay_button_rect(2)};
     const std::vector<std::uint8_t> vanilla1 = pixels_of(a, btn[1]);
     const std::array<OverlayKind, 3> kinds{OverlayKind::land_value, OverlayKind::demand, OverlayKind::none};
     // O acts on the view under the pointer (demand = four presses in view 1, land value = one in window 0).
@@ -10136,8 +10135,9 @@ TEST_CASE("split views (#354): every view keeps its own overlay, tint and icon; 
     CHECK(a.map_overlay(1).kind() == OverlayKind::demand);
 }
 
-TEST_CASE("split views (#354): the menu of a view changes only that view; closing the split keeps the main view's overlay",
-          "[app][split][overlay]") {
+TEST_CASE(
+    "split views (#354): the menu of a view changes only that view; closing the split keeps the main view's overlay",
+    "[app][split][overlay]") {
     using render::OverlayKind;
     Fixture fx;
     add_panel_pictures(fx);
@@ -10221,7 +10221,8 @@ TEST_CASE("map overlays (#355): the legend shows only while the pointer is on th
     CHECK(a.map_window_rect(1).contains({a.overlay_legend_rect().x, a.overlay_legend_rect().y}));
 }
 
-TEST_CASE("map overlays (#355): the legend keeps clear of an open sales bar and a tool window", "[app][overlay][legend]") {
+TEST_CASE("map overlays (#355): the legend keeps clear of an open sales bar and a tool window",
+          "[app][overlay][legend]") {
     Fixture fx;
     add_panel_pictures(fx);
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});

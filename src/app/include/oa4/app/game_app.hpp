@@ -232,7 +232,9 @@ public:
     // Each map view has its own overlay (#354); `window` 0 is the main view.
     // The overlay legend: the view that shows it (-1 none) and its rectangle (#355; tests).
     [[nodiscard]] int overlay_legend_view() const noexcept { return legend_view_; }
-    [[nodiscard]] render::Rect overlay_legend_rect() const noexcept { return legend_view_ < 0 ? render::Rect{} : legend_rect_; }
+    [[nodiscard]] render::Rect overlay_legend_rect() const noexcept {
+        return legend_view_ < 0 ? render::Rect{} : legend_rect_;
+    }
     // The rectangles of the open game windows (tests).
     [[nodiscard]] std::vector<render::Rect> open_window_rects() const { return game_windows_.rects(); }
     [[nodiscard]] const MapOverlay& map_overlay(int window = 0) const noexcept { return overlays_[view_slot(window)]; }
@@ -627,8 +629,8 @@ private:
     // One overlay per map view (#354; session only, not in AV.DAT), with the catchment overlay's station (the last one
     // under the mouse in that view) and where the mouse was when it was looked up.
     std::array<MapOverlay, 3> overlays_;
-    int legend_view_ = -1;           // the view whose legend is shown (#355), -1 none
-    render::Rect legend_rect_{};     // where it is drawn
+    int legend_view_ = -1;        // the view whose legend is shown (#355), -1 none
+    render::Rect legend_rect_{};  // where it is drawn
     render::OverlayKind legend_kind_ = render::OverlayKind::none;
     bool legend_picked_ = false;
     std::array<std::optional<StationRef>, 3> overlay_station_{};

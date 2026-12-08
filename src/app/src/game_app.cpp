@@ -157,7 +157,9 @@ public:
         const MapWindowView& v = app_.views_[GameApp::view_slot(window)];
         return MapViewSettings{.zoom = v.zoom, .rotated = v.rotated, .level = v.level};
     }
-    [[nodiscard]] render::OverlayKind overlay_kind() const override { return app_.overlays_[GameApp::view_slot(app_.panel_window_)].kind(); }
+    [[nodiscard]] render::OverlayKind overlay_kind() const override {
+        return app_.overlays_[GameApp::view_slot(app_.panel_window_)].kind();
+    }
     void set_overlay_kind(render::OverlayKind kind) override { app_.set_overlay_kind(kind, app_.panel_window_); }
     void set_map_view_settings(int window, const MapViewSettings& settings) override {
         if (app_.screen_ == Screen::map && app_.desk_) {
@@ -1523,7 +1525,8 @@ void GameApp::key(const ui::KeyInput& key) {
         return;
     }
     if (overlay_allowed() && !modal_open() && !typing && key_matches(KeyAction::map_overlay, key)) {
-        cycle_overlay(overlay_view());  // #261, #354: O steps the view under the pointer to to the next map overlay (Modern only; overlay_allowed is false in Classic)
+        cycle_overlay(overlay_view());  // #261, #354: O steps the view under the pointer to the next map overlay
+                                        // (Modern only; overlay_allowed is false in Classic)
         return;
     }
     // I opens the INFORMATION menu (#315), and closes it again while it is open on its menu page.

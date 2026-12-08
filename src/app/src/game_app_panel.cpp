@@ -756,7 +756,7 @@ void GameApp::set_dual(bool on) {
         views_[1].level = views_[0].level;
         views_[1].rotated = false;
         overlays_[1] = overlays_[0];  // #354: the new view starts with the overlay of the one it splits off
-        zoom_level_.magnify = 1;  // remake extra: no magnified map in the dual view
+        zoom_level_.magnify = 1;      // remake extra: no magnified map in the dual view
         scroller_.set_magnify(1);
         redraw_dual_panel();  // 3df6:0096(1, 3): window 0's panel stays as it is
         return;
