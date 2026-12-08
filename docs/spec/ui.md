@@ -435,6 +435,13 @@ it with speaker + 1000 and dialog + 10. *(code; layout verified on two captures)
 10. Window closed (background restored), event `DS:0x0DBA` = 0, cursor state restored.
 
 There is **no timer**: the box (and with it the simulation, see [`main-loop.md`](main-loop.md)) waits for the player.
+
+**No dimming, no stuck box (#290, checked in code and on the capture of the low-cash box 0x35):** `show_message` changes
+no palette; a "dimmed" screen around a box is the night palette of the game clock (the reference capture shows 3 AM).
+Headless runs advance a fixed 16.7 ms per frame, but the voice clip drains in **wall-clock** time (SDL dummy device), so
+thousands of frames pass in milliseconds and the clip still "plays": left clicks are dropped (step 8) and a click at
+y >= 400 does nothing (step 9). A script must wait for the clip (seconds of real time) or use a right click, which
+stops the clip and closes the box at once; a player's device drains the clip normally.
 The newspaper after *Neues Spiel* is not opened by a right click: the **first** new game after the program start
 shows the plain title picture with the secretary's greeting (own text `DS:0x52D3`, speaker 135 = secretary variant 1)
 and then news event 0x38 (`4d31:0852`), which runs the picture show with `NEWS0056` (no message of its own); later
