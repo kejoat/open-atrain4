@@ -233,12 +233,31 @@ TEST_CASE("buying and selling shares: fees, majority news 8, the 35 % sale fee",
     f.c.state.market.volume[33] = 9000;
     f.state.share_price[33] = 1;
     REQUIRE(buy_shares(f.c, f.state, 33, 5001) == TradeResult::ok);
+    CHECK(f.c.state.counters.news == 2);
     REQUIRE(buy_shares(f.c, f.state, 33, 1) == TradeResult::ok);
+    CHECK(f.c.state.counters.news == 2);  // already above half: no crossing, no news (#277)
+    REQUIRE(sell_shares(f.c, f.state, 33, 5002) == TradeResult::ok);
+    f.c.state.market.volume[33] = 9000;
+    REQUIRE(buy_shares(f.c, f.state, 33, 5001) == TradeResult::ok);  // crosses again, the bit is lost
     CHECK(f.c.state.counters.news == 3);
     f.state.office_hours = 1;
     CHECK(buy_shares(f.c, f.state, 33, 1) == TradeResult::closed);
     f.c.net->rules.tweak.bank_always_open = true;
     CHECK(buy_shares(f.c, f.state, 33, 1) == TradeResult::ok);
+}
+
+TEST_CASE("share trades: fees in signed 32-bit arithmetic like the original (#277)", "[sim][city][market]") {
+    CityFixture f;
+    f.state.day_type = 0;
+    f.state.office_hours = 0;
+    f.state.cash = 2'000'000'000;
+    f.state.share_price[3] = 50'000;
+    f.state.shares_held[3] = 10'000;
+    // P x Q = 500,000,000 > 306,783,378: 7 x P x Q wraps in 32 bits before the division by 20.
+    REQUIRE(sell_shares(f.c, f.state, 3, 10'000) == TradeResult::ok);
+    const auto wrapped = static_cast<std::int32_t>(7U * 500'000'000U) / 20;
+    CHECK(f.state.expense_fees == wrapped);
+    CHECK(wrapped != 175'000'000);
 }
 
 TEST_CASE("Tuesday broker: trend messages without a draw, calm market one draw", "[sim][city][market]") {

@@ -487,9 +487,12 @@ TradeResult buy_shares(City& city, GameState& state, unsigned company, std::uint
     if (quantity > m.volume[company]) {
         return TradeResult::over_volume;
     }
-    const std::uint32_t pq = static_cast<std::uint32_t>(state.share_price[company]) * quantity;
-    const auto fee_divisor = static_cast<std::uint32_t>(city.net->rules.params.fee_divisor);
-    const std::uint32_t cost = pq + pq / fee_divisor;
+    // Signed 32-bit like the original (CRT mul/div): P x Q above 2^31 wraps negative.
+    const auto pq_signed = static_cast<std::int32_t>(static_cast<std::uint32_t>(state.share_price[company]) * quantity);
+    const std::int32_t fee_div = city.net->rules.params.fee_divisor;
+    const std::int32_t buy_fee = fee_div != 0 ? pq_signed / fee_div : 0;
+    const std::uint32_t pq = static_cast<std::uint32_t>(pq_signed);
+    const std::uint32_t cost = pq + static_cast<std::uint32_t>(buy_fee);
     // Unsigned compare like the original (a negative balance passes); signed in endless play, where cash may stay
     // negative without the game ending (#58).
     if (state.limits.saturate_all ? static_cast<std::int64_t>(cost) > state.cash
@@ -497,10 +500,11 @@ TradeResult buy_shares(City& city, GameState& state, unsigned company, std::uint
         return TradeResult::no_cash;
     }
     state.cash = economy::cash_plain(state, -static_cast<std::int64_t>(static_cast<std::int32_t>(cost)));
-    state.expense_fees = economy::money_add(state, state.expense_fees, static_cast<std::int32_t>(pq / fee_divisor));
+    state.expense_fees = economy::money_add(state, state.expense_fees, buy_fee);
+    const bool was_majority = state.shares_held[company] <= city.tables.outstanding(company) / 2U;
     state.shares_held[company] = static_cast<std::uint16_t>(state.shares_held[company] + quantity);
     m.volume[company] = static_cast<std::uint16_t>(m.volume[company] - quantity);
-    if (company != 0 && state.shares_held[company] > city.tables.outstanding(company) / 2U) {
+    if (company != 0 && was_majority && state.shares_held[company] > city.tables.outstanding(company) / 2U) {
         bool already = false;
         if (company < 16) {
             already = (m.majority_a & (1U << company)) != 0;
@@ -531,18 +535,25 @@ TradeResult sell_shares(City& city, GameState& state, unsigned company, std::uin
     if (quantity > state.shares_held[company]) {
         return TradeResult::over_held;
     }
-    const std::uint32_t pq = static_cast<std::uint32_t>(state.share_price[company]) * quantity;
+    // Signed 32-bit like the original: P x Q, the 1 % fee and 7 x P x Q / 20 wrap (Classic only; the fix books 1 %).
     const RuleParams& rp = city.net->rules.params;
-    const auto fee_divisor = static_cast<std::uint32_t>(rp.fee_divisor);
-    state.cash = economy::cash_plain(state, static_cast<std::int32_t>(pq - pq / fee_divisor));
+    const auto pq = static_cast<std::int32_t>(static_cast<std::uint32_t>(state.share_price[company]) * quantity);
+    const std::int32_t fee_div = rp.fee_divisor;
+    const std::int32_t net_fee = fee_div != 0 ? pq / fee_div : 0;
+    const auto proceeds =
+        static_cast<std::int32_t>(static_cast<std::uint32_t>(pq) - static_cast<std::uint32_t>(net_fee));
+    state.cash = economy::cash_plain(state, proceeds);
     // 35 % booked as expense (quirk); fix.market.sell_fee books the 1 % that is charged.
-    const std::uint64_t fee = city.net->rules.fix.sell_fee ? pq / fee_divisor
-                                                           : static_cast<std::uint64_t>(rp.sell_fee_numerator) * pq /
-                                                                 static_cast<std::uint64_t>(rp.sell_fee_denominator);
-    state.expense_fees = economy::money_add(state, state.expense_fees, static_cast<std::int32_t>(fee));
+    std::int32_t fee = net_fee;
+    if (!city.net->rules.fix.sell_fee && rp.sell_fee_denominator != 0) {
+        const auto scaled = static_cast<std::int32_t>(static_cast<std::uint32_t>(rp.sell_fee_numerator) *
+                                                      static_cast<std::uint32_t>(pq));
+        fee = scaled / static_cast<std::int32_t>(rp.sell_fee_denominator);
+    }
+    state.expense_fees = economy::money_add(state, state.expense_fees, fee);
     state.shares_held[company] = static_cast<std::uint16_t>(state.shares_held[company] - quantity);
     shares_value_update(state);
-    OA4_LOG_DEBUG("city", "sold {} shares of company {} for {} (held {})", quantity, company, pq - pq / fee_divisor,
+    OA4_LOG_DEBUG("city", "sold {} shares of company {} for {} (held {})", quantity, company, proceeds,
                   state.shares_held[company]);
     return TradeResult::ok;
 }
