@@ -9274,7 +9274,7 @@ TEST_CASE("message log (#262): news and messages are recorded with date, speaker
         CHECK_FALSE(news.site.has_value());
         const app::LogEntry& picture = log.entries()[base + 1];
         CHECK(picture.kind == app::LogKind::news);  // a picture-only event is named by the log
-        CHECK(picture.news == 6);  // the event id stays as the detail
+        CHECK(picture.news == 6);                   // the event id stays as the detail
         CHECK(picture.text == app::news_title(6, true));
         CHECK(picture.text.find("ZEITUNGSBILD") == std::string::npos);
         CHECK(log.entries()[base + 2].kind == app::LogKind::bank);

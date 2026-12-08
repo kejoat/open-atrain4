@@ -1,8 +1,8 @@
 // The message log of issue #262: capacity, filters, the sidecar form and the place of a construction command.
 #include "oa4/app/message_log.hpp"
 
-#include <catch2/catch_test_macros.hpp>
 #include <algorithm>
+#include <catch2/catch_test_macros.hpp>
 #include <iterator>
 #include <string>
 
@@ -97,8 +97,8 @@ TEST_CASE("message log: picture-only entries get a name, old 'picture N' entries
     CHECK(app::news_title(0x4B, false) == "NEWS REPORT");  // never fires
     CHECK(app::news_title(0x4B, true) == "ZEITUNGSMELDUNG");
     for (unsigned n = 1; n <= 149; ++n) {  // every enabled picture-only id has its own name
-        static const unsigned off[] = {0x0C, 0x1E, 0x23, 0x24, 0x25, 0x2F, 0x34, 0x35, 0x3B, 0x4A, 0x4B, 0x4E, 0x56, 0x65,
-                                       0x68, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70, 0x76, 0x7B, 0x7E, 0x81, 0x82};
+        static const unsigned off[] = {0x0C, 0x1E, 0x23, 0x24, 0x25, 0x2F, 0x34, 0x35, 0x3B, 0x4A, 0x4B, 0x4E, 0x56,
+                                       0x65, 0x68, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70, 0x76, 0x7B, 0x7E, 0x81, 0x82};
         const bool disabled = std::find(std::begin(off), std::end(off), n) != std::end(off);
         const bool picture_only = app::news_dialog(n) == 0 || app::news_dialog(n) == 0xA0;
         if (picture_only && !disabled) {

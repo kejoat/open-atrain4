@@ -15,8 +15,8 @@ inline constexpr int kSecretary = 0x23;  // PNAME record of the private secretar
 // as the original does: show_message drops that record number, so those events show the picture only.
 [[nodiscard]] unsigned news_dialog(unsigned n) noexcept;
 // A short own name for the message log of an event that has no message text (picture-only events, #313), in game
-// encoding (upper case, no umlauts): by what the event is (its picture headline, city-and-market.md 6.9), "NEWS REPORT" only
-// for the ids that never fire. Own words, no game text.
+// encoding (upper case, no umlauts): by what the event is (its picture headline, city-and-market.md 6.9), "NEWS REPORT"
+// only for the ids that never fire. Own words, no game text.
 [[nodiscard]] std::string news_title(unsigned n, bool german);
 // "NEWS0056.256" for n = 0x38 (decimal, four digits) and its palette file.
 [[nodiscard]] std::string news_picture(unsigned n);
