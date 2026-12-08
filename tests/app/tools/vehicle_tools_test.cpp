@@ -377,3 +377,83 @@ TEST_CASE("vehicle placement: Modern Ctrl + click removes the vehicle, a plain c
         }
     }
 }
+
+TEST_CASE("vehicle placement: Modern holding Ctrl is the remove mode, releasing it places again (#317)",
+          "[app][tools][g3][modern][ctrl]") {
+    for (const bool modern : {true, false}) {
+        for (const char* name : {"tool_train_placement", "tool_bus_placement"}) {
+            const bool bus = std::string_view(name) == "tool_bus_placement";
+            G3Context ctx;
+            ctx.modern = modern;
+            app::tools::selections() = {};
+            if (bus) {
+                REQUIRE(tr::buy_bus(ctx.world.net, ctx.world.state, 31, 43).ok());
+                ctx.world.lay(kStart, 5, 8, 0x41);
+            } else {
+                setup_line(ctx.world);
+            }
+            REQUIRE(ctx.open(name));
+            ctx.move({300, 40});
+            CHECK(ctx.at(kPlace.x - 40, kPlace.y) == kGreen);
+            CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGrey);
+            ctx.ctrl = true;
+            ctx.run();
+            // Modern: the green moves to ENTFERNEN at once; Classic ignores Ctrl. The stored mode byte stays.
+            CHECK(ctx.at(kPlace.x - 40, kPlace.y) == (modern ? kGrey : kGreen));
+            CHECK(ctx.at(kRemove.x - 40, kRemove.y) == (modern ? kGreen : kGrey));
+            CHECK(app::tools::tool_mode(bus ? 6 : 1) == 0);
+            ctx.ctrl = false;
+            ctx.run();
+            CHECK(ctx.at(kPlace.x - 40, kPlace.y) == kGreen);
+            CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGrey);
+            ctx.manager.close_all(ctx);
+        }
+    }
+    app::tools::selections() = {};
+}
+
+TEST_CASE("vehicle purchase: Modern holding Ctrl is the sell mode, releasing it buys again (#318)",
+          "[app][tools][g3][modern][ctrl]") {
+    for (const bool modern : {true, false}) {
+        for (const bool bus : {false, true}) {
+            G3Context ctx;
+            ctx.modern = modern;
+            app::tools::selections() = {};
+            const int slot = bus ? 30 : 4;
+            if (bus) {
+                REQUIRE(tr::buy_bus(ctx.world.net, ctx.world.state, 30, 43).ok());
+            } else {
+                REQUIRE(tr::buy_train(ctx.world.net, ctx.world.state, 4, kModel, 2).ok());
+            }
+            REQUIRE(ctx.open(bus ? "tool_bus_purchase" : "tool_train_purchase"));
+            const std::int32_t x0 = bus ? 16 + 117 : 16 + 421;
+            const std::int32_t ok_y = bus ? 16 + 174 + 10 : 16 + 216 + 10;
+            ctx.click({x0 + (bus ? 9 : 80 + 9), 16 + 33 + 22 + 7});  // the bought slot
+            const int kauf_x = bus ? 16 + 117 + 3 : 16 + 421 + 3;
+            const int verk_x = bus ? 16 + 167 + 3 : 16 + 471 + 3;
+            const int by = bus ? 16 + 9 + 3 : 16 + 9 + 3;
+            CHECK(ctx.at(kauf_x, by) == kGreen);
+            CHECK(ctx.at(verk_x, by) == kGrey);
+            ctx.ctrl = true;
+            ctx.run();
+            CHECK(ctx.at(kauf_x, by) == (modern ? kGrey : kGreen));
+            CHECK(ctx.at(verk_x, by) == (modern ? kGreen : kGrey));
+            const bool stored = bus ? app::tools::selections().bus_sell_mode : app::tools::selections().sell_mode;
+            CHECK_FALSE(stored);
+            ctx.click({x0 + 50, ok_y});  // OK while Ctrl is held
+            REQUIRE(ctx.issued.size() == 1);
+            if (modern) {
+                CHECK(cmd::to_string(ctx.issued[0]) == cmd::to_string(cmd::VehicleSell{.slot = slot}));
+                CHECK(ctx.world.net.vehicles[static_cast<std::size_t>(slot)].model == 0);
+            } else {
+                CHECK(std::holds_alternative<cmd::VehicleBuy>(ctx.issued[0]));
+            }
+            ctx.ctrl = false;
+            ctx.run();
+            CHECK(ctx.at(kauf_x, by) == kGreen);
+            CHECK(ctx.at(verk_x, by) == kGrey);
+            ctx.manager.close_all(ctx);
+        }
+    }
+    app::tools::selections() = {};
+}
