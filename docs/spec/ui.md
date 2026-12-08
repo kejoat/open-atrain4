@@ -2451,6 +2451,8 @@ vehicle tools or the demolish tool. The stored mode byte (`DS:0x1002 + k`, `tool
   editor, which has its own input. A focus loss counts as released. `WindowContext::remove_key_held()` is false in a
   Classic run (`--classic`), so the vanilla tools are unchanged.
 
+**Vehicle windows (#317, #318).** The same Ctrl state switches the vehicle windows' own mode buttons while it is held: the train and bus placement windows (tools 1 / 6) to ENTFERNEN (`MapToolWindow::ctrl_switches_mode`, no hover removal and no hint strip; the stored mode byte stays), the train and bus purchase windows (32 / 37) from KAUF to VERK (the OK box then reads VERK and OK sells). Releasing Ctrl returns to the previous mode; Classic ignores Ctrl. Tests: `tests/app/tools/vehicle_tools_test.cpp` `[ctrl]`.
+
 Code: `src/app/src/tools/tool_session.*`, the tools' `ctrl_removes`. Tests: `tests/app/tools/building_tools_test.cpp`
 `[ctrl]`.
 

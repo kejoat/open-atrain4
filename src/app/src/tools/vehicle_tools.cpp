@@ -147,7 +147,8 @@ protected:
         }
     }
 
-    void on_mode(WindowContext& /*ctx*/) override {}
+    // Ctrl went down or up (#317): the cursor cell shows the removal marker or the plain outline again.
+    void on_mode(WindowContext& ctx) override { on_cursor(ctx, cursor_cell()); }
 
     void on_press(WindowContext& ctx, ScreenCell cell) override {
         const net::Network* n = ctx.network();
@@ -187,7 +188,8 @@ protected:
         }
     }
 
-    void on_ctrl(WindowContext& ctx, bool /*held*/, std::optional<ScreenCell> cell) override { on_cursor(ctx, cell); }
+    // Ctrl is the temporary remove mode (#317): the green button follows it, the mode byte stays.
+    [[nodiscard]] bool ctrl_switches_mode() const noexcept override { return true; }
 
 private:
     // Cells of the vehicle under `cell` while Ctrl is held (Modern, #215); empty otherwise.
@@ -375,7 +377,7 @@ public:
         t.push_back(ui::HitEntry{});
         add_hit_table(std::move(t));
         // Modern (#214): the first free slot of the kind; all used keeps the original's choice.
-        if (ctx.modern_ui() && !sell_mode()) {
+        if (ctx.modern_ui() && !selling()) {
             if (const net::Network* n = ctx.network()) {
                 if (const std::optional<int> s =
                         first_slot(*n, bus_, [](const net::Vehicle& v) { return v.model == 0; })) {
@@ -384,7 +386,7 @@ public:
                 }
             }
         }
-        if (sell_mode() && slot_model(ctx) != 0) {
+        if (selling() && slot_model(ctx) != 0) {
             model() = slot_model(ctx);
         }
         draw_state(ctx);
@@ -407,12 +409,23 @@ public:
             return Step::keep;
         }
         OA4_LOG_DEBUG("app", "vehicle purchase {:#x}: mode {} slot {} model {} cars {}", code,
-                      sell_mode() ? "sell" : "buy", slot(), model(), sel.buy_cars);
+                      selling() ? "sell" : "buy", slot(), model(), sel.buy_cars);
         draw_state(ctx);
         return Step::keep;
     }
 
+    // Modern (#318): a held Ctrl is the sell mode for as long as it is down; the stored mode stays.
+    void on_poll(WindowContext& ctx) override {
+        if (const bool held = ctx.remove_key_held(); held != ctrl_) {
+            ctrl_ = held;
+            OA4_LOG_DEBUG("app", "vehicle purchase {}: Ctrl {}: {} mode", fmt_id_, held ? "held" : "released",
+                          selling() ? "sell" : "buy");
+            draw_state(ctx);
+        }
+    }
+
 private:
+    [[nodiscard]] bool selling() const noexcept { return sell_mode() || ctrl_; }
     [[nodiscard]] bool& sell_mode() const noexcept {
         return bus_ ? selections().bus_sell_mode : selections().sell_mode;
     }
@@ -479,8 +492,8 @@ private:
         const ui::CursorPause pause(desk);
         const bool hovered = desk.hover().suspend(desk.canvas());
         const auto& sel = selections();
-        mark_box(ctx, box(0), !sell_mode());
-        mark_box(ctx, box(1), sell_mode());
+        mark_box(ctx, box(0), !selling());
+        mark_box(ctx, box(1), selling());
         if (!bus_) {
             for (int k = 0; k < 4; ++k) {
                 mark_box(ctx, box(static_cast<std::size_t>(2 + k)), sel.buy_cars == k + 2);
@@ -512,7 +525,7 @@ private:
     // TECHNISCHE ANGABEN picture (33d2:05e0): TCARD<model - 1>.256 for models 1..52, in sell mode the chosen slot's
     // model; nothing for an empty slot (the previous picture stays, like the original).
     void draw_card(WindowContext& ctx) const {
-        const int m = sell_mode() ? slot_model(ctx) : model();
+        const int m = selling() ? slot_model(ctx) : model();
         if (m < 1 || m > kLastModel) {
             return;
         }
@@ -530,7 +543,7 @@ private:
         if (n == nullptr) {
             return 0;
         }
-        if (sell_mode()) {
+        if (selling()) {
             const net::Vehicle& v = n->vehicles[static_cast<std::size_t>(slot())];
             if (v.model == 0) {
                 return 0;
@@ -567,7 +580,7 @@ private:
             return;
         }
         const std::string s =
-            sell_mode() ? ui_text(ctx, fmt_id_, "VERK<OK>", "SELL<OK>") : ui_text(ctx, fmt_id_, "KAUF<OK>", "BUY<OK>");
+            selling() ? ui_text(ctx, fmt_id_, "VERK<OK>", "SELL<OK>") : ui_text(ctx, fmt_id_, "KAUF<OK>", "BUY<OK>");
         // BUSAUSWAHL centres in a box 4 px narrower than its record (ink from x 148 in capture tools/08, #90);
         // ZUGAUSWAHL centres in the full width.
         const std::int32_t off = ui::FmtRenderer::centred_text_offset(bus_ ? b.w - 4 : b.w, s.size());
@@ -588,7 +601,7 @@ private:
         const std::int32_t y = at_.y + 284;
         // The same routine as the picture (33d2:05e0): the chosen model, in VERK mode the chosen slot's; nothing for
         // an empty slot.
-        const int m = sell_mode() ? slot_model(ctx) : model();
+        const int m = selling() ? slot_model(ctx) : model();
         if (m < 1 || m > kLastModel || m >= static_cast<int>(net::kModelCount)) {
             return;
         }
@@ -618,7 +631,7 @@ private:
     }
 
     void confirm(WindowContext& ctx) {
-        const cmd::Command c = sell_mode()
+        const cmd::Command c = selling()
                                    ? cmd::Command{cmd::VehicleSell{.slot = slot()}}
                                    : cmd::Command{cmd::VehicleBuy{
                                          .slot = slot(), .model = model(), .cars = bus_ ? 1 : selections().buy_cars}};
@@ -631,6 +644,7 @@ private:
     }
 
     bool bus_;
+    bool ctrl_ = false;  // Ctrl held (Modern)
     std::uint32_t fmt_id_;
     VehicleGrid grid_;
     render::Point at_ = kToolWindowAt;  // top-left corner of the window
