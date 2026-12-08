@@ -9,8 +9,14 @@ name: CI
 on:
   push:
     branches: [main, "int-batch*"] # other branches: manual dispatch or a pull request (#86)
+    paths-ignore: # #381: documentation-only pushes start no run (mixed changes still do; website/** stays in)
+      - "*.md"
+      - "docs/**"
   pull_request:
     branches: [main]
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
   schedule:
     - cron: "17 2 * * *" # nightly full matrix on main (the default branch)
   workflow_dispatch:
