@@ -145,7 +145,7 @@ constexpr std::array<std::int32_t, kPictureModes> kPictureButtonW{158, 78, 78, 7
 // drop-down button each) side by side in the row below.
 constexpr int kLastRestSlot = kRestCells - 1 < kCellsAbovePictures ? kRestCells - 1 : kRestCells + 1;
 constexpr int kGraphicsRow = kLastRestSlot / 2 + 1;
-static_assert(kRestY + kRestPitch * (kGraphicsRow + 4) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
+static_assert(kRestY + kRestPitch * (kGraphicsRow + 5) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
 
 Place rest_cell(int cell) {
     const int slot = cell < kCellsAbovePictures ? cell : cell + 2;  // the pictures row takes slots 6 and 7
@@ -154,16 +154,12 @@ Place rest_cell(int cell) {
 
 // GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK;
 // AUTOSAVE (4, #260) and NACHRICHTEN-LOG (5, #262) side by side in the row below FORMAT and AUFLÖSUNG; AUTO-PAUSE (6,
-// #267) and COLOUR-BLIND MODE (7) in the next row, LANGUAGE PACK (9, #269) right of LARGER TEXT (8, #286) in the last
-// one.
+// #267) and COLOUR-BLIND MODE (7) in the next row, LARGER TEXT (8, #286) and LANGUAGE PACK (9, #269) below them,
+// AUFZEICHNEN (10, #288) and MUSIKQUELLE (11, #289) in the last row.
 Place graphics_place(int i) {
-    if (i == 8 || i == 9) {  // LARGER TEXT (#286) left, LANGUAGE PACK right
-        return {kLeftX + (i - 8) * (kColumnW + kColumnGap), kRestY + kRestPitch * (kGraphicsRow + 4), kColumnW,
-                kBarH + 2};
-    }
     const int slot = i == 0   ? 2 * kGraphicsRow
                      : i == 3 ? 2 * kGraphicsRow + 1
-                     : i >= 4 ? 2 * (kGraphicsRow + 2) + i - 4  // AUTOSAVE (#260) left, NACHRICHTEN-LOG (#262) right
+                     : i >= 4 ? 2 * (kGraphicsRow + 2) + i - 4  // from AUTOSAVE (#260) on: two per row, left first
                               : 2 * (kGraphicsRow + 1) + i - 1;
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
@@ -402,15 +398,27 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
     };
     toggle(6, Text::auto_pause, view.auto_pause);
     toggle(7, Text::colour_blind, view.colour_blind);
-    // LARGER TEXT (#286): the left cell of the last row, EIN / AUS.
+    // LARGER TEXT (#286): the left cell of the row below them, EIN / AUS.
     toggle(8, Text::larger_text, view.larger_text);
-    // LANGUAGE PACK (#269): the right cell of the last row; the button shows the pack's name.
+    // LANGUAGE PACK (#269): its right cell; the button shows the pack's name.
     const Place lp = graphics_place(9);
     const std::string lp_caption = to_small_text(text(Text::language_pack, lang));
     records.push_back(rec('D', {lp.x, lp.y, lp.w, kBarH}));
     records.push_back(rec('6', {lp.x + std::max(4, (lp.w - caption_width(lp_caption)) / 2), lp.y + 3}, lp_caption));
     records.push_back(rec('B', {lp.x, lp.y + lp.buttons, lp.w, kButtonH},
                           view.language_pack_name.empty() ? text(Text::off, lang) : view.language_pack_name));
+    // AUFZEICHNEN (#288) and MUSIKQUELLE (#289): the last row, one button each showing the value (kOptionsReplays,
+    // kOptionsMusicSource).
+    toggle(10, Text::record_replays, view.record_replays);
+    const Text source_text = view.music_source == audio::MusicSource::cd      ? Text::music_cd
+                             : view.music_source == audio::MusicSource::adlib ? Text::music_adlib
+                             : view.music_source == audio::MusicSource::mod   ? Text::music_mod
+                                                                              : Text::music_auto;
+    const Place mp = graphics_place(11);
+    const std::string mp_caption = to_small_text(text(Text::music_source, lang));
+    records.push_back(rec('D', {mp.x, mp.y, mp.w, kBarH}));
+    records.push_back(rec('6', {mp.x + std::max(4, (mp.w - caption_width(mp_caption)) / 2), mp.y + 3}, mp_caption));
+    records.push_back(rec('B', {mp.x, mp.y + mp.buttons, mp.w, kButtonH}, text(source_text, lang)));
     return records;
 }
 
@@ -612,6 +620,27 @@ public:
                                   : at == packs.end() || at + 1 == packs.end() ? std::string{}
                                                                                : (at + 1)->code;
                 OA4_LOG_INFO("app", "option LANGUAGE PACK: '{}' ({} found)", s.language_pack, packs.size());
+                break;
+            }
+            case kOptionsReplays:
+                s.record_replays = !s.record_replays;
+                OA4_LOG_INFO("app", "option AUFZEICHNEN: {}", s.record_replays ? "on" : "off");
+                break;
+            case kOptionsMusicSource: {
+                // automatic, then every source that has music (CD, AdLib, a mod's tracks); one past the last =
+                // automatic.
+                std::vector<audio::MusicSource> ring{audio::MusicSource::automatic};
+                if (audio::AudioService* audio = ctx.audio()) {
+                    for (int i = 1; i < audio::kMusicSources; ++i) {
+                        if (audio->source_available(static_cast<audio::MusicSource>(i))) {
+                            ring.push_back(static_cast<audio::MusicSource>(i));
+                        }
+                    }
+                }
+                const auto at = std::ranges::find(ring, s.music_source);
+                s.music_source = at == ring.end() || at + 1 == ring.end() ? ring.front() : *(at + 1);
+                OA4_LOG_INFO("app", "option MUSIKQUELLE: {} ({} to choose from)",
+                             audio::music_source_name(s.music_source), ring.size());
                 break;
             }
             case kOptionsLog:
@@ -1113,7 +1142,9 @@ private:
         chosen_.push_back(static_cast<std::size_t>(s.fullscreen ? kOptionsFullscreen : kOptionsWindowed) - 1000);
         OptionsView view{.auto_pause = s.extras.auto_pause_messages,
                          .colour_blind = s.extras.colour_blind,
-                         .larger_text = s.extras.larger_text};
+                         .larger_text = s.extras.larger_text,
+                         .record_replays = s.record_replays,
+                         .music_source = s.music_source};
         if (!s.language_pack.empty()) {
             const std::vector<LanguagePackInfo> packs = sys_->language_packs();
             const auto at = std::ranges::find(packs, s.language_pack, &LanguagePackInfo::code);

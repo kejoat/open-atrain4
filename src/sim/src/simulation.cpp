@@ -59,6 +59,10 @@ cmd::RuleLock Simulation::rule_lock(const cmd::SetRule& c) {
 }
 
 void Simulation::submit(const cmd::Command& command, bool free) {
+    if (input_locked_) {
+        OA4_LOG_DEBUG("cmd", "replay: command {} ignored", cmd::to_string(command));
+        return;
+    }
     queue_.push_back({.tick = ticks_, .free = free, .command = command});
 }
 
@@ -173,6 +177,12 @@ Outcome Simulation::game_end_hooks(Outcome vanilla) {
 }
 
 cmd::Result Simulation::execute_now(const cmd::Command& command, bool free) {
+    if (input_locked_) {
+        OA4_LOG_DEBUG("cmd", "replay: command {} refused", cmd::to_string(command));
+        cmd::Result locked;
+        locked.reason = cmd::Reason::replay_locked;
+        return locked;
+    }
     return execute({.tick = ticks_, .free = free, .command = command});
 }
 
@@ -185,6 +195,14 @@ cmd::Result Simulation::preview(const cmd::Command& command, bool free,
                                 const std::function<void(const cmd::Target& after)>& inspect) {
     const ModHooks::Mute mute(rules_.hooks);
     return cmd::preview(command, target(), free, inspect);
+}
+
+void Simulation::run_due_commands() {
+    while (!queue_.empty() && queue_.front().tick <= ticks_) {
+        const cmd::Issued issued = queue_.front();
+        queue_.pop_front();
+        (void)execute(issued);
+    }
 }
 
 std::vector<Simulation::Executed> Simulation::take_results() {
@@ -202,11 +220,7 @@ Outcome Simulation::tick() {
         rng_.note_action();
     }
     // Step 6: dispatch of the player's commands.
-    while (!queue_.empty() && queue_.front().tick <= ticks_) {
-        const cmd::Issued issued = queue_.front();
-        queue_.pop_front();
-        (void)execute(issued);
-    }
+    run_due_commands();
     const std::uint16_t season_before = s.season;
     const bool new_hour = clock::advance(s, *world_, events_, rules_);
     if (new_hour && rules_.hooks != nullptr) {

@@ -44,6 +44,7 @@ openA4_add_module(app
         src/game_app.cpp
         src/game_app_overlay.cpp
         src/game_app_panel.cpp
+        src/game_app_replay.cpp
         src/game_art.cpp
         src/game_data.cpp
         src/game_input.cpp
@@ -53,6 +54,7 @@ openA4_add_module(app
         src/original_texts.cpp
         src/picture_job.cpp
         src/pointer_input.cpp
+        src/replay.cpp
         src/hd_layers.cpp
         src/help_window.cpp
         src/insight_window.cpp

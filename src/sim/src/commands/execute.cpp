@@ -1504,6 +1504,8 @@ std::string_view reason_name(Reason r) noexcept {
             return "rule_locked";
         case Reason::no_track:
             return "no_track";
+        case Reason::replay_locked:
+            return "replay_locked";
     }
     return "unknown";
 }

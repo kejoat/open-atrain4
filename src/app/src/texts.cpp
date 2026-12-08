@@ -202,6 +202,19 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"FARBENBLIND-MODUS", "COLOUR-BLIND MODE"},     // #267
     {"SPRACHPAKET", "LANGUAGE PACK"},               // #269
     {"GRÖSSERER TEXT", "LARGER TEXT"},              // #286
+    {"WIEDERGABE", "REPLAYS"},
+    {"KEINE AUFZEICHNUNG", "NO RECORDED GAME YET"},
+    {"WIEDERGABE", "REPLAY"},
+    {"ABWEICHUNG - AUFZEICHNUNG STIMMT NICHT MEHR", "DESYNC - THE REPLAY NO LONGER MATCHES"},
+    {"ENDE DER AUFZEICHNUNG", "END OF THE RECORDING"},
+    {"LEER PAUSE  +/- TEMPO  . TAG  [ ] MONAT  PG JAHR  POS1 ANFANG  ESC ENDE",
+     "SPACE PAUSE  +/- SPEED  . DAY  [ ] MONTH  PGUP/DN YEAR  HOME START  ESC EXIT"},
+    {"AUFZEICHNEN", "RECORD REPLAYS"},  // #288
+    {"MUSIKQUELLE", "MUSIC SOURCE"},    // #289
+    {"AUTOMATISCH", "AUTOMATIC"},
+    {"CD", "CD"},
+    {"ADLIB", "ADLIB"},
+    {"MOD", "MOD"},
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -366,6 +379,18 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "colour_blind",
     "language_pack",
     "larger_text",
+    "replay_view",
+    "replay_none",
+    "replay_hud",
+    "replay_desync",
+    "replay_end",
+    "replay_keys",
+    "record_replays",
+    "music_source",
+    "music_auto",
+    "music_cd",
+    "music_adlib",
+    "music_mod",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.

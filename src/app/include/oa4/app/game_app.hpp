@@ -39,6 +39,7 @@
 #include "oa4/app/original_texts.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/picture_job.hpp"
+#include "oa4/app/replay.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/rule_window.hpp"
 #include "oa4/app/save_store.hpp"
@@ -174,6 +175,7 @@ inline constexpr std::uint16_t overlay = 0x1F6;        // the right panel's over
 inline constexpr std::uint16_t vehicle_list = 0x1F7;   // the vehicle list (--press, Modern only)
 inline constexpr std::uint16_t station_list = 0x1F8;   // the station list (--press, Modern only)
 inline constexpr std::uint16_t history_graph = 0x1F9;  // the history graphs (--press, Modern only)
+inline constexpr std::uint16_t replay_list = 0x1FA;    // the list of recorded games (--press, Modern only, #266)
 }  // namespace code
 
 class AppWindowContext;
@@ -420,6 +422,24 @@ public:
     bool quick_save();
     bool quick_load();
     void set_speed(int speed);
+    // Replay viewer (#266, Modern only; docs/spec/ui.md 21): plays the recorded game in folder `folder` on the map
+    // screen with the player's input locked. False (logged, a note shown) in Classic or when the replay cannot be read
+    // or started. `replay_seek_date` jumps to a game date (`--replay-at`); `replay_speed` / `replay_pause` set the
+    // pace.
+    bool open_replay(const std::filesystem::path& folder);
+    bool replay_seek_date(std::uint16_t year, std::uint16_t month, std::uint16_t day);
+    void replay_pause(bool paused) noexcept { replay_paused_ = paused; }
+    [[nodiscard]] bool replaying() const noexcept { return replay_ != nullptr; }
+    [[nodiscard]] const ReplayPlayer* replay() const noexcept { return replay_.get(); }
+    [[nodiscard]] bool replay_paused() const noexcept { return replay_paused_; }
+    // The viewer's speed step (0 = x1/2 .. kReplayLevels - 1 = the fastest) and the keys of the viewer (space, +, -, .,
+    // [,
+    // ], page up / down, home, end, Esc); true when the key was used.
+    [[nodiscard]] int replay_level() const noexcept { return replay_level_; }
+    // Writes the running game as a replay (the Modern run records every game; called after a save, at the game end and
+    // when the player leaves). False when nothing was written (Classic, Optionen record replays off (#288), no game,
+    // nothing played, a replay is shown).
+    bool record_replay();
     // Screenshots (--view): "x,y[,zoom[,level[,dual]]]" puts the camera, zoom (half, full, 2x, 3x), deepest level
     // of window 0 and the dual view (the word dual); a bad text is logged and ignored.
     void shot_view(std::string_view text);
@@ -931,6 +951,32 @@ private:
         ThumbRgb picture;
     };
     std::map<std::string, CachedThumb> thumb_cache_;
+
+    // Replay viewer (#266; game_app_replay.cpp).
+    void run_replay_ticks(std::int64_t elapsed_us);
+    bool replay_key(const ui::KeyInput& key);
+    void replay_jump(std::uint16_t year, std::uint16_t month, std::uint16_t day);
+    void open_replay_list();
+    [[nodiscard]] ModalWindow replay_list_window();
+    void draw_replay_hud(render::Rect clip);
+    [[nodiscard]] std::vector<std::pair<std::string, bool>> replay_hud_lines() const;  // text, warning colour
+    void step_replay_goto();
+    void end_replay_view();
+    struct ReplayGoto {  // a jump the viewer is still running (a date, or a tick for End)
+        bool by_date = true;
+        std::uint16_t year = 0;
+        std::uint16_t month = 0;
+        std::uint16_t day = 0;
+        std::uint64_t tick = 0;
+    };
+    std::unique_ptr<ReplayPlayer> replay_;
+    std::optional<ReplayGoto> replay_goto_;
+    bool replay_paused_ = false;
+    int replay_level_ = 1;  // index into the viewer's speed steps (1 = the game's own default speed 40)
+    std::string replay_hud_drawn_;
+    std::string replay_name_;              // folder name of the running game's replay (map + start time)
+    std::vector<ReplayInfo> replay_list_;  // the open list window's rows
+    std::optional<std::filesystem::path> pending_replay_;  // chosen in the list, opened at the start of the next frame
 
     // Rule options page state.
     enum class Pending : std::uint8_t { none, rules_from_info };

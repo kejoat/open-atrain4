@@ -116,7 +116,10 @@ public:
         return at;
     }
     void cover_system_menu() override { app_.flow_.cover(); }
-    void request_quit() override { app_.flow_.request_quit(); }
+    void request_quit() override {
+        static_cast<void>(app_.record_replay());  // #266: the game ends with the program
+        app_.flow_.request_quit();
+    }
     void return_to_main_menu() override { app_.end_to_main_menu(); }
     [[nodiscard]] bool game_unsaved() const override { return app_.game_unsaved(); }
     [[nodiscard]] std::vector<render::Size> resolutions(const DisplaySettings& d) const override {
@@ -521,6 +524,7 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
       new_fixes_profile_(settings.fixes_profile) {
     audio_->set_mod_sounds(res_.mod_sounds);
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
+    audio_->set_music_source(settings_.music_source, settings_.extras.classic_canvas);
     apply_key_overrides();
     announced_language_ = language();
     sync_texts();
@@ -658,6 +662,10 @@ void GameApp::update_menu_items() {
     }
     if (screen_ == Screen::title) {
         // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
+        // The recorded games (#266): only while some exist, so a fresh install keeps its short menu.
+        if (has_replays(config_.dirs.replays_folder())) {
+            flow_.extras.push_back({sm::replay_view, t(Text::replay_view), sm::quit});
+        }
         flow_.extras.push_back({sm::map_editor, t(Text::map_editor)});
         // Start again in Classic mode (owner request 2026-12-06): only in the remake (the Classic title has no
         // remake rows at all), directly above Beenden.
@@ -860,6 +868,9 @@ void GameApp::enter_title_screen() {
     mod_dialogs_.clear();  // the ui scripts belong to the game that ended
     shown_mod_dialog_.reset();
     palette_override_.reset();
+    replay_.reset();  // #266: the viewer ends with the map screen
+    replay_goto_.reset();
+    replay_name_.clear();
     flow_.menu_x = ui::system_menu::x;
     audio_->title_screen();
     reset_flow();
@@ -1003,7 +1014,7 @@ void GameApp::on_menu_item(std::uint16_t c) {
         open_registered(*e);
         return;
     }
-    if (classic_menu() && c >= sm::bug_fixes && c <= sm::history_graph) {
+    if (classic_menu() && c >= sm::bug_fixes && c <= sm::replay_view) {
         OA4_LOG_DEBUG("app", "menu event {:#x} ignored: the Classic System menu has no remake rows", c);
         return;
     }
@@ -1025,6 +1036,13 @@ void GameApp::on_menu_item(std::uint16_t c) {
                 static_cast<void>(open_insight(c == sm::vehicle_list   ? InsightKind::vehicles
                                                : c == sm::station_list ? InsightKind::stations
                                                                        : InsightKind::history));
+            }
+            break;
+        case sm::replay_view:
+            if (screen_ == Screen::title && desk_) {
+                flow_.close(*desk_);
+                menu_return_ = true;
+                open_replay_list();
             }
             break;
         case sm::map_editor:
@@ -1071,6 +1089,8 @@ bool GameApp::new_game(std::size_t map_index) {
         flow_.close(*desk_);
     }
     session_ = std::move(s);
+    replay_.reset();
+    replay_name_.clear();  // #266: a new recording
     // The Modern run's own construction rules (#141, #142); Classic plays the original's.
     session_->simulation().set_modern_construction(!settings_.extras.classic_canvas);
     // DS:0x255A: the first new game shows the intro; every new game ends with the flag cleared.
@@ -1115,11 +1135,13 @@ bool GameApp::load_from(const std::filesystem::path& folder, std::string_view wh
         flow_.close(*desk_);
     }
     session_ = std::move(s);
+    replay_.reset();
+    replay_name_.clear();  // #266: a new recording
     // The Modern run's own construction rules (#141, #142); Classic plays the original's.
     session_->simulation().set_modern_construction(!settings_.extras.classic_canvas);
     // DS:0x255A is still 1 until the first new game of the program run: the 1 April annual report of a game loaded
     // before that does not come (economy.md 7, quirk).
-    session_->state().new_game_setup = intro_pending_ && !session_->rules().fix.report_after_load;
+    session_->mark_loaded_before_first_game(intro_pending_ && !session_->rules().fix.report_after_load);
     if (session_->state().new_game_setup) {
         OA4_LOG_INFO("app", "loaded before the first new game of this run: no annual report on 1 April (DS:0x255A)");
     }
@@ -1169,8 +1191,12 @@ bool GameApp::write_slot(const std::filesystem::path& folder, SlotMeta meta) {
     if (settings_.extras.classic_canvas) {
         return session_->save(folder).ok();  // the original's way: in place, nothing besides its files
     }
-    return write_slot_atomic(
+    const bool written = write_slot_atomic(
         folder, [this](const std::filesystem::path& f) { return session_->save(f); }, meta, make_thumbnail(), &error);
+    if (written) {
+        static_cast<void>(record_replay());  // #266: the replay follows every save, so a crash loses little
+    }
+    return written;
 }
 
 bool GameApp::save_slot(unsigned slot, std::string_view label) {
@@ -1394,7 +1420,9 @@ void GameApp::press(std::uint16_t event_code) {
             flow_.open_menu(*desk_);
         }
         static_cast<void>(flow_.open_list(*desk_, event_code));
-    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::history_graph &&
+    } else if (event_code == code::replay_list) {
+        open_replay_list();
+    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::replay_view &&
                event_code != ui::system_menu::quit) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
@@ -1407,8 +1435,12 @@ void GameApp::press(std::uint16_t event_code) {
 }
 
 void GameApp::key(const ui::KeyInput& key) {
+    // The replay viewer's keys (#266): nothing else is open, so the keys are the viewer's.
+    if (replay_ && screen_ == Screen::map && !modal_open() && !video_ && !form_ && replay_key(key)) {
+        return;
+    }
     // Quick save / load (#260, Modern only): not while a modal window, the help or the key capture holds the keys.
-    if (!settings_.extras.classic_canvas && !help_.is_open() && !keybind_.is_open() && !video_ && !form_ &&
+    if (!settings_.extras.classic_canvas && !replay_ && !help_.is_open() && !keybind_.is_open() && !video_ && !form_ &&
         !modal_open()) {
         if (key_matches(KeyAction::quick_save, key)) {
             static_cast<void>(quick_save());
@@ -1773,6 +1805,7 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
     }
     if (on_canvas) {
         draw_overlay_legend(layout_.map_view);
+        draw_replay_hud(layout_.map_view);
     }
     times_.map_ns +=
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
@@ -1840,6 +1873,7 @@ void GameApp::paint_map_part(render::Rect part) {
         layers_.fill(part, ui::kMapTag);
     }
     draw_overlay_legend(part);
+    draw_replay_hud(part);
 }
 
 ui::MapFrameState GameApp::frame_state() const {
@@ -2007,6 +2041,11 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
         return;
     }
     update_screen_area();
+    if (pending_replay_) {
+        const std::filesystem::path folder = std::move(*pending_replay_);
+        pending_replay_.reset();
+        static_cast<void>(open_replay(folder));
+    }
     if (pending_load_) {
         const std::filesystem::path folder = std::move(*pending_load_);
         pending_load_.reset();
@@ -2197,6 +2236,16 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     if (overlay_.active() && refresh_overlay()) {
         map_dirty_ = true;  // #261: the levels changed (new game hour, another station)
     }
+    if (replay_) {  // #266: the viewer's overlay changed (speed, pause, a command ran): the map is drawn again under it
+        std::string hud;
+        for (const auto& line : replay_hud_lines()) {
+            hud += line.first + '\n';
+        }
+        if (hud != replay_hud_drawn_) {
+            replay_hud_drawn_ = std::move(hud);
+            map_dirty_ = true;
+        }
+    }
     if (map_dirty_ || session_->ticks() != drawn_ticks_) {
         redraw_map_view();
     }
@@ -2264,6 +2313,11 @@ void GameApp::dispatch(std::uint16_t c) {
 
 void GameApp::run_ticks(std::int64_t elapsed_us) {
     if (!session_ || modal_open() || return_to_title_) {
+        return;
+    }
+    if (replay_) {
+        auto_pause_pending_ = false;    // #267 pauses the player's game only, never a replay
+        run_replay_ticks(elapsed_us);  // #266: the recording's pace, never the player's
         return;
     }
     if (auto_pause_pending_) {
@@ -2599,6 +2653,7 @@ void GameApp::end_to_main_menu() {
     }
     OA4_LOG_INFO("app", "game ended to the main menu: '{}' ({})", session_->name(),
                  game_unsaved() ? "unsaved" : "saved or unchanged");
+    static_cast<void>(record_replay());  // #266
     // No game-end music here: the player left on purpose, the title is as after a program start (#107).
     system_state_.pause = PauseProgram{};  // the programmed pause belongs to the game
     notices_.clear();
@@ -2607,6 +2662,7 @@ void GameApp::end_to_main_menu() {
 }
 
 void GameApp::end_game(bool won, std::int32_t reason) {
+    static_cast<void>(record_replay());  // #266: the whole game, up to its end
     const sim::GameState& s = session_->state();
     if (won) {
         OA4_LOG_INFO("app", "game won: '{}' cash {} DM", session_->name(), dm(s.cash));
@@ -4250,6 +4306,7 @@ void GameApp::settings_changed() {
     apply_scroll_options();
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
     apply_accessibility();
+    audio_->set_music_source(settings_.music_source, settings_.extras.classic_canvas);
     update_menu_items();
     drawn_hour_ = 0xFFFF;      // clock format may have changed
     draw_picture_label(true);  // the BMP button shows the picture format (#125)

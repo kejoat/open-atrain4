@@ -2632,7 +2632,7 @@ again scrolled to the end with BEHALTEN? up. Every
 section caption is centred in its bar (#96). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE,
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is
 a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
-are always on in Modern. The content is 408 x 700 rows (626 before #267 / #269, 589 before #260 / #262, 515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
+are always on in Modern. The content is 408 x 737 rows (700 before #288 / #289, 626 before #267 / #269 / #286, 589 before #260 / #262, 515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
 scrolling, build preview, one-click messages, right click, videos, news animations, better menus, mouse in window, pictures (the ids do not follow the place; the
 pictures row has four buttons, ids + 2 k + mode, so it must stay the last section), then the graphics rows 1047..1050
@@ -2643,8 +2643,8 @@ mode (AUS / OFF, MONATLICH / MONTHLY, QUARTAL / QUARTERLY) and steps to the next
 (`kOptionsLog`, #262) is the right cell of the same row (below AUFLÖSUNG), so both share one row. Below them, **accessibility and translation rows** *(issues #267, #269; Modern only, off
 in a Classic run, which only has the original's window)*: AUTO-PAUSE / PAUSE AFTER MESSAGE (`kOptionsAutoPause` 1054,
 left) and FARBENBLIND-MODUS / COLOUR-BLIND MODE (`kOptionsColourBlind` 1055, right) in one row, each a single
-button that shows EIN / AUS and flips per click, then SPRACHPAKET / LANGUAGE PACK (`kOptionsLanguagePack` 1056) alone
-in the last row across both columns (394 wide): the button shows the pack's name (AUS without one) and steps none ->
+button that shows EIN / AUS and flips per click, then GRÖSSERER TEXT / LARGER TEXT (`kOptionsLargerText` 1056, left, EIN / AUS) and SPRACHPAKET / LANGUAGE PACK
+(`kOptionsLanguagePack` 1057, right) in the row below: the pack's button shows the pack's name (AUS without one) and steps none ->
 first pack -> ... -> last -> none through the files of `languages/*.txt` (`SystemServices::language_packs`). Stored as
 `extras.auto_pause_messages`, `extras.colour_blind` and `"language_pack": "<code>"` in openA4.json. **AUTO-PAUSE**: when a
 message or news item has been shown (the entries of the message log, so only Modern with messages on) and closed, the
@@ -2656,7 +2656,7 @@ green pair; the other overlays keep apart already); the original's pictures are 
 text file of the remake's own texts (`app/language_pack.hpp`, docs/modding/translations.md), consulted by `text()` after
 a mod's replacement and before the built-in text, so a missing key stays German or English; the original game's texts
 are not part of it. **LARGER TEXT** *(issue #286)*: GRÖSSERER TEXT / LARGER TEXT (`kOptionsLargerText` 1056, EIN / AUS, the left cell of the
-last row; LANGUAGE PACK moved to its right cell, id 1057, so the height stays 700), `extras.larger_text`, off by default,
+row below AUTO-PAUSE, LANGUAGE PACK 1057 to its right), `extras.larger_text`, off by default,
 off in a Classic run. The remake's windows draw with the fixed bitmap fonts (ASC08L, ASC16L) at pixel positions and hit
 tables in their own pixels, so no window is laid out again. Instead the **presentation** enlarges the open modal dialog as a
 whole (`render/dialog_zoom.hpp`, `GameApp::dialog_zoom()`): the dialog's footprint is the union of the background-stack
@@ -2670,15 +2670,31 @@ mapping for motion, clicks and the wheel), so hit boxes, drags and the software 
 it appears twice as big) work unchanged; HD art falls back to the plain canvas picture while a dialog is enlarged. The
 canvas, its size and all logic stay as they are, so Classic is pixel-identical (test "larger text (#286)") and language packs
 need no extra room (the window is the same, only shown bigger). The enlarged picture is exactly `dest`, which always lies
-inside the canvas (test "dialog zoom"). The height is 700.
+inside the canvas (test "dialog zoom").
+
+The **last row** (#288, #289), below LARGER TEXT / LANGUAGE PACK, holds AUFZEICHNEN / RECORD REPLAYS 1058
+(`kOptionsReplays`, left: one button EIN / AUS,
+a click toggles; `"record_replays"`, on by default) and MUSIKQUELLE / MUSIC SOURCE 1059 (`kOptionsMusicSource`, right: one
+button showing AUTOMATISCH / CD / ADLIB / MOD; a click steps through AUTOMATISCH and the sources that have music, the
+button asks the sound board `source_available`; `"music_source": "auto" | "cd" | "adlib" | "mod"`).
+
+**Replay recording switch (#288):** off = `record_replay()` writes nothing (no `replays/` folder is created); the title
+menu's REPLAY row keeps its rule (only while a replay exists), so older replays stay watchable; a game's replay written
+before the switch stays as last written. Classic never records.
+
+**Music source (#289):** AUTOMATISCH keeps the order mod track, then CD track, then the floppy AdLib song. CD / ADLIB / MOD
+force one source; a music number the source lacks falls back to the order of AUTOMATISCH, a source with nothing at all is
+not in the button's ring (a stored choice of it plays as AUTOMATISCH). A Classic run plays the imported edition's own
+music (its CD track, else its AdLib song) under AUTOMATISCH and never a mod's; MOD is not offered there. A change restarts
+the playing music; decodes of the old source are dropped.
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in
 `windows/options_layout.hpp`; 480 rows: 432, 540: 492, 1080: 1032). The window is centred and moved up where it would
 reach the bottom bar (`settings_page_y()`), so a page that fills the room sits right under the top bar and ends at
 the bottom bar's top row; no settings page covers either bar (test "settings pages at 960x540 leave the bottom bar
-free"). Optionen shows its whole content when the room holds it (every canvas of 748 rows or more, e.g. 1080; 480 rows
-scroll, 540 rows scroll by 97);
+free"). Optionen shows its whole content when the room holds it (every canvas of 785 rows or more, e.g. 1080; 480 rows
+scroll, 540 rows scroll by 245);
 else it is as tall as the room and **428 wide** with the scroll column
 (the look of the list windows' column, 5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with
 the white thumb of size window / content) at x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel
@@ -3264,3 +3280,48 @@ the map picture is the original's pixel for pixel).
 - **Code:** `render/overlay.hpp` (colours, bands, `OverlayTinter`), `app/map_overlay.hpp` (levels, legend, cycle,
   `MapOverlay`), `app/game_app_overlay.cpp` (key, button, legend, refresh); tests `tests/app/map_overlay_test.cpp` and
   the last cases of `tests/app/app_test.cpp`.
+
+## 21. Remake: the replay viewer (issue #266, Modern only) *(remake; decided by Claude for the owner's request 2026-12-08)*
+
+A recorded game is played back deterministically with the player's input locked. **Classic neither records nor shows
+it** (no menu row, no `--replay`, no keys; `GameApp::open_replay` and `record_replay` return false).
+
+- **Recording:** every Modern game keeps how it started (`ReplayOrigin`: the map or save files exactly as read, the
+  arguments of `new_game()` / `load()`, the "loaded before the first new game" flag) and the simulation's command journal
+  (`Simulation::journal()`: every player command with its tick, `set_rule` included; docs/building.md). The
+  replay folder `<user dir>/replays/<MAP>-<yyyymmddhhmmss>/` (`REPLAY.JSON` + `START/`, `app/replay.hpp`) is rewritten
+  after every save, autosave and quick save, at the game end, when leaving for the main menu and on Beenden. Not
+  written while a replay is shown.
+- **State hash:** `GameSession::state_hash()` = SHA-256 of the save set after `sync_set()` (AV.DAT without the words the
+  UI keeps there: cameras / zoom / levels / satellite 0x3E..0x83, tower group 0xC8, tool variants 0x106..0x119,
+  diagram vehicle 0x131E), the map and vehicle files, the random generator (state, action counter, ticks) and the tick
+  count. Every 52,416 ticks (one game week; 312 ticks an hour) the first 16 digits are stored as a checkpoint; the full hash
+  of the final state (after the commands due at the end tick, `Simulation::run_due_commands()`) is stored too.
+- **Playing:** `ReplayPlayer` starts the game from `START/` (`start_replay_session`), schedules the journal
+  (`Simulation::schedule`) and locks the input (`Simulation::set_input_locked`: `submit()` is ignored, `execute_now()`
+  answers `Reason::replay_locked` and journals nothing; the ghost preview `check()` still works). The app's tick loop is
+  replaced by the replay's pace: eight steps, the game speeds 20 / 40 / 60 / 70 / 80 and the turbo x2 / x3 / x5 at 80 (default
+  step 2 = speed 40); the work per frame is capped like the turbo's. Events of the replayed game run through
+  `handle_events` (so the message-buffer quirk of the original behaves as recorded) and the boxes are dropped; no picture
+  show, message box or programmed pause appears. The map screen, camera, windows for looking and the lists work as always;
+  Spiel sichern is allowed.
+- **Keys** (`GameApp::replay_key`, only while nothing modal is open): Space pause, `+` / `-` speed step, `.` one day (pauses),
+  `[` / `]` previous / next month start, Page up / down one year, Home start, End end, Esc back to the title. A jump
+  forward plays on; a jump back **re-simulates from the start** (a save cannot stand in for a checkpoint: loading moves the
+  clock to the next full hour). Jumps run over several frames (40 ms of work each); the overlay shows "...".
+- **Overlay** (`draw_replay_hud`, top left of the map view, ASC08S on a black box, redrawn with every map repaint): date and
+  hour, speed step / 8, percent played, "PAUSE"; the last executed command as `n/total T <tick>: <command text>`; on a
+  hash mismatch two yellow lines (the tick and both hashes); at the end "END OF THE RECORDING"; the key hint.
+- **Desync:** a checkpoint or final hash that differs stops the playback (`ReplayPlayer::desync()`), logs an ERROR with the
+  tick, date and both hashes and shows the yellow overlay lines; so does a game that ends before the recording does. Home
+  starts again.
+- **Entry:** the title System menu has the row **WIEDERGABE / REPLAY** (`ui::system_menu::replay_view`, 0xB0, above Beenden)
+  only while a replay folder exists; it opens a window with the newest eight replays (`Text::replay_view`, map name and end
+  date), a click opens one at the start of the next frame. `--replay <folder>`, `--replay-at YYYY-MM-DD`, `--press replays`.
+- **Limits:** the replay holds what the commands carry. Things the UI does to the game outside a command (the day/night
+  option's base prices, text a window writes into the message buffer, mods whose scripts differ) are not recorded: the
+  hash then reports the difference. `tweak.real_time_rng` games are not reproducible. The mods of the recording are not
+  stored: watch with the same mods.
+- **Code:** `app/replay.hpp` / `replay.cpp` (file, player), `app/game_app_replay.cpp` (viewer, overlay, list),
+  `Simulation::set_input_locked`, `GameSession::state_hash`; tests `tests/app/replay_test.cpp` (record = replay, jump =
+  straight, lock, desync, damaged folders) and the last cases of `tests/app/app_test.cpp`.

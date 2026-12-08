@@ -64,6 +64,14 @@ public:
     bool schedule(const cmd::Issued& issued);
     // Executes a command now, between ticks (see the header comment); returns its result.
     cmd::Result execute_now(const cmd::Command& command, bool free = false);
+    // Replay viewer (#266): while locked, submit() and execute_now() change nothing (execute_now answers
+    // Reason::replay_locked, nothing is journaled); only schedule()d commands run, so no input can alter the replayed
+    // game.
+    void set_input_locked(bool locked) noexcept { input_locked_ = locked; }
+    [[nodiscard]] bool input_locked() const noexcept { return input_locked_; }
+    // Runs the queued commands that are due at the current tick without running a tick: what a recorded game's
+    // execute_now() calls after its last tick did, so a replay reaches the same state at that point.
+    void run_due_commands();
     // Why set_rule `c` would be refused by the state now (cmd::rule_lock; the rule pages dim such a rule). Cheap: no
     // copy. A running game changes its options only through set_rule (issue #148), so the journal replays them.
     [[nodiscard]] cmd::RuleLock rule_lock(const cmd::SetRule& c);
@@ -100,6 +108,7 @@ private:
     transport::Network* net_ = nullptr;
     city::City* city_ = nullptr;
     cmd::Controls controls_{};
+    bool input_locked_ = false;
     std::deque<cmd::Issued> queue_;
     std::vector<cmd::Issued> journal_;
     std::vector<Executed> results_;

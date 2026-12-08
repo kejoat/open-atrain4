@@ -287,6 +287,15 @@ Settings load_settings(const fs::path& file, bool& found) {
                 OA4_LOG_WARN("app", "settings: autosave '{}' is not off, monthly or quarterly; using off", v);
             }
         }
+        s.record_replays = get_bool(j, "record_replays", true);
+        if (const save::Json* m = j.find("music_source"); m != nullptr && m->kind() == save::Json::Kind::string) {
+            if (const auto src = audio::parse_music_source(m->as_string())) {
+                s.music_source = *src;
+            } else {
+                OA4_LOG_WARN("app", "settings: music_source '{}' is not auto, cd, adlib or mod; using auto",
+                             m->as_string());
+            }
+        }
         if (const save::Json* e = j.find("extras"); e != nullptr && e->is_object()) {
             // Classic is chosen per launch (--classic, KLASSISCH; issue #47): a Classic choice stored by an older
             // version is dropped, and the presets it brought (all off) go back to the remake's.
@@ -583,6 +592,8 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("mouse_confine", save::Json::boolean(s.mouse_confine));
     j.set("autosave", save::Json::string(std::string{autosave_mode_name(s.autosave)}));
     j.set("language_pack", save::Json::string(s.language_pack));
+    j.set("record_replays", save::Json::boolean(s.record_replays));
+    j.set("music_source", save::Json::string(std::string{audio::music_source_name(s.music_source)}));
     j.set("fullscreen", save::Json::boolean(s.fullscreen));
     j.set("display_format", save::Json::string(std::string{format_key(s.display_format)}));
     j.set("resolution", save::Json::string(resolution_key(s.resolution)));

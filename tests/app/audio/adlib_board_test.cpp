@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,7 +14,9 @@
 #include "data_set.hpp"
 #include "oa4/app/audio/sound_board.hpp"
 #include "oa4/content/flac.hpp"
+#include "oa4/content/sound_file.hpp"
 #include "oa4/formats/opl2.hpp"
+#include "oa4/formats/wav.hpp"
 
 namespace {
 
@@ -188,4 +191,103 @@ TEST_CASE("adlib: a CD track of the data folder wins over the AdLib song", "[app
     board.wait_for_music();
     CHECK(board.playing_track() == 1);
     CHECK(sink.last_rate == 44100);
+}
+
+namespace {
+
+// Both sources: the CD tracks (music 1 = track02) of one edition and the AdLib songs of the floppy edition.
+fs::path make_both(const char* name) {
+    const fs::path root = make_floppy(name);
+    std::vector<std::uint8_t> pcm(std::size_t{4410} * 4);
+    for (std::size_t i = 0; i < pcm.size(); ++i) {
+        pcm[i] = static_cast<std::uint8_t>(i * 7);
+    }
+    write(root / "editions" / "cd" / "audio" / "track02.flac", oa4::content::encode_flac(pcm, 0));
+    return root;
+}
+
+struct FakeMods final : ModSounds {
+    [[nodiscard]] std::uint64_t sound_generation() const noexcept override { return 1; }
+    [[nodiscard]] std::optional<oa4::formats::PcmSound> mod_clip(std::string_view) override { return std::nullopt; }
+    [[nodiscard]] std::optional<oa4::content::MusicFile> mod_music(int number) override {
+        if (number != 1) {
+            return std::nullopt;
+        }
+        oa4::formats::PcmSound s{
+            .sample_rate = 22050, .channels = 1, .samples = std::vector<std::int16_t>(11025, 1000)};
+        oa4::content::MusicFile f;
+        f.bytes = oa4::formats::encode_wav(s);
+        f.kind = oa4::content::SoundFileKind::wav;
+        f.source.layer = "'m' (test)";
+        f.source.path = "music/TRACK02.wav";
+        return f;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("music source (#289): what is offered, and the choice picks the source", "[app][audio][adlib][options]") {
+    const fs::path root = make_both("source");
+    const SoundLibrary lib = SoundLibrary::from_data_set(oa4::viewer::DataSet::scan(root));
+    Sink sink;
+    SoundBoard board(lib, &sink);
+    board.set_speed(40);
+    CHECK(board.source_available(MusicSource::automatic));
+    CHECK(board.source_available(MusicSource::cd));
+    CHECK(board.source_available(MusicSource::adlib));
+    CHECK_FALSE(board.source_available(MusicSource::mod));  // no mod
+    FakeMods mods;
+    board.set_mod_sounds(&mods);
+    CHECK(board.source_available(MusicSource::mod));
+
+    // Automatic: the mod, then the CD track (music 1); music 7 only exists as an AdLib song.
+    CHECK(board.effective_source(1) == MusicSource::mod);
+    board.set_mod_sounds(nullptr);
+    CHECK(board.effective_source(1) == MusicSource::cd);
+    CHECK(board.effective_source(7) == MusicSource::adlib);
+
+    // AdLib forced: music 1 plays the song (the sink gets the OPL rate), the CD track stays unused.
+    board.set_music_source(MusicSource::adlib, false);
+    board.game_started(april());
+    board.wait_for_music();
+    CHECK(board.playing_track() == 1);
+    CHECK(sink.last_rate == oa4::formats::Opl2::kSampleRate);
+    // Back to CD while playing: the music restarts from the CD track.
+    board.set_music_source(MusicSource::cd, false);
+    board.wait_for_music();
+    CHECK(board.playing_track() == 1);
+    CHECK(sink.last_rate == 44100);
+    CHECK(board.effective_source(7) == MusicSource::adlib);  // no CD track 7: the order of automatic
+
+    // Mod forced with a mod that has no track for the number: the order of automatic.
+    board.set_mod_sounds(&mods);
+    board.set_music_source(MusicSource::mod, false);
+    CHECK(board.effective_source(1) == MusicSource::mod);
+    CHECK(board.effective_source(7) == MusicSource::adlib);
+}
+
+TEST_CASE("music source (#289): Classic plays the edition's own music, never a mod's", "[app][audio][adlib][options]") {
+    const fs::path root = make_both("classic");
+    Sink sink;
+    SoundBoard board(SoundLibrary::from_data_set(oa4::viewer::DataSet::scan(root)), &sink);
+    FakeMods mods;
+    board.set_mod_sounds(&mods);
+    board.set_music_source(MusicSource::automatic, true);
+    CHECK(board.effective_source(1) == MusicSource::cd);
+    CHECK(board.effective_source(7) == MusicSource::adlib);
+    CHECK_FALSE(board.source_available(MusicSource::mod));
+    board.set_music_source(MusicSource::mod, true);  // a stored mod choice is no mod in Classic
+    CHECK(board.effective_source(1) == MusicSource::cd);
+    board.set_music_source(MusicSource::adlib, true);
+    CHECK(board.effective_source(1) == MusicSource::adlib);
+}
+
+TEST_CASE("music source (#289): without any music only automatic is offered", "[app][audio][options]") {
+    SoundBoard board(SoundLibrary{}, nullptr);
+    CHECK(board.source_available(MusicSource::automatic));
+    CHECK_FALSE(board.source_available(MusicSource::cd));
+    CHECK_FALSE(board.source_available(MusicSource::adlib));
+    CHECK_FALSE(board.source_available(MusicSource::mod));
+    CHECK(parse_music_source("adlib") == MusicSource::adlib);
+    CHECK_FALSE(parse_music_source("tape"));
 }

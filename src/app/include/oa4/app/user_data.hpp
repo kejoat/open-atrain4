@@ -19,6 +19,7 @@
 #include <variant>
 #include <vector>
 
+#include "oa4/app/audio/music_source.hpp"
 #include "oa4/app/display_settings.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/content/image_export.hpp"
@@ -50,6 +51,8 @@ struct UserDirs {
     // AUTO01..AUTO03 (n = 1..kAutosaveSlots) and QUICK: the Modern saves outside the player's slots.
     [[nodiscard]] std::filesystem::path autosave_folder(unsigned n) const;
     [[nodiscard]] std::filesystem::path quick_folder() const;
+    // Recorded games to watch (#266): one folder per game, written by the Modern run (app/replay.hpp).
+    [[nodiscard]] std::filesystem::path replays_folder() const { return root / "replays"; }
 };
 
 // `override_dir` (command line) wins; then portable mode; then the per-user folder of the platform. Nothing is created.
@@ -212,6 +215,12 @@ struct Settings {
     // Modern (#269, openA4.json "language_pack"): the code of a translation file `languages/<code>.txt` of the remake's
     // own texts; empty = none. Not used in a Classic run.
     std::string language_pack;
+    // Modern (#288, openA4.json "record_replays"): every game is recorded as a replay (app/replay.hpp). Off = nothing
+    // is recorded and no replay folder is written; replays that exist stay watchable. Classic never records.
+    bool record_replays = true;
+    // Optionen MUSIK-QUELLE (#289, openA4.json "music_source": "auto" | "cd" | "adlib" | "mod"): where the music comes
+    // from when several sources exist. A choice that is not available (no CD tracks, no mod music) plays like auto.
+    audio::MusicSource music_source = audio::MusicSource::automatic;
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 

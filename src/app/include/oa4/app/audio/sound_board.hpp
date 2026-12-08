@@ -9,6 +9,10 @@
 //  - AdLib music (English floppy edition, issue #279, docs/spec/formats/adlib-music.md): without a CD track (and
 //    without a mod track) the edition's NW<n>.ADD file plays instead, synthesised live (formats::AdlibPlayer) and
 //    queued on the music channel; music numbers 5, 6, 7 and 10 play once, the others loop.
+//  - Music source (#289, Settings::music_source): automatic keeps the order mod > CD > AdLib; CD, AdLib or mod force
+//  one
+//    source (a number it lacks falls back to automatic). A Classic run plays the imported edition's own music (CD, else
+//    AdLib) under automatic and never a mod's. source_available() tells which choices the Optionen button may offer.
 //  - Missing data (no tracks, no clip, no audio device) is logged once and stays silent; the game never stops for it.
 //  - Volumes 0..100 (Settings::music_volume / effects_volume); 0 = off (the original's "digital sound off").
 //  - Mods (issue #26, ModSounds): a clip or voice of a cosmetic mod replaces the original and is normalised to the
@@ -29,6 +33,7 @@
 #include <string_view>
 #include <vector>
 
+#include "oa4/app/audio/music_source.hpp"
 #include "oa4/content/replacements.hpp"
 #include "oa4/formats/adlib_music.hpp"
 #include "oa4/formats/voc.hpp"
@@ -92,6 +97,15 @@ public:
     [[nodiscard]] virtual std::optional<formats::PcmSound> mod_clip(std::string_view name) = 0;
     // A mod's music file for music number `number` (read, not decoded); nullopt: the CD track.
     [[nodiscard]] virtual std::optional<content::MusicFile> mod_music(int number) = 0;
+    // True when any music number has a mod track (the music source choice offers MOD only then).
+    [[nodiscard]] virtual bool has_music() {
+        for (int n = 1; n <= music::max_number; ++n) {
+            if (mod_music(n)) {
+                return true;
+            }
+        }
+        return false;
+    }
 };
 
 // Music number of a CD track file name "trackNN.flac" (any case): NN - 1, nullopt for other names or NN < 2.
@@ -206,6 +220,8 @@ public:
     // Esc during a clip or a spoken number (voice_abort_check 1000:0000).
     virtual void stop_clips() = 0;
     [[nodiscard]] virtual bool clip_playing() const = 0;
+    // The music source choices the Optionen button may offer (#289); automatic is always there.
+    [[nodiscard]] virtual bool source_available(MusicSource source) { return source == MusicSource::automatic; }
 };
 
 class SoundBoard final : public AudioService {
@@ -228,6 +244,14 @@ public:
     }
     // Sounds of the cosmetic mods (null: none); must outlive the board.
     void set_mod_sounds(ModSounds* mods);
+    // The music source choice (#289); `classic` = a Classic run. A change restarts the playing music.
+    void set_music_source(MusicSource source, bool classic);
+    [[nodiscard]] MusicSource music_source() const noexcept { return source_; }
+    // Whether `source` has music to play: CD tracks imported, an AdLib song imported, a mod with music. automatic
+    // always.
+    [[nodiscard]] bool source_available(MusicSource source) override;
+    // Where the music plays from now (the choice after the availability and Classic rules): never automatic.
+    [[nodiscard]] MusicSource effective_source(int number);
 
     // Game flow hooks.
     void on_tick(const sim::GameState& state);
@@ -273,6 +297,7 @@ private:
     struct Decoded {
         int number = 0;
         std::uint64_t generation = 0;   // mod generation it was decoded for
+        std::uint64_t epoch = 0;        // music source epoch it was decoded for
         std::vector<std::int16_t> pcm;  // 44.1 kHz stereo
         std::string error;
         std::string mod_source;   // the mod file played, empty for the CD track
@@ -285,6 +310,9 @@ private:
     AudioSink* sink_;
     ModSounds* mod_sounds_ = nullptr;
     std::uint64_t mod_generation_ = 0;
+    MusicSource source_ = MusicSource::automatic;
+    bool classic_ = false;
+    std::uint64_t source_epoch_ = 0;  // counts music source changes; a decode of an older one is dropped
     MusicDirector director_;
     int speed_ = 0;
     int music_volume_ = 100;

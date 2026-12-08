@@ -79,6 +79,26 @@ struct SlotInfo {
 [[nodiscard]] world::MapData network_map_data(const sim::transport::Network& net, std::vector<std::uint8_t> av,
                                               const std::string& origin);
 
+// How a game started, kept for the replay recording (#266): the map or save files exactly as they were read, and the
+// arguments new_game() / load() took. Starting a session again from it with the same data reproduces the start state.
+struct ReplayOrigin {
+    bool from_save = false;  // load() instead of new_game()
+    save::SaveSet files{save::SetKind::map};
+    std::string origin;  // the folder the files came from (logs only)
+    unsigned scenario = 0;
+    sim::RuleOptions rules{};  // the options the caller passed
+    bool first_of_run = false;
+    bool day_night = false;              // BasePriceSource::day_night
+    std::optional<bool> new_game_setup;  // set by mark_loaded_before_first_game()
+};
+
+// State hash checkpoints of a running game: every kReplayCheckpointTicks ticks the first 16 hex digits of state_hash().
+inline constexpr std::uint64_t kReplayCheckpointTicks = 312ULL * 24 * 7;  // one game week (312 ticks per hour)
+struct ReplayCheckpoint {
+    std::uint64_t tick = 0;
+    std::string hash;  // 16 hex digits
+};
+
 class GameSession {
 public:
     GameSession(const GameSession&) = delete;
@@ -109,6 +129,22 @@ public:
                                                            const RulePatchHook& patch = {},
                                                            const GameMods* mods = nullptr,
                                                            const sim::city::BasePriceSource* bases = nullptr);
+    // Same from a save already in memory (the replay viewer); `origin` names it in logs and errors.
+    [[nodiscard]] static std::unique_ptr<GameSession> load(save::SaveSet files, const std::string& origin,
+                                                           const world::GameTables* tables,
+                                                           const sim::RuleOptions& rules = {},
+                                                           const RulePatchHook& patch = {},
+                                                           const GameMods* mods = nullptr,
+                                                           const sim::city::BasePriceSource* bases = nullptr);
+
+    // Replay recording (#266, app/replay.hpp): how this game started, the checkpoints so far, and a hash of the whole
+    // game state (the 16 save files without the view words the UI keeps in AV.DAT, plus the random generator and the
+    // tick count) that two runs of the same replay must agree on. Not const: it brings the save set up to date.
+    [[nodiscard]] const ReplayOrigin& replay_origin() const noexcept { return origin_; }
+    [[nodiscard]] const std::vector<ReplayCheckpoint>& replay_checkpoints() const noexcept { return checkpoints_; }
+    [[nodiscard]] std::string state_hash();
+    // A game loaded before the first new game of the program run: DS:0x255A is still 1 (set by the app after load()).
+    void mark_loaded_before_first_game(bool on);
 
     // Writes the running game as a complete save folder; the report lists every problem.
     [[nodiscard]] save::IoReport save(const std::filesystem::path& folder);
@@ -248,6 +284,8 @@ private:
     MessageLog message_log_;
     Insights insights_;
     std::uint64_t ticks_ = 0;
+    ReplayOrigin origin_;
+    std::vector<ReplayCheckpoint> checkpoints_;
     std::string name_;
     unsigned scenario_ = 0;
     std::string rules_hash_;

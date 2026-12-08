@@ -48,6 +48,8 @@ inline constexpr std::uint16_t classic_restart = 0xAC;
 inline constexpr std::uint16_t vehicle_list = 0xAD;
 inline constexpr std::uint16_t station_list = 0xAE;
 inline constexpr std::uint16_t history_graph = 0xAF;
+// The list of recorded games to watch (#266, Modern, title screen; only while replays exist).
+inline constexpr std::uint16_t replay_view = 0xB0;
 inline constexpr std::int32_t width = 144;   // MENUSYS2.256
 inline constexpr std::int32_t height = 192;  // MENUSYS2.256
 inline constexpr std::int32_t first_item_y = 13;

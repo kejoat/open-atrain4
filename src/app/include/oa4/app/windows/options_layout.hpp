@@ -18,7 +18,7 @@ namespace oa4::app {
 
 inline constexpr std::int32_t kOptionsWidth = 408;          // the original's width
 inline constexpr std::int32_t kOptionsScrollWidth = 428;    // with the scroll column at x 407
-inline constexpr std::int32_t kOptionsContentHeight = 700;  // the Modern content (last row's buttons + 11)
+inline constexpr std::int32_t kOptionsContentHeight = 737;  // the Modern content (last row's buttons + 11)
 // The settings pages outside Classic (Optionen, Patches, Spielregeln; #158): as tall as their content, at most the
 // room the canvas leaves between the top menu bar (16 rows) and the bottom bar (32 rows; the original's windows never
 // cover it), centred like every window and moved up where that would reach the bottom bar; a taller content scrolls
@@ -48,9 +48,9 @@ inline constexpr std::uint16_t kOptionsFormat = 1049;
 inline constexpr std::uint16_t kOptionsResolution = 1050;
 // TASTENBELEGUNG / KEYBINDINGS (#212): the right cell of the GRAFIK row, the last button of the page.
 inline constexpr std::uint16_t kOptionsKeys = 1051;
-// AUTOSAVE (#260): the left cell of the last row, below FORMAT; a click steps AUS -> MONATLICH -> QUARTAL -> AUS.
+// AUTOSAVE (#260): the left cell of the row below FORMAT; a click steps AUS -> MONATLICH -> QUARTAL -> AUS.
 inline constexpr std::uint16_t kOptionsAutosave = 1052;
-// NACHRICHTEN-LOG / MESSAGE LOG (#262): the right cell of the last row, below AUFLÖSUNG; the last button of the page.
+// NACHRICHTEN-LOG / MESSAGE LOG (#262): the right cell of the row below AUFLÖSUNG.
 inline constexpr std::uint16_t kOptionsLog = 1053;
 
 // Accessibility and translations (#267, #269): AUTO-PAUSE and COLOUR-BLIND MODE side by side in the row below
@@ -59,9 +59,13 @@ inline constexpr std::uint16_t kOptionsLog = 1053;
 // packs found in the languages folder).
 inline constexpr std::uint16_t kOptionsAutoPause = 1054;
 inline constexpr std::uint16_t kOptionsColourBlind = 1055;
-inline constexpr std::uint16_t kOptionsLanguagePack = 1057;
-// LARGER TEXT (#286): the left cell of the last row (LANGUAGE PACK is its right cell since then); EIN / AUS.
 inline constexpr std::uint16_t kOptionsLargerText = 1056;
+inline constexpr std::uint16_t kOptionsLanguagePack = 1057;
+// AUFZEICHNEN / RECORD REPLAYS (#288, Modern): the left cell of the last row, below LARGER TEXT; one button showing
+// EIN / AUS, a click toggles. MUSIKQUELLE / MUSIC SOURCE (#289): its right cell, the last button of the page; a click
+// steps through AUTOMATISCH and the sources that are available (CD, ADLIB, MOD).
+inline constexpr std::uint16_t kOptionsReplays = 1058;
+inline constexpr std::uint16_t kOptionsMusicSource = 1059;
 
 // What the rows after NACHRICHTEN-LOG show.
 struct OptionsView {
@@ -69,6 +73,8 @@ struct OptionsView {
     bool colour_blind = false;
     bool larger_text = false;
     std::string language_pack_name;  // game encoding; empty = none
+    bool record_replays = true;
+    audio::MusicSource music_source = audio::MusicSource::automatic;
 };
 
 // Window 93 of the German CD's A4.FMT (ui.md 17), the copy used when the player's file has none.

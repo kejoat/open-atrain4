@@ -40,6 +40,7 @@
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/pointer_input.hpp"
+#include "oa4/app/replay.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/texts.hpp"
@@ -350,8 +351,10 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.music_volume = 40;
     s.effects_volume = 0;
     s.news_videos = false;
-    s.mux_videos = false;    // saved as "mux_videos"
-    s.mouse_confine = true;  // host setting "mouse_confine" (#178)
+    s.mux_videos = false;                             // saved as "mux_videos"
+    s.mouse_confine = true;                           // host setting "mouse_confine" (#178)
+    s.record_replays = false;                         // #288
+    s.music_source = app::audio::MusicSource::adlib;  // #289
     s.editor_ui_scale = 150;
     s.editor_expert = true;  // the map editor's expert mode is remembered (#71)
     s.extras.smooth_scrolling = true;
@@ -363,6 +366,15 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     CHECK(found);
     CHECK_FALSE(app::Settings{}.mouse_confine);  // off by default
+    CHECK(app::Settings{}.record_replays);       // #288: on by default
+    CHECK(app::Settings{}.music_source == app::audio::MusicSource::automatic);
+    {
+        std::ofstream bad(dir / "music.json");
+        bad << R"({"music_source": "tape", "record_replays": "no"})";  // an unknown source: automatic; a non-bool:
+                                                                       // default
+    }
+    CHECK(app::load_settings(dir / "music.json", found).music_source == app::audio::MusicSource::automatic);
+    CHECK(app::load_settings(dir / "music.json", found).record_replays);
     {
         // The retired cash floor (#137) becomes no rule and is not written again.
         std::ofstream old(dir / "floor.json");
@@ -4436,18 +4448,18 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(format.w == 194);
     CHECK(res.w == 194);
     CHECK(format.y == res.y);
-    const render::Rect autosave = opt_box(app::kOptionsAutosave);  // #260: the last row, below FORMAT / AUFLÖSUNG
+    const render::Rect autosave = opt_box(app::kOptionsAutosave);  // #260: the row below FORMAT / AUFLÖSUNG
     CHECK(autosave.y == format.y + 37);
     CHECK(autosave.x == 8);
     CHECK(autosave.w == 194);
-    CHECK(autosave.y + autosave.h + 11 + 74 == app::kOptionsContentHeight);
-    // NACHRICHTEN-LOG (#262): the right cell of the last row, beside AUTOSAVE; its buttons end the page.
+    CHECK(autosave.y + autosave.h + 11 + 111 == app::kOptionsContentHeight);
+    // NACHRICHTEN-LOG (#262): the right cell beside AUTOSAVE.
     const render::Rect log_button = opt_box(app::kOptionsLog);
     CHECK(log_button.y == format.y + 37);
     CHECK(log_button.x == 206);
     CHECK(log_button.w == 194);
-    CHECK(log_button.y + log_button.h + 11 + 74 == app::kOptionsContentHeight);
-    // AUTO-PAUSE and COLOUR-BLIND MODE (#267) in the next row, LANGUAGE PACK (#269) across both columns below it.
+    CHECK(log_button.y + log_button.h + 11 + 111 == app::kOptionsContentHeight);
+    // AUTO-PAUSE and COLOUR-BLIND MODE (#267) in the next row.
     const render::Rect auto_pause = opt_box(app::kOptionsAutoPause);
     const render::Rect colour_blind = opt_box(app::kOptionsColourBlind);
     const render::Rect pack = opt_box(app::kOptionsLanguagePack);
@@ -4463,7 +4475,15 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(pack.y == larger.y);
     CHECK(pack.x == 206);
     CHECK(pack.w == 194);
-    CHECK(pack.y + pack.h + 11 == app::kOptionsContentHeight);
+    // AUFZEICHNEN (#288) and MUSIKQUELLE (#289): the last row, left and right cell; their buttons end the page.
+    const render::Rect replays_button = opt_box(app::kOptionsReplays);
+    const render::Rect music_button = opt_box(app::kOptionsMusicSource);
+    CHECK(replays_button.y == larger.y + 37);
+    CHECK(replays_button.x == 8);
+    CHECK(music_button.y == replays_button.y);
+    CHECK(music_button.x == 206);
+    CHECK(music_button.w == 194);
+    CHECK(music_button.y + music_button.h + 11 == app::kOptionsContentHeight);
     // The captions in the large label font with the real umlaut (composed from O and two dots, #146).
     const std::vector<formats::FmtRecord> de =
         app::options_modern_records(app::options_builtin_records(), app::Language::de,
@@ -5733,9 +5753,11 @@ TEST_CASE("Beenden in a game: <HAUPTMENUE> ends it to the title screen, an unsav
     a.frame(0);
     CHECK(a.on_title_screen());
     CHECK(a.session() == nullptr);
-    click(a, menu_item(kTitleQuitRow));
+    // The games just left were recorded (#266): the title menu has its WIEDERGABE row now, one above Beenden.
+    constexpr int kQuitRowWithReplays = kTitleQuitRow + 1;
+    click(a, menu_item(kQuitRowWithReplays));
     REQUIRE(a.window_name() == "quit");
-    const render::Point title_quit = ui::system_menu_slot_position(kTitleQuitRow);
+    const render::Point title_quit = ui::system_menu_slot_position(kQuitRowWithReplays);
     click(a, {title_quit.x + 100, title_quit.y + 46 + 9});
     CHECK(a.window_name() == "quit");
     CHECK_FALSE(a.quit_requested());
@@ -9701,4 +9723,159 @@ TEST_CASE("auto-pause (#267): after a message the game stays paused until a clic
         CHECK(a.session()->ticks() > ticks);
         CHECK(a.window_name().empty());  // one banner per message, not one per tick
     }
+TEST_CASE("replay viewer (#266): a recorded game plays with the input locked and the keys steer it", "[app][replay]") {
+    Fixture fx("replay-viewer");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map(a);
+    a.set_speed(80);
+    for (int i = 0; i < 12; ++i) {
+        a.frame(1'000'000);  // 2,000 ticks a frame
+    }
+    CHECK(a.session()->simulation().execute_now(sim::cmd::SetSpeed{.speed = 60}).ok());
+    a.frame(1'000'000);
+    const std::uint64_t recorded_ticks = a.session()->ticks();
+    const std::string recorded_hash = a.session()->state_hash();
+    REQUIRE(a.record_replay());
+    const auto replays = app::list_replays(fx.root / "user" / "replays");
+    REQUIRE(replays.size() == 1);
+    CHECK(replays[0].ticks == recorded_ticks);
+    CHECK(app::has_replays(fx.root / "user" / "replays"));
+
+    REQUIRE(a.open_replay(replays[0].folder));
+    REQUIRE(a.replaying());
+    CHECK(a.screen() == app::Screen::map);
+    CHECK(a.session()->ticks() == 0);
+    CHECK(a.session()->simulation().input_locked());
+    a.frame(1'000'000);
+    CHECK(a.session()->ticks() == a.replay()->tick());
+    CHECK(a.replay()->tick() > 0);
+
+    // Input: a command through the game's own path is refused, nothing changes.
+    const std::size_t journal = a.session()->simulation().journal().size();
+    CHECK(a.session()->simulation().execute_now(sim::cmd::SetSpeed{.speed = 10}).reason ==
+          sim::cmd::Reason::replay_locked);
+    CHECK(a.session()->simulation().journal().size() == journal);
+    CHECK_FALSE(a.record_replay());  // a shown replay is never recorded again
+
+    // Space pauses, + / - step the speed, a full day with '.'.
+    press_key(a, {.key = ui::Key::character, .ch = ' '});
+    CHECK(a.replay_paused());
+    const std::uint64_t paused_at = a.replay()->tick();
+    a.frame(1'000'000);
+    CHECK(a.replay()->tick() == paused_at);
+    const int level = a.replay_level();
+    press_key(a, {.key = ui::Key::character, .ch = '+'});
+    CHECK(a.replay_level() == level + 1);
+    press_key(a, {.key = ui::Key::character, .ch = '-'});
+    press_key(a, {.key = ui::Key::character, .ch = '-'});
+    CHECK(a.replay_level() == level - 1);
+    const std::uint16_t day = a.session()->state().day;
+    press_key(a, {.key = ui::Key::character, .ch = '.'});
+    CHECK(a.session()->state().day != day);
+    CHECK(a.replay_paused());
+
+    // End runs to the end of the recording (over several frames) and the hash of the recording matches.
+    press_key(a, {.key = ui::Key::end});
+    for (int i = 0; i < 40 && !a.replay()->finished(); ++i) {
+        a.frame(16'000);
+    }
+    CHECK(a.replay()->finished());
+    CHECK_FALSE(a.replay()->desync().has_value());
+    CHECK(a.session()->ticks() == recorded_ticks);
+    CHECK(a.session()->state_hash() == recorded_hash);
+
+    // Home starts again, Esc leaves for the title screen.
+    press_key(a, {.key = ui::Key::home});
+    CHECK(a.session()->ticks() == 0);
+    press_key(a, {.key = ui::Key::escape});
+    a.frame(0);
+    CHECK(a.screen() == app::Screen::title);
+    CHECK_FALSE(a.replaying());
+}
+
+TEST_CASE("replay viewer (#266): a replay that does not match is reported, Classic has no viewer", "[app][replay]") {
+    Fixture fx("replay-desync");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map(a);
+    a.set_speed(80);
+    for (int i = 0; i < 6; ++i) {
+        a.frame(1'000'000);
+    }
+    REQUIRE(a.record_replay());
+    const fs::path folder = app::list_replays(fx.root / "user" / "replays").at(0).folder;
+    // Damage the recorded end state: the playback must stop with a desync, not end quietly.
+    std::string text;
+    {
+        std::ifstream in(folder / "REPLAY.JSON", std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    const auto at = text.find("\"final_hash\":\"");
+    REQUIRE(at != std::string::npos);
+    text.replace(at + 14, 8, "deadbeef");
+    {
+        std::ofstream out(folder / "REPLAY.JSON", std::ios::binary | std::ios::trunc);
+        out << text;
+    }
+    REQUIRE(a.open_replay(folder));
+    press_key(a, {.key = ui::Key::end});
+    for (int i = 0; i < 40 && !a.replay()->finished(); ++i) {
+        a.frame(16'000);
+    }
+    REQUIRE(a.replay()->desync().has_value());
+    CHECK(a.replay()->desync()->at_end);
+    CHECK(a.replay()->desync()->expected.starts_with("deadbeef"));
+
+    Fixture fc("replay-classic");
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fc.resources(), fc.config(), classic);
+    c.set_canvas({640, 480});
+    CHECK_FALSE(c.open_replay(folder));
+    CHECK_FALSE(c.replaying());
+    click(c, menu_item(0));
+    click(c, {240 + 70, 32 + 30});
+    REQUIRE(c.screen() == app::Screen::map);
+    c.frame(1'000'000);
+    CHECK_FALSE(c.record_replay());  // Classic records nothing
+    CHECK_FALSE(app::has_replays(fc.root / "user" / "replays"));
+}
+
+TEST_CASE("replays (#288): the Optionen switch stops the recording and its folder", "[app][replay][options]") {
+    // Off: nothing is written, no replay row in the title menu; the button in Optionen toggles it.
+    Fixture fx("replay-off");
+    app::Settings off;
+    off.record_replays = false;
+    app::GameApp a(fx.resources(), fx.config(), off);
+    start_map(a);
+    a.set_speed(80);
+    for (int i = 0; i < 6; ++i) {
+        a.frame(1'000'000);
+    }
+    CHECK_FALSE(a.record_replay());
+    CHECK_FALSE(fs::exists(fx.root / "user" / "replays"));
+    CHECK_FALSE(app::has_replays(fx.root / "user" / "replays"));
+
+    // On: the same game is recorded; switching off later stops further writes but keeps the folder.
+    Fixture fo("replay-on");
+    app::GameApp b(fo.resources(), fo.config(), app::Settings{});
+    start_map(b);
+    b.set_speed(80);
+    for (int i = 0; i < 6; ++i) {
+        b.frame(1'000'000);
+    }
+    REQUIRE(b.record_replay());
+    CHECK(app::has_replays(fo.root / "user" / "replays"));
+
+    // The Optionen button flips the stored value.
+    Fixture fb("replay-button");
+    app::GameApp c(fb.resources(), fb.config(), app::Settings{});
+    c.set_canvas(kTitle);
+    open_options_at_end(c);
+    const render::Point o = opt_origin(kTitle);
+    const std::int32_t end = opt_end(kTitle);
+    CHECK(c.settings().record_replays);
+    click(c, opt_at(o, app::kOptionsReplays, end));
+    CHECK_FALSE(c.settings().record_replays);
+    click(c, opt_at(o, app::kOptionsReplays, end));
+    CHECK(c.settings().record_replays);
 }
