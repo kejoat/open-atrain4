@@ -13,6 +13,7 @@ openA4_add_module(render
         src/magnify.cpp
         src/map_palette.cpp
         src/map_view.cpp
+        src/overlay.cpp
         src/picking.cpp
         src/pointer_overlay.cpp
         src/satellite.cpp

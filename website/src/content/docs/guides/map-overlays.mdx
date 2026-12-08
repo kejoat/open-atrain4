@@ -1,0 +1,46 @@
+---
+title: "Map overlays"
+description: "The remake's five info overlays: land value, population density, passenger demand, station catchment and material, how to switch them on and what the colours mean."
+sidebar:
+  order: 29
+  label: "Map overlays"
+---
+
+import Status from '../../../components/Status.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- **Remake only** (Modern mode): the key **O**, or the small button above the movement index on the right panel, steps
+  through five overlays and back to *off*.
+- An overlay **tints the ground cells** of the map; a small **legend** at the bottom left of the map says what the
+  colours mean.
+- The numbers come straight from the game, nothing is invented: price classes, city blocks, the hourly demand profile,
+  the stations and the material piles.
+- The overlays refresh **once per game hour** (and when you point at another station), so they cost no speed.
+</AtAGlance>
+
+Classic mode has no overlays: the picture stays exactly the original's.
+
+## The five overlays
+
+| Overlay | What is tinted | Where it comes from |
+| --- | --- | --- |
+| **Land value** | every cell, cool blue (cheap) to red (dear) | the cell's price class, 1 to 15, the one the game uses for land prices. The colours are relative to the dearest cell of this map. <Status kind="code" /> |
+| **Population density** | every 8 × 8 city block, pale yellow (few) to dark brown (many) | the block's housing, shops and workplaces, combined as in the game's population index. Relative to the densest block. <Status kind="code" /> |
+| **Passenger demand** | every 8 × 8 block, pale to dark green | how many people want to travel *now*: the game's demand for that block at the current hour and day type. It follows the day: peaks at 7 to 8 h (workplaces) and 18 to 20 h (homes), almost nothing at night. Relative to the busiest block right now. <Status kind="code" /> |
+| **Catchment** | the area a station draws from | for a station, the 8 × 8 block it stands in (where its passengers come from, dark blue) and, for a railway station, the freight reach of 18 cells around it (light blue); the station itself is yellow. Without a chosen station all stations show their block. <Status kind="code" /> |
+| **Material** | piles and factories | every cell's material stock (pale to dark brown) and the factories that produce it (magenta). Where trains carry it is not stored, so the flow shows as sources and the stock they leave. <Status kind="code" /> |
+
+## Using them
+
+- Press **O** (or click the overlay button) once for each overlay; after *Material* the next press switches the
+  overlay off. The button shows the short name of the active overlay.
+- For the **catchment** overlay, move the mouse over a station or bus stop: its area is shown at once, and stays shown
+  when you leave it. Over no station, every station shows its block.
+- The tint covers buildings only inside the cell's own diamond, so tall towers stay readable.
+- You can rebind the key under *Options > KEYBINDINGS*.
+
+## Tips
+
+- Open **demand** at 7 h and again at 19 h to see where commuters start and where they go.
+- Put a station where **demand** is high and **land value** is still low: cheap land, many passengers.

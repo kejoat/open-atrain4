@@ -222,6 +222,7 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
     }
     if (pictures && window == 0) {
         draw_picture_label(true);  // #125: the BMP button shows the chosen format
+        draw_overlay_button();     // #261: the overlay button above the movement index (Modern)
     }
     if (pictures && window_ctx_) {
         // The TRAIN / BUS mark, the number grid and the info (stage >= 2) lie over the pictures.
@@ -452,6 +453,9 @@ bool GameApp::tool_panel_accepts(std::uint16_t code) const {
     if (screen_ != Screen::map || !session_) {
         return false;
     }
+    if (code == ::oa4::app::code::overlay) {
+        return overlay_allowed();  // the overlay needs no tool: it only changes what the map shows
+    }
     if (game_windows_.panel_reports(code)) {
         return true;
     }
@@ -470,6 +474,10 @@ void GameApp::tool_panel_event(std::uint16_t code) {
 }
 
 bool GameApp::panel_event(std::uint16_t code) {
+    if (code == ::oa4::app::code::overlay) {
+        cycle_overlay();  // #261: Modern only; no effect (and no event from the table) in Classic
+        return true;
+    }
     if (code == panel::bmp && screen_ == Screen::map && session_ && desk_) {
         // Window 0's BMP box only (window 1's is disabled). BESSERE BILDER: the whole map in the background; else
         // the original's name window and the screen, in the chosen format.

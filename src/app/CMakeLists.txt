@@ -42,6 +42,7 @@ openA4_add_module(app
         src/display_settings.cpp
         src/first_run.cpp
         src/game_app.cpp
+        src/game_app_overlay.cpp
         src/game_app_panel.cpp
         src/game_art.cpp
         src/game_data.cpp
@@ -54,6 +55,7 @@ openA4_add_module(app
         src/help_window.cpp
         src/keybind_window.cpp
         src/keymap.cpp
+        src/map_overlay.cpp
         src/rule_page.cpp
         src/rule_window.cpp
         src/session.cpp

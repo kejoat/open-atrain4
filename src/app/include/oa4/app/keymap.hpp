@@ -128,8 +128,9 @@ enum class KeyAction : std::uint8_t {
     free_mouse,
     list_wheel,
     form_skip,
+    map_overlay,  // #261: the map overlays (land value ... material), Modern only
 };
-inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::form_skip) + 1;
+inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::map_overlay) + 1;
 
 struct KeyBinding {
     KeyAction action = KeyAction::help;

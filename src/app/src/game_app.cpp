@@ -1116,6 +1116,10 @@ void GameApp::key(const ui::KeyInput& key) {
         key_matches(KeyAction::help, key) && (key.key != ui::Key::character || !typing) && open_help()) {
         return;
     }
+    if (overlay_allowed() && !modal_open() && !typing && key_matches(KeyAction::map_overlay, key)) {
+        cycle_overlay();  // #261: O steps to the next map overlay (Modern only; overlay_allowed is false in Classic)
+        return;
+    }
     input().key(key);
 }
 
@@ -1326,6 +1330,7 @@ void GameApp::draw_map_with_hd(render::Framebuffer8& fb, render::Rect area, bool
     if (hd != HdDraw::none) {
         end_hd_map(fb, area);
     }
+    tint_overlay(fb, map_viewport());  // after the HD snapshot: the tinted pixels differ from it and stay visible
 }
 
 void GameApp::end_hd_map(const render::Framebuffer8& source, render::Rect area) {
@@ -1375,6 +1380,7 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
         fb.fill_rect(window_rect(1), 0);
         if (res_.painter != nullptr && session_) {
             res_.painter->draw(fb, session_->map_data(), window_viewport(1));
+            tint_overlay(fb, window_viewport(1));
         }
         if (on_canvas && hd_on_) {
             layers_.fill(window_rect(1), ui::kNoTag);  // window 1 has no HD map: its 8-bit picture shows (#126)
@@ -1384,10 +1390,14 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
         fb.fill_rect(window_rect(2), 0);
         if (res_.painter != nullptr && session_) {
             res_.painter->draw(fb, session_->map_data(), window_viewport(2));
+            tint_overlay(fb, window_viewport(2));
         }
         if (on_canvas && hd_on_) {
             layers_.fill(window_rect(2), ui::kNoTag);
         }
+    }
+    if (on_canvas) {
+        draw_overlay_legend(layout_.map_view);
     }
     times_.map_ns +=
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
@@ -1432,6 +1442,7 @@ void GameApp::paint_map_part(render::Rect part) {
                 const HdTarget target(hd ? res_.painter : nullptr, nullptr, nullptr);
                 res_.painter->draw(canvas_, session_->map_data(), view);
             }
+            const bool overlaid = overlay_.active();
             if (hd) {
                 // Drawn with this repaint's clipping, not the full view's; terrain clips in 8-pixel columns and may
                 // reach up to 7 pixels left of the part (maps.md "Terrain" step 6).
@@ -1445,11 +1456,15 @@ void GameApp::paint_map_part(render::Rect part) {
                     }
                 }
             }
+            if (overlaid) {
+                tint_overlay(canvas_, view);  // after the snapshot (see draw_map_with_hd)
+            }
         }
     }
     if (hd_on_) {
         layers_.fill(part, ui::kMapTag);
     }
+    draw_overlay_legend(part);
 }
 
 ui::MapFrameState GameApp::frame_state() const {
@@ -1496,6 +1511,12 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
                                     !settings_.extras.classic_canvas));
     // Right panels (DS:0x2B30, in dual mode DS:0x2DEE too).
     t.push_back(panel_hit_table(0, panel_geometry(0)));
+    if (!settings_.extras.classic_canvas) {  // #261: the overlay button (Modern only)
+        const render::Rect b = overlay_button_rect();
+        ui::HitTable overlay{make_box(abs, code::overlay, b.x, b.y, b.x + b.w - 1, b.y + b.h - 1)};
+        overlay.push_back(ui::HitEntry{});
+        t.push_back(std::move(overlay));
+    }
     if (dual_) {
         t.push_back(panel_hit_table(1, panel_geometry(1)));
     }
@@ -1550,6 +1571,7 @@ void GameApp::draw_full_map_screen() {
                 draw_panel(2, true);
             }
         });
+    draw_overlay_button();
     sync_view_level();
     if (!desk_->cursor().visible()) {
         desk_->show_cursor();
@@ -1777,6 +1799,9 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
                               settings_.hour12, true, 0, layout_.clock_dx);
         desk_->hover().resume(desk_->canvas(), hovered);
         drawn_hour_ = session_->state().hour;
+    }
+    if (overlay_.active() && refresh_overlay()) {
+        map_dirty_ = true;  // #261: the levels changed (new game hour, another station)
     }
     if (map_dirty_ || session_->ticks() != drawn_ticks_) {
         redraw_map_view();
