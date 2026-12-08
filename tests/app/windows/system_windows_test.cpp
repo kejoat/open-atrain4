@@ -477,9 +477,14 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     CHECK_FALSE(s.extras.better_pictures);
     const std::array<content::ImageFormat, 4> formats{content::ImageFormat::bmp, content::ImageFormat::bmp,
                                                       content::ImageFormat::png, content::ImageFormat::jpg};
+    // The pictures row sits just above the end's view since the page grew (#288): one wheel stop up shows it, its bar
+    // 9 rows below the window's top (the stop before the end).
+    const std::int32_t pictures_at = opt_box(picture_button(0)).y - 15 - 9;
+    REQUIRE(pictures_at < end);
+    r.wm.wheel(r.ctx, 1, {o.x + 300, o.y + 50});
     for (const int m : {2, 3, 1, 0}) {
         CAPTURE(m);
-        r.ctx.click(opt_at(o, picture_button(m), end));
+        r.ctx.click(opt_at(o, picture_button(m), pictures_at));
         CHECK(s.extras.better_pictures == (m != 0));
         CHECK(s.extras.picture_format == formats[static_cast<std::size_t>(m)]);
     }
