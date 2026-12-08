@@ -102,6 +102,7 @@ You need one supported edition of the original as a **source**:
   over several disks is joined in disk order) and places the files like `PAKINST.BAT`
   ([`spec/formats/pak.md`](spec/formats/pak.md)); the same works for a folder with one sub folder per copied disk;
 - the CD in a drive (`D:`) or a mounted image (the music cannot be read from a drive yet: use an image to get it);
+- a folder that holds one CD image (a `.cue` with its `.bin` files, an `.mds` with its `.mdf`, a `.ccd` with its `.img`, or a lone `.iso`, plus notes such as `.txt`) is read as that image, music included (#343);
 - a folder with the game files (an installed game such as `C:\INFOGRAM\A4`, or a floppy installation).
 
 Supported editions (recognised by the SHA-256 of the game program `_.EXE`):

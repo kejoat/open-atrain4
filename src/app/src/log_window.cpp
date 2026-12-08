@@ -50,6 +50,46 @@ constexpr std::array<Tr, kLogKindCount> kKindLabels{
 constexpr std::array<Tr, kLogKindCount> kKindNames{
     {{"NEWS", "NEWS"}, {"BERATER", "ADVISOR"}, {"BANK", "BANK"}, {"BÖRSE", "STOCKS"}, {"BAU", "BUILD"}}};
 
+// Short labels (<= kLogSpeakerColumns) of the speakers of PNAME.TXT: the game's German title, its English title and
+// the label per UI language. Own wording; the speaker text itself comes from the player's game data.
+struct Speaker {
+    std::string_view title_de;
+    std::string_view title_en;
+    Tr label;
+};
+
+constexpr Speaker kSpeakers[]{
+    {"BAULEITER", "CONSTRUCTION MANAGER", {"BAULEITER", "SITE MGR"}},
+    {"VERGNÜGUNGSPARKLEITER", "AMUSEMENT PARK MANAGER", {"PARKLEITER", "PARK MGR"}},
+    {"STADIONMANAGER", "STADIUM MANAGER", {"STADION", "STADIUM"}},
+    {"DIREKTOR DES AQUARIUMS", "AQUARIUM DIRECTOR", {"AQUARIUM", "AQUARIUM"}},
+    {"HOTELDIREKTOR", "HOTEL DIRECTOR", {"HOTEL", "HOTEL"}},
+    {"PENSIONSVERWALTER", "INKEEPER", {"PENSION", "INN"}},
+    {"MOTELMANAGER", "MOTEL MANAGER", {"MOTEL", "MOTEL"}},
+    {"KAUFHAUSVERWALTER", "DEPARTMENT STORE ADMINISTRATOR", {"KAUFHAUS", "DEPT STORE"}},
+    {"RESTAURANTDIREKTOR", "RESTARAUNT DIRECTOR", {"RESTAURANT", "RESTAURANT"}},
+    {"GOLFKURSLEITER", "GOLF COURSE MANAGER", {"GOLFPLATZ", "GOLF"}},
+    {"SKIORTDIREKTOR", "SKI RESORT DIRECTOR", {"SKIORT", "SKI RESORT"}},
+    {"VERWALTER DES JACHTHAFENS", "MARINA ADMINISTRATOR", {"JACHTHAFEN", "MARINA"}},
+    {"DENKMALPFLEGER", "LANDMARK COMPTROLLER", {"DENKMAL", "LANDMARK"}},
+    {"LEITER DER MESSEHALLE", "EXHIBIT HALL SUPERVISOR", {"MESSEHALLE", "EXPO HALL"}},
+    {"WOHNUNGSDIREKTOR", "APARTMENT MANAGER", {"WOHNUNGEN", "APARTMENTS"}},
+    {"MIETHAUSVERWALTER", "LEASE BUILDING ADMINISTRATOR", {"MIETHAUS", "LEASE BLDG"}},
+    {"WER IST DAS?", "WHO IS THIS??", {"UNBEKANNT", "UNKNOWN"}},
+    {"FABRIKDIREKTOR", "FACTORY MANAGER", {"FABRIK", "FACTORY"}},
+    {"WARTUNGSLEITER", "MAINTENANCE SUPERVISOR", {"WARTUNG", "MAINTENANCE"}},
+    {"STATIONSLEITER", "STATION MASTER", {"STATION", "STATION"}},
+    {"BUSLINIENLEITER", "BUS DISPATCHER", {"BUSLINIE", "BUS LINES"}},
+    {"BANKBEAMTER", "BANK CLERK", {"BANKBEAMTER", "BANK CLERK"}},
+    {"BANKDIREKTOR", "BANK SUPERVISOR", {"BANKDIREKTOR", "BANK MGR"}},
+    {"WERTPAPIERMAKLER", "SECURITIES BROKER", {"MAKLER", "BROKER"}},
+    {"BÖRSENMANAGER", "STOCK EXCHANGE MANAGER", {"BÖRSE", "EXCHANGE"}},
+    {"BUCHHALTUNGSCHEF", "ACCOUNTING MANAGER", {"BUCHHALTUNG", "ACCOUNTING"}},
+    {"WIRTSCHAFTSEXPERT", "ECONOMIC ANALYST", {"WIRTSCHAFT", "ECONOMIST"}},
+    {"PRIVATSEKRETÄR", "PERSONAL ASSISTANT", {"SEKRETÄR", "SECRETARY"}},
+    {"STADTPLANER", "URBAN DEVELOPMENT SPECIALIST", {"STADTPLANER", "PLANNER"}},
+};
+
 // The filter buttons: the window's width shared out, one pixel apart.
 render::Rect filter_rect(std::size_t i) {
     constexpr std::int32_t total = LogWindow::kWidth - 2 * kLeft;
@@ -76,6 +116,24 @@ std::string log_filter_label(LogKind kind, Language language) {
 
 std::string log_kind_name(LogKind kind, Language language) {
     return to_game_text(tr(language, kKindNames.at(static_cast<std::size_t>(kind))));
+}
+
+std::string log_speaker_label(std::string_view speaker, Language language) {
+    std::string who{speaker};
+    if (!who.empty() && who.back() == ':') {
+        who.pop_back();
+    }
+    for (const Speaker& sp : kSpeakers) {
+        if (who == to_game_text(sp.title_de) || who == to_game_text(sp.title_en)) {
+            who = to_game_text(tr(language, sp.label));
+            break;
+        }
+    }
+    if (who.size() > kLogSpeakerColumns) {  // an unknown title: cut with a dot so the cut shows
+        who.resize(kLogSpeakerColumns - 1);
+        who += '.';
+    }
+    return who;
 }
 
 std::vector<std::string> log_hint(Language language) {
@@ -304,11 +362,8 @@ void LogWindow::draw(ui::Desktop& desk) {
                 c.box(at.x + kLeft, y - 1, at.x + kRight, y - 1, col::grey);
             }
             draw_label(c, fonts, {at.x + kLeft, y + 1}, to_game_text(log_date_text(e)));
-            std::string who = e.speaker.empty() ? log_kind_name(e.kind, language_) : e.speaker;
-            if (!who.empty() && who.back() == ':') {
-                who.pop_back();
-            }
-            who.resize(std::min(who.size(), kLogSpeakerColumns));
+            const std::string who =
+                e.speaker.empty() ? log_kind_name(e.kind, language_) : log_speaker_label(e.speaker, language_);
             draw_label(c, fonts, {at.x + kSpeakerX, y + 1}, who);
         }
         draw_label(c, fonts, {at.x + kTextX, y + 1}, line.text);

@@ -3094,7 +3094,7 @@ the look and the rules of the help (616 wide, frame, background id 2262, the gam
 wheel, arrows, Page Up / Down, Home / End and the scroll column; Esc, Delete, a right click, L or OK close it).
 
 - **Rows:** per entry the date `YYY-MM-DD` (the game's year, month, day), the speaker (the box's title without its
-  colon, 12 characters; for an entry without a speaker its kind) and the text of the box, its lines joined and wrapped
+  colon as a short label of at most 12 characters in the UI language, e.g. SEKRETÄR / SECRETARY for the private secretary, from a table of the PNAME titles in German and English (`log_speaker_label`); an unknown title is cut with a dot; for an entry without a speaker its kind; #344) and the text of the box, its lines joined and wrapped
   to 46 columns, at most three lines. A thin grey rule separates the entries. A picture-only news event (no message of
   its own in `kDialog`) is listed with a short own name from `news_title(n, german)` (`app/news_notices.hpp`: by known effect, e.g. BANK GESCHLOSSEN / BANK CLOSED, BRANCHENBOOM / SECTOR BOOM, takeover, Christmas / New Year, else ZEITUNGSMELDUNG / NEWS REPORT; own words, no game text, #313); the event id is kept as the entry's detail (`LogEntry::news`, sidecar key `"news"`). Entries of older saves with the text "ZEITUNGSBILD n" / "NEWSPAPER PICTURE n" are renamed on load.
 - **Filters:** five toggle buttons across the top, green = listed: NEWS, BERATER / ADVISORS, BANK, BÖRSE / STOCKS, BAU /
