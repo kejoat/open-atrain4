@@ -41,9 +41,10 @@ int clear_ship_lane(transport::Network& net, int x, int y, int d);
 // original's return register; negative = no trip, also for a way out across the top edge), -1 without a route.
 int ship_plan(const City& city, ShipRecord& r);
 // 41ce:0008: a port was built at dock (x, y) with shore direction d: the first free record gets the ship.
-// Returns the record index, -1 when all five are in use.
+// Returns the record index, -1 when all five are in use; with tweak.more_ports (#363) a new record is added instead.
 int ship_add(const City& city, GameState& state, int x, int y, int d);
 // 41ce:009c: a port was removed: the records with dock (x, y) are freed; the ship under way leaves if it is one.
+// Free records beyond the original's five are dropped from the end (#363).
 void ships_remove(GameState& state, int x, int y);
 // 41ce:04ba, main-loop step 13: at sub-tick 7 of every hour one step of the ship under way (or, at 14:00 with no ship
 // under way, the start of the next record's trip). Books its trades and writes the map.

@@ -234,6 +234,14 @@ const std::array kCatalogue{
     OA4_TWEAK(green_without_material, "tweak.green_without_material", "transport.md 3.8.5d",
               "parks and woods (building tool 15 variants 0..5) need no building material: no dry run, no units "
               "taken; every other building still needs its material"),
+    OA4_TWEAK(more_ports, "tweak.more_ports", "transport.md 3.8.5j; saves.md 14d",
+              "the port tool builds more than five ports; a port beyond the fifth ship record gets a ship of its own "
+              "(kept in the save's OPENA4.JSON). A game with more than five ports is marked remake-only and the switch "
+              "stays on while it has them"),
+    OA4_TWEAK(more_airports, "tweak.more_airports", "transport.md 3.8.5j; saves.md 14d",
+              "more than one airport: every airport gets its own two planes (the further ones kept in the save's "
+              "OPENA4.JSON, AV.DAT keeps the airport flag at 1). A game with more than one airport is marked "
+              "remake-only and the switch stays on while it has them"),
 };
 // clang-format on
 
@@ -317,6 +325,9 @@ MidGame option_mid_game(std::string_view id) noexcept {
     if (id == "tweak.free_building_placement") {
         return MidGame::unless_free_placed;  // off would leave buildings whose pieces only the layer knows (#195)
     }
+    if (id == "tweak.more_ports" || id == "tweak.more_airports") {
+        return MidGame::unless_over_limit;  // off with more than the original's count would strand ships / planes
+    }
     return MidGame::allowed;
 }
 
@@ -342,6 +353,8 @@ std::string_view mid_game_note(MidGame m) noexcept {
             return "yes; off only while the money fits the lower cap";
         case MidGame::unless_free_placed:
             return "yes; off only while no freely placed building exists";
+        case MidGame::unless_over_limit:
+            return "yes; off only while the game holds no more than the original's count";
     }
     return "no";
 }

@@ -197,6 +197,7 @@ enum class Text : std::uint8_t {
     quick_saved_note,  // #331: the short grey note after F5 / F9 and its failure
     quick_loaded_note,
     no_quicksave_note,
+    rule_lock_over_limit,  // rule pages (#363): RuleLock::over_limit
     count_,
 };
 

@@ -2475,3 +2475,90 @@ TEST_CASE("reserve: placing and removing are journal commands - the same list, t
     (void)c.sim.run_ticks(kTicks);
     CHECK(c.bytes() == a.bytes());
 }
+
+// --- count limits (issue #363, transport.md 3.8.5j) ---
+
+TEST_CASE("more airports: off the second airport is refused, on every airport gets its own pair of planes",
+          "[sim][city][buildings][limits]") {
+    BuildingWorld w;
+    for (const int x : {70, 80, 90}) {
+        w.pile(x, x + 2);
+    }
+    REQUIRE(w.place(ct::kAirportTool, 0, 70, 70).ok());
+    CHECK(w.place(ct::kAirportTool, 0, 80, 80).code == -14);  // the original's rule while the switch is off
+    CHECK_FALSE(ct::airports_over_limit(w.c));
+
+    w.net.rules.tweak.more_airports = true;
+    const ct::BuildingResult b = w.place(ct::kAirportTool, 0, 80, 80);
+    REQUIRE(b.ok());
+    CHECK(b.news.empty());  // news 0x39 only for the first airport
+    REQUIRE(w.place(ct::kAirportTool, 0, 90, 90).ok());
+    CHECK(w.c.state.stats.airport == 3);
+    REQUIRE(w.state.planes.records.size() == 6);
+    CHECK(ct::airports_over_limit(w.c));
+    const auto home_of = [&w](std::size_t i) {
+        return std::pair{w.state.planes.records[i].home_x, w.state.planes.records[i].home_y};
+    };
+    const auto first = home_of(0);
+    const auto third = home_of(4);
+    CHECK(first != home_of(2));
+    // The middle one goes: its pair is erased, the others keep theirs.
+    REQUIRE(w.remove(ct::kAirportTool, 0, 80, 80).ok());
+    CHECK(w.c.state.stats.airport == 2);
+    REQUIRE(w.state.planes.records.size() == 4);
+    CHECK(home_of(0) == first);
+    CHECK(home_of(2) == third);
+    // The first goes: the last airport's pair becomes records 0 and 1 (the ones AV.DAT holds).
+    REQUIRE(w.remove(ct::kAirportTool, 0, 70, 70).ok());
+    CHECK(w.c.state.stats.airport == 1);
+    REQUIRE(w.state.planes.records.size() == 2);
+    CHECK(home_of(0) == third);
+    CHECK(w.state.planes.records[0].active == 1);
+    // The last one: the original's removal.
+    REQUIRE(w.remove(ct::kAirportTool, 0, 90, 90).ok());
+    CHECK(w.c.state.stats.airport == 0);
+    CHECK(w.state.planes.records.size() == 2);
+    CHECK(w.state.planes.records[0].active == 0);
+}
+
+TEST_CASE("more airports: set_rule off is locked while more than one airport stands; journal replays the same",
+          "[sim][city][buildings][limits][cmd][rules]") {
+    const auto run = [](BuildingWorld& w) {
+        cmd::Controls controls;
+        w.rules.modern_construction = true;  // set_rule runs in a Modern game only
+        w.net.rules = w.rules;
+        cmd::Target t = demolish_target(w, controls);
+        t.edit_rules = &w.rules;
+        w.pile(70, 72);
+        w.pile(80, 82);
+        REQUIRE(cmd::apply(cmd::make_set_rule("tweak.more_airports", 1), t).ok());
+        REQUIRE(w.net.rules.tweak.more_airports);
+        REQUIRE(cmd::apply(place_cmd(ct::kAirportTool, 0, 70, 70), t).ok());
+        CHECK(cmd::rule_lock(cmd::make_set_rule("tweak.more_airports", 0), t) == cmd::RuleLock::none);
+        REQUIRE(cmd::apply(place_cmd(ct::kAirportTool, 0, 80, 80), t).ok());
+        CHECK(cmd::rule_lock(cmd::make_set_rule("tweak.more_airports", 0), t) == cmd::RuleLock::over_limit);
+        const cmd::Result off = cmd::apply(cmd::make_set_rule("tweak.more_airports", 0), t);
+        CHECK(off.reason == cmd::Reason::rule_locked);
+        CHECK(off.code == static_cast<std::int32_t>(cmd::RuleLock::over_limit));
+        CHECK(w.rules.tweak.more_airports);
+        // Another rule's lock is not touched by it.
+        CHECK(cmd::rule_lock(cmd::make_set_rule("tweak.more_ports", 0), t) == cmd::RuleLock::none);
+        REQUIRE(cmd::apply(
+                    cmd::BuildingRemove{
+                        .tool = ct::kAirportTool, .variant = 0, .x = 80, .ys = 80 - 2 * kLevel, .view_level = kLevel},
+                    t)
+                    .ok());
+        CHECK(cmd::rule_lock(cmd::make_set_rule("tweak.more_airports", 0), t) == cmd::RuleLock::none);
+    };
+    BuildingWorld a;
+    BuildingWorld b;
+    run(a);
+    run(b);
+    CHECK(a.state.planes == b.state.planes);
+    CHECK(a.state.cash == b.state.cash);
+    CHECK(a.c.state.stats.airport == b.c.state.stats.airport);
+    CHECK(a.snapshot() == b.snapshot());
+    CHECK(cmd::rule_lock_name(cmd::RuleLock::over_limit) == "over_limit");
+    CHECK(option_mid_game("tweak.more_airports") == MidGame::unless_over_limit);
+    CHECK(option_mid_game("tweak.more_ports") == MidGame::unless_over_limit);
+}

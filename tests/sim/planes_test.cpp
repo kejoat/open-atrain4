@@ -231,3 +231,39 @@ TEST_CASE("planes: placement gives the records of the original's Wien and Vancou
         }
     }
 }
+
+// --- tweak.more_airports (issue #363, transport.md 3.8.5j) ---
+
+TEST_CASE("planes: a further airport gets its own pair, stepping with records 0 and 1", "[sim][planes][limits]") {
+    Airfield f;
+    f.net.rules.tweak.more_airports = true;
+    f.c.state.stats.airport = 2;  // the building tool counts the new airport first
+    ct::planes_place(f.c, f.state, kAirportX - 30, kAirportY);
+    REQUIRE(f.state.planes.records.size() == 4);
+    CHECK(f.rec(2).home_x != f.rec(0).home_x);
+    CHECK((f.rec(2).active == 1 && f.rec(3).active == 1));
+    // Countdown 6: the odd records step (1 and 3), at 0 the even ones (0 and 2).
+    for (int k = 0; k < 6; ++k) {
+        ct::planes_tick(f.c, f.state);
+    }
+    CHECK((f.rec(1).phase != 4 && f.rec(3).phase != 4 && f.rec(0).phase == 4 && f.rec(2).phase == 4));
+    for (int k = 0; k < 6; ++k) {
+        ct::planes_tick(f.c, f.state);
+    }
+    CHECK((f.rec(0).phase != 4 && f.rec(2).phase != 4));
+    for (int n = 0; n < 60; ++n) {
+        f.cycle();
+    }
+    // Removing the first airport erases only its planes; the second's pair moves up.
+    const std::int16_t second = f.rec(2).home_x;
+    REQUIRE(ct::planes_remove_airport(f.c, f.state, kAirportX, kAirportY));
+    REQUIRE(f.state.planes.records.size() == 2);
+    CHECK(f.rec(0).home_x == second);
+    CHECK(f.counts_consistent());
+    CHECK_FALSE(ct::planes_remove_airport(f.c, f.state, kAirportX, kAirportY));  // no pair parks there any more
+    // Without an airport the original's removal: every record off, the list back to two.
+    f.c.state.stats.airport = 0;
+    ct::planes_tick(f.c, f.state);
+    CHECK((f.rec(0).active == 0 && f.rec(1).active == 0));
+    CHECK(f.pieces() == 0);
+}

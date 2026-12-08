@@ -18,6 +18,7 @@
 #include "oa4/core/version.hpp"
 #include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/new_game.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/city_world.hpp"
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/city/market.hpp"
@@ -177,6 +178,11 @@ void load_city_av(const save::AvImage& av, sim::city::City& city) {
     c.stage_index = av.word(kAvStageIndex);
     c.factory_phase = av.word(kAvFactoryPhase);
     c.stats.airport = av.word(kAvAirport);
+    if (c.stats.airport != 0) {
+        // #363: every further airport has a pair of plane records (AV.DAT keeps the flag at 1).
+        c.stats.airport =
+            static_cast<std::uint16_t>(c.stats.airport + (av.state.planes.records.size() - sim::kPlaneRecords) / 2);
+    }
     c.stats.ports = av.word(kAvPorts);
     c.market.trend = av.word(kAvMarketTrend);
     c.market.ref_index = static_cast<std::int16_t>(av.word(kAvMarketRefIndex));
@@ -200,7 +206,7 @@ void store_city_av(const sim::city::City& city, save::AvImage& av) {
     av.set_word(kAvScanIndex, c.scan_index);
     av.set_word(kAvStageIndex, c.stage_index);
     av.set_word(kAvFactoryPhase, c.factory_phase);
-    av.set_word(kAvAirport, c.stats.airport);
+    av.set_word(kAvAirport, std::min<std::uint16_t>(c.stats.airport, 1));  // the original's flag; #363 count: planes
     av.set_word(kAvPorts, c.stats.ports);
     av.set_word(kAvMarketTrend, c.market.trend);
     av.set_word(kAvMarketRefIndex, static_cast<std::uint16_t>(c.market.ref_index));
@@ -887,6 +893,13 @@ void GameSession::sync_set() {
         if (city_->state.demolish_town_used) {
             list_extra("demolish_town");  // #191: a town house, field or building nobody owns demolished
         }
+        // #363: more ports or airports than the original allows (their ships and planes only the sidecar knows).
+        if (sim::city::ports_over_limit(*city_, sim_->state())) {
+            list_extra("more_ports");
+        }
+        if (sim::city::airports_over_limit(*city_)) {
+            list_extra("more_airports");
+        }
     }
     if (net_ && net_->player_portals_used) {
         list_extra("player_portals");  // #133: a portal built or removed by the player
@@ -949,6 +962,10 @@ std::string GameSession::state_hash() {
         if (f.id != SaveFile::av) {
             h.update(set_.file(f.id));
         }
+    }
+    // The ship and plane records beyond the original's tables live only in the sidecar (#363).
+    if (const save::Json* limits = set_.sidecar().unknown.find(save::kCountLimitsKey)) {
+        h.update(limits->dump(false));
     }
     const std::string rng = std::format("rng {} {} {} ticks {}", sim_->rng().state(), sim_->rng().action_counter(),
                                         sim_->rng().session_ticks(), sim_->ticks());

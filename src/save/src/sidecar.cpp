@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <format>
+#include <limits>
 #include <optional>
 #include <utility>
 
@@ -621,6 +622,150 @@ std::size_t apply_money64(const Json& json, sim::GameState& s, std::vector<std::
     r.value(json.find("profit"), "profit", kWideBound, s.profit);
     OA4_LOG_DEBUG("save", "OPENA4.JSON money64: {} value(s) taken, cash {}", r.taken(), s.cash);
     return r.taken();
+}
+
+namespace {
+
+// The words of a ship record (count_limits "ships") and of a plane record ("planes"), in their AV order.
+std::array<std::int16_t*, 10> ship_words(sim::ShipRecord& r) {
+    return {&r.active, &r.dock.x, &r.dock.y, &r.dir, &r.entry.x, &r.entry.y, &r.in_dir, &r.edge.x, &r.edge.y, &r.cargo};
+}
+
+std::array<std::int16_t*, 24> plane_words(sim::PlaneRecord& r) {
+    return {&r.active,    &r.dir,       &r.phase,     &r.counter,     &r.pos.x,    &r.pos.y,
+            &r.pos.level, &r.prev.x,    &r.prev.y,    &r.prev.level,  &r.home_x,   &r.home_y,
+            &r.ground,    &r.entry.x,   &r.entry.y,   &r.entry.level, &r.approach, &r.liftoff_x,
+            &r.liftoff_y, &r.descent_x, &r.descent_y, &r.steps,       &r.spare[0], &r.spare[1]};
+}
+
+template <typename Record, typename Words>
+Json records_json(const std::vector<Record>& records, std::size_t from, Words words) {
+    Json out = Json::array();
+    for (std::size_t i = from; i < records.size(); ++i) {
+        Record r = records[i];
+        Json e = Json::array();
+        for (const std::int16_t* w : words(r)) {
+            e.push_back(Json::number(*w));
+        }
+        out.push_back(std::move(e));
+    }
+    return out;
+}
+
+// One record from an array of i16 numbers; false for anything else.
+template <typename Record, typename Words>
+bool record_from_json(const Json& e, Record& r, Words words) {
+    auto w = words(r);
+    if (!e.is_array() || e.items().size() != w.size()) {
+        return false;
+    }
+    for (std::size_t k = 0; k < w.size(); ++k) {
+        const Json& n = e.items()[k];
+        if (n.kind() != Json::Kind::number) {
+            return false;
+        }
+        const std::int64_t v = n.as_int(std::numeric_limits<std::int64_t>::min());
+        if (v < std::numeric_limits<std::int16_t>::min() || v > std::numeric_limits<std::int16_t>::max()) {
+            return false;
+        }
+        *w[k] = static_cast<std::int16_t>(v);
+    }
+    return true;
+}
+
+}  // namespace
+
+Json count_limits_to_json(const sim::GameState& s) {
+    const bool ships = s.ships.records.size() > sim::kShipRecords;
+    const bool current = std::cmp_greater_equal(s.ships.current, sim::kShipRecords);
+    const bool planes = s.planes.records.size() > sim::kPlaneRecords;
+    if (!ships && !current && !planes) {
+        return {};
+    }
+    Json out = Json::object();
+    if (ships) {
+        out.set("ships", records_json(s.ships.records, sim::kShipRecords, ship_words));
+    }
+    if (current) {
+        out.set("ship_current", Json::number(s.ships.current));
+    }
+    if (planes) {
+        out.set("planes", records_json(s.planes.records, sim::kPlaneRecords, plane_words));
+    }
+    return out;
+}
+
+std::size_t apply_count_limits(const Json& json, std::uint16_t av_ports, std::uint16_t av_airport, sim::GameState& s,
+                               std::vector<std::string>* problems) {
+    const auto problem = [problems](std::string text) {
+        OA4_LOG_WARN("save", "OPENA4.JSON count_limits: {}", text);
+        if (problems != nullptr) {
+            problems->push_back(std::move(text));
+        }
+    };
+    if (!json.is_object()) {
+        if (json.kind() != Json::Kind::null) {
+            problem("not an object; ignored");
+        }
+        return 0;
+    }
+    std::size_t taken = 0;
+    if (const Json* ships = json.find("ships"); ships != nullptr) {
+        if (av_ports <= sim::kShipRecords) {
+            // The original (or a tool) removed ports since: its five records are the whole story.
+            OA4_LOG_INFO("save",
+                         "OPENA4.JSON count_limits: AV.DAT counts {} ports; the further ship records are "
+                         "not taken",
+                         av_ports);
+        } else if (!ships->is_array()) {
+            problem("\"ships\" is not an array; ignored");
+        } else {
+            for (const Json& e : ships->items()) {
+                sim::ShipRecord r;
+                if (s.ships.records.size() >= sim::kMaxShipRecords || !record_from_json(e, r, ship_words)) {
+                    problem(std::format("ship record {} is not 10 i16 numbers (or too many); skipped", excerpt(e)));
+                    continue;
+                }
+                s.ships.records.push_back(r);
+                ++taken;
+            }
+        }
+    }
+    if (const Json* cur = json.find("ship_current"); cur != nullptr) {
+        const std::int64_t v = cur->kind() == Json::Kind::number ? cur->as_int(-1) : -1;
+        if (s.ships.current != static_cast<std::int16_t>(sim::kShipRecords - 1)) {
+            OA4_LOG_INFO("save", "OPENA4.JSON count_limits: ship_current {} is stale (AV.DAT says {})", v,
+                         s.ships.current);
+        } else if (v < static_cast<std::int64_t>(sim::kShipRecords) ||
+                   v >= static_cast<std::int64_t>(s.ships.records.size())) {
+            problem(std::format("ship_current {} is not one of the further records; AV.DAT's value is kept", v));
+        } else {
+            s.ships.current = static_cast<std::int16_t>(v);
+        }
+    }
+    if (const Json* planes = json.find("planes"); planes != nullptr) {
+        if (av_airport == 0) {
+            OA4_LOG_INFO("save", "OPENA4.JSON count_limits: no airport in AV.DAT; the further planes are not taken");
+        } else if (!planes->is_array() || planes->items().size() % 2 != 0) {
+            problem("\"planes\" is not an array of plane pairs; ignored");
+        } else {
+            for (std::size_t i = 0; i + 1 < planes->items().size(); i += 2) {
+                std::array<sim::PlaneRecord, 2> pair{};
+                if (s.planes.records.size() + 2 > sim::kMaxPlaneRecords ||
+                    !record_from_json(planes->items()[i], pair[0], plane_words) ||
+                    !record_from_json(planes->items()[i + 1], pair[1], plane_words)) {
+                    problem(std::format("plane pair {} is not two records of 24 i16 numbers (or too many); skipped",
+                                        i / 2));
+                    continue;
+                }
+                s.planes.records.insert(s.planes.records.end(), pair.begin(), pair.end());
+                taken += 2;
+            }
+        }
+    }
+    OA4_LOG_DEBUG("save", "OPENA4.JSON count_limits: {} record(s) taken, {} ship / {} plane records", taken,
+                  s.ships.records.size(), s.planes.records.size());
+    return taken;
 }
 
 }  // namespace oa4::save

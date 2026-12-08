@@ -547,6 +547,32 @@ top-level object `"history"` once the Modern run has recorded anything (a Classi
 - Reading keeps what is valid and skips malformed rows with a warning; a value that is not an object is ignored. The
   object is read in every mode but kept up to date only in a Modern run.
 
+## 14d. Remake ports and airports beyond the original's count (issue #363, `tweak.more_ports` / `tweak.more_airports`)
+
+*Remake format; layout decided by Claude 2026-12-08.* The original has five ship records (AV `0x19B4`) and two plane
+records (AV `0x192C`), its port count `DS:0x16A2` (AV `0x0E84`) and its airport flag `DS:0x16A0` (AV `0x0E82`)
+([`../transport.md`](../transport.md) 3.8.5j, 4.12, 4.13). With the two rules on, a game may hold more; AV.DAT then keeps
+what the original understands and OPENA4.JSON the rest in the top-level object `"count_limits"` (written only while a
+table is larger than the original's or the ship under way is a later record):
+
+```json
+"count_limits": {"ships": [[1, 70, 64, 5, 71, 63, 3, -1, 2, 1], ...],
+                 "ship_current": 6,
+                 "planes": [[1, 7, 4, 0, 40, 50, 6, 40, 50, 6, 40, 50, 3, 20, 143, 15, 5, 42, 46, 30, 64, 0, 0, 0], ...]}
+```
+
+- `ships`: records 5, 6, … as `[in use, dock x, dock y, shore direction, entry x, entry y, course, edge x, edge y,
+  cargo flag]` (the AV order of a record, i16 each). AV `0x0E84` holds the real port count (a u16: the original refuses
+  a new port while it is 5 or more).
+- `ship_current`: the record of the ship under way when it is 5 or more; AV `0x19AC` then holds 4.
+- `planes`: records 2, 3, … (two per airport after the first) with the 24 words of a plane record in AV order. AV
+  `0x0E82` stays 1; the load counts the airports as 1 + the further pairs.
+- **Stale parts** (the original played the save since): the ship records are taken only while AV.DAT counts more than
+  five ports, `ship_current` only while AV.DAT says 4, the planes only while the airport flag is set. Malformed records
+  are skipped with a warning; at most 1,000 ship and 512 plane records.
+- Such a game is remake-only (`"remake_extras": ["more_ports"]` / `["more_airports"]`); the replay state hash includes
+  the object. Tests: `tests/save/count_limits_test.cpp`.
+
 ## 15. Remake piece layer of freely placed buildings (issue #195, `tweak.free_building_placement`)
 
 *Remake format, not the original's; layout decided by Claude 2026-12-07.* With the Modern rule option

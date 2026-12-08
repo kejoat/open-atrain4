@@ -383,6 +383,10 @@ AvImage SaveSet::av() const {
         if (const Json* wide = sidecar_->unknown.find(kMoney64Key)) {
             (void)apply_money64(*wide, image.state);
         }
+        // Ports and airports beyond the original's count (#363, saves.md 16): their ship and plane records.
+        if (const Json* limits = sidecar_->unknown.find(kCountLimitsKey)) {
+            (void)apply_count_limits(*limits, image.word(av::ports), image.word(av::airport), image.state);
+        }
     }
     return image;
 }
@@ -395,6 +399,14 @@ void SaveSet::set_av(const AvImage& image, AvWriteMode mode) {
         OA4_LOG_DEBUG("save", "money beyond the i32 range: AV.DAT clamped, cash {} in the sidecar", image.state.cash);
     } else if (sidecar_) {
         (void)sidecar_->unknown.erase(kMoney64Key);
+    }
+    Json limits = count_limits_to_json(image.state);
+    if (limits.is_object()) {
+        sidecar().unknown.set(std::string{kCountLimitsKey}, std::move(limits));
+        OA4_LOG_DEBUG("save", "{} ship / {} plane records: the further ones in the sidecar",
+                      image.state.ships.records.size(), image.state.planes.records.size());
+    } else if (sidecar_) {
+        (void)sidecar_->unknown.erase(kCountLimitsKey);
     }
 }
 

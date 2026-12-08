@@ -4104,10 +4104,11 @@ void check_options_fit(app::GameApp& a, render::Size c) {
 }  // namespace
 
 TEST_CASE("settings pages use the canvas height and scroll only when they do not fit (#158)", "[app][options][ui]") {
-    // 480 rows scroll (432 rows of room); 1200 rows show everything at once (Spielregeln outgrew 1080 with the
-    // construction groups of batch 35); the bottom bar always stays free.
+    // 480 rows scroll (432 rows of room); 1440 rows show everything at once (Spielregeln outgrew 1080 with the
+    // construction groups of batch 35 and 1200 with the count-limit switches of #363); the bottom bar always stays
+    // free.
     const std::array<render::Size, 3> canvases{
-        {render::Size{640, 480}, render::Size{960, 540}, render::Size{1920, 1200}}};
+        {render::Size{640, 480}, render::Size{960, 540}, render::Size{2560, 1440}}};
     std::array<int, 2> shown_before{};  // rules wholly in view per page on the previous (smaller) canvas
     for (const render::Size c : canvases) {
         CAPTURE(c.w, c.h);
@@ -4125,7 +4126,7 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
         a.input().mouse_move(mouse);
         a.frame(0);
         check_options_fit(a, c);
-        CHECK((opt_size(c).h == kOptH) == (c.h == 1200));
+        CHECK((opt_size(c).h == kOptH) == (c.h == 1440));
         const render::Point o = opt_origin(c);
         a.wheel(0, -30, false, {o.x + 300, o.y + 40});  // to the end; nothing moves when everything fits
         a.input().mouse_move(mouse);
@@ -4150,7 +4151,7 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
                 CHECK(w.scrolls());
                 CHECK(r.h == 432);
             }
-            if (c.h == 1200 && page == ui::system_menu::gameplay_tweaks) {
+            if (c.h == 1440 && page == ui::system_menu::gameplay_tweaks) {
                 CHECK_FALSE(w.scrolls());
             }
             int shown = 0;
@@ -4160,7 +4161,7 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
             int& before = shown_before[page == ui::system_menu::bug_fixes ? 0 : 1];
             // 60 more rows can end inside a switch with its two parameter rows (#190's land surcharge): then 540 shows
             // as many whole rules as 480; 1200 always shows more.
-            if (c.h == 1200) {
+            if (c.h == 1440) {
                 CHECK(shown > before);
             } else {
                 CHECK(shown >= before);
@@ -4226,7 +4227,7 @@ TEST_CASE("settings pages at 960x540 leave the bottom bar free (#158)", "[app][o
 
 TEST_CASE("a canvas change lays an open settings page out again (#158)", "[app][options][ui]") {
     const render::Size small{640, 480};
-    const render::Size tall{1920, 1200};
+    const render::Size tall{2560, 1440};
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas(small);
@@ -8586,6 +8587,8 @@ constexpr std::array kClassicDefaults{
     ClassicDefault{"tweak.freight_stop_control", 0},
     ClassicDefault{"tweak.larger_country_station", 0},
     ClassicDefault{"tweak.green_without_material", 0},
+    ClassicDefault{"tweak.more_ports", 0},
+    ClassicDefault{"tweak.more_airports", 0},
 };
 
 // SHA-256 over every file of a save folder except the sidecar (which names the run's options and extras).

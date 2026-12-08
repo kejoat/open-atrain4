@@ -1550,6 +1550,13 @@ RuleLock rule_lock(const SetRule& c, const Target& t) {
                 return RuleLock::free_placed;
             }
             break;
+        case MidGame::unless_over_limit:
+            // #363: the extra ports' ship records and the extra airports' planes exist only with the switch.
+            if (t.city != nullptr && ((!after.tweak.more_ports && city::ports_over_limit(*t.city, s)) ||
+                                      (!after.tweak.more_airports && city::airports_over_limit(*t.city)))) {
+                return RuleLock::over_limit;
+            }
+            break;
     }
     // No change may cut money: a lower cash cap below the cash held, or the end of 64-bit money that needs it.
     const RuleOptions& now = *t.rules;
@@ -1578,6 +1585,8 @@ std::string_view rule_lock_name(RuleLock l) noexcept {
             return "money_over_cap";
         case RuleLock::free_placed:
             return "free_placed";
+        case RuleLock::over_limit:
+            return "over_limit";
     }
     return "unknown";
 }

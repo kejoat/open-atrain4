@@ -2957,7 +2957,7 @@ below its switch while that is on. WIRTSCHAFT: bank always open, 64-bit cash, fu
 surcharge, green without material (#224); STRECKEN: ramps, station with rails, larger country station (#220), own
 portals, easier tunnels, S-Bahn on any platform; GEBÄUDE: demolish the town, build over, project builds over, project
 on map, unlimited catalogue, free building placement (#195), reserve buildings (#230); SPIELABLAUF: freight per stop
-(#200), real-time random numbers. STRECKEN and GEBÄUDE also hold the six
+(#200), real-time random numbers, more than five ports and several airports (#363, transport.md 3.8.5j). STRECKEN and GEBÄUDE also hold the six
 **rule-changing remake extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, BAHNHOF MIT GLEISEN (#116),
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF KARTE and GEBÄUDE RESERVIEREN (#230, transport.md 3.8.5i). They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
 (never greyed there, #148); a Classic run lists none.
@@ -2965,7 +2965,7 @@ on map, unlimited catalogue, free building placement (#195), reserve buildings (
 **Look** *(issue #103, owner decisions 2026-12-07: variant B, badge in the heading bar; code
 `app/rule_window.hpp`)*: the window has the look of Optionen (section 17): the frame of an `A4.FMT` window, centred,
 as tall as the content needs within Optionen's room (the canvas less the 16-row top bar and the 32-row bottom bar,
-#158; at least 340), **408 wide** like Optionen when everything fits (1200 rows: Spielregeln) and **428 wide** with the
+#158; at least 340), **408 wide** like Optionen when everything fits (1440 rows: Spielregeln, since #363) and **428 wide** with the
 scroll column when it does not, then as tall as the room (480 rows: 432; 1080 rows: Patches, the longer page, 1032
 rows and scrolls the rest): the page title
 (PATCHES / SPIELREGELN, ASC16L, centred) over a rule, then the scroll area, then, outside it, the legend and the
