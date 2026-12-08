@@ -4853,6 +4853,21 @@ TEST_CASE(
     }
 }
 
+TEST_CASE("Right edge: no right-panel box reaches the panel's last pixel column, Modern or Classic (#357)",
+          "[app][ui][edge]") {
+    for (const bool modern : {true, false}) {
+        CAPTURE(modern);
+        const app::PanelGeometry g{.x_sat = 480, .column = 592, .trim_fast_edge = modern, .bmp = modern};
+        for (const int window : {0, 1}) {
+            for (const ui::HitEntry& e : app::panel_hit_table(window, g)) {
+                if (e.kind != ui::kHitEnd && e.id != 0 && e.x1 >= g.column) {
+                    CHECK(e.x2 <= g.column + 41);  // the original's own boxes end at c + 40/41: 6 columns stay dead
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("Symbolleiste: EIN swaps the left panels for MENUQK at once, its cells start tools, 0x80..0x83 do nothing",
           "[app][options][ui][g1]") {
     Fixture fx;

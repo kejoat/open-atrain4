@@ -118,8 +118,6 @@ struct PanelGeometry {
     // The original's SCHNELLGANG box starts one column left of the other buttons' (data: 25, they start at 26) and
     // inverts the button's light edge. Classic keeps that; the remake's other canvases start at 26 (#128).
     bool trim_fast_edge = false;
-    // Modern (#311): the right column's boxes reach the panel's last pixel column (full edge hit areas, ui.md 1).
-    bool edge_right = false;
     // Modern (#336): windows 1 and 2 get the BMP box too (code 0x42, the same action as window 0's).
     bool bmp = false;
 };

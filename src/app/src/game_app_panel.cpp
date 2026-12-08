@@ -109,7 +109,6 @@ PanelGeometry GameApp::panel_geometry(int window) const noexcept {
             .column = right - kPanelColumn,
             .stage = stage,
             .trim_fast_edge = !settings_.extras.classic_canvas,
-            .edge_right = !settings_.extras.classic_canvas,
             .bmp = !settings_.extras.classic_canvas};
 }
 
