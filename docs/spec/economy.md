@@ -229,7 +229,14 @@ buildings 7,320,000, vehicles 2,664,000, cash at 0:00 12,499,848 → AKTIVA 23,3
   V − V/10, ≥ 4 → V + V/5 ([`city-and-market.md`](city-and-market.md) 3.4) **(verified 2026-12-05: Como start
   120,865,375 recomputed exactly from the counters)**.
 
-## 7. Fiscal year end: 1 April, 0:00 *(code)*
+## 7. Fiscal year end: 1 April, 0:00 *(code; loss case verified in game 2026-12-08)*
+
+In game (vanilla headless DOSBox, Berlin, clock poked to 31 March 23:00 of year 4): at 0:00 the loss cover "Schwere
+Verluste für A IV-Gruppe" (news 0x74; P = 74,498 − 187,151 = −112,653 units < 0), then the annual report windows
+(KURZFRISTIGE GEWINN −1,126,530 DM = P); markers poked into columns 0…10 of all five balance-sheet rows during the
+report were 0 afterwards, column 11 restarted and the tax due became VERBINDLICH[11] − loans (393,470). The advisor
+text was not shown (NACHRICHT off); the profit variants (text 0x6E / news 0x36, text 0x6F) were not provoked
+*(code)*.
 
 The fiscal year runs **1 April – 31 March** *(manual, code)*. Order inside `sim_daily` on 1 April:
 
@@ -314,8 +321,10 @@ flag only. The stock exchange (`518d:0278`) uses the same two checks *(code)*.
 ### 9.2 Interest rate, term, limit
 
 - On opening: **rate `DS:0x1B5E` = clamp(economy index `DS:0x1C00` × 7 / 100, 6, 14) % per year, +5 if event flag
-  `DS:0x2547`** *(code)*. The rate is fixed per opening and stored in the loan. (Snapshot: index 131 → 9 %; the stored
-  `0x1B5E` = 8 predates the first opening.) Term `DS:0x1B56` = 1, 2 or 3 years (buttons 0x3E8–0x3EA), default 1.
+  `DS:0x2547`** *(code; **verified in game 2026-12-08**, vanilla headless DOSBox, Berlin, bank opened on a working day
+  at 10:00: index 131 → 9 % (shown in window 84), index poked to 50 → 6 %, 220 → 14 %, 100 with `0x2547` = 1 → 12 %)*.
+  The rate is fixed per opening and stored in the loan. (Snapshot: index 131 → 9 %; the stored `0x1B5E` = 8 predates
+  the first opening.) Term `DS:0x1B56` = 1, 2 or 3 years (buttons 0x3E8–0x3EA), default 1.
 - **Limit** `loan_limit` `58ff:09d8` = AKTIVA[current column] × 7 / 10 − Σ loan slots (for AKTIVA > 306,783,377
   computed as AKTIVA / 10 × 7 to avoid overflow) *(verified: oracle 2000/2000)*. "Including previous loans" (US README)
   is confirmed. The window shows it clamped to 0…999,999,999, and 0 when cash > 1,000,000,000 units.
@@ -324,7 +333,11 @@ flag only. The stock exchange (`518d:0278`) uses the same two checks *(code)*.
 - Amount `DS:0xAE7C` is entered digit by digit: cursor `DS:0xAE7A` left/right (0x3EB/0x3EC), digit up/down with wrap
   9↔0 and no carry (0x3ED/0x3EE). The last amount is kept in `DS:0x1B58` when the window closes.
 
-### 9.3 Taking a loan `loan_take` `58ff:0788` (OK button 0x3EF) *(code)*
+### 9.3 Taking a loan `loan_take` `58ff:0788` (OK button 0x3EF) *(code; steps 4–6 verified in game 2026-12-08)*
+
+In game (vanilla headless DOSBox, Berlin, 15 April year 1): 1,000,000 units for 2 years at 9 %: cash +820,000,
+`0x137C` +180,000, `0x13B4` = 1,000,000, slot 0 = (1,000,000, due year 3 / 15 April, rate 9); the window showed ZINSEN
+900,000 DM for 1 year before the term was switched; the next annual report showed ZINSZAHLUNGEN 1,800,000 DM.
 
 1. Banker portrait 0x1C + size class, size class by the digit count of (loans + amount): < 5 digits 0, 5–7 digits 1,
    more 2.
@@ -338,7 +351,7 @@ flag only. The stock exchange (`518d:0278`) uses the same two checks *(code)*.
    code (manual: monthly payment — contradiction, *code wins*).
 7. Redraw (`58ff:031c`): compacts the slot list (moves later slots up over empty ones) and recomputes `0x13B4`.
 
-### 9.4 Reminder and repayment (daily 11:00, `4178:039e`) *(verified: oracle 500/500; 29 February quirk verified in game 2026-12-05: loan taken on 29 Feb of a leap year shows "29 FEB J 005" as due date, the date skips 29.2. of the following year and the loan and cash stay untouched, sandbox with `bank-open` only)*
+### 9.4 Reminder and repayment (daily 11:00, `4178:039e`) *(verified: oracle 500/500; repayment verified in game 2026-12-08: the 2-year loan above was gone on its due date, and a slot poked due the next day took 500,000 from cash and from `0x13B4` at the start of 11:00 and was cleared; 29 February quirk verified in game 2026-12-05: loan taken on 29 Feb of a leap year shows "29 FEB J 005" as due date, the date skips 29.2. of the following year and the loan and cash stay untouched, sandbox with `bank-open` only)*
 
 For each non-empty slot: if today = due date − 14 days (`date_sub_14_days` `408a:000e`) → message 9 (portrait 0x21).
 If today = due date: if amount > cash, `DS:0x0FBC` = 0x11; cash −= amount (no clamping); loans `0x13B4` −= amount;
@@ -348,7 +361,7 @@ code path found) *(manual agrees)*.
 Quirk *(code)*: a loan taken on 29 February has a due date 29 February of a non-leap year, which never occurs: it is
 never repaid and stays in the liabilities.
 
-### 9.5 Deposit interest (day 24, 11:00) *(verified: oracle 2000/2000)*
+### 9.5 Deposit interest (day 24, 11:00) *(verified: oracle 2000/2000; in game 2026-12-08: lowest 0:00 cash `0x117C` = 11,363,548 → interest income `0x15E8` +11,363 at 11:00 on 24 April, `0x117C` = 0 afterwards)*
 
 interest = `0x117C` / 1000 (0.1 % of the **lowest cash seen at 0:00 since the last payment**; 0 if none); cash and
 `0x15E8` += interest (no clamping); `0x117C` = 0. The window covers the 0:00 recomputes from day 25 of the previous
@@ -402,7 +415,10 @@ At sub-tick 0 of every hour (same tick as the hourly jobs):
    %1 VON %2 A-IV-AKTIEN.` / `LOST: HOSTILE TAKEOVER. AN INVESTOR HOLDS %1 OF THE %2 A-IV SHARES.` with the holder's
    and all A-IV shares the way the exchange shows them, × 10; a test checks every remake text against the box), and the log line `game lost, reason n = …` gives cash, A-IV holding and date.
 3. Otherwise (and not in fast-forward): **cash milestones**, state `DS:0x0FBC` (0…5) with hysteresis; message
-   `48e8:0008(1, n)` on the way up:
+   `48e8:0008(1, n)` on the way up *(verified in game 2026-12-08: cash poked to 100,050,000 → level 1 at the next full
+   hour, the secretary's "GLÜCKWUNSCH: IHR KAPITAL BETRÄGT ÜBER 1 MILLIARDEN" only with NACHRICHT on, with it off the
+   level changes silently; 95,000,000 kept level 1, 89,000,000 → 0; cash 1,900,000,000 → win cover news 0x3A at the
+   next full hour; bankruptcy at cash ≤ 0 verified in game in #138)*:
 
    | Level | Up when cash > | to | message n (billion DM) | Down when cash < | to |
    |---|---|---|---|---|---|
@@ -528,7 +544,11 @@ tax due 6,204,193 (wealth tax on 120,865,375 units of subsidiaries). Berlin: 12,
 
 ## 13. Settings file DIP.DAT and rule options
 
-### 13.1 DIP.DAT *(code; verified: snapshot + the installed file)*
+### 13.1 DIP.DAT *(code; verified: snapshot + the installed file; every button toggled in game 2026-12-08)*
+
+In game (vanilla headless DOSBox): each Optionen button was clicked, the dialog closed with Esc, and the file read: it
+is written only on close, and only words 0x00, 0x04, 0x06, 0x08, 0x0C, 0x0E change; words 0x02, 0x0A and bytes
+0x10…0x1F stayed 0.
 
 `dip_dat_load` `270c:041a` reads 32 bytes of `DIP.DAT` (game folder) into `5c31:0xD780`; if the read fails (DOS error
 1…127) built-in defaults are used. `dip_dat_save` `270c:051e` writes it back when the System › Options dialog
@@ -536,14 +556,14 @@ tax due 6,204,193 (wealth tax on 120,865,375 units of subsidiaries). Berlin: 12,
 
 | File offset | Variable | Default (code) | Shipped file | Meaning (dialog buttons) |
 |---|---|---|---|---|
-| 0x00 | `DS:0x0E08` | 1 | 1 | music 0…4 (buttons 0x3EA–0x3EE; passed to the CD-audio module `4820:0196`; *guess*: 0 = silent, 1–4 seasons) |
+| 0x00 | `DS:0x0E08` | 1 | 1 | music: **0 OHNE, 1 FRÜHLING, 2 SOMMER, 3 HERBST, 4 WINTER** (buttons 0x3EA–0x3EE; the number is the season track asked of the CD-audio module `4820:0196`, ui.md 18.2; *verified in game*) |
 | 0x02 | `DS:0x0EDE` | 1 | 0 | no reader found (unused) |
-| 0x04 | `DS:0x0EE0` | 1 | 1 | Message (advisor pop-ups), read in `show_message` (buttons 0x3F3/0x3F4) |
-| 0x06 | `DS:0x0EE2` | 4 | 4 | Mesh (grid), 0 or 4 (stored as button × 4; map drawing; map redrawn on change) |
+| 0x04 | `DS:0x0EE0` | 1 | 1 | NACHRICHT (advisor pop-ups) 0 AUS / 1 EIN, read in `show_message` (buttons 0x3F3/0x3F4; *verified in game*) |
+| 0x06 | `DS:0x0EE2` | 4 | 4 | RASTER (grid): AUS 0, EIN 4 (stored as button × 4; map drawing; map redrawn on change; *verified in game*) |
 | 0x08 | `DS:0x0EE4` | 0 | 0 | SYMBOLLEISTE 0 AUS / 1 EIN (buttons 0x3F1/0x3F2 = button − 0x3F1): closes the open left sub-menus and redraws the left panels; EIN = icon strip `MENUQK` (ui.md 9) *(verified headless 2026-12-06)* |
 | 0x0A | `DS:0x0EE6` | 0 | 0 | no reader found (unused) |
-| 0x0C | `DS:0x0EE8` | 24 | 12 | clock 12 h / 24 h (buttons 0x3E8/0x3E9, `draw_status_clock`) |
-| 0x0E | `DS:0x0EEC` | 1 | 0 | Day and Night (`daylight_palette_update`) |
+| 0x0C | `DS:0x0EE8` | 24 | 12 | ZEITANZEIGE 12 / 24 (the number of hours; buttons 0x3E8/0x3E9, `draw_status_clock`; *verified in game*) |
+| 0x0E | `DS:0x0EEC` | 1 | 0 | TAG/NACHT 0 AUS / 1 EIN (`daylight_palette_update`; *verified in game*) |
 
 (`DS:0x0EEA` = 3 is set with the defaults but not stored in the file.)
 
@@ -599,26 +619,23 @@ Still open (2026-12-07 cleanup, #229; tracked in #243 unless named); the outcome
   set by news 0x20 (`4d31:0de8`) and cleared by its end handler (`4d31:05b1`) and the event reset (`4d31:014a`);
   `0x2547` is set by news 0x41 (`4d31:0f0d`) and cleared by the weekly phase rule (`4d31:15d6`) and the event reset,
   as in city-and-market.md 6.3. Start index and phase per map: city-and-market.md 5.
-- DIP.DAT: exact music values.
+- Closed 2026-12-08 (#243, in game): DIP.DAT music values 0 OHNE, 1 FRÜHLING, 2 SOMMER, 3 HERBST, 4 WINTER (13.1).
 
 ## 16. Requested in-game checks (DOSBox, headless tool or Windows Sandbox)
 
-Only item 4 is done (marked); the rest is open, tracked in #243.
+All done (vanilla headless DOSBox, Berlin, results in the sections named; items 1–3 and 5–7 on 2026-12-08, #243).
 
-0. **Pre-flight:** check the EXE patch state (`py -3 -I original\tools\a4patch.py status`). The installed `_.EXE`
+0. **Pre-flight:** check the EXE patch state (`py -3 -I original	ools4patch.py status`). The installed `_.EXE`
    carries `bank-open` + `no-tax`; **use the headless tool's vanilla default** (`headless.ps1 start --id N`, a copy of
    `_.EXE.orig` per instance) or revert the patch the check depends on. Poke the date only while a menu/dialog pauses
    the clock (the game runs several game hours per second); a poked month change shows news covers that need a click.
-
-1. Open the bank at a known economy index (read `DS:0x1C00` first) and compare the shown rate with
-   clamp(index × 7 / 100, 6, 14).
-2. Take a 1-year loan: cash must rise by amount − amount/100 × rate; the due date one year ahead; the report's
-   interest expense must jump by the full interest; at maturity (11:00) the full amount is subtracted.
-3. Run to day 24 11:00 and compare the interest with 0.1 % of the lowest 0:00 cash since the previous day 24.
-4. Run to 1 June 09:00 (without `no-tax`): cash −= `6a1a:0x64CA`; Sales window shows the tax only in April–May
-   *(done 2026-12-05, vanilla headless: cash payment confirmed; reload of a 1 June 08:00 save skips it: confirmed;
-   2026-12-06 with the tick gate: the load lands on 09:00 sub-tick 0 with due 0, mechanism in 8)*.
-5. 1 April: annual report text variant vs. last year's profit; columns 0…10 cleared.
-6. Cash milestones: set cash to 100,000,001 units with the trainer and wait for the next full hour (message "1
-   Milliarde"); set ≥ 1,900,000,000 → win sequence; set 0 → bankruptcy at the next full hour.
-7. DIP.DAT: toggle each option and diff the file to confirm the table in 13.1.
+   Speed `DS:0x0FAA` 0 (about 0.15 game hours per second) or 60 (about 0.6) makes hour-exact polling easy; 80 runs
+   about 15 game hours per second. Advisor messages (`DS:0x0EE0` = 1) and news covers stop the clock until a click.
+1. Bank rate = clamp(index × 7 / 100, 6, 14), +5 with `0x2547`: **done** (9.2).
+2. 2-year loan: cash + amount − interest, interest booked in full, due date, repayment at 11:00: **done** (9.3, 9.4).
+3. Day 24 interest = 0.1 % of the lowest 0:00 cash: **done** (9.5).
+4. 1 June tax payment and the save/load skip: **done 2026-12-05** (8).
+5. 1 April: report variant vs. last year's profit, columns 0…10 cleared: **done for the loss variant** (7); the two
+   profit variants are code only.
+6. Cash milestones, win, bankruptcy: **done** (11; bankruptcy in #138).
+7. DIP.DAT: every option toggled and the file diffed: **done** (13.1).
