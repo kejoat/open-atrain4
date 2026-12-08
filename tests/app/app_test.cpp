@@ -3278,12 +3278,13 @@ TEST_CASE("press(info) on the map screen without the System menu opens Spielinfo
     CHECK_FALSE(a.window_open());
 }
 
-TEST_CASE("an executable other than the German CD build is explained, not read (#164)", "[app][data]") {
+TEST_CASE("an executable other than a known build is explained, not read (#164, #174)", "[app][data]") {
     const std::vector<std::uint8_t> exe{'M', 'Z', 0, 0};
     CHECK_FALSE(world::is_supported_exe(exe));
     const std::string m = app::unsupported_exe_message("GAME/_.EXE", exe);
     CHECK(m.find("is not a program file OpenA4 knows (4 bytes") != std::string::npos);
-    CHECK(m.find("German CD edition") != std::string::npos);
+    CHECK(m.find("German CD") != std::string::npos);
+    CHECK(m.find("English floppy") != std::string::npos);
     CHECK(m.find("_.EXE.orig") != std::string::npos);
 }
 

@@ -29,7 +29,9 @@ Project documentation for the modernized version.
   VOC), [`spec/formats/palettes.md`](spec/formats/palettes.md) (which palette each screen uses, fades),
   [`spec/formats/fonts.md`](spec/formats/fonts.md), [`spec/formats/sprites.md`](spec/formats/sprites.md) (map sprites, `TILE.DAT`),
   [`spec/formats/texts.md`](spec/formats/texts.md) (`A4.FMT` windows, messages, encoding),
-  [`spec/formats/maps.md`](spec/formats/maps.md) (map layers, isometric view; in progress).
+  [`spec/formats/maps.md`](spec/formats/maps.md) (map layers, isometric view; in progress),
+  [`spec/formats/exe-layouts.md`](spec/formats/exe-layouts.md) (where the tables, texts and cursor lie in each
+  edition's `_.EXE`).
 - [`re/labels.csv`](re/labels.csv): names we gave to functions and variables of the original (address, name, comment).
 - [`editions.md`](editions.md): comparison of the known editions (files, maps, texts, EXE builds, candidate options,
   importer merge rules).

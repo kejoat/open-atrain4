@@ -18,6 +18,7 @@
 #include "oa4/app/windows/vehicle_texts.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/formats/exe_layout.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/ui/hit.hpp"
 #include "oa4/ui/map_layout.hpp"
@@ -25,18 +26,22 @@
 namespace oa4::app {
 
 VehicleTexts read_vehicle_texts_from_exe(std::span<const std::uint8_t> exe) {
-    constexpr std::size_t kDsToFile = 0x6A240;  // file offset of DS:0 (same base as the clock names)
-    const auto u16 = [&](std::size_t at) {
-        if (at + 2 > exe.size()) {
-            throw formats::FormatError(
-                std::format("vehicle texts: file offset {:#x} is outside the {}-byte file", at, exe.size()));
-        }
-        return static_cast<std::size_t>(exe[at]) | (static_cast<std::size_t>(exe[at + 1]) << 8U);
+    // A known build through its layout (issue #174); any other file with the reference offsets.
+    const formats::ExeLayout* layout = formats::find_exe_layout(exe);
+    const formats::ExeDgroup dg(exe, layout != nullptr ? *layout : formats::reference_exe_layout());
+    const auto u16 = [&](std::size_t file) {
+        return static_cast<std::size_t>(exe[file]) | (static_cast<std::size_t>(exe[file + 1]) << 8U);
     };
     // A table of far pointers at DS:`ds`; each target string is NUL-terminated in DS.
-    const auto strings = [&](std::size_t ds, auto&& out, std::size_t count) {
+    const auto strings = [&](std::uint32_t ds, auto&& out, std::size_t count) {
+        const std::optional<std::uint32_t> table = dg.pointer_table(ds);
+        if (!table) {
+            throw formats::FormatError(
+                std::format("vehicle texts: the {} build has no table for DS:{:#06x}", dg.layout().name, ds));
+        }
         for (std::size_t i = 0; i < count; ++i) {
-            const std::size_t at = u16(kDsToFile + ds + 4 * i) + kDsToFile;
+            const std::size_t at =
+                dg.own(static_cast<std::uint32_t>(u16(dg.own(*table + 4 * static_cast<std::uint32_t>(i), 2))));
             std::size_t end = at;
             while (end < exe.size() && exe[end] != 0) {
                 ++end;
@@ -56,11 +61,8 @@ VehicleTexts read_vehicle_texts_from_exe(std::span<const std::uint8_t> exe) {
     strings(0x0BD4, [&](std::size_t i, std::string s) { t.label[i] = std::move(s); }, t.label.size());
     strings(0x0DB2, [&](std::size_t i, std::string s) { t.stop_title[i] = std::move(s); }, t.stop_title.size());
     strings(0x0BB8, [&](std::size_t i, std::string s) { t.kind_title[i] = std::move(s); }, t.kind_title.size());
-    if (kDsToFile + 0x42 + t.model_colour.size() > exe.size()) {
-        throw formats::FormatError("vehicle texts: model colour table is outside the file");
-    }
-    std::copy_n(exe.begin() + static_cast<std::ptrdiff_t>(kDsToFile + 0x42), t.model_colour.size(),
-                t.model_colour.begin());
+    const std::size_t colour = dg.at(0x42, t.model_colour.size());
+    std::copy_n(exe.begin() + static_cast<std::ptrdiff_t>(colour), t.model_colour.size(), t.model_colour.begin());
     return t;
 }
 

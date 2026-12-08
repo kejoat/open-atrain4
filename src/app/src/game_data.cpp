@@ -161,20 +161,20 @@ std::string unsupported_exe_message(const fs::path& path, std::span<const std::u
     const std::string edition = known.empty() ? std::string{} : known.front()->name;
     constexpr std::string_view kWhy =
         "OpenA4 reads the game's map, rule and window tables, the mouse pointer and some texts from the program file "
-        "(_.EXE) of the German CD edition (A IV Network$, 1995) and knows where they are only in that build.";
+        "(_.EXE) and knows where they are in the builds of the German CD (A IV Network$, 1995), the US CD (C.E.O.) "
+        "and the English floppy release only.";
     if (!edition.empty()) {
         return std::format(
             "{} is recognised, but OpenA4 cannot play with it yet. {} In this edition's program file they lie at "
-            "other places (and its prices are scaled to its currency), so it cannot drive the game.\n\nImport the "
-            "German CD edition as well (it is then preferred): the maps that only this edition has are listed in the "
-            "new-game list too, and the remake's own menus can be set to English. docs/editions.md says what each "
-            "edition supports.\n\n(file {}, {} bytes, SHA-256 {})",
+            "other places, so it cannot drive the game.\n\nImport one of those editions as well (it is then "
+            "preferred): the maps that only this edition has are listed in the new-game list too. docs/editions.md "
+            "says what each edition supports.\n\n(file {}, {} bytes, SHA-256 {})",
             edition, kWhy, path.string(), exe.size(), sha);
     }
     return std::format(
         "{} is not a program file OpenA4 knows ({} bytes, SHA-256 {}). {} A program file changed by the EXE patcher "
         "(a4patch) does not work either: pass the game folder with the unpatched _.EXE or the patcher's backup "
-        "_.EXE.orig next to it, or import your own copy of the German CD edition.",
+        "_.EXE.orig next to it, or import your own copy of a supported edition.",
         path.string(), exe.size(), sha, kWhy);
 }
 

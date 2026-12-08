@@ -509,8 +509,8 @@ struct LoadedData {
           pname(oa4::viewer::load_messages(oa4::viewer::need_file(set, "PNAME.TXT"))) {
         const oa4::formats::FileSource src(game.exe);
         exe = src.read_vector(0, static_cast<std::size_t>(src.size()));
-        // Every reader below uses offsets of the German CD build; other editions fail here with a clear message
-        // (issue #164) instead of in the first reader.
+        // Every reader below needs a build whose offsets are known (German CD, US CD, English floppy: issue #174);
+        // any other file fails here with a clear message (issue #164) instead of in the first reader.
         if (!oa4::world::is_supported_exe(exe)) {
             throw oa4::app::DataError(oa4::app::unsupported_exe_message(game.exe, exe));
         }
@@ -522,8 +522,8 @@ struct LoadedData {
         } catch (const std::exception& e) {
             throw oa4::app::DataError(
                 std::string{e.what()} +
-                "\nThe game needs the unpatched executable of the German CD (_.EXE, or the backup _.EXE.orig that "
-                "the patcher leaves next to a patched one).");
+                "\nThe game needs the unpatched executable of a supported edition (_.EXE, or the backup _.EXE.orig "
+                "that the patcher leaves next to a patched one).");
         }
         graphics = oa4::render::MapGraphics::load(game.game_dir);
         painter = std::make_unique<RendererPainter>(graphics, tables);

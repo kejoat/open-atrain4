@@ -23,8 +23,9 @@ struct ClockNames {
     std::array<std::string, 12> month;
 };
 
-// Weekday and month abbreviations from the user's `_.EXE` (German CD build: two far pointers at DS 0x1ED4 and
-// 0x1F04 lead to 7 x 3 and 12 x 3 characters). Throws formats::FormatError when the file is too short.
+// Weekday and month abbreviations from the user's `_.EXE` (two near pointers at reference DS 0x1ED4 and 0x1F04 lead
+// to 7 x 3 and 12 x 3 characters; other builds through formats::ExeLayout). Throws formats::FormatError when the
+// file is too short.
 [[nodiscard]] ClockNames read_clock_names_from_exe(std::span<const std::uint8_t> exe);
 
 // Draws the changed fields (or all with `full`). `y_origin` = 0 on the map screen. Black on index 12, top 10 glyph

@@ -52,10 +52,10 @@ struct GameData {
 // Throws DataError when A4.FMT, a required file, the executable or every map is missing.
 [[nodiscard]] GameData discover_game_data(const viewer::DataSet& data);
 
-// The game reads its tables, cursor and some texts at fixed offsets of the German CD's `_.EXE`
-// (world::is_supported_exe). For any other file (`exe` read from `path`) this says why the game cannot start and what
-// helps, in words for the player: another edition (named, issue #164), a patched or changed German executable, or an
-// unknown file.
+// The game reads its tables, cursor and some texts at known offsets of the `_.EXE` builds of the German CD, the US CD
+// and the English floppy (world::is_supported_exe, issue #174). For any other file (`exe` read from `path`) this says
+// why the game cannot start and what helps, in words for the player: another edition (named, issue #164), a patched
+// or changed executable, or an unknown file.
 [[nodiscard]] std::string unsupported_exe_message(const std::filesystem::path& path, std::span<const std::uint8_t> exe);
 
 // Mod maps (M8.5): checks every map of `scan` like the original's loader would need it (the 13 map files with their

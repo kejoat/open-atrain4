@@ -141,8 +141,12 @@ Findings:
      25 -> 100).
    - `en-floppy-*`: **x 0.4** (2500 -> 1000, 3750 -> 1500; stock price range 25 -> 10, 1525 -> 610).
    Consistent with a conversion to dollars (about 0.67 per DM), French francs (about 4) and pounds (about 0.4):
-   the economy is *rebalanced by currency*, not only relabelled. Unverified: where the currency sign is drawn, and
-   whether loans, wages and prices in data files (`*.DAT`) are scaled as well. Affected routines found so far: vehicle
+   the economy is *rebalanced by currency*, not only relabelled. The price tables in DGROUP (vehicle prices, fares,
+   tool prices) hold the **same values** in the German, US and floppy builds; the scaling is in the code, as a
+   divisor 4 (DE) / 6 (US) / 10 (floppy) where the German code divides by 4 (e.g. the station price
+   `tool_price × 1000 / D` at `3c1f:0ab8`; issue #174, [spec/formats/exe-layouts.md](spec/formats/exe-layouts.md)).
+   Unverified: where the currency sign is drawn, and whether loans, wages and prices in data files (`*.DAT`) are
+   scaled as well. Affected routines found so far: vehicle
    step/income (`4390:00e4`), stock price update (`2696:0040`), several `5051:*`/`4d31:*`/`4fa9:*` cost/price functions,
    `408a:0b64`, `2696:058a`.
 3. **Calendar.** `calendar_day_type` (`1177:244c`) differs in `us-cd-ceo` and `fr-cd` (holiday/closing-day rules:
@@ -166,15 +170,21 @@ Findings:
 10. Small "changed" functions with a 1-4 line difference (about half of the changed list) are mostly function
     boundary artefacts of the analysis, not behavioural changes.
 
-## What OpenA4 supports per edition (issue #164)
+## What OpenA4 supports per edition (issues #164, #174)
 
-OpenA4 reads the game's tables (map view, buildings, transport, city, satellite map), the cursor, the clock names and
-the vehicle texts at fixed offsets of the German CD build (`world::is_supported_exe`), so **only `de-cd` can drive the
-game**. `us-cd-ceo` and `en-floppy-a` can be imported (their files are verified and stored like the CD's) and, with
-`de-cd` imported as well, add their own maps to the new-game list (floppy: Como, Vancouver; US CD: its own Berlin,
-Paris and London scenarios); their texts, rules and prices are not used. Imported alone they do not start: the game
-shows a message naming the edition and asking for the German CD (see [installer.md](installer.md)). Mapping the
-tables of the other builds (other data-segment layout, money scaled per currency, see "Code" below) is open work.
+OpenA4 reads the game's tables (map view, buildings, transport, city, satellite map), the cursor, the clock names,
+the own message texts and the vehicle texts from the player's `_.EXE`. The offsets are known for three layouts
+([spec/formats/exe-layouts.md](spec/formats/exe-layouts.md)): `de-cd`, `us-cd-ceo` / `us-ceo-netplay` and
+`en-floppy-a` / `en-floppy-v1122`. Each of these editions can drive the game alone; with several imported, the
+preferred one (manifest `priority`, German CD first) drives it and the others add their maps (floppy: Como,
+Vancouver; US CD: its own Berlin, Paris and London scenarios). `fr-cd` is recognised but not mapped: imported alone it
+does not start, and the game shows a message naming the edition (see [installer.md](installer.md)).
+
+What follows the imported edition: the DGROUP tables (their values are the same in all three builds except the
+per-category value and margin bytes), the own texts and vehicle names (English in the English builds), the cursor,
+the windows, messages and pictures of its files. What does not follow it yet: the money scale (finding 2 below, issue #274;
+the simulation keeps the German constants) and the code-rule differences (holidays, five-loan limit, the floppy's own
+news pictures and main-loop events), see "Candidate options".
 
 ## Candidate options (ADR 0011: differences become options, vanilla stays German CD)
 
@@ -206,7 +216,8 @@ tables of the other builds (other data-segment layout, money scaled per currency
 ## Open
 
 - Unpack PAK (v1.06 German floppy, other PAKs) and compare its maps and EXE.
-- Confirm currency scaling in the running game (loans, wages, prices in `*.DAT`) and find where the sign is drawn.
+- Confirm currency scaling in the running game (loans, wages, prices in `*.DAT`), find where the sign is drawn and
+  list every scaled constant per build (the simulation still uses the German ones).
 - Characterise the remaining changed functions (about 150 pairs per build) and the large unmatched blocks of the
   floppy build; compare `HENKOU.DAT`, `BASE.DAT`, `BRAND.DAT`, `TILE.DAT`, `TV.DAT` structure.
 - `ko-a4` was only compared by file list (ADR 0011), not by code.
