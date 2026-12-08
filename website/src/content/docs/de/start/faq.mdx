@@ -1,0 +1,87 @@
+---
+title: FAQ und Fehlersuche
+description: Schnelle Antworten für Spieler - was tun, wenn OpenA4 nicht startet oder importiert, warum die Uhr steht, warum die Bank ablehnt, wohin dein Geld verschwunden ist und was Neulinge sonst überrascht.
+sidebar:
+  order: 5
+---
+
+import Status from '../../../../components/Status.astro';
+
+Kurze Antworten, jeweils mit Verweis auf die ausführliche Seite. <Status kind="verified" /> heißt: im laufenden Spiel
+gesehen, <Status kind="code" />: aus dem Programm gelesen.
+
+## Zum Laufen bringen
+
+**Der Import lehnt meine Kopie ab.** Jede Datei wird zuerst geprüft; fehlt eine oder ist sie verändert, wird nichts
+kopiert, und die Meldung nennt die Dateien. Nimm eine unveränderte CD, ein Abbild oder eine Installation (eine Kopie mit
+gepatchter `_.EXE` passt nicht). Deine Quellen werden nur gelesen, nie verändert.
+[Installieren und importieren](/open-atrain4/de/remake/install/)
+
+**Das Spiel nennt eine gefundene Fassung und verlangt eine andere.** Die französische CD wird erkannt, kann das Spiel
+aber noch nicht antreiben. Die deutsche CD, die US-CD und die englische Diskette spielen jeweils allein.
+[Fassungen](/open-atrain4/de/reference/editions/)
+
+**Wo liegen meine Spielstände, Einstellungen und das Log?** In `%APPDATA%\OpenA4` unter Windows und
+`~/.local/share/OpenA4` unter Linux (eine `portable.txt` neben dem Programm legt sie in einen Ordner `userdata` daneben).
+Bei Problemen sagt `logs/openA4.log`, was passiert ist, und ein Absturz hinterlässt einen Bericht in `crash/`. Mit
+`--reset-settings` startest du frisch; die alten Einstellungen bleiben als Sicherung erhalten.
+
+**Das Bild ist zu klein, zu groß oder hat die falsche Form.** F11 wechselt zwischen Vollbild und Fenster. Unter
+*Optionen > Grafik* stehen Format und Auflösung; nach einer Änderung fragt *KEEP? (10)*, und ohne *JA* binnen zehn
+Sekunden kehrt die alte Einstellung zurück. **KLASSISCH** gibt das originale Bild von 640 × 480.
+[Steuerung](/open-atrain4/de/start/controls/)
+
+**Meine Tasten tun nichts.** Der Classic-Modus hat keine der Tasten des Remakes. In Modern listet **F1** alle Tasten;
+die Tasten für Log, Listen und Ebene gelten nicht, während du einen Namen tippst. Umbelegen geht unter
+*Optionen > Tastenbelegung*.
+
+**Die Maus driftet in DOSBox.** Das Spiel liest die Maus als relative Bewegung: Lass DOSBox sie einfangen (Strg + F10
+gibt sie frei), statt den "Seamless"-Modus zu nutzen. <Status kind="verified" />
+
+## Beim Spielen
+
+**Die Uhr steht.** Bau- und Fahrzeugfenster, das System-Menü und offene Fenster halten die Zeit an; bei eingeschalteter
+Option *Nachricht* wartet jede Beratermeldung auf einen Klick. Ein Rechtsklick schließt ein Werkzeug, und die Zeit läuft
+weiter. <Status kind="verified" /> [Zeit](/open-atrain4/de/guides/time/)
+
+**Es erscheinen keine Meldungen.** Die Option *Nachricht* ist aus. Das Nachrichten-Log des Remakes (**L**) hält die
+Meldungen trotzdem fest.
+
+**Die Bank lehnt ab.** Sie handelt nur an Werktagen von 9:00 bis 16:59, nicht solange eine Nachricht sie geschlossen
+hat und nicht in den Feiertagslücken deiner Fassung. Ein Kredit ist auf 70 % deines Vermögens abzüglich schon
+genommener Kredite begrenzt, höchstens fünf gleichzeitig. <Status kind="verified" />
+[Geld](/open-atrain4/de/guides/finances/#die-bank)
+
+**Am 1. Juni sind zig Millionen Kasse weg.** Das ist die Jahressteuer, am 1. April festgelegt und am 1. Juni um 9:00
+abgebucht: die Hälfte des Vorjahresgewinns plus 5 % von Land, Gebäuden und Filialen. Halte das Geld bereit; das
+Umsatzfenster zeigt die Steuer ab April bis zur Zahlung. <Status kind="verified" />
+[Steuern](/open-atrain4/de/guides/finances/#steuern)
+
+**Ich habe ohne erkennbaren Grund verloren.** Kasse bei null oder darunter zu einer vollen Stunde ist Bankrott, und ein
+Fremder mit mehr als der Hälfte deiner Aktien ist eine Übernahme. Wöchentlich 5 Millionen DM für ein festsitzendes
+Fahrzeug können eine junge Firma auszehren; achte auf die Nachricht "blockiertes Fahrzeug". <Status kind="verified" />
+[Tipps](/open-atrain4/de/guides/tips/)
+
+**Die Stadt um meine neue Station verfällt.** Eine Station, an der niemand ankommt, nagt binnen etwa eines Tages an
+ihrer Umgebung. Schick einen Zug mit Fahrgästen. <Status kind="verified" />
+[Stadtwachstum](/open-atrain4/de/guides/city-growth/)
+
+**Mein Zug oder Bus lässt sich nicht setzen oder entfernen.** Nicht auf einer Rampe, nicht auf einer Zelle ohne Gleis und
+nicht auf einer Zelle, auf der schon ein Fahrzeug steht. Busse lassen sich nur verkaufen, wenn sie nicht auf der Karte
+stehen. <Status kind="verified" />
+
+**Eine Station lässt sich nicht bauen.** Sie braucht ein gerades Gleis von mindestens 5 Feldern, nicht in einer Kurve, auf
+einer Steigung, einer Weiche oder im Wasser. [Bahnhöfe](/open-atrain4/de/guides/stations/)
+
+**Ein Werkzeug meldet "THIS IS THE LEARNING MODE".** Du bist auf der Tutorial-Karte Como der englischen Diskette, die
+Busse, Tunnel, Brücken und mehr sperrt. Spiel eine andere Karte für das volle Spiel. <Status kind="code" />
+[Fassungen](/open-atrain4/de/reference/editions/)
+
+## Spielstände und Modi
+
+**Öffnet das Original meine Remake-Spielstände?** Ja, wenn sie auf den Plätzen 1 bis 10 liegen (die Plätze 11 bis 40
+gehören dem Remake). Stände mit Regeln des Remakes oder Mods lehnt Classic ab.
+[Spielstände](/open-atrain4/de/reference/maps-and-saves/) und [Classic oder Modern?](/open-atrain4/de/start/classic-vs-modern/)
+
+**Hat das Spiel von selbst einen Stand überschrieben?** Nein. Autosave und Schnellspeichern nutzen eigene Plätze
+(AUTO 1 bis 3 und QUICK) und fassen deine nie an. <Status kind="verified" />

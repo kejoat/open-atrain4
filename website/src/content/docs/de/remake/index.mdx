@@ -26,9 +26,16 @@ spielt, auf heutigen Systemen, mit deiner eigenen Kopie des Spiels.
 ## Was die Vorschau kann
 
 - **Bildschirme und Regeln des Originals.** Titelbild und *System*-Menü wie im Original: neues Spiel auf den Karten
-  deiner Kopie, zehn Speicherplätze, Optionen, Spieltakt, Pause Prog., Beenden. Die Karte zeichnet ein Renderer, der
+  deiner Kopie, zehn Speicherplätze (in Modern 40), Optionen, Spieltakt, Pause Prog., Beenden. Die Karte zeichnet ein Renderer, der
   dieselben Pixel wie das Original erzeugt, und die Wirtschafts- und Verkehrssimulation läuft im Gleichschritt mit ihm.
-- **Spielstände im Originalformat.** Spielstände des Remakes laden auch im Originalspiel, und umgekehrt.
+- **Spielstände im Originalformat.** Spielstände des Remakes laden auch im Originalspiel, und umgekehrt. Modern bringt
+  Schnellspeichern (F5 / F9), Autosave, 40 benannte Plätze und ein Nachrichten-Log
+  ([Speichern und Laden](/open-atrain4/de/reference/maps-and-saves/#mehr-plätze-namen-vorschaubilder-und-autosave-modern)).
+- **Überblickswerkzeuge (Modern):** [Karten-Overlays](/open-atrain4/de/guides/map-overlays/) (Bodenwert, Dichte,
+  Nachfrage, Einzugsgebiet, Material), die [Fahrzeug- und Stationslisten und Verlaufsgrafiken](/open-atrain4/de/remake/lists-and-history/)
+  und die Tastenhilfe auf F1.
+- **Vier Fassungen:** die deutsche CD, die US-CD und die englische Diskette spielen jeweils allein, mit eigener Währung
+  und eigenen Regeln ([Fassungen](/open-atrain4/de/reference/editions/)).
 - **Breitbild ohne Unschärfe.** Beim ersten Start füllt das Spiel deinen Monitor mit einem scharfen, ganzzahligen Zoom,
   der Menüs und Fenster etwa in Originalgröße hält (zum Beispiel 2× auf 1080p, 4× auf 4K); auf breiten Bildschirmen
   zeigt die Karte mehr. *KLASSISCH* im Titelmenü oder die Verknüpfung *OpenA4 Classic* holt das Originalbild zurück; F11 wechselt zwischen Vollbild und
@@ -73,6 +80,8 @@ Das Remake ist C++20 mit SDL3 und ohne Spiel-Engine: Wie das Original zeichnet e
 256-Farben-Palette, nur die abschließende Skalierung übernimmt die Grafikkarte. Mod-Skripte nutzen Lua 5.5.
 
 <CardGrid>
+	<LinkCard title="Classic oder Modern?" href="/open-atrain4/de/start/classic-vs-modern/" description="Was sich zwischen den beiden Modi ändert, auf einen Blick." />
+	<LinkCard title="FAQ und Fehlersuche" href="/open-atrain4/de/start/faq/" description="Schnelle Antworten, wenn etwas nicht läuft oder nicht richtig aussieht." />
 	<LinkCard title="Installieren und importieren" href="/open-atrain4/de/remake/install/" description="OpenA4 bauen, deine Kopie des Spiels importieren und losspielen." />
 	<LinkCard title="Fahrplan" href="/open-atrain4/de/remake/roadmap/" description="Die Meilensteine, was fertig ist und was als Nächstes kommt." />
 </CardGrid>

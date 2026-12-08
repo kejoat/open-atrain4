@@ -1,0 +1,76 @@
+---
+title: FAQ and troubleshooting
+description: Quick answers for players - what to do when OpenA4 does not start or import, why the clock stands still, why the bank says no, why your cash vanished and other things that surprise newcomers.
+sidebar:
+  order: 5
+---
+
+import Status from '../../../components/Status.astro';
+
+Short answers, each with a pointer to the full page. <Status kind="verified" /> means seen in the running game,
+<Status kind="code" /> read from the program.
+
+## Getting it running
+
+**The import refuses my copy.** Every file is checked first; if one is missing or modified, nothing is copied and the
+message names the files. Use an unmodified CD, image or install (a copy with a patched `_.EXE` does not match). Your
+sources are only read, never changed. [Install and import](/open-atrain4/remake/install/)
+
+**The game says it found an edition and asks for another.** The French CD is recognised but cannot drive the game yet.
+The German CD, the US CD and the English floppy can each play alone. [Editions](/open-atrain4/reference/editions/)
+
+**Where are my saves, settings and the log?** In `%APPDATA%\OpenA4` on Windows and `~/.local/share/OpenA4` on Linux (a
+`portable.txt` next to the program keeps them in a `userdata` folder beside it). If something goes wrong, `logs/openA4.log`
+says what happened and a crash leaves a report in `crash/`. Starting with `--reset-settings` keeps your old settings as
+a backup and starts fresh.
+
+**The picture is too small, too large or the wrong shape.** F11 switches fullscreen and window. *Options > Graphics*
+has aspect ratio and resolution; after a change a *KEEP? (10)* question appears, and without *YES* in ten seconds the
+old setting returns. **CLASSIC** gives the original 640 × 480 picture. [Controls](/open-atrain4/start/controls/)
+
+**My keys do nothing.** Classic mode has none of the remake's keys. In Modern, **F1** lists every key; the keys for the
+log, lists and level are ignored while you type a name. You can rebind them under *Options > Keybindings*.
+
+**The mouse drifts in DOSBox.** The game reads the mouse as relative movement: let DOSBox capture it (Ctrl + F10
+releases it) instead of "seamless" mode. <Status kind="verified" />
+
+## While playing
+
+**The clock stands still.** Build and vehicle tool windows, the System menu and open windows stop time; with the
+*Message* option on, every advisor message waits for a click. A right click closes a tool and time continues.
+<Status kind="verified" /> [Time](/open-atrain4/guides/time/)
+
+**No message boxes appear.** The *Message* (German *Nachricht*) option is off. The remake's message log (**L**) records
+messages even then.
+
+**The bank says no.** It trades only on working days from 9:00 to 16:59, not while news has closed it and not on the
+holiday gaps of your edition. A loan is limited to 70 % of your assets minus loans you already have, and at most five
+at a time. <Status kind="verified" /> [Money](/open-atrain4/guides/finances/#the-bank)
+
+**My cash dropped by tens of millions on 1 June.** That is the yearly tax, fixed on 1 April and taken at 9:00 on
+1 June: half of last year's profit plus 5 % of your land, buildings and subsidiaries. Keep the cash ready; the Sales
+window shows the tax from April until it is paid. <Status kind="verified" /> [Taxes](/open-atrain4/guides/finances/#taxes)
+
+**I lost for no clear reason.** Cash at zero or below at any full hour is bankruptcy, and an outside holder of more than
+half of your shares is a takeover. Weekly 5 million DM for a stuck vehicle can drain a young company; watch for the
+"blocked vehicle" news. <Status kind="verified" /> [Tips](/open-atrain4/guides/tips/)
+
+**The town around my new station is getting worse.** A station nobody arrives at starts to wear its surroundings down
+within about a day. Send a train that carries passengers. <Status kind="verified" /> [City growth](/open-atrain4/guides/city-growth/)
+
+**My train or bus cannot be placed or removed.** Not on a ramp, not on a cell without rail, and not on a cell where
+another vehicle stands. Buses can only be sold when they are off the map. <Status kind="verified" />
+
+**A station will not build.** It needs a straight track of at least 5 blocks, not on a curve, a slope, a switch or
+water. [Stations](/open-atrain4/guides/stations/)
+
+**A tool shows "THIS IS THE LEARNING MODE".** You are on the English floppy's tutorial map Como, which blocks buses,
+tunnels, bridges and more. Play another map for the full game. <Status kind="code" /> [Editions](/open-atrain4/reference/editions/)
+
+## Saves and modes
+
+**Can the original open my remake saves?** Yes, if they are in slots 1 to 10 (slots 11 to 40 are the remake's own). Saves that
+use remake rules or mods are refused by Classic. [Saves](/open-atrain4/reference/maps-and-saves/) and [Classic or Modern?](/open-atrain4/start/classic-vs-modern/)
+
+**Did the game overwrite my save by itself?** No. Autosave and quick save use their own slots (AUTO 1 to 3 and QUICK)
+and never touch yours. <Status kind="verified" />

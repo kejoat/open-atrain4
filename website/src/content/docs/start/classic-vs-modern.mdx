@@ -1,0 +1,42 @@
+---
+title: Classic or Modern?
+description: The two modes of the OpenA4 remake side by side - what Classic keeps exactly as the original, what Modern adds, and how to start each.
+sidebar:
+  order: 4
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+OpenA4 has two modes. **Modern** is what you get when you simply start the game. **Classic** plays the original exactly,
+in its 640 × 480 picture, for when you want the 1995 game and nothing else.
+
+## At a glance
+
+| | Classic | Modern |
+| --- | --- | --- |
+| how to start | the *OpenA4 Classic* shortcut, `--classic`, or **CLASSIC** in the title screen's System menu | the normal start; always the default |
+| picture | the original 640 × 480 | your monitor's resolution, sharp whole-number zoom, widescreen, aspect ratio and resolution choice |
+| rules | the original's, bug for bug (the imported edition's own rules for money, holidays and winning) | the same by default; [patches](/open-atrain4/remake/rules/) and [gameplay tweaks](/open-atrain4/remake/rules/) are opt-in |
+| mods | none | [mod manager](/open-atrain4/modding/remake-mods/) |
+| System menu | only the original's rows | adds Patches, Gameplay tweaks, Mods, vehicle list, station list, history |
+| saves | the original's 10 slots | 40 named slots with a picture, quick save (F5 / F9), [autosave](/open-atrain4/reference/maps-and-saves/#more-slots-names-thumbnails-and-autosave-modern) |
+| arrow keys | move the mouse pointer, as in the original | scroll the map (rebindable) |
+| extra tools | none | message log (L), map overlays (O), key help (F1), level keys (E / Q, Alt + wheel), build preview, Ctrl removal, faster hourglass steps, map-wide picture export |
+| Enter | a left click at the pointer | confirms a text or question window anywhere |
+
+## Rules of thumb
+
+- **Classic is never stored.** Closing the game and starting it normally always brings Modern back; your Modern
+  settings stay untouched while you play Classic. There is no switch back inside Classic: close and restart.
+- **Saves travel both ways.** A save made in Classic is a plain original save. A save that uses remake rules or mods is
+  refused in Classic with a message, and the game info marks Modern games with **modified rules**.
+- **A plain Modern game is still the original's game.** Every comfort and every rule change is off by default or does not
+  touch the rules; the simulation is checked against the original tick by tick
+  ([how it is checked](/open-atrain4/remake/verification/)).
+- **Want the original itself?** It runs in DOSBox Staging with your own copy; see
+  [controls and DOSBox setup](/open-atrain4/start/controls/#playing-in-dosbox-staging).
+
+<CardGrid>
+	<LinkCard title="Install and import" href="/open-atrain4/remake/install/" description="Build OpenA4 and import your own copy." />
+	<LinkCard title="Gameplay tweaks" href="/open-atrain4/remake/rules/" description="Every rule switch, in player words." />
+</CardGrid>

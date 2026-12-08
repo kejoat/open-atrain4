@@ -6,33 +6,54 @@ sidebar:
 ---
 
 import AtAGlance from '../../../../components/AtAGlance.astro';
+import Status from '../../../../components/Status.astro';
 
 <AtAGlance>
 - **Noch kein Download und kein Installer.** Fertige Setups für Windows und Linux sind für Version 1.0 geplant; bis
   dahin baust du OpenA4 aus dem Quellcode.
-- **Du brauchst deine eigene Kopie** des Originals. Zum Spielen ist das vorerst die **deutsche CD**; die US-CD
-  *C.E.O.* und die englische Diskettenfassung lassen sich zusätzlich importieren und bringen ihre Karten mit (von der
-  Diskette Como und Vancouver), allein kann OpenA4 mit ihnen aber noch nicht spielen.
+- **Du brauchst deine eigene Kopie** des Originals: die **deutsche CD**, die **US-CD** (*C.E.O.*) oder die
+  **englische Diskettenfassung**; jede spielt allein, mehrere lassen sich zusammen importieren und bringen ihre Karten
+  mit (von der Diskette Como und Vancouver).
 - Drei Schritte: **bauen**, deine Kopie einmal **importieren**, **spielen**.
 </AtAGlance>
 
 ## Das Windows-Setup (ab Version 1.0)
 
-Das Windows-Setup ist ein normaler Installationsassistent auf Deutsch oder Englisch (auf der ersten Seite
-umschaltbar). Es importiert deine Kopie gleich beim Installieren:
+Starte `OpenA4-<Version>-setup-x64.exe` (Windows 10/11, 64 Bit). Es installiert für dein eigenes Konto ohne
+Administratorrechte (oder auf Wunsch für alle Benutzer), legt die Startmenü-Einträge *OpenA4* und *OpenA4 Classic* sowie
+ein Deinstallationsprogramm an. Das Setup ist noch nicht signiert; Windows SmartScreen kann daher vor einem unbekannten
+Herausgeber warnen. Es ist ein normaler Assistent auf Deutsch oder Englisch; die Willkommensseite wechselt die Sprache,
+indem sie das Setup neu startet. Es importiert deine Kopie gleich beim Installieren:
 
-1. **Spielquellen:** das installierte Spiel oder die Dateien der Diskettenversion (*Ordner*), ein CD-Abbild
-   (*Abbild-Datei*: `.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`) oder die CD im Laufwerk (*Laufwerk*)
-   hinzufügen. Mehrere Quellen lassen sich kombinieren.
-2. **Prüfung:** das Setup prüft jede Quelle und zeigt, was es gefunden hat: deutsch oder englisch, CD oder Disketten,
-   welche Ausgabe. Unbrauchbare Quellen werden übersprungen.
-3. **Zusammenfassung:** was importiert wird (Dateien, Karten, CD-Musik als FLAC), der Ordner, normal oder portabel.
-4. **Installieren:** erst das Programm, dann der Import mit Fortschrittsbalken. Die letzte Seite sagt, ob es geklappt
-   hat; das Protokoll `OpenA4-setup-<Datum>.log` liegt neben der Setup-Datei (oder in `%TEMP%`).
+1. **Willkommen und Lizenz:** was OpenA4 ist, die Projektseite, die Sprache, dann die Lizenz AGPL-3.0 (zum Weitermachen akzeptieren).
+2. **Spielquellen:** das installierte Spiel oder die Dateien der Diskettenversion (*Ordner*), ein CD-Abbild
+   (*Abbilddatei*: `.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`) oder eine CD im Laufwerk (*Laufwerk*);
+   *Entfernen* nimmt einen Eintrag heraus. Mehrere Quellen lassen sich kombinieren. Bei leerer Liste installiert das
+   Setup ohne Import (nach einer Rückfrage).
+3. **Prüfung:** das Setup prüft jede Quelle und zeigt je Quelle *wird importiert* oder *wird übersprungen*, mit Sprache,
+   CD oder Diskette, Fassung, fehlenden Dateien einer unvollständigen Kopie und ob die CD-Musik umgewandelt wird.
+   *Weiter* bleibt gesperrt, solange nichts brauchbar ist.
+4. **Ordner und Aufgaben** (zwei Seiten): der Installationsordner, *Desktop-Verknüpfungen* (OpenA4 und OpenA4 Classic; standardmäßig aus) und
+   **Portabler Modus** (standardmäßig aus; Spielstände, Einstellungen und das importierte Spiel bleiben in einem Ordner `userdata` im
+   Programmordner; wähle einen beschreibbaren Ordner, etwa auf einem USB-Stick; kein Deinstallationsprogramm und kein
+   Startmenü-Eintrag).
+5. **Zusammenfassung:** was importiert wird (Dateien, Größe, Karten, CD-Musik als FLAC), aus welchen Quellen, in welchen
+   Ordner, normal oder portabel.
+6. **Installation:** das Programm, dann der Import mit Fortschrittsbalken. Die letzte Seite sagt, was importiert wurde
+   oder warum es scheiterte, und bietet *OpenA4 starten* an (beim ersten Start wird die eigene Kopie importiert, falls das Setup es nicht getan hat).
 
-Beim Deinstallieren bleiben Spielstände, Einstellungen und das importierte Spiel in `%APPDATA%\OpenA4` erhalten. Hat
-das Setup nichts importiert, fragt das Spiel beim ersten Start nach deiner Kopie. Unbeaufsichtigt:
-`/VERYSILENT /SOURCES="D:\A4.cue;C:\FLOPPY\A4"`.
+**Wenn etwas schiefgeht:** Das Setup schreibt ein Protokoll `OpenA4-setup-<Datum>_<Uhrzeit>.log` neben die Setup-Datei
+(oder nach `%TEMP%`, wenn dieser Ordner nicht beschreibbar ist); die letzte Seite nennt es. Hänge es an einen
+Fehlerbericht an. Ist der Import fehlgeschlagen, bleibt das Programm trotzdem installiert, und OpenA4 zeigt beim ersten
+Start seinen eigenen Import-Bildschirm, in dem du die Quellen erneut angeben kannst. <Status kind="code" />
+
+**Unbeaufsichtigt:** `/VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER /SOURCES="D:\A4.cue;C:\FLOPPY\A4"`, optional
+`/DIR="..."` und `/TASKS="portable"`. Exitcode 0 heißt installiert (und importiert); ein fehlgeschlagener Import endet mit
+10 plus dem Code des Importers (11 Fehler, 12 Aufruf, 13 Quelle nicht erkannt, unvollständig oder verändert). Mit
+`/SOURCES` muss jede Quelle brauchbar sein.
+
+**Deinstallieren** lässt deine Spielstände, Einstellungen und das importierte Spiel in `%APPDATA%\OpenA4` (oder
+`userdata` eines portablen Ordners) stehen; lösche diesen Ordner von Hand, um sie zu entfernen.
 
 ## 1. Bauen
 
@@ -61,13 +82,14 @@ alles läuft offline.
 | Fassung | Import | Spielen |
 | --- | --- | --- |
 | *A IV Network$*, deutsche CD (die Referenz) | ja | ja |
-| *C.E.O.*, US-CD | ja | zusammen mit der deutschen CD (bringt ihre Karten mit) |
-| *A IV Network$*, englische Diskettenfassung | ja | zusammen mit der deutschen CD (bringt die Extra-Karten Como und Vancouver) |
-| US-Einzelinstallation, französische CD, englische Diskette v1.122 | erkannt, noch nicht importierbar | nein |
+| *C.E.O.*, US-CD, und die US-Installation mit Netzwerkdateien | ja | ja, auch allein (US-Währung und -Regeln) |
+| *A IV Network$*, englische Diskettenfassung (beide Builds) | ja | ja, auch allein (Pfund, Regeln der Diskette, ihre Karten Como und Vancouver, AdLib-Musik) |
+| französische CD | erkannt, noch nicht importierbar | nein |
 
-Bisher kann nur die deutsche CD das Spiel antreiben: OpenA4 liest die Tabellen des Spiels aus ihrem Programm, und die
-anderen Fassungen haben sie an anderer Stelle. Allein importiert starten sie nicht; das Spiel nennt dann die
-gefundene Fassung und bittet um die deutsche CD.
+Jede spielbare Fassung treibt das Spiel allein an. Sind mehrere importiert, führt die deutsche CD, die anderen bringen
+ihre Karten mit (Como und Vancouver der Diskette, Berlin, Paris und London der US-CD). Eine französische CD allein
+startet nicht; das Spiel nennt die gefundene Fassung. Was die Fassungen unterscheidet:
+[Fassungen](/open-atrain4/de/reference/editions/).
 
 Ein installiertes Spiel allein reicht für eine CD-Fassung nicht (Karten, Videos und Musik bleiben auf der CD): Gib die
 CD oder ihr Abbild als zweite Quelle an. Details: [Installer-Anleitung](https://github.com/kejoat/open-atrain4/blob/main/docs/installer.md)

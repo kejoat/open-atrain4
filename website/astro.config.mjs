@@ -79,6 +79,7 @@ export default defineConfig({
 					label: 'Play better',
 					translations: { de: 'Besser spielen' },
 					items: [
+						'guides/first-year',
 						'guides/tips',
 						'guides/finances',
 						sub('Trains & stations', 'Züge & Bahnhöfe', [
