@@ -4590,6 +4590,13 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     std::vector<formats::FmtRecord> blank = app::options_builtin_records();
     blank[3].text.clear();
     CHECK(has(app::options_modern_records(blank, app::Language::en), 'B', "24 HRS"));
+    // #386: the English floppy's own 24 h label ("24 HOURS", 64 px) does not fit the half-width button: the short one.
+    std::vector<formats::FmtRecord> floppy = app::options_builtin_records();
+    floppy[2].text = "AM / PM";
+    floppy[3].text = "24 HOURS";
+    const std::vector<formats::FmtRecord> floppy_en = app::options_modern_records(floppy, app::Language::en);
+    CHECK(has(floppy_en, 'B', "24 HRS"));
+    CHECK_FALSE(has(floppy_en, 'B', "24 HOURS"));
 
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
@@ -10221,6 +10228,43 @@ TEST_CASE("map overlays (#355): the legend shows only while the pointer is on th
     CHECK(a.map_window_rect(1).contains({a.overlay_legend_rect().x, a.overlay_legend_rect().y}));
 }
 
+TEST_CASE("map overlays (#384): the legend is gone when the overlay menu opens and does not come back behind it",
+          "[app][overlay][legend]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1280, 720});
+    a.frame(0);
+    a.input().mouse_move({300, 200});
+    a.frame(0);
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    const render::Rect r = a.overlay_button_rect();
+    a.input().mouse_move({r.x + r.w / 2, r.y + r.h / 2});
+    a.frame(0);
+    a.frame(0);
+    REQUIRE(a.overlay_legend_view() == 0);
+    const render::Rect box = a.overlay_legend_rect();
+    REQUIRE_FALSE(box.empty());
+    click(a, {r.x + r.w / 2, r.y + r.h / 2});
+    REQUIRE(a.window_name() == "overlay_menu");
+    CHECK(a.overlay_legend_view() == -1);
+    a.frame(0);
+    CHECK(a.overlay_legend_view() == -1);
+    // Closed again (pointer away): no legend; hovering the button shows it again (the pixels are checked headless).
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
+    a.input().mouse_move({300, 200});
+    a.frame(0);
+    a.frame(0);
+    REQUIRE_FALSE(a.window_open());
+    CHECK(a.overlay_legend_view() == -1);
+    a.input().mouse_move({r.x + r.w / 2, r.y + r.h / 2});
+    a.frame(0);
+    a.frame(0);
+    CHECK(a.overlay_legend_view() == 0);  // hovering the button again shows it
+}
+
 TEST_CASE("map overlays (#355): the legend keeps clear of an open sales bar and a tool window",
           "[app][overlay][legend]") {
     Fixture fx;
@@ -10476,6 +10520,29 @@ TEST_CASE("map overlays (#261): the levels are recomputed once per game hour, no
     overlay.set_kind(render::OverlayKind::land_value);
     CHECK(overlay.refresh(*s, app::StationRef{.bus = false, .index = 1}));
     CHECK_FALSE(overlay.refresh(*s, app::StationRef{.bus = true, .index = 2}));
+}
+
+TEST_CASE("insight windows (#385): the hints name the edition's money, not always DM", "[app][insights]") {
+    using app::InsightKind;
+    using sim::Currency;
+    const auto joined = [](InsightKind k, app::Language l, Currency c) {
+        std::string all;
+        for (const std::string& line : app::insight_hint_lines(k, l, c)) {
+            all += line + '\n';
+        }
+        return all;
+    };
+    for (const InsightKind k : {InsightKind::vehicles, InsightKind::history}) {
+        CHECK(joined(k, app::Language::de, Currency::dm).find("IN DM") != std::string::npos);
+        CHECK(joined(k, app::Language::en, Currency::dm).find("IN DM") != std::string::npos);
+        const std::string gbp = joined(k, app::Language::en, Currency::gbp);
+        CHECK(gbp.find("DM") == std::string::npos);
+        CHECK(gbp.find("IN POUNDS") != std::string::npos);
+        const std::string usd = joined(k, app::Language::en, Currency::usd);
+        CHECK(usd.find("DM") == std::string::npos);
+        CHECK(usd.find("IN DOLLARS") != std::string::npos);
+        CHECK(joined(k, app::Language::de, Currency::gbp).find("IN PFUND") != std::string::npos);
+    }
 }
 
 TEST_CASE("insight windows (#264): V, T and G open the lists and the graph; digits sort or choose, Esc closes",

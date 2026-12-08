@@ -3165,7 +3165,8 @@ pixels. Data and sorting are `app/insights.hpp` (no UI), tested in `tests/app/in
   1..4) and 1 JAHR / 5 JAHRE / ALLES (keys 5..7; the last 12 / 60 / all monthly samples). A white plot with three quarter
   lines, a zero line when the values cross it, the curve two pixels thick, the top / middle / bottom value left (small
   font, money in DM with K / M / MRD style short numbers) and the first and last sample's date (J1/04 = game year 1,
-  month 4) below.
+  month 4) below. The hint lines under the windows
+  name the edition's money word (DM, DOLLARS, POUNDS; #385).
 
 ## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
 
@@ -3355,7 +3356,8 @@ the map picture is the original's pixel for pixel).
   view with the same kind, hour and station copies the levels of an earlier view instead of computing them again.
 - **Legend (#355):** shown **only while the pointer is on the square button of a view whose overlay is not off** (per
   view; hidden at once when the pointer leaves, the map picture is redrawn so no remnant stays, like the quick note
-  #331). A grey box with black frame, placed clear of every open window (UMSATZ bar, tool windows), the panels, the
+  #331); also hidden (and the map redrawn) when the overlay menu opens from the button, so the menu's saved background
+  holds no legend (#384). A grey box with black frame, placed clear of every open window (UMSATZ bar, tool windows), the panels, the
   button and the bottom bar: first left of the panel at the button's height, then above that, then the first free spot
   in the view (bottom left first); with nothing free it is drawn on top but inside the view. Content: title, note, a five-swatch colour bar with low / high
   labels and single swatches for the markers. Texts in DE and EN (`overlay_legend`), upper case in the 8-pixel small

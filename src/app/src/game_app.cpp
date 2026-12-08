@@ -1585,7 +1585,8 @@ bool GameApp::open_insight(InsightKind kind) {
         draw_full_map_screen();
     }
     armed_tool_ = 0;
-    return insight_.open(*desk_, language(), kind, session_->state(), session_->network(), session_->insights());
+    return insight_.open(*desk_, language(), kind, session_->state(), session_->network(), session_->insights(),
+                         sim::currency_rules(session_->rules().params.currency).id);
 }
 
 void GameApp::open_info_tool(int tool) {

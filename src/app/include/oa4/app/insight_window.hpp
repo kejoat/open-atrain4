@@ -13,6 +13,8 @@
 //     time range of 1 year, 5 years or everything; the buttons or the keys 1..4 / 5..7 choose series and range.
 // Wheel, arrow keys, Page Up / Down, Home / End and the scroll column scroll a long list. Esc, Delete, a right click,
 // OK or the opening key close it.
+#include "oa4/sim/currency.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -43,6 +45,10 @@ struct InsightJump {
 // The key that opens (and closes) a window of `kind`.
 [[nodiscard]] KeyAction insight_key_action(InsightKind kind) noexcept;
 
+// The two hint lines under the window (small-font text); the money word follows the edition (#385).
+[[nodiscard]] std::vector<std::string> insight_hint_lines(InsightKind kind, Language language,
+                                                          sim::Currency currency = sim::Currency::dm);
+
 class InsightWindow {
 public:
     static constexpr std::int32_t kSaveId = 2264;  // background id (the remake's windows use 2000..)
@@ -59,7 +65,8 @@ public:
     // Opens centred on the canvas, as tall as needed, at most the canvas less 32 rows. `net` may be null (no transport
     // model: the lists are empty). False (logged) when the background stack is full.
     bool open(ui::Desktop& desk, Language language, InsightKind kind, const sim::GameState& state,
-              const sim::transport::Network* net, const Insights& insights);
+              const sim::transport::Network* net, const Insights& insights,
+              sim::Currency currency = sim::Currency::dm);
     void close(ui::Desktop& desk);
     // Forgets the window without drawing (the canvas was rebuilt, its saved background is gone).
     void drop() noexcept { open_ = false; }
@@ -95,6 +102,7 @@ private:
 
     bool open_ = false;
     Language language_ = Language::de;
+    sim::Currency currency_ = sim::Currency::dm;  // the edition: the money word of the hints (#385)
     InsightKind kind_ = InsightKind::vehicles;
     std::vector<VehicleRow> vehicles_;
     std::vector<StationRow> stations_;
