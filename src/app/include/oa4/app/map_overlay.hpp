@@ -27,6 +27,7 @@
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/overlay.hpp"
 #include "oa4/sim/city/state.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/ui/canvas.hpp"
@@ -50,6 +51,17 @@ inline constexpr int kCatchmentRadius = 18;
 // The name of the overlay (UTF-8), and a label of at most five characters for the panel button.
 [[nodiscard]] std::string_view overlay_name(render::OverlayKind kind, Language language) noexcept;
 [[nodiscard]] std::string_view overlay_short_name(render::OverlayKind kind, Language language) noexcept;
+
+// The palette entry nearest to `c` (the legend swatches, the button icon and the menu marks).
+[[nodiscard]] std::uint8_t nearest_palette_entry(const formats::Palette& palette, formats::Rgb c) noexcept;
+
+// The icon drawn into the right panel's square button (#320): 13 x 15 pixels as text rows. '.' = leave the button's
+// grey, '#' = black, 'o' = dark grey, 'w' = white, 'a' / 'b' = the overlay's low / high legend colour. Land value shows
+// the edition's currency sign (DM, $ or the pound); none has no icon (the button stays as the original draws it).
+inline constexpr std::int32_t kOverlayIconW = 13;
+inline constexpr std::int32_t kOverlayIconH = 15;
+using OverlayIcon = std::array<std::string_view, kOverlayIconH>;
+[[nodiscard]] OverlayIcon overlay_icon(render::OverlayKind kind, sim::Currency currency) noexcept;
 
 // What the legend of an overlay says (UTF-8). `low` / `high` label the five-band colour bar (empty: no bar); `items`
 // are single swatches of one level (level 1..6) with their meaning.

@@ -221,8 +221,8 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
         draw_movement_index(desk_->canvas(), *font, window_right_edge(shown), views_[view_slot(shown)].step);
     }
     if (pictures && window == 0) {
-        draw_picture_label(true);  // #125: the BMP button shows the chosen format
-        draw_overlay_button();     // #261: the overlay button above the movement index (Modern)
+        draw_picture_label(true);   // #125: the BMP button shows the chosen format
+        draw_overlay_button(true);  // #320: the overlay icon on the square button (Modern)
     }
     if (pictures && window_ctx_) {
         // The TRAIN / BUS mark, the number grid and the info (stage >= 2) lie over the pictures.
@@ -531,12 +531,16 @@ bool GameApp::panel_event(std::uint16_t code) {
                     }
                     return true;
                 case panel::dual_on:
-                    if (!dual_) {
+                    if (!settings_.extras.classic_canvas) {
+                        set_dual(!dual_);  // #321: TEILEN toggles; in the main view it removes every other view
+                    } else if (!dual_) {
                         set_dual(true);
                     }
                     return true;
                 case panel::dual_off:
-                    if (triple_) {
+                    if (!settings_.extras.classic_canvas) {
+                        open_overlay_menu(0);  // #320: the square button is the overlay button in every state
+                    } else if (triple_) {
                         close_view(2);  // #187: window 0's [] closes the leftmost view
                     } else if (dual_) {
                         set_dual(false);
@@ -554,14 +558,13 @@ bool GameApp::panel_event(std::uint16_t code) {
             }
         case PanelAction::Kind::split:
             if (!settings_.extras.classic_canvas) {
-                // Modern (#126): the [] button (0xD0) always ends the dual view; the split button (0xCF) moves the
-                // panel one step left like the original (it can also be dragged, #127). #187: where three views fit,
-                // window 1's split button opens the third one; with three views the split buttons do nothing and
-                // [] closes the view whose panel it is in.
+                // Modern (#321, #320): the square button (0xD0) is the overlay button. The split button (0xCF)
+                // toggles: with three views it removes the third; else where three views fit it opens the third
+                // (#187); else it moves the panel one step left like the original (it can also be dragged, #127).
                 if (a->arg > 0) {
-                    close_view(w);
+                    open_overlay_menu(w);
                 } else if (triple_) {
-                    OA4_LOG_DEBUG("app", "split button of window {}: three views are the most, nothing changes", w);
+                    close_view(2);
                 } else if (w == 1 && triple_layout()) {
                     open_third_view();
                 } else {

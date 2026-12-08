@@ -26,6 +26,7 @@
 #include "oa4/formats/palette.hpp"
 #include "oa4/render/magnify.hpp"
 #include "oa4/render/map_view.hpp"
+#include "oa4/render/overlay.hpp"
 #include "oa4/sim/commands/command.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/ui/desktop.hpp"
@@ -285,6 +286,9 @@ public:
     // clamps the camera and redraws the window (1e19:0104 with code 0x35); a changed level or 180-degree flag redraws
     // it (the 180-degree picture uses the mirrored camera, maps.md "180 degree view").
     virtual void set_map_view_settings(int /*window*/, const MapViewSettings& /*settings*/) {}
+    // The Modern map overlay (#261, #320): the current one and a new choice from the overlay menu; test fakes: none.
+    [[nodiscard]] virtual render::OverlayKind overlay_kind() const { return render::OverlayKind::none; }
+    virtual void set_overlay_kind(render::OverlayKind /*kind*/) {}
     // The drive serial number the CODES window's I.D. is made of (4c42:051e); the original under DOSBox reads
     // 0x00001234 (map_panel.hpp).
     [[nodiscard]] virtual std::uint32_t drive_serial() const { return 0x00001234U; }

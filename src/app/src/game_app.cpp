@@ -156,6 +156,8 @@ public:
         const MapWindowView& v = app_.views_[GameApp::view_slot(window)];
         return MapViewSettings{.zoom = v.zoom, .rotated = v.rotated, .level = v.level};
     }
+    [[nodiscard]] render::OverlayKind overlay_kind() const override { return app_.overlay_.kind(); }
+    void set_overlay_kind(render::OverlayKind kind) override { app_.set_overlay_kind(kind); }
     void set_map_view_settings(int window, const MapViewSettings& settings) override {
         if (app_.screen_ == Screen::map && app_.desk_) {
             app_.set_view_settings(std::clamp(window, 0, kMaxMapViews - 1), settings);
@@ -1920,12 +1922,6 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
                                     !settings_.extras.classic_canvas));
     // Right panels (DS:0x2B30, in dual mode DS:0x2DEE too).
     t.push_back(panel_hit_table(0, panel_geometry(0)));
-    if (!settings_.extras.classic_canvas) {  // #261: the overlay button (Modern only)
-        const render::Rect b = overlay_button_rect();
-        ui::HitTable overlay{make_box(abs, code::overlay, b.x, b.y, b.x + b.w - 1, b.y + b.h - 1)};
-        overlay.push_back(ui::HitEntry{});
-        t.push_back(std::move(overlay));
-    }
     if (dual_) {
         t.push_back(panel_hit_table(1, panel_geometry(1)));
     }
@@ -1980,7 +1976,7 @@ void GameApp::draw_full_map_screen() {
                 draw_panel(2, true);
             }
         });
-    draw_overlay_button();
+    draw_overlay_button(true);
     sync_view_level();
     if (!desk_->cursor().visible()) {
         desk_->show_cursor();
@@ -4293,7 +4289,7 @@ void GameApp::apply_accessibility() {
         render::set_overlay_colour_blind(safe);
         if (overlay_.active() && overlay_allowed()) {
             map_dirty_ = true;
-            draw_overlay_button();
+            draw_overlay_button(false);
         }
     }
     if (!modern || !settings_.extras.auto_pause_messages) {

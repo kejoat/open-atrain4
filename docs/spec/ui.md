@@ -903,9 +903,9 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
   area (`GameApp::split()`; centred by default, so both views are equally wide on every canvas), its lower picture is
   lengthened down to the canvas bottom (#185; the bottom bar is drawn again over the column where it lies, so it stays
   on top), both views keep at least 128 pixels; the views clip their terrain per pixel at the divider (#185,
-  maps.md *Terrain* step 6), so the map never draws into the column; its single-view button
-  always ends the dual view, its split button moves the panel 32 pixels left (where three views fit it opens the third,
-  below), and a left press on an empty part of
+  maps.md *Terrain* step 6), so the map never draws into the column; its split button moves the
+  panel 32 pixels left (where three views fit it opens the third, below), its single-view button is the overlay button
+  (#320, section 20), and a left press on an empty part of
   the panel column (no button, box or grid) drags it (remembered for the session, not saved; AV 0x66 keeps the
   Classic value). Window 1 has no HD map (its pixels are untagged). Classic: exactly the original (`DS:0x0EA6`).
 - **Remake, Modern: three views [new 2026-12-07, #187]:** where three views fit, window 1's split button opens a
@@ -913,10 +913,12 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
   window 0 as before; each panel column is window 1's (same pictures, lengthened to the canvas bottom, the bottom bar on
   top). The three views are equally wide (`triple_split`, window 0 takes the remainder) and must each be at least
   **320 pixels** (`kTripleMinView`, ten 32-pixel columns, half the original screen) with the two split panels at their
-  stages; below that the split button steps the divider as with two views. With three views the split buttons do
-  nothing (window 1's and window 2's, no divider step, no drag; window 0's does nothing anyway); [] closes the view of
-  its own panel (window 2's: window 2; window 1's: window 1, and window 2 takes its place with view and panel) and
-  window 0's [] closes the leftmost (3 → 2 → 1). The new view starts with window 1's camera, zoom and level, its panel
+  stages; below that the split button steps the divider as with two views. **TEILEN toggles per view
+  (#321, Modern only; the square buttons never split, #320):** window 0's TEILEN (0x9A) adds the second view when there is
+  one view and removes *every* other view at once when there are two or three (no memory of 2 vs 3: the next press adds
+  a second view again); window 1's TEILEN (0xCF) adds the third view when there are two (where three fit; else it steps
+  the divider) and removes the third when there are three; window 2's TEILEN (0x79A) removes the third. Classic keeps
+  the original (0x9A only when off, 0x9B only when on, 0xCF / 0xD0 step the divider). The new view starts with window 1's camera, zoom and level, its panel
   at stage 1. Each view keeps its own camera, zoom, level, panel stage and movement index (window 2's panel prints its
   own); window 2 draws from x 32 like the others, so window 1 (like window 0 in the dual view) shows its picture from
   its left edge and its x limits move by −z × ((left − 32) / 32) (maps.md *Camera limits*). **Input (#187):** in
@@ -3246,14 +3248,26 @@ in the original).
 Five switchable info layers over the map view. **Classic never shows or reads them** (no key, no button, no hit box,
 the map picture is the original's pixel for pixel).
 
-- **Open:** the key **O** (`KeyAction::map_overlay`, rebindable under Optionen > TASTENBELEGUNG, context `map_screen`,
-  help group *Map and view*) or the **overlay button** of window 0's right panel (event `0x1F6`, `--press overlay`,
-  `overlay2` .. `overlay5` press it that many times). Each press steps none -> land value -> population density ->
-  passenger demand -> station catchment -> material -> none. The button sits between the pad and the movement index
-  (box column + 6..40 x 257..277, the free part of the panel picture), shows the overlay's short name (5 characters at
-  most: DE AUS WERT DICHT NACHF EINZG MATER, EN OFF LAND DENS DEM AREA MATL) on a bevelled grey box filled with the
-  overlay's colour while one is on. It works while a map tool is open. The key is ignored while a window, message or
-  the help is open and while a name is typed.
+- **Open (#320, replaces the first button of #261):** the key **O** (`KeyAction::map_overlay`, rebindable under
+  Optionen > TASTENBELEGUNG, context `map_screen`, help group *Map and view*) steps directly none -> land value ->
+  population density -> passenger demand -> station catchment -> material -> none, without the menu (`--press
+  overlay`, `overlay2` .. `overlay5` do the same). The mouse uses the **square button** of window 0's panel, the
+  single-view picture of event 0x9B (column + 26..40 x 385..401; the extra button above the movement index is gone).
+  The original runs 0x9B only to end the dual view (4.4.2): with one view it does nothing, so the remake can use it.
+  **Decision (with #321):** in Modern the square button is the overlay button *in every state* (one view, two, three);
+  splitting works only through the TEILEN button (4.4.2). The square buttons of windows 1 and 2 (0xD0, 0x7 9B + 0x700)
+  open the same menu (no icon there). Classic: the button is the original's (ends the dual view), nothing changes.
+  *Icon:* with the overlay off the button is the original's picture pixel for pixel (the pixels are saved when the
+  panel is drawn and put back). With an overlay on, its inside (13 x 15, the frame stays) shows an own pixel icon
+  (`overlay_icon`, `app/map_overlay.cpp`; black / dark lines, the overlay's low and high legend colour as `a` / `b`):
+  land value the edition's currency sign (DM for the CD and the German floppy, `$` US, the pound UK, from
+  `economy.currency`), population density small houses, demand a person with an arrow, catchment a circle with a
+  radius line, material a crate. *Menu:* a click on the button opens the window `overlay_menu` (registry entry, built
+  in memory, background id 2135) left of the panel column and ending at the button (like the level menu): six rows
+  of 18 pixels, OFF first, then the five overlays by their DE / EN names; each overlay row has its five legend
+  colours as swatches left of the name; the current overlay's row is green (the chosen look of the options windows).
+  A row click closes the menu and switches (`GameApp::set_overlay_kind`, the icon follows), Esc or a right click closes
+  it unchanged, the key O is ignored while it is open. It works while a map tool is open.
 - **Picture:** after the map is drawn (every view: window 0, the dual and the third view, magnified or not, HD art on)
   each map cell with a level 1..6 gets a tinted diamond: the cell's surface diamond (`render::cell_diamond`, so slopes
   and the 180 degree view are right), every pixel blended 45 % with the overlay colour in RGB with the screen palette and

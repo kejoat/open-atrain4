@@ -10,8 +10,9 @@ import Status from '../../../../components/Status.astro';
 import AtAGlance from '../../../../components/AtAGlance.astro';
 
 <AtAGlance>
-- **Nur im Remake** (Modern-Modus): die Taste **O** oder der kleine Knopf über dem Bewegungsindex im rechten Feld
-  schaltet durch fünf Overlays und zurück auf *aus*.
+- **Nur im Remake** (Modern-Modus): die Taste **O** schaltet durch fünf Overlays und zurück auf *aus*; der
+  **quadratische Knopf** unten im rechten Feld (der früher die geteilte Ansicht beendete) zeigt das Overlay als
+  kleines Symbol und öffnet ein Menü zur Auswahl.
 - Ein Overlay **färbt die Bodenfelder** der Karte ein; eine kleine **Legende** unten links in der Karte sagt, was die
   Farben bedeuten.
 - Die Zahlen kommen direkt aus dem Spiel, nichts ist erfunden: Preisklassen, Stadtblöcke, das Stundenprofil der
@@ -34,8 +35,16 @@ Der Classic-Modus hat keine Overlays: das Bild bleibt genau das des Originals.
 
 ## Bedienung
 
-- Drücke **O** (oder klicke den Overlay-Knopf) einmal je Overlay; nach *Material* schaltet der nächste Druck das
-  Overlay aus. Der Knopf zeigt den Kurznamen des aktiven Overlays.
+- Drücke **O** einmal je Overlay; nach *Material* schaltet der nächste Druck das Overlay aus. Die Taste schaltet
+  direkt weiter, ohne Menü.
+- Oder klicke den **quadratischen Knopf** unten im rechten Feld: daneben öffnet sich ein kleines Menü (wie das
+  Ebenen-Menü) mit *AUS* und den fünf Overlays samt Legendenfarben; das aktuelle ist grün. Eine Zeile anklicken
+  schaltet um und schließt das Menü; Esc oder ein Rechtsklick schließt es unverändert.
+- Bei ausgeschaltetem Overlay sieht der Knopf genau wie im Original aus. Mit Overlay zeigt er ein kleines Symbol:
+  ein Währungszeichen (DM, $ oder Pfund, passend zur Ausgabe) für den Bodenwert, kleine Häuser für die
+  Bevölkerungsdichte, eine Person mit Pfeil für die Nachfrage, einen Kreis mit Radius für das Einzugsgebiet und eine
+  Kiste für das Material.
+- Der Knopf teilt die Ansicht nicht mehr: dafür gibt es den **Teilen-Knopf** darüber (siehe *Steuerung*).
 - Beim **Einzugsgebiet**: bewege die Maus über einen Bahnhof oder eine Haltestelle, dann erscheint sein Gebiet sofort
   und bleibt stehen, wenn du die Station verlässt. Ohne Station zeigen alle Stationen ihren Block.
 - Die Färbung bedeckt Gebäude nur innerhalb der Raute ihres Feldes, hohe Türme bleiben also lesbar.

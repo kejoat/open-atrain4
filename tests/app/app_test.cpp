@@ -6987,15 +6987,20 @@ TEST_CASE("dual view (#126): the Modern layout over 4:3, 16:9, 16:10, 21:9 and 3
         CHECK(a.framebuffer().at({panel + 1, 20}) == 41);
         CHECK(a.framebuffer().at({panel + 1, l.bottom_row.y - 1}) == 42);
         // The split button of window 1 moves the column one step left, or opens a third view where three fit (#187);
-        // [] always ends the dual view in Modern.
+        // TEILEN in the main view removes every other view (#321); the square button no longer splits (#320).
         a.press(app::panel::split_left);
         if (a.map_views() == 3) {
-            a.press(app::panel::split_right_2);
+            a.press(app::panel::split_left_2);  // TEILEN in the third view removes it again
             CHECK(a.map_views() == 2);
         } else {
             CHECK(a.dual_split() <= split);
         }
-        a.press(app::panel::split_right);
+        a.press(app::panel::split_right);  // the square button: the overlay menu, no change of views
+        a.frame(0);
+        CHECK(a.dual_view());
+        a.input().key({.key = ui::Key::escape});
+        a.frame(0);
+        a.press(app::panel::dual_on);
         a.frame(0);
         CHECK_FALSE(a.dual_view());
     }
@@ -7310,11 +7315,15 @@ TEST_CASE("three views (#187): the split buttons do nothing at three, [] closes 
     const render::Camera cam1 = a.map_window(1).camera;
     const render::Camera cam2 = a.map_window(2).camera;
     CHECK(cam2.cell_x == cam1.cell_x + 2);
-    // At three, no split button changes anything, not even the divider.
+    // #321: TEILEN in a split panel removes the third view again (window 1's and window 2's alike); the square
+    // buttons only open the overlay menu.
     const std::int32_t split = a.dual_split();
     const render::Rect r2 = a.map_window_rect(2);
-    for (const std::uint16_t code : {app::panel::split_left, app::panel::split_left_2, app::panel::dual_on}) {
+    for (const std::uint16_t code : {app::panel::split_right, app::panel::split_right_2}) {
         a.press(code);
+        a.frame(0);
+        CHECK(a.window_name() == "overlay_menu");
+        a.input().key({.key = ui::Key::escape});
         a.frame(0);
         CHECK(a.map_views() == 3);
         CHECK(a.dual_split() == split);
@@ -7323,32 +7332,22 @@ TEST_CASE("three views (#187): the split buttons do nothing at three, [] closes 
     CHECK(a.camera() == cam0);
     CHECK(a.map_window(1).camera == cam1);
     CHECK(a.map_window(2).camera == cam2);
-    // [] in window 1's panel closes window 1: window 2's view takes its place, window 0 stays.
-    a.press(app::panel::split_right);
+    a.press(app::panel::split_left);  // TEILEN in window 1: the third view goes, window 1 keeps its picture
     a.frame(0);
     CHECK(a.map_views() == 2);
-    CHECK(a.map_window(1).camera == cam2);
+    CHECK(a.map_window(1).camera == cam1);
     CHECK(a.camera() == cam0);
-    // The new view starts with window 1's camera; [] in window 2's panel closes window 2.
-    a.press(app::panel::split_left);
+    a.press(app::panel::split_left);  // and again: a new third view starting with window 1's camera
     a.frame(0);
     REQUIRE(a.map_views() == 3);
     CHECK(a.map_window(2).camera == a.map_window(1).camera);
-    a.press(pad_right(2));
-    a.press(app::panel::split_right_2);
+    a.press(app::panel::split_left_2);  // TEILEN in the third view's panel removes it as well
     a.frame(0);
     CHECK(a.map_views() == 2);
-    CHECK(a.map_window(1).camera == cam2);
-    // Window 0's [] is ambiguous: the leftmost view closes (3 -> 2 -> 1).
+    // The main view's TEILEN removes every other view at once and forgets how many there were.
     a.press(app::panel::split_left);
-    a.frame(0);
     REQUIRE(a.map_views() == 3);
-    a.press(pad_right(2));
-    a.press(app::panel::dual_off);
-    a.frame(0);
-    CHECK(a.map_views() == 2);
-    CHECK(a.map_window(1).camera == cam2);
-    a.press(app::panel::dual_off);
+    a.press(app::panel::dual_on);
     a.frame(0);
     CHECK(a.map_views() == 1);
     CHECK(a.camera() == cam0);
@@ -9445,6 +9444,143 @@ TEST_CASE("map overlays (#261): O and the panel button cycle them in Modern", "[
     CHECK(a.map_overlay().kind() == OverlayKind::population);
     CHECK(app::key_binding(app::KeyAction::map_overlay).modern_only);
     CHECK(app::key_rebindable(app::KeyAction::map_overlay));
+}
+
+// The panel's pixels inside `r`, to compare the square button between states.
+std::vector<std::uint8_t> pixels_of(app::GameApp& a, render::Rect r) {
+    std::vector<std::uint8_t> out;
+    for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+        for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+            out.push_back(a.framebuffer().at({x, y}));
+        }
+    }
+    return out;
+}
+
+TEST_CASE("map overlays (#320): the square button shows an icon per overlay and is the original when off",
+          "[app][overlay][button]") {
+    using render::OverlayKind;
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1280, 720});
+    a.frame(0);
+    const render::Rect r = a.overlay_button_rect();
+    const std::vector<std::uint8_t> vanilla = pixels_of(a, r);
+    std::vector<std::vector<std::uint8_t>> seen;
+    for (const OverlayKind k : {OverlayKind::land_value, OverlayKind::population, OverlayKind::demand,
+                                OverlayKind::catchment, OverlayKind::material}) {
+        a.key({.key = ui::Key::character, .ch = 'o'});
+        a.frame(0);
+        REQUIRE(a.map_overlay().kind() == k);
+        const std::vector<std::uint8_t> icon = pixels_of(a, r);
+        CHECK(icon != vanilla);
+        for (const auto& other : seen) {
+            CHECK(icon != other);  // every overlay has its own icon
+        }
+        seen.push_back(icon);
+    }
+    a.key({.key = ui::Key::character, .ch = 'o'});  // off: the original's pixels again
+    a.frame(0);
+    REQUIRE(a.map_overlay().kind() == OverlayKind::none);
+    CHECK(pixels_of(a, r) == vanilla);
+}
+
+TEST_CASE("map overlays (#320): the square button opens a menu; a row switches and closes it",
+          "[app][overlay][button]") {
+    using render::OverlayKind;
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1280, 720});
+    a.frame(0);
+    const render::Rect r = a.overlay_button_rect();
+    const std::vector<std::uint8_t> vanilla = pixels_of(a, r);
+    click(a, {r.x + r.w / 2, r.y + r.h / 2});
+    REQUIRE(a.window_open());
+    CHECK(a.window_name() == "overlay_menu");
+    CHECK(a.map_views() == 1);  // the button no longer splits or unsplits
+    // A right click (Esc) closes it unchanged.
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
+    CHECK_FALSE(a.window_open());
+    CHECK(a.map_overlay().kind() == OverlayKind::none);
+    a.input().mouse_move({200, 300});  // off the button: no hover mark
+    a.frame(0);
+    CHECK(pixels_of(a, r) == vanilla);
+    // The key still cycles without the menu, and the icon follows.
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    CHECK_FALSE(a.window_open());
+    CHECK(a.map_overlay().kind() == OverlayKind::land_value);
+    const std::vector<std::uint8_t> land = pixels_of(a, r);
+    CHECK(land != vanilla);
+    // Open again: the rows are 18 high from the menu's top; the demand row is the fourth (index 3).
+    click(a, {r.x + r.w / 2, r.y + r.h / 2});
+    REQUIRE(a.window_name() == "overlay_menu");
+    const render::Point menu{1280 - 48 - 198, 282};  // left of the panel column, ending at the button
+    click(a, {menu.x + 80, menu.y + 6 + 3 * 18 + 8});
+    CHECK_FALSE(a.window_open());
+    CHECK(a.map_overlay().kind() == OverlayKind::demand);
+    CHECK(pixels_of(a, r) != land);
+    CHECK(pixels_of(a, r) != vanilla);
+    // OFF is the first row.
+    click(a, {r.x + r.w / 2, r.y + r.h / 2});
+    REQUIRE(a.window_name() == "overlay_menu");
+    const render::Point menu2 = menu;
+    click(a, {menu2.x + 80, menu2.y + 6 + 8});
+    CHECK(a.map_overlay().kind() == OverlayKind::none);
+    CHECK(pixels_of(a, r) == vanilla);
+}
+
+TEST_CASE("map overlays (#320): Classic keeps the original's square button", "[app][overlay][button][classic]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(fx.resources(), fx.config(), classic);
+    start_wide(a, {640, 480});
+    a.press(app::panel::dual_on);
+    REQUIRE(a.dual_view());
+    a.press(app::panel::dual_on);  // the original: only when off
+    CHECK(a.dual_view());
+    a.press(app::panel::dual_off);  // the square button still ends the dual view
+    CHECK_FALSE(a.dual_view());
+    CHECK_FALSE(a.window_open());
+}
+
+TEST_CASE("split views (#321): TEILEN toggles per view, the main view removes all", "[app][dual][triple][split]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    CHECK(a.map_views() == 1);
+    a.press(app::panel::dual_on);  // main view: adds the second view
+    a.frame(0);
+    REQUIRE(a.map_views() == 2);
+    a.press(app::panel::dual_on);  // main view again: removes it
+    a.frame(0);
+    CHECK(a.map_views() == 1);
+    a.press(app::panel::dual_on);
+    a.press(app::panel::split_left);  // TEILEN in the second view: a third
+    a.frame(0);
+    REQUIRE(a.map_views() == 3);
+    a.press(app::panel::split_left);  // TEILEN in the second view again: removes the third
+    a.frame(0);
+    CHECK(a.map_views() == 2);
+    a.press(app::panel::split_left);
+    REQUIRE(a.map_views() == 3);
+    a.press(app::panel::dual_on);  // the main view's TEILEN removes all others at once
+    a.frame(0);
+    CHECK(a.map_views() == 1);
+    a.press(app::panel::dual_on);  // no memory of three: the next press adds a second view
+    a.frame(0);
+    CHECK(a.map_views() == 2);
+    // The square buttons never split.
+    a.press(app::panel::dual_off);
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
+    CHECK(a.map_views() == 2);
 }
 
 TEST_CASE("map overlays (#261): the key is rebindable", "[app][overlay][keys]") {
