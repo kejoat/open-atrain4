@@ -134,6 +134,16 @@ TEST_CASE("AV codec: unmodified image round-trips byte for byte", "[save][av]") 
     CHECK_THROWS_WITH(decode_av(std::vector<std::uint8_t>(100)), ContainsSubstring("expected 7168 bytes, got 100"));
 }
 
+TEST_CASE("AV codec: a map saved in train sell mode starts with the 60 % vehicle valuation (#352)", "[save][av]") {
+    // CD maps 8 and 10 ship word 0x130 (DS:0x1084) = 1: the new game values its vehicles at 60 % until a train buy.
+    std::vector<std::uint8_t> bytes(kAvSize, 0);
+    bytes[0x130] = 1;
+    AvImage image = decode_av(bytes);
+    CHECK(image.state.vehicle_value_discount);
+    image.state.vehicle_value_discount = false;
+    CHECK(encode_av(image, AvWriteMode::preserve)[0x130] == 0);
+}
+
 TEST_CASE("AV codec maps fields to the documented offsets", "[save][av]") {
     AvImage image = decode_av(std::vector<std::uint8_t>(kAvSize, 0));
     sim::GameState& s = image.state;
