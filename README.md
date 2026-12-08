@@ -105,7 +105,7 @@ property of their owners and are not covered. Third-party libraries and their no
 
 ## Building
 
-Windows: `.uild.ps1` (configure, build and test with the CMake preset `windows-debug`; `-Preset windows-release`
+Windows: `.build.ps1` (configure, build and test with the CMake preset `windows-debug`; `-Preset windows-release`
 for a release build); Linux: `./build.sh` (`linux-gcc-debug`). CI builds Windows and Linux (with sanitizers) and macOS
 (best effort). Requirements and all presets: [`docs/building.md`](docs/building.md). Run the result with `openA4`
 (first start: import screen, see above) or `openA4 --data <imported data folder or game folder>`; the installers are
