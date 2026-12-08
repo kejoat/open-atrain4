@@ -39,6 +39,19 @@ Undo is Ctrl+Z, redo Ctrl+Y. Nothing is final until you save.
 - Autosave runs every 3 minutes into `<user data>/editor/autosave/`. `<user data>` is `%APPDATA%\OpenA4` on Windows,
   `~/.local/share/OpenA4` on Linux, `userdata` next to the program in a portable install.
 
+## The screen
+
+| Area | Use |
+|---|---|
+| Left: **Tools** | The **Undo / Redo** bar first (its tooltip names the step and the key, the line below counts the steps), then the tool buttons and the chosen tool's pictures and settings. |
+| Right: **What is here?** | The cell under the pointer in words. |
+| Bottom: **Validation** | The checker's messages, grouped by severity (errors first). The tab shows the counts as `(errors\|warnings\|info)`. **Fix next** jumps to the next message that has a cell. While you drag a stroke the list waits and is refreshed when you let go. |
+| Bottom: **History** | The undo steps; click one to go back to it. |
+
+Panels dock and move; *View > Reset panel layout* restores the default. The panels are rebuilt when you change the UI
+scale (*View > UI scale*, Ctrl+Plus / Ctrl+Minus) or the window size, so labels fit at 100 to 250 %; on a very small
+window the map keeps 40 % of the width and long messages scroll sideways.
+
 ## The tools
 
 | Key | Tool | Key | Tool |
@@ -122,6 +135,17 @@ Equal stacks are shared, so ground variants cost little. The ground tool shows a
 Catalogue panel of the expert mode always `used / 512`); when it is full the editor refuses the paint and says "The
 map's catalogue is full." OpenA4 can lift the 511 limit as a remake-only option:
 see [Unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/).
+
+## Script mode (for testers and screenshots)
+
+`openA4 --editor [folder] --headless --editor-script steps.jsonl` runs the real editor window without a mouse: one JSON
+object per line, `#` starts a comment. A `"cmd"` line is an editor command (one undo step); a `"do"` line is a step:
+`tool`, `brush`, `pick` (a tile of a picture list), `click`, `drag`, `panel` (show a panel), `frames`, `shot`
+(a picture of the map or, with `"window": true`, of the whole window), `expect`, `undo`, `redo`, `save_as`. A refused
+click stops the run with exit code 1 and a log line `file:line: step -> reason` (add `"allow_refusal": true` to go
+on). `--window 2560x1080` sets the size and so the aspect ratio, `--ui-scale` the panel scale. End a script with
+`frames` before the last `shot`. All steps are listed in the
+[repository guide](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/map-editor.md).
 
 ## Troubleshooting
 

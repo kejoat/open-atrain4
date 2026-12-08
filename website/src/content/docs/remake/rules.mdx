@@ -1,0 +1,85 @@
+---
+title: Gameplay tweaks and patches
+description: Every switch on the OpenA4 pages Patches and Gameplay tweaks (German Spielregeln), grouped like the game's own page - what each one does, where it works and what it costs.
+sidebar:
+  order: 5
+  label: "Gameplay tweaks"
+---
+
+import Screenshot from '../../../components/Screenshot.astro';
+
+OpenA4 plays the original's rules unless you switch something on. Two pages in the *System* menu hold the switches:
+
+- **Patches** lists the fixes for bugs and quirks of the original, each with its own switch and *ALL ON* / *ALL OFF*.
+- **Gameplay tweaks** (German **Spielregeln**) holds the comforts and cheats below.
+
+Everything is **off by default**. Most tweaks work in **Modern** only (Classic plays the original's rules and dims the
+page). They apply to the next new game; in a running Modern game most can be switched too, every switch is recorded
+with the game's commands, and the game info marks a game with **modified rules**. A few are dimmed in a running game
+and the legend below the list says why (for example *Start capital* works only for a new game). Point at a rule and the
+legend explains in plain words what the original does and what the switch changes; a click on the rule's name pins the
+text. A save that uses a tweak which the original cannot show is marked as made by the remake.
+
+<Screenshot shot="r-tweaks" scale={1} alt="The Gameplay tweaks window of the OpenA4 remake: the groups Routes and Buildings with an ON and an OFF button under each rule name." caption="The Gameplay tweaks page (groups Routes and Buildings): every rule has an ON and an OFF button; the legend below the list explains the rule under the mouse." />
+
+## Economy
+
+| Switch | What it does |
+|---|---|
+| **Bank always open** | Bank and stock exchange trade every day at every hour (a news closure still counts). |
+| **Cash up to 9,999 TN DM** (64-bit cash) | Money is 64-bit: cash and balance sheet no longer stop at the original's 20 billion; large amounts are shortened in the windows (12,345 BN). The save keeps the full value for the remake and the clamped one for the original. Switch it off again only while the money fits the lower limit. |
+| **Full share volumes** | The weekly share volumes are the intended 4 to 9 per cent. In a slump the outside investor then buys about three times as many of your shares: buy your own shares regularly, or a hostile takeover threatens. |
+| **Surcharge on used land** | A field or a town house costs extra on top of the land price (default +25 % and +50 %), so clearing a town is no longer as cheap as open land. |
+| **Greenery: no material** | Parks and woods need no building material and take none; every other building still does. |
+
+## Routes
+
+| Switch | What it does |
+|---|---|
+| **Auto-connect ramps** | A slope next to a road or track end that has no side towards it opens that end, so it connects. Can be switched at any time. |
+| **Station with rails** | A station lays the missing straight rails itself, with the rail tool's rules and price, as one step (nothing is built if a part cannot be). Can be switched at any time. |
+| **Larger rural station** | A small country station can be expanded once, to a second track and a second platform, for the original's small-station price; there is no third track. |
+| **Own map-edge portals** | Straight rail laid to the map edge on any of the four sides can be opened as a portal for a one-time fee (default 5 million DM plus 2.5 million per city size class of the town). Remove it with the rail tool's remove mode. |
+| **Easier tunnels** | You may start in front of the hill and drag through it; the tunnel begins where the line meets the hill, with no 31-cell limit. See [tunnels and bridges](/open-atrain4/guides/tunnels-and-bridges/). |
+| **Monorail any platform** | An S-Bahn (monorail) line may start at any track of an elevated station from level 4, not only at platform 5 of a station expanded twice. A line dragged along the platform turns it into monorail track, so trains can no longer use it. |
+
+## Buildings
+
+| Switch | What it does |
+|---|---|
+| **Demolish the town** | The demolish tool also removes town houses, fields and buildings nobody owns (factories, big towers). You pay the land price plus the removal; the land becomes yours and the town loses what stood there. |
+| **Build over (Shift)** | With Shift held, the building tool replaces single-cell buildings that are not yours (hotels, shops, houses, office towers); you pay the new building, the old ones at market value, their removal and the land. Can be switched at any time. |
+| **Project builds over** | A Super Project (high-speed rail, monorail) buys the buildings in the way and removes them when you accept it; protected buildings still block. |
+| **Project on map** | Pick a Super Project through a cell of the main map; R turns the direction. Rules and price stay the same. |
+| **Unlimited catalogue** | Lifts the original's limit of 511 different cell stacks; see [unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/). |
+| **Free placement** | Large buildings (amusement park, stadium, leisure parks, trade fair hall, parks) can go on any cell instead of every second, third or fourth one. The switch stays on while such a building stands. |
+| **Reserve buildings** | With **Alt** held, a click puts a faint ghost of the building on land you own. It costs nothing and keeps the field free of material piles and other buildings; a normal click later builds and pays it, demolish or Ctrl + remove takes it away. |
+
+## Game end, game flow
+
+| Switch | What it does |
+|---|---|
+| **Endless game** | A preset: on switches *No win by cash*, *No bankruptcy*, *No takeover* and *No end in year 999* on, off switches them off. |
+| **No win by cash** | Reaching the 19 billion DM goal no longer ends the game. |
+| **No end in year 999** | The calendar stays at year 999 instead of starting again at year 1 (which loses the game). |
+| **Freight per stop** | In a freight train's timetable every stop has two toggles, **L** (load) and **A** (unload; German *A* = abladen). Both on is the original's rule, only L tops up a half-empty train, only A only delivers. Payment counts from the stop where the load was picked up. A train without an unloading stop stays full and earns nothing. |
+| **Real-time random** | Random numbers follow the real clock: runs are no longer repeatable. Chosen once for a game. |
+
+## Cheats
+
+All off, so a normal game stays a normal game.
+
+| Switch | What it does |
+|---|---|
+| **Monthly payment** | A fixed amount (you choose it) is added to your cash on the 1st of every month. |
+| **Start capital** | A new game starts with an amount you choose. New games only. |
+| **Higher loan limit** | The bank lends up to a percentage of your assets that you choose, instead of 70 %. |
+| **No tax** | The June tax is skipped. |
+| **No bankruptcy** | Cash at or below zero no longer loses the game. It may fall to minus 10 billion DM, the bank and every purchase still refuse, and negative cash costs overdraft interest. |
+| **No takeover** | An outside majority of your shares shows the warning but no longer ends the game. |
+
+:::note
+The turbo hourglass, the level keys, the key help and the key bindings are not rules; they are described on the
+[controls](/open-atrain4/start/controls/) page. Mods can change the numbers of the rules, not these switches
+([mods in the remake](/open-atrain4/modding/remake-mods/)).
+:::
