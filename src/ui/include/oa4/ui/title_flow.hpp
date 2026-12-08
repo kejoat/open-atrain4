@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -65,6 +66,38 @@ inline constexpr ScrollColumn kListScrollColumn{list_scroll::up, list_scroll::do
 [[nodiscard]] std::size_t list_window_rows(std::size_t entries, std::size_t max_rows, std::int32_t window_y,
                                            std::int32_t window_height, std::int32_t bottom,
                                            bool shrink = false) noexcept;
+// The thumb of a scroll track `track` (any coordinate frame) for entries top..top + visible - 1 of `count`: visible /
+// count of the track (at least 3 px), at the bottom when the last entry is shown.
+struct ScrollThumb {
+    std::int32_t y = 0;
+    std::int32_t h = 0;
+};
+[[nodiscard]] ScrollThumb scroll_thumb(const render::Rect& track, std::size_t top, std::size_t visible,
+                                       std::size_t count) noexcept;
+// Remake extra (#345, ui.md 5.4): the mouse on a scroll column's track. A press on the thumb grabs it and the top entry
+// follows the pointer's row while the left button stays down (also outside the track and the window); a press on the
+// track beside the thumb pages one screen toward the pointer, again every few frames while held until the thumb
+// reaches the pointer. The arrows are the windows' hit boxes, the wheel is theirs too. Call once per frame BEFORE the
+// poll that consumes the button presses; the caller applies the returned top entry.
+class ScrollTrackDrag {
+public:
+    static constexpr int kRepeatDelay = 20;  // frames the button is held before paging repeats
+    static constexpr int kRepeatEvery = 4;   // frames between repeats
+    // `origin`: where the column's window-relative boxes start on the canvas. Returns the new top entry when it
+    // changes.
+    [[nodiscard]] std::optional<std::size_t> follow(const InputRouter& in, render::Point origin,
+                                                    const ScrollColumn& column, std::size_t top, std::size_t visible,
+                                                    std::size_t count);
+    [[nodiscard]] bool dragging() const noexcept { return mode_ == Mode::thumb; }
+    void cancel() noexcept { mode_ = Mode::none; }
+
+private:
+    enum class Mode : std::uint8_t { none, thumb, page };
+    Mode mode_ = Mode::none;
+    std::int32_t grab_ = 0;  // pointer row minus the thumb's top when grabbed
+    int held_ = 0;           // frames since the page press
+};
+
 // Draws `column` for entries top..top + visible - 1 of `count` (window drawn at `at`).
 void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& column, std::size_t top,
                         std::size_t visible, std::size_t count);
@@ -197,6 +230,7 @@ private:
     std::size_t list_top_ = 0;
     std::size_t list_visible_ = system_menu::list_rows;
     bool list_scrolls_ = false;
+    ScrollTrackDrag track_drag_;  // the mouse on the list's scroll track (#345)
     // The composed menu picture and what it was made of.
     formats::IndexedImage composed_;
     std::vector<MenuItem> composed_for_;

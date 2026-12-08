@@ -108,6 +108,71 @@ void draw_list_drive(Desktop& desktop, render::Point at, char drive) {
     desktop.hover().resume(desktop.canvas(), hovered);
 }
 
+ScrollThumb scroll_thumb(const render::Rect& t, std::size_t top, std::size_t visible, std::size_t count) noexcept {
+    const auto shown = static_cast<std::int32_t>(std::max<std::size_t>(visible, 1));
+    const auto total = std::max(static_cast<std::int32_t>(count), shown);
+    const auto first = static_cast<std::int32_t>(top);
+    const std::int32_t h = std::max<std::int32_t>(3, t.h * shown / total);
+    const std::int32_t y0 =
+        total - first <= shown ? t.y + t.h - h : std::min(t.y + (t.h * first / total), t.y + t.h - h);
+    return {y0, h};
+}
+
+std::optional<std::size_t> ScrollTrackDrag::follow(const InputRouter& in, render::Point origin,
+                                                   const ScrollColumn& column, std::size_t top, std::size_t visible,
+                                                   std::size_t count) {
+    const render::Rect t{origin.x + column.track.x, origin.y + column.track.y, column.track.w, column.track.h};
+    const render::Point p = in.position();
+    const bool down = in.left_down();
+    const std::size_t shown = std::max<std::size_t>(visible, 1);
+    if (count <= shown || t.h <= 0) {
+        mode_ = Mode::none;
+        return std::nullopt;
+    }
+    const std::size_t max_top = count - shown;
+    const std::size_t page = shown > 1 ? shown - 1 : 1;
+    const ScrollThumb thumb = scroll_thumb(t, top, shown, count);
+    // One page toward the pointer; none when the thumb already covers it.
+    const auto page_toward = [&]() -> std::optional<std::size_t> {
+        if (p.y < thumb.y) {
+            return top > page ? top - page : 0;
+        }
+        if (p.y >= thumb.y + thumb.h) {
+            return std::min(top + page, max_top);
+        }
+        return std::nullopt;
+    };
+    std::optional<std::size_t> result;
+    if (in.left_pressed_pending() && p.x >= t.x && p.x < t.x + t.w && p.y >= t.y && p.y < t.y + t.h) {
+        held_ = 0;
+        if (p.y >= thumb.y && p.y < thumb.y + thumb.h) {
+            mode_ = Mode::thumb;
+            grab_ = p.y - thumb.y;
+        } else {
+            mode_ = Mode::page;
+            result = page_toward();
+        }
+    } else if (mode_ == Mode::thumb && down) {
+        const std::int32_t range = t.h - thumb.h;
+        if (range > 0) {
+            const std::int64_t pos = std::clamp<std::int64_t>(p.y - grab_ - t.y, 0, range);
+            result = static_cast<std::size_t>((pos * static_cast<std::int64_t>(max_top) + range / 2) / range);
+        }
+    } else if (mode_ == Mode::page && down) {
+        ++held_;
+        if (held_ >= kRepeatDelay && (held_ - kRepeatDelay) % kRepeatEvery == 0) {
+            result = page_toward();
+        }
+    }
+    if (!down) {
+        mode_ = Mode::none;
+    }
+    if (result && *result == top) {
+        result.reset();
+    }
+    return result;
+}
+
 void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& column, std::size_t top,
                         std::size_t visible, std::size_t count) {
     // Colours of the original's list scroll parts (ui.md 2.3 `C` boxes, 2.9 tracks 78 / 81).
@@ -135,12 +200,9 @@ void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& 
             canvas.pixel(x, y, (x - t.x) % 4 == 0 || (y - t.y) % 4 == 3 ? kTrackLine : kTrackGround);
         }
     }
-    const auto shown = static_cast<std::int32_t>(std::max<std::size_t>(visible, 1));
-    const auto total = std::max(static_cast<std::int32_t>(count), shown);
-    const auto first = static_cast<std::int32_t>(top);
-    const std::int32_t h = std::max<std::int32_t>(3, t.h * shown / total);
-    const std::int32_t y0 =
-        total - first <= shown ? t.y + t.h - h : std::min(t.y + (t.h * first / total), t.y + t.h - h);
+    const ScrollThumb thumb = scroll_thumb(t, top, visible, count);
+    const std::int32_t y0 = thumb.y;
+    const std::int32_t h = thumb.h;
     canvas.box(t.x, y0, t.x + t.w - 1, y0 + h - 1, kThumb);
     canvas.outline(t.x, y0, t.x + t.w - 1, y0 + h - 1, kThumbEdge);
 }
@@ -319,6 +381,7 @@ void TitleFlow::close_list(Desktop& desktop) {
     list_top_ = 0;
     list_visible_ = system_menu::list_rows;
     list_scrolls_ = false;
+    track_drag_.cancel();
     list_entries_.clear();
 }
 
@@ -472,6 +535,14 @@ void TitleFlow::update(Desktop& desktop) {
             return;
         }
         case State::list_window: {
+            if (list_scrolls_) {
+                const std::optional<std::size_t> top =
+                    track_drag_.follow(desktop.input(), list_pos_, list_scroll_column(list_visible_), list_top_,
+                                       list_visible_, list_entries_.size());
+                if (top) {
+                    static_cast<void>(scroll_list(desktop, static_cast<int>(*top) - static_cast<int>(list_top_)));
+                }
+            }
             const std::array<const HitTable*, 1> tables{&list_.hits};
             const PollResult r = desktop.poll({.dx = list_pos_.x, .dy = list_pos_.y, .tables = tables});
             if (r.code == event::escape) {

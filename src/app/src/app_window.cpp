@@ -195,6 +195,12 @@ bool WindowHost::update(ui::Desktop& desktop) {
     if (window_->slider) {
         update_slider(desktop);
     }
+    if (window_->on_poll) {
+        apply(desktop, window_->on_poll(desktop));
+        if (!window_) {
+            return false;
+        }
+    }
     const std::array<const ui::HitTable*, 1> tables{&hits_};
     const ui::PollResult r = desktop.poll({.dx = window_->rect.x, .dy = window_->rect.y, .tables = tables});
     if (const std::int32_t id = r.hover ? r.hover->id : 0; window_->on_hover && id != hover_id_) {

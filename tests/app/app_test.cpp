@@ -9501,6 +9501,65 @@ TEST_CASE("message log (#262): L opens the window, the filters and the scroll co
     CHECK_FALSE(w.is_open());
 }
 
+TEST_CASE("message log (#345): the scroll thumb drags, the track pages, the wheel still scrolls",
+          "[app][log][i345][scroll]") {
+    Fixture fx;
+    secretary_texts(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_log_game(a);
+    for (int i = 0; i < 12; ++i) {
+        a.handle_events(kLogEvents);
+    }
+    press_key(a, {.key = ui::Key::character, .ch = 'l'});
+    const app::LogWindow& w = a.message_log_window();
+    REQUIRE(w.is_open());
+    REQUIRE(w.scrolls());
+    const render::Rect r = w.rect();
+    // The column (log_window.cpp): x 616 - 16 - 13, first row 58, the track between the two 21 px arrows.
+    const std::int32_t x = r.x + app::LogWindow::kWidth - 16 - 13 + 6;
+    const std::int32_t track_y = r.y + 58 + 21;
+    const std::int32_t track_h = static_cast<std::int32_t>(w.visible()) * 16 - 42;
+    const auto held = [&](render::Point p) {
+        a.input().mouse_move(p);
+        a.frame(0);
+    };
+    const std::size_t max_top = w.line_count() - w.visible();
+    // A click on the track below the thumb pages down by one screen less a line; above it pages back up.
+    a.input().mouse_move({x, track_y + track_h - 2});
+    a.input().mouse_button(ui::Button::left, true);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+    CHECK(w.top() == std::min(w.visible() - 1, max_top));
+    a.input().mouse_move({x, track_y + 1});
+    a.input().mouse_button(ui::Button::left, true);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+    CHECK(w.top() == 0);
+    // Grab the thumb (at the top) and pull it down: the content follows in proportion, also outside the window.
+    a.input().mouse_move({x, track_y + 1});
+    a.input().mouse_button(ui::Button::left, true);
+    a.frame(0);
+    held({x, track_y + track_h / 2});
+    const std::size_t half = w.top();
+    CHECK(half > 0);
+    CHECK(half < max_top);
+    const std::int32_t thumb_h = std::max<std::int32_t>(
+        3, track_h * static_cast<std::int32_t>(w.visible()) / static_cast<std::int32_t>(w.line_count()));
+    const std::int64_t range = track_h - thumb_h;
+    CHECK(half ==
+          static_cast<std::size_t>(((track_h / 2 - 1) * static_cast<std::int64_t>(max_top) + range / 2) / range));
+    held({x + 400, track_y + track_h + 300});  // far outside: the end
+    CHECK(w.top() == max_top);
+    held({x, track_y - 200});  // above: back to the start
+    CHECK(w.top() == 0);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+    held({x, track_y + track_h});  // released: the pointer no longer drags
+    CHECK(w.top() == 0);
+    a.wheel(0, -1, false, {300, 200});
+    CHECK(w.top() == 1);
+}
+
 TEST_CASE("message log (#262): a click on an entry with a place jumps the map there", "[app][log][i262]") {
     Fixture fx;
     secretary_texts(fx);

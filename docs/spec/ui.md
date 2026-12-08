@@ -1083,7 +1083,14 @@ the label stays the picture's "BMP"):
    (48, 91) 13 × 103 (0x0B lines every 4 px on 0x0F), ▼ `C` (48, 194, 13, 21), its bottom on the last row's (214).
    The arrows have the ids 1100 ▲ and 1101 ▼ (after any row id; hover style 2 like `C` boxes); each click moves one
    entry, the mouse wheel one entry per notch. Thumb: rows / count of the track (at least 3 px), top at 91 + track
-   height × first / count, at the bottom when the last entry is shown. Row 1001 + i is entry first + i; every new
+   height × first / count, at the bottom when the last entry is shown. **The mouse on the track** *(remake extra, issue
+   #345, `ui::ScrollTrackDrag`; every remake scroll column, not only these lists: F1 help, message log, key table,
+   vehicle / station lists, the rule pages, Optionen with its drop-down lists; Classic windows have no column and
+   the original's own bars are untouched)*: a press on the thumb grabs it, and while the left button stays down the
+   top entry follows the pointer's row in proportion to the thumb's travel, also when the pointer leaves the bar or
+   the window (pointer capture); a press on the track beside the thumb pages one screen less one line toward the
+   pointer, and repeats every 4 frames after 20 frames while held, until the thumb reaches the pointer; the arrows
+   (one entry per click) and the wheel work as before. Row 1001 + i is entry first + i; every new
    opening starts at the top. Classic's Spiel laden / Sichern lists keep their ten slots; Modern has more (below).
 
    **Remake extra: taller lists** *(owner request 2026-12-06; numbers decided by Claude)*. Outside the Classic canvas a
