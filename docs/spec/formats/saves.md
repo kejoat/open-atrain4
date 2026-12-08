@@ -610,7 +610,7 @@ fully compatible:
 | Folder | Content | Written by |
 |---|---|---|
 | `SAV01`..`SAV10` | the original's slots (complete save folder + `OPENA4.JSON`) | the player |
-| `SAV11`..`SAV40` | more player slots, same format (`kModernSaveSlots`), shown by the Modern lists only | the player |
+| `SAV11`..`SAV40` | more player slots, same format (`kModernSaveSlots`), shown by the Modern lists only; the save list shows 10 at first and 5 more whenever fewer than 5 shown slots are free (a used slot is never hidden, #367) | the player |
 | `AUTO01`..`AUTO03` | the autosave rotation (`kAutosaveSlots`) | the autosave |
 | `QUICK` | the quick save | F5 |
 
@@ -625,9 +625,9 @@ the original never reads are added to every save a Modern game writes:
   like the satellite map (`SatelliteMap::cell_colour`) in the screen's palette at the time. Cosmetic: a save without it
   is complete; a failed thumbnail is only logged.
 
-**Load list** (#334): Spiel laden shows only used slots, with the quick save and the autosaves up front under their own
-headings (autosaves newest `sequence` first, with game date and time); Spiel sichern lists all 40 player slots and never
-the autosaves or QUICK. Classic lists the original's ten slots only. Details: ui.md 5.4.
+**Load list** (#334): Spiel laden shows only used slots, one kind at a time: the drive box switches C: (player slots), A: (autosaves,
+newest `sequence` first) and Q: / S: (QUICK) (#372); rows are `name  YYYY-MM-DD hh:mm:ss` (`saved_at` in local time, no
+company value), Spiel sichern uses the same rows and the 10-then-grow list of #367 and never shows the autosaves or QUICK. Classic lists the original's ten slots only. Details: ui.md 5.4.
 
 **Autosave** (Optionen AUTOSAVE, `"autosave"` in openA4.json): AUS (default), MONATLICH (when a new game month starts)
 or QUARTAL (when January, April, July or October starts), checked after each simulation tick that changes the month.

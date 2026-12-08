@@ -1300,6 +1300,48 @@ TEST_CASE("scroll track (#361): the thumb's frame is yellow while pressed and no
     CHECK(fb.at({10, track_y}) == oa4::ui::colour::dark);
 }
 
+TEST_CASE("title flow: a Modern list window widens where the canvas has room (#372)", "[ui][title]") {
+    const oa4::formats::FmtWindow w = list_window(1);
+    const oa4::formats::FmtWindow wide = grown_list_window(w, 10, 100);
+    CHECK(wide.width == w.width + 100);
+    CHECK(wide.records.size() == w.records.size());
+    for (std::size_t i = 0; i < w.records.size(); ++i) {
+        if (w.records[i].type == 'D' || w.records[i].type == 'b') {
+            CHECK(wide.records[i].numbers[2] == w.records[i].numbers[2] + 100);
+        } else {
+            CHECK(wide.records[i].numbers == w.records[i].numbers);  // the left strip and the frame parts stay
+        }
+    }
+    CHECK(grown_list_window(w, 10, 0).width == w.width);
+    const auto l16 = make_font(16, "APvwxy");
+    const auto s16 = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(25, {list_window(0), list_window(1)});
+    FakePictures pics;
+    pics.add("OVER05.256", 640, 480, 20);
+    pics.add("MENUSYS2.256", 144, 192, 21);
+    const oa4::formats::MessageTable none(36, std::vector<oa4::formats::MessageRecord>{});
+    const UiResources res{
+        .fmt = &fmt, .fonts = fonts_of(l16, s16, f8, f8), .dial = &none, .pname = &none, .pictures = &pics};
+    // The window at x 240: a 640 canvas leaves 632 - 240 - 272 = 120 px; a wide one the full 160.
+    for (const auto& [right, extra] : {std::pair{632, 120}, std::pair{1900, 160}, std::pair{500, 0}}) {
+        Framebuffer8 fb({640, 480}, 0);
+        Desktop d(fb, res, test_cursor());
+        TitleFlow flow;
+        flow.list_widen = 160;
+        flow.list_right = right;
+        flow.list_rows = [&](std::uint16_t) { return numbered_rows(3); };
+        flow.start(d);
+        d.input().mouse_move({300, 13 + 5});
+        d.input().mouse_button(Button::left, true);
+        d.input().mouse_button(Button::left, false);
+        flow.update(d);
+        REQUIRE(flow.list_window_open());
+        CAPTURE(right);
+        CHECK(flow.list_extra_width() == extra);
+    }
+}
+
 TEST_CASE("scroll track (#345): the thumb drags in proportion, the track pages and repeats, a release ends it",
           "[ui][scroll]") {
     // 100 entries, 10 visible: a 100 px track at (10, 20) gives a 10 px thumb; the top entry is the pointer's row.

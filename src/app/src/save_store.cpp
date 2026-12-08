@@ -1,6 +1,7 @@
 #include "oa4/app/save_store.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <ctime>
 #include <format>
@@ -278,6 +279,38 @@ ThumbRgb read_thumbnail(const fs::path& folder, std::uint32_t w, std::uint32_t h
         out = {};
     }
     return out;
+}
+
+std::string local_timestamp(std::string_view utc) {
+    // "YYYY-MM-DDThh:mm:ssZ": fixed columns.
+    if (utc.size() != 20 || utc[4] != '-' || utc[7] != '-' || utc[10] != 'T' || utc[13] != ':' || utc[16] != ':' ||
+        utc[19] != 'Z') {
+        return {};
+    }
+    const auto num = [&](std::size_t at, std::size_t len) {
+        int v = -1;
+        const auto r = std::from_chars(utc.data() + at, utc.data() + at + len, v);
+        return r.ec == std::errc{} && r.ptr == utc.data() + at + len ? v : -1;
+    };
+    const int y = num(0, 4), mo = num(5, 2), d = num(8, 2), h = num(11, 2), mi = num(14, 2), sec = num(17, 2);
+    if (std::min({y, mo, d, h, mi, sec}) < 0 || mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || sec > 60) {
+        return {};
+    }
+    const std::chrono::sys_days day = std::chrono::year{y} / mo / d;
+    const auto t = static_cast<std::time_t>(
+        std::chrono::duration_cast<std::chrono::seconds>(day.time_since_epoch()).count() + h * 3600 + mi * 60 + sec);
+    std::tm local{};
+#ifdef _WIN32
+    if (localtime_s(&local, &t) != 0) {
+        return {};
+    }
+#else
+    if (localtime_r(&t, &local) == nullptr) {
+        return {};
+    }
+#endif
+    return std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday,
+                       local.tm_hour, local.tm_min, local.tm_sec);
 }
 
 std::string compact_money(std::int64_t units) {

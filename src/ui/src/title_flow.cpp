@@ -14,7 +14,7 @@ namespace oa4::ui {
 
 namespace {
 constexpr std::int32_t kGlyphW = 8;
-constexpr std::int32_t kThumbIndent = 33;  // the thumbnail (x+4, 24 wide) plus a gap
+constexpr std::int32_t kThumbIndent = 31;  // the thumbnail (x+4, 24 wide) plus a small gap (#372)
 constexpr std::int32_t kRightPad = 4;
 
 // Name (clipped with "..") | date, left to right, value right-aligned: everything stays inside the row box.
@@ -244,7 +244,25 @@ void add_list_scroll_hits(HitTable& hits, std::size_t rows) {
     add_scroll_column_hits(hits, list_scroll_column(rows), system_menu::list_up, system_menu::list_down);
 }
 
-formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size_t rows) {
+namespace {
+formats::FmtWindow grown_rows(const formats::FmtWindow& window, std::size_t rows);
+}
+
+formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size_t rows, std::int32_t extra_width) {
+    formats::FmtWindow out = grown_rows(window, rows);
+    if (extra_width > 0) {
+        out.width += static_cast<std::uint32_t>(extra_width);
+        for (formats::FmtRecord& r : out.records) {
+            if ((r.type == 'D' || r.type == 'b') && r.numbers.size() > 2) {
+                r.numbers[2] += extra_width;  // the title bar and the row boxes (x, y, width, height)
+            }
+        }
+    }
+    return out;
+}
+
+namespace {
+formats::FmtWindow grown_rows(const formats::FmtWindow& window, std::size_t rows) {
     formats::FmtWindow out = window;
     if (rows == system_menu::list_rows || rows == 0) {
         return out;
@@ -277,6 +295,7 @@ formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size
     out.height += static_cast<std::uint32_t>(extra) * static_cast<std::uint32_t>(system_menu::list_row_pitch);
     return out;
 }
+}  // namespace
 
 std::size_t list_window_rows(std::size_t entries, std::size_t max_rows, std::int32_t window_y,
                              std::int32_t window_height, std::int32_t bottom, bool shrink) noexcept {
@@ -441,13 +460,18 @@ void TitleFlow::open_list_window(Desktop& desktop, std::uint16_t id) {
 void TitleFlow::draw_list_window(Desktop& desktop, std::size_t rows) {
     list_visible_ = std::max<std::size_t>(rows, 1);
     list_scrolls_ = false;
-    if (list_visible_ == system_menu::list_rows) {
+    const formats::FmtWindow& base = desktop.resources().fmt->window(list_window_id_);
+    list_extra_width_ =
+        list_widen > 0 && list_right > 0
+            ? std::clamp(list_right - list_pos_.x - static_cast<std::int32_t>(base.width), std::int32_t{0}, list_widen)
+            : 0;
+    if (list_visible_ == system_menu::list_rows && list_extra_width_ == 0) {
         list_ = desktop.open_window(list_window_id_, list_pos_.x, list_pos_.y);
         return;
     }
-    OA4_LOG_DEBUG("ui", "list window {}: grown to {} rows", list_window_id_, list_visible_);
-    list_ = desktop.open_window(grown_list_window(desktop.resources().fmt->window(list_window_id_), list_visible_),
-                                list_pos_.x, list_pos_.y);
+    OA4_LOG_DEBUG("ui", "list window {}: grown to {} rows, {} px wider", list_window_id_, list_visible_,
+                  list_extra_width_);
+    list_ = desktop.open_window(grown_list_window(base, list_visible_, list_extra_width_), list_pos_.x, list_pos_.y);
 }
 
 void TitleFlow::refresh_list(Desktop& desktop, bool to_top) {

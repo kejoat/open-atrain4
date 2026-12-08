@@ -952,7 +952,7 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK(fs::exists(slot1 / "OPENA4.JSON"));
     CHECK(fs::exists(slot1 / "SLOT.JSON"));
     // Modern rows (#263): one text field, the map name, the date and the value; an empty slot prints dashes.
-    CHECK(a.list_rows(ui::system_menu::load_game)[0].starts_with("TESTSTADT\v1-04-01\v"));
+    CHECK(a.list_rows(ui::system_menu::load_game)[0].starts_with("TESTSTADT\v"));
     CHECK(a.list_rows(ui::system_menu::load_game).size() == 1);  // #334: no empty slots, no padding
 
     a.frame(3'000'000);
@@ -9353,32 +9353,45 @@ TEST_CASE("autosaves rotate through AUTO01..03 and never touch a player's slot",
     CHECK(app::read_slot_meta(saves / "AUTO02")->sequence == 2);
     CHECK(slot_bytes() == before);
     CHECK(app::read_slot_meta(saves / "SAV01")->label == "KEEP");
-    // The load list shows them up front under headings, the autosaves newest first; the save list is unchanged (#334).
-    const auto load = a.list_rows(ui::system_menu::load_game);
-    CHECK(load.size() == 6);  // only the entries: three autosaves, two headings, one slot
-    CHECK(load[0] == "AUTOMATISCH");
-    CHECK(load[1].find("1-04-01") != std::string::npos);
-    CHECK(load[1].find(':') != std::string::npos);  // date and game time
-    CHECK(load[4] == "SPIELSTAENDE");
-    CHECK(load[5].find("KEEP") != std::string::npos);
-    CHECK(a.list_rows(ui::system_menu::save_game).size() == app::kModernSaveSlots);  // every slot is a save target
-    // A heading does nothing; an autosave loads like a player slot.
+    // The load list shows one kind at a time, switched by the drive box (#372): C: the players' saves, A: the
+    // autosaves (newest first), Q / S: the quick save. No headings. The save list ignores the view.
+    const auto is_stamp = [](const std::string& row, std::size_t from) {  // "YYYY-MM-DD hh:mm:ss" after the separator
+        const std::size_t at = row.find(ui::kModernRowSep);
+        return at != std::string::npos && row.size() == at + 1 + 19 && at >= from && row[at + 5] == '-' &&
+               row[at + 8] == '-' && row[at + 11] == ' ' && row[at + 14] == ':' && row[at + 17] == ':';
+    };
+    auto load = a.list_rows(ui::system_menu::load_game);
+    REQUIRE(load.size() == 1);  // C: only the player's slot
+    CHECK(load[0].starts_with("KEEP\v"));
+    CHECK(is_stamp(load[0], 4));
+    CHECK(a.list_rows(ui::system_menu::save_game).size() == 10);  // ten shown, one used (#367)
     const std::uint64_t before_id = a.session()->id();
+    const auto pos = ui::system_menu_slot_position(1);
+    const auto click_drive = [&] { click(a, {pos.x + 30, pos.y + 45}); };
     alt_key(a, 's');
     click(a, menu_item(1));
     REQUIRE(a.list_open());
-    const int x = ui::system_menu_slot_position(1).x + 70;
-    click(a, {x, 64 + 30});
-    CHECK(a.session()->id() == before_id);
-    CHECK(a.list_open());
-    click(a, {x, 64 + 30 + 20});
-    CHECK(a.session()->id() != before_id);
-    // The quick save gets its own heading, first.
+    click_drive();  // A:
+    load = a.list_rows(ui::system_menu::load_game);
+    REQUIRE(load.size() == 3);  // the three autosaves, no headings and no name
+    CHECK(is_stamp(load[0], 0));
+    CHECK(load[0].starts_with(ui::kModernRowSep));
+    const int x = pos.x + 70;
+    click(a, {x, pos.y + 30});
+    CHECK(a.session()->id() != before_id);  // an autosave loads like a player slot
+    // The quick save: the third drive position.
     a.key(kF5);
-    const auto with_quick = a.list_rows(ui::system_menu::load_game);
-    CHECK(with_quick[0] == "SCHNELLSPEICHERSTAND");
-    CHECK(with_quick[1].find(':') != std::string::npos);  // date and time, no name
-    CHECK(with_quick[2] == "AUTOMATISCH");
+    alt_key(a, 's');
+    click(a, menu_item(1));
+    REQUIRE(a.list_open());
+    click_drive();
+    click_drive();  // Q: / S:
+    load = a.list_rows(ui::system_menu::load_game);
+    REQUIRE(load.size() == 1);
+    CHECK(is_stamp(load[0], 0));
+    click_drive();  // back to C:
+    CHECK(a.list_rows(ui::system_menu::load_game).size() == 1);
+    CHECK(a.list_rows(ui::system_menu::load_game)[0].starts_with("KEEP"));
 }
 
 TEST_CASE("the Modern load list shows only used slots and scrolls only when they do not fit (#334)", "[app][saves]") {
@@ -9393,7 +9406,7 @@ TEST_CASE("the Modern load list shows only used slots and scrolls only when they
     CHECK(load.size() == 2);  // few saves: just them (the window shrinks to them), no scroll column
     CHECK(load[0].find("TESTSTADT") != std::string::npos);
     CHECK(load[1].find("TESTSTADT") != std::string::npos);
-    CHECK(a.list_rows(ui::system_menu::save_game).size() == app::kModernSaveSlots);
+    CHECK(a.list_rows(ui::system_menu::save_game).size() == 30);  // a used SAV30 forces 30 shown (#367)
     for (unsigned n = 1; n <= 14; ++n) {
         REQUIRE(a.save_slot(n));
     }
@@ -9406,6 +9419,80 @@ TEST_CASE("the Modern load list shows only used slots and scrolls only when they
     app::GameApp c(fc.resources(), fc.config(), classic);
     c.set_canvas({640, 480});
     CHECK(c.list_rows(ui::system_menu::load_game).size() == 10);
+}
+
+TEST_CASE("the Modern save list starts with ten slots and grows while fewer than five are free (#367)",
+          "[app][saves]") {
+    Fixture fx("save-grow");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    const auto shown = [&] { return a.list_rows(ui::system_menu::save_game).size(); };
+    CHECK(shown() == 10);  // 0 used
+    for (unsigned n = 1; n <= 5; ++n) {
+        REQUIRE(a.save_slot(n));
+    }
+    CHECK(shown() == 10);  // 5 used, 5 free: still enough
+    REQUIRE(a.save_slot(6));
+    CHECK(shown() == 15);  // 6 used, only 4 free of ten: grows by five
+    for (unsigned n = 7; n <= 12; ++n) {
+        REQUIRE(a.save_slot(n));
+    }
+    CHECK(shown() == 20);      // 12 used: 15 shown would leave 3 free
+    REQUIRE(a.save_slot(23));  // a used high slot is never hidden
+    CHECK(shown() == 25);      // SAV23 needs 25 shown; 12 are free
+    // Classic keeps exactly ten.
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    Fixture fc("save-grow-classic");
+    app::GameApp c(fc.resources(), fc.config(), classic);
+    c.set_canvas({640, 480});
+    CHECK(c.list_rows(ui::system_menu::save_game).size() == 10);
+}
+
+TEST_CASE("Modern load and save windows share one row layout and widen with the canvas (#372)", "[app][saves]") {
+    Fixture fx("share-layout");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    REQUIRE(a.save_slot(3, "A VERY LONG COMPANY NAME"));
+    const auto load = a.list_rows(ui::system_menu::load_game);
+    const auto save = a.list_rows(ui::system_menu::save_game);
+    REQUIRE(load.size() == 1);
+    CHECK(load[0] == save[2]);  // the same text for the same slot: name, separator, timestamp, nothing else
+    for (const std::size_t i : {std::size_t{0}, std::size_t{1}, std::size_t{3}}) {
+        CHECK(save[i] == "--\v\v");  // an empty slot, in the used rows' layout (separator-split, thumbnail room)
+    }
+    CHECK(std::ranges::count(load[0], ui::kModernRowSep) == 1);
+    // Both windows widen alike; at 640x480 they still fit, a wider canvas leaves at least as much room.
+    std::array<std::array<std::int32_t, 2>, 2> widths{};  // [canvas][load, save]
+    for (const int c : {0, 1}) {
+        const int menu_x = c == 0 ? 248 : kMenuX800;
+        a.set_canvas(c == 0 ? render::Size{640, 480} : render::Size{800, 600});
+        for (const int item : {1, 2}) {
+            alt_key(a, 's');
+            click(a, menu_item(item, menu_x));
+            REQUIRE(a.list_open());
+            widths[static_cast<std::size_t>(c)][static_cast<std::size_t>(item - 1)] = a.list_extra_width();
+            if (c == 0) {
+                CHECK(ui::system_menu_slot_position(item - 1, menu_x).x + 272 + a.list_extra_width() <= 640);
+            }
+            alt_key(a, 's');  // closes the list again
+        }
+    }
+    CHECK(widths[0][0] == widths[0][1]);
+    CHECK(widths[1][0] == widths[1][1]);
+    CHECK(widths[1][0] >= widths[0][0]);
+    CHECK(widths[1][0] > 0);
+    // Classic keeps the original's window.
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    Fixture fc("share-layout-classic");
+    app::GameApp c(fc.resources(), fc.config(), classic);
+    c.set_canvas({1920, 1080});
+    CHECK(c.list_extra_width() == 0);
 }
 
 TEST_CASE("a new game month starts the autosave the setting asks for", "[app][saves]") {
@@ -9444,11 +9531,11 @@ TEST_CASE("the Modern save list shows name, date and value per slot, pages beyon
     CHECK_FALSE(a.save_slot(app::kModernSaveSlots + 1));
     CHECK(fs::exists(fx.root / "user" / "saves" / std::format("SAV{}", app::kModernSaveSlots) / "AV.DAT"));
     const auto rows = a.list_rows(ui::system_menu::save_game);
-    REQUIRE(rows.size() == app::kModernSaveSlots);
-    CHECK(rows[0].find("--") != std::string::npos);                                 // empty slot
-    CHECK(rows[1].find("MY SAVE") != std::string::npos);                            // the player's name
-    CHECK(rows[1].find("1-04-01") != std::string::npos);                            // the game date
-    CHECK(rows[1].find("TESTSTADT") == std::string::npos);                          // the name replaces the map's
+    REQUIRE(rows.size() == app::kModernSaveSlots);                    // SAV40 is used: all 40 shown (#367)
+    CHECK(rows[0] == "--\v\v");                                       // an empty slot: the same layout as a used row
+    CHECK(rows[1].find("MY SAVE") != std::string::npos);              // the player's name
+    CHECK(rows[1].size() == std::string("MY SAVE").size() + 1 + 19);  // name, separator, "YYYY-MM-DD hh:mm:ss"
+    CHECK(rows[1].find("TESTSTADT") == std::string::npos);            // the name replaces the map's
     CHECK(rows[app::kModernSaveSlots - 1].find("TESTSTADT") != std::string::npos);  // unnamed: the map name
     CHECK(rows[1].find('\t') == std::string::npos);               // one text field, the thumbnail has room
     CHECK(rows[1].find(ui::kModernRowSep) != std::string::npos);  // name | date | value, laid out by the list

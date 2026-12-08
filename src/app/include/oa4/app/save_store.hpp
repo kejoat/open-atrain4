@@ -51,6 +51,9 @@ struct SlotMeta {
 [[nodiscard]] std::optional<SlotMeta> slot_meta_from_json(std::string_view text);
 [[nodiscard]] std::optional<SlotMeta> read_slot_meta(const std::filesystem::path& folder);
 [[nodiscard]] std::string utc_timestamp();
+// A SlotMeta::saved_at ("2026-12-08T10:30:00Z", UTC) as local time "YYYY-MM-DD hh:mm:ss" (the Modern list rows, #372);
+// "" when the text is not a timestamp. The one place that formats it.
+[[nodiscard]] std::string local_timestamp(std::string_view utc);
 
 // A save folder is replaced as a whole: `write` fills a new folder next to `folder` (FOLDER.new), the metadata and
 // thumbnail are added, then the old folder is renamed to FOLDER.old, the new one to FOLDER and the old one removed.

@@ -398,6 +398,7 @@ public:
     }
     [[nodiscard]] bool menu_open() const noexcept { return flow_.menu_open(); }
     [[nodiscard]] bool list_open() const noexcept { return flow_.list_window_open(); }
+    [[nodiscard]] std::int32_t list_extra_width() const noexcept { return flow_.list_extra_width(); }
     // Menu item of the open list window (0xA0..0xA2), 0 when none is open.
     [[nodiscard]] std::uint16_t list_item() const noexcept { return flow_.list_item(); }
     [[nodiscard]] bool message_open() const noexcept { return flow_.message_open(); }
@@ -879,6 +880,10 @@ private:
     // The left panels as drawn on the map screen: MENUQK (true) or the text panels (SYMBOLLEISTE,
     // Settings::quick_menu).
     bool quick_drawn_ = false;
+    // Modern Spiel laden (#372): what the drive box shows: C: the players' saves, A: the autosaves, Q / S: the quick
+    // save.
+    enum class LoadView : std::uint8_t { players, autosaves, quick };
+    LoadView load_view_ = LoadView::players;
     std::size_t drive_ = 0;  // the new-game list's drive (index into map_drives())
 
     ui::TitleFlow flow_;
@@ -988,6 +993,9 @@ private:
     // Save slots (#260, #263): the list entries of a System menu list, their rows, thumbnails and the Modern save flow.
     [[nodiscard]] std::vector<SlotId> list_slots(std::uint16_t item) const;
     [[nodiscard]] std::string modern_slot_row(SlotId id) const;
+    // The text of a used Modern list row: name, separator, timestamp (Spiel laden and Spiel sichern alike).
+    [[nodiscard]] static std::string slot_row_text(std::string_view name, std::string_view saved_at,
+                                                   const SlotInfo& info);
     [[nodiscard]] bool load_from(const std::filesystem::path& folder, std::string_view what);
     [[nodiscard]] bool write_slot(const std::filesystem::path& folder, SlotMeta meta);
     [[nodiscard]] SlotMeta make_meta(std::string_view label) const;

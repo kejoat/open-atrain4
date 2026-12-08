@@ -1106,18 +1106,24 @@ the label stays the picture's "BMP"):
    restored) and draws it again. `TitleFlow::list_max_rows` / `list_bottom` (set by `GameApp` when a list opens).
    **Remake extra: save slots in Modern** *(issues #260, #263; decided by Claude 2026-12-08)*. Outside Classic the Spiel
    laden / Spiel sichern lists have `kModernSaveSlots` = 40 player slots (SAV01..SAV40; the original sees only the first
-   ten) and scroll like the taller lists above; **Spiel laden (#334) lists only slots that hold a save** (no empty ones), in sections that appear when they have an
-   entry: SCHNELLSPEICHERSTAND / QUICK SAVE (the quick save), AUTOMATISCH / AUTOSAVE (the autosaves, newest `sequence`
-   first, each row `AUTO yyy-mm-dd hh:mm value` with the game date and time), then SPIELSTAENDE / SAVE SLOTS (heading
-   only when a section above exists). Headings are not loadable; none of these sections is on the Spiel sichern list,
-   which keeps all 40 slots as targets. The window has **as many rows as entries** (the list hook returns no padding) (fewest `list_min_rows` = 4, the height of the frame's
+   ten) and scroll like the taller lists above; **Spiel laden (#334) lists only slots that hold a save** (no empty ones), one kind at a time (#372): the **drive box** ("C:")
+   is a switch, each click cycles C: (the player's saves), A: (the autosaves, newest `sequence` first) and Q: (S: in
+   German; the quick save), and it shows the current letter (`GameApp::load_view_`, reset to C: on opening). There are
+   no section headings. The autosaves and the quick save are not on the Spiel sichern list,
+   which shows only a part of the 40 slots as targets (#367): ten at first, five more whenever fewer than five shown slots are free, never hiding a used slot (a used SAV23 shows 25), at most 40; Classic keeps ten. The window has **as many rows as entries** (the list hook returns no padding) (fewest `list_min_rows` = 4, the height of the frame's
    left strip with the drive box), grows with them and scrolls only when they do not fit; shorter than ten rows it is
    drawn like the grown windows, the other way round: the last row boxes and 19 px of height each are dropped
-   (`ui::grown_list_window`, `TitleFlow::list_shrink`, set by `GameApp` for Spiel laden outside Classic). Spiel sichern is unchanged (saves.md 16). Each row is one text field, not the original's tab fields: three
+   (`ui::grown_list_window`, `TitleFlow::list_shrink`, set by `GameApp` for Spiel laden outside Classic). Spiel sichern grows with its used slots (#367, saves.md 16). Each row is one text field, not the original's tab fields: three
    blank characters (24 px) for the **map thumbnail** (`THUMB.PNG`, drawn 24 x 16 at row x + 4, y + 1 through the
    nearest colours of the screen's palette, `TitleFlow::list_decorate`), then the name (the player's name, else the
-   map name; QUICK / AUTO n for those slots; at most 10 characters), the date `YYY-MM-DD` and the company value (the
-   equity, `K` / `M` / `B` suffix, right-aligned in 7). An empty slot shows `--`. A slot of the original's format has
+   map name; none for autosaves and the quick save, the drive box names them) cut with `..` where it does not fit, and
+   the **time stamp `YYYY-MM-DD hh:mm:ss`** right-aligned: `SLOT.JSON` `saved_at` in local time (`local_timestamp()`, the
+   one place that formats it; a save of the original shows its game date instead); no company value. The text starts 31 px
+   into the row (a 3 px gap after the thumbnail). **Spiel laden and Spiel sichern use exactly this layout** (the same
+   row text function, font, thumbnail spacing and window width); an empty slot of the save list shows `--` in the same
+   layout. **Width (#372):** both windows are up to 160 px wider than the original's 272 (`TitleFlow::list_widen`:
+   window, title bar and row boxes; the scroll column and the left strip stay), as far as the canvas allows
+   (`list_right` = canvas width - 8; at 640 x 480 the window still fits); Classic keeps 272. A slot of the original's format has
    no thumbnail and no name (map name). **Spiel sichern asks for a name** after a click on a slot: window 19
    (text input, up to 17 characters, the old name preset); OK saves (an empty name keeps none), Esc leaves the slot
    untouched. `GameApp::save_slot(slot, label)` saves without asking (tests, scripts).
