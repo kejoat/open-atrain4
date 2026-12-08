@@ -471,6 +471,16 @@ py -3 -I .\original\tools\a4trainer.py --port 8087 status   # Windows tools reac
   `mouse.ps1`, measured exact at (100,300). Precisely *(2026-12-06)*: the slam stops at the mouse driver's minimum
   (1,1), so `mouse X Y` puts the **game's mouse at (X+1, Y+1)** and the cursor picture's corner (drawn at mouse − 1)
   at (X,Y); hit tests see X+1, Y+1 (System button probe: `mouse 249 8` hits the box 250–389, `mouse 320 3` hits y 4). xdotool is only used to find and focus the window (no window manager).
+- **Mouse without edge scroll** *(2026-12-08, #243h)*: the slam parks the pointer on the screen edge, and in the running
+  main loop the edge scrolls the map (`DS:0x0E94` / `0x0E98` change, `vy` is clamped), so a pixel computed from the cell
+  formula misses its cell. Two cures: (1) `mouse --freeze X Y [left|right|move|down|drag --to X2 Y2]` (needs the
+  `tick-gate` patch, `a4patch.py apply tick-gate`) closes the gate first, positions, and lets only `--ticks N` (3)
+  ticks run while the button is down and after the release, then keeps the game stopped (it reopens the gate only if it was
+  free before); (2) any open tool window (rail, road, tunnel, bridge) or menu runs a modal loop **inside** a tick: the
+  counter and the clock stand still, no scroll happens, and the plain `mouse` is exact there (a drag shows its price box;
+  the preview line follows). `drag` leaves the button held (read the price box), `up` releases it (positions ignored),
+  `--rel X Y` moves relative to the current pointer without homing (use it to confirm a build with a click on the
+  same cell after `up`).
 - Measured: `start` ≈ 12 s on first start (copying drive_c over `/mnt/c`), `a4` ≈ 1 s until the REST API answers;
   new game in one instance + loading a save in another, snaps and cash reads from both: 36 s in total. **6
   instances in parallel** ran fine (each ≈ 25 % of one core, 1.5 GB RAM for all); `stop` ends DOSBox with SIGTERM

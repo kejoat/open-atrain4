@@ -13,7 +13,8 @@ logs and DOSBox config. The CD image (original/image/AIV.cue) is shared read-onl
                                             start DOSBox: play = A4.BAT (flag screen, videos), fast = _.EXE
                                             directly, dos = DOS prompt, test = DOS prompt with dosbox-test.conf
   a4headless.py keys --id N "cd \infogram\a4{ENTER}_{ENTER}"   US layout; {ENTER} {ESC} {F1} {CTRL+F5} {WAIT500}
-  a4headless.py mouse --id N X Y [left|right|move]             move to X,Y (640x480 game pixels), then click
+  a4headless.py mouse --id N X Y [left|right|move|down|up|drag --to X2 Y2] [--freeze] [--rel]
+                                                               move to X,Y (640x480 game pixels), then click
   a4headless.py click --id N [right]
   a4headless.py snap --id N [NAME] [--screen]                  DOSBox screenshot (Ctrl+F5, raw 640x480) or X screen
   a4headless.py rest --id N PATH [--put HEX | --put-file F] [--out F]   REST passthrough, e.g. memory/0xB8000/160
@@ -516,30 +517,94 @@ def click(x: X11, right=False):
     x.sync()
 
 
+def _gate(inst):
+    """tick-gate helper (original/tools/dosbox/tickgate.py) bound to this instance's REST port, or None."""
+    sys.path.insert(0, str(REPO / 'original' / 'tools' / 'dosbox'))
+    import a4lib
+    import tickgate
+    a4lib.set_port(inst.port)
+    try:
+        return tickgate.Gate(), tickgate
+    except SystemExit as e:
+        log.warning('--freeze: %s', e)
+        return None, None
+
+
+def _gate_run(gt, tg, n):
+    """Let exactly n ticks run, then wait until the gate is closed again."""
+    _, _, ticks = gt.state()
+    gt.set_gate(n)
+    tg.wait_stopped(gt, 5, (ticks + n) & 0xFFFFFFFF)
+
+
 def cmd_mouse(a):
     """The game only reads relative motion (mickeys): slam the pointer into the top-left corner with big relative
-    moves, then move X,Y mickeys in small steps (1 mickey = 1 game pixel, as tools/dosbox/mouse.ps1)."""
+    moves, then move X,Y mickeys in small steps (1 mickey = 1 game pixel, as tools/dosbox/mouse.ps1).
+    Pitfall: the slam parks the pointer on the screen edge, which scrolls the map while the clock runs. --freeze
+    closes the tick gate (patch tick-gate) first, so no tick sees the edge position; the clicks then happen tick by
+    tick and the gate is reopened only if it was free before."""
     inst = Instance(a.id)
     inst.require()
     inst.focus()
+    gt = tg = None
+    was_free = False
+    if a.freeze:
+        gt, tg = _gate(inst)
+        if gt:
+            was_free = gt.state()[0] == tg.FREE
+            tg.stop(gt, argparse.Namespace(no_wait=False, timeout=5))
+    # relative (rel): no homing, a.x/a.y are mickey deltas from where the pointer is (use after a drag)
     with X11(a.id) as x:
-        for _ in range(40):
-            x.move(-60, -60)
+        if not a.rel and a.action != 'up':
+            for _ in range(40):
+                x.move(-60, -60)
+                x.sync()
+                time.sleep(0.005)
+            time.sleep(0.1)
+
+        def goto(fx, fy, tx, ty, step=10):
+            tx, ty = round(tx * a.gx), round(ty * a.gy)
+            fx, fy = round(fx * a.gx), round(fy * a.gy)
+            n = max(1, max(abs(tx - fx), abs(ty - fy)) // step)
+            dx = dy = 0
+            for i in range(1, n + 1):
+                nx, ny = (tx - fx) * i // n, (ty - fy) * i // n
+                x.move(nx - dx, ny - dy)
+                x.sync()
+                dx, dy = nx, ny
+                time.sleep(0.008)
+            time.sleep(0.2)
+
+        def ticks():
+            if gt:
+                _gate_run(gt, tg, a.ticks)
+
+        if a.action == 'up':
+            x.button(1, False)
             x.sync()
-            time.sleep(0.005)
-        time.sleep(0.1)
-        tx, ty = round(a.x * a.gx), round(a.y * a.gy)
-        n = max(1, max(abs(tx), abs(ty)) // 10)
-        dx = dy = 0
-        for i in range(1, n + 1):
-            nx, ny = tx * i // n, ty * i // n
-            x.move(nx - dx, ny - dy)
+            ticks()
+        else:
+            goto(0, 0, a.x, a.y)
+        if a.action in ('left', 'right'):
+            if gt:          # the press is only seen by a running tick
+                b = 3 if a.action == 'right' else 1
+                x.button(b, True)
+                x.sync()
+                ticks()
+                x.button(b, False)
+                x.sync()
+                ticks()
+            else:
+                click(x, a.action == 'right')
+        elif a.action in ('down', 'drag'):
+            x.button(1, True)
             x.sync()
-            dx, dy = nx, ny
-            time.sleep(0.008)
-        time.sleep(0.2)
-        if a.action != 'move':
-            click(x, a.action == 'right')
+            ticks()
+            if a.action == 'drag':
+                goto(a.x, a.y, a.to[0], a.to[1], 6)
+                ticks()
+    if gt and was_free:
+        gt.set_gate(tg.FREE)
 
 
 def cmd_click(a):
@@ -699,9 +764,16 @@ def main():
     m = add('mouse')
     m.add_argument('x', type=int)
     m.add_argument('y', type=int)
-    m.add_argument('action', nargs='?', default='left', choices=('left', 'right', 'move'))
+    m.add_argument('action', nargs='?', default='left',
+                   choices=('left', 'right', 'move', 'down', 'up', 'drag'),
+                   help='down = press and keep it, up = release (X Y ignored), drag = press at X Y, move to --to, keep')
+    m.add_argument('--to', type=int, nargs=2, metavar=('X2', 'Y2'), default=(0, 0), help='drag target')
+    m.add_argument('--rel', action='store_true', help='no homing: X Y are mickey deltas from the current pointer')
     m.add_argument('--gx', type=float, default=1.0, help='mickeys per pixel, x')
     m.add_argument('--gy', type=float, default=1.0, help='mickeys per pixel, y')
+    m.add_argument('--freeze', action='store_true',
+                   help='stop the tick gate while positioning (no edge scroll); needs patch tick-gate')
+    m.add_argument('--ticks', type=int, default=3, help='with --freeze: ticks to run while pressed / after release (3)')
     add('click').add_argument('button', nargs='?', default='left', choices=('left', 'right'))
     s = add('snap')
     s.add_argument('name', nargs='?', help='file name without .png (default: DOSBox name)')
