@@ -25,7 +25,7 @@ ein Deinstallationsprogramm an. Das Setup ist noch nicht signiert; Windows Smart
 Herausgeber warnen. Es ist ein normaler Assistent auf Deutsch oder Englisch; die Willkommensseite wechselt die Sprache,
 indem sie das Setup neu startet. Es importiert deine Kopie gleich beim Installieren:
 
-1. **Willkommen und Lizenz:** was OpenA4 ist, die Sprache, die Lizenz AGPL-3.0.
+1. **Willkommen und Lizenz:** was OpenA4 ist, die Projektseite, die Sprache, dann die Lizenz AGPL-3.0 (zum Weitermachen akzeptieren).
 2. **Spielquellen:** das installierte Spiel oder die Dateien der Diskettenversion (*Ordner*), ein CD-Abbild
    (*Abbilddatei*: `.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`) oder eine CD im Laufwerk (*Laufwerk*);
    *Entfernen* nimmt einen Eintrag heraus. Mehrere Quellen lassen sich kombinieren. Bei leerer Liste installiert das
@@ -33,14 +33,14 @@ indem sie das Setup neu startet. Es importiert deine Kopie gleich beim Installie
 3. **Prüfung:** das Setup prüft jede Quelle und zeigt je Quelle *wird importiert* oder *wird übersprungen*, mit Sprache,
    CD oder Diskette, Fassung, fehlenden Dateien einer unvollständigen Kopie und ob die CD-Musik umgewandelt wird.
    *Weiter* bleibt gesperrt, solange nichts brauchbar ist.
-4. **Ordner und Aufgaben:** der Installationsordner, *Desktop-Verknüpfungen* (OpenA4 und OpenA4 Classic) und
-   **Portabler Modus** (Spielstände, Einstellungen und das importierte Spiel bleiben in einem Ordner `userdata` im
+4. **Ordner und Aufgaben** (zwei Seiten): der Installationsordner, *Desktop-Verknüpfungen* (OpenA4 und OpenA4 Classic; standardmäßig aus) und
+   **Portabler Modus** (standardmäßig aus; Spielstände, Einstellungen und das importierte Spiel bleiben in einem Ordner `userdata` im
    Programmordner; wähle einen beschreibbaren Ordner, etwa auf einem USB-Stick; kein Deinstallationsprogramm und kein
    Startmenü-Eintrag).
 5. **Zusammenfassung:** was importiert wird (Dateien, Größe, Karten, CD-Musik als FLAC), aus welchen Quellen, in welchen
    Ordner, normal oder portabel.
 6. **Installation:** das Programm, dann der Import mit Fortschrittsbalken. Die letzte Seite sagt, was importiert wurde
-   oder warum es scheiterte.
+   oder warum es scheiterte, und bietet *OpenA4 starten* an (beim ersten Start wird die eigene Kopie importiert, falls das Setup es nicht getan hat).
 
 **Wenn etwas schiefgeht:** Das Setup schreibt ein Protokoll `OpenA4-setup-<Datum>_<Uhrzeit>.log` neben die Setup-Datei
 (oder nach `%TEMP%`, wenn dieser Ordner nicht beschreibbar ist); die letzte Seite nennt es. Hänge es an einen

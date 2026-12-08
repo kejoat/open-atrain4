@@ -24,20 +24,20 @@ The setup is not code-signed yet, so Windows SmartScreen may warn about an unkno
 English or German; the welcome page switches the language by restarting the setup. It imports your copy while
 installing:
 
-1. **Welcome and licence:** what OpenA4 is, the language, the AGPL-3.0 licence.
+1. **Welcome and licence:** what OpenA4 is, the project page, the language, then the AGPL-3.0 licence (accept it to go on).
 2. **Game sources:** add the installed game or the floppy files (*Add folder*), a CD image (*Add image file*: `.iso`,
    `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`) or a CD in a drive (*Add drive*); *Remove* drops an entry. Several
-   sources can be combined. With an empty list the setup installs without importing (after a question).
+   sources can be combined. With an empty list the setup installs without importing (after a question). If a game is already imported, a note says so: add sources only to import another edition or to repair the import, the list may stay empty.
 3. **Check:** the setup checks every source and shows for each one *will be imported* or *will be skipped*, with the
    language, CD or floppy, the edition, missing files of an incomplete copy, and whether the CD music is converted.
    *Next* stays blocked while nothing is usable.
-4. **Folder and tasks:** the install folder, *desktop shortcuts* (both OpenA4 and OpenA4 Classic) and **Portable mode**
+4. **Folder and tasks** (two pages): the install folder, *desktop shortcuts* (both OpenA4 and OpenA4 Classic; off by default) and **Portable mode** (off by default)
    (saves, settings and the imported game stay in a `userdata` folder in the program folder; pick a writable folder,
    for example on a USB stick; no uninstaller and no Start-menu entry).
 5. **Summary:** what will be imported (files, size, maps, CD music converted to FLAC), from which sources, into which
    folder, normal or portable.
 6. **Install:** the program, then the import with a progress bar. The last page says what was imported or why it
-   failed.
+   failed, and offers *Start OpenA4* (on the first start it imports your copy if the setup did not).
 
 **If something goes wrong:** the setup writes a log `OpenA4-setup-<date>_<time>.log` next to the setup file (or in
 `%TEMP%` if that folder is not writable); the last page names it. Attach it to a bug report. If the import failed, the
