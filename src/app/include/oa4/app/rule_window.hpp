@@ -65,7 +65,10 @@ public:
     // Lines of the legend: the longest description of any rule in German or English (plus the clamp note of a value
     // field) or the hints shown with nothing under the mouse, whichever is more.
     [[nodiscard]] static std::size_t legend_capacity();
-
+    // The same for one page (#373): only the rules of `mode`, the lock reasons only on a running game's page. The
+    // window's legend is exactly this tall, so the rule list above keeps the rest.
+    [[nodiscard]] static std::size_t legend_capacity(RuleMode mode, bool read_only);
+    [[nodiscard]] std::size_t legend_lines() const noexcept { return legend_lines_; }
     // The window's size on a canvas: as tall as the content needs (the cells of hidden number rows are kept free), at
     // most settings_page_room() (the canvas less the top bar and the bottom bar, #158), at least 340 rows;
     // 408 wide like Optionen, 428 with the scroll column (x 407) when the content does not fit.
@@ -127,6 +130,7 @@ private:
     void draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& options);
 
     RulePage* page_;
+    std::size_t legend_lines_ = 0;  // legend_capacity() of this page
     std::vector<RuleRow> rows_;
     std::vector<Item> items_;
     std::int32_t content_h_ = 0;

@@ -2989,9 +2989,12 @@ the fonts have no ⟳) and NEUES SPIEL / NEW GAME (ASC08S). Per the code only `t
 `economy::start_new_game` alone); every other option acts whenever a game runs with it, the remake extras at once.
 The scroll column is Optionen's (x 407, ids 1100 / 1101), shown only when the rows do not fit, one stop per item; the wheel scrolls one stop per notch,
 `+` / `-` three. **Legend** (ASC08S under a rule, 10 rows per line so the composed umlaut dots (#146) never touch the
-line above; as many lines as the longest description of any rule in German or English needs, plus the clamp note of a
-value field: `RuleWindow::legend_capacity()`, a test hovers every rule of both pages in both languages and requires
-no cut line): the description of the rule under the mouse (its name,
+line above; as many lines as the longest description of a rule **of that page** in German or English needs, plus the
+clamp note of a value field, and the lock reasons only on a running game's page (#373):
+`RuleWindow::legend_capacity(mode, read_only)`; the legend is fixed 64 columns wide whatever the canvas, so the height
+does not depend on its size and the rule list gets everything else: window height minus 68 rows of chrome minus the
+legend; at 640x480 that still leaves the list at least four rows of rules, a taller canvas only grows the list; a test
+hovers every rule of both pages in both languages and requires no cut line): the description of the rule under the mouse (its name,
 then the ORIGINAL / FIX or TWEAK paragraphs of `rule_page.cpp`); a click on a rule's heading **pins** it (the legend
 keeps it when the mouse leaves; a second click releases it), as does `I` for the rule chosen with `N` / `B`; the
 pinned rule's heading bar is filled light blue 0x9B (unlike the yellow hover) while it stays pinned *(#177)*. With
