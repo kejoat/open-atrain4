@@ -1090,7 +1090,7 @@ the label stays the picture's "BMP"):
    top entry follows the pointer's row in proportion to the thumb's travel, also when the pointer leaves the bar or
    the window (pointer capture); a press on the track beside the thumb pages one screen less one line toward the
    pointer, and repeats every 4 frames after 20 frames while held, until the thumb reaches the pointer; the arrows
-   (one entry per click) and the wheel work as before. Row 1001 + i is entry first + i; every new
+   (one entry per click) and the wheel work as before. While the thumb is pressed and held its frame is drawn in the yellow of hovered controls (0xB7, #361, `ScrollTrackDrag::thumb_held`; same colour as the slider marker #319), normal again on release. Row 1001 + i is entry first + i; every new
    opening starts at the top. Classic's Spiel laden / Sichern lists keep their ten slots; Modern has more (below).
 
    **Remake extra: taller lists** *(owner request 2026-12-06; numbers decided by Claude)*. Outside the Classic canvas a

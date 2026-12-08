@@ -290,6 +290,7 @@ void KeybindWindow::update(ui::Desktop& desk) {
         if (const auto to = drag_.follow(desk.input(), {rect_.x, rect_.y}, column_, top_, visible_, lines_.size())) {
             scroll(desk, static_cast<std::ptrdiff_t>(*to) - static_cast<std::ptrdiff_t>(top_));
         }
+        drag_.refresh(desk, {rect_.x, rect_.y}, column_, top_, visible_, lines_.size());
     }
     const std::array<const ui::HitTable*, 1> tables{&hits_};
     const ui::PollResult r = desk.poll({.dx = rect_.x, .dy = rect_.y, .tables = tables});
@@ -453,7 +454,7 @@ void KeybindWindow::draw(ui::Desktop& desk) {
                                       .track = {kScrollX, kViewY + 21, 13, down_y - kViewY - 21}};
         ui::add_scroll_column_hits(hits_, column, kScrollUp, kScrollDown);
         column_ = column;
-        ui::draw_scroll_column(desk, at, column, top_, visible_, lines_.size());
+        ui::draw_scroll_column(desk, at, column, top_, visible_, lines_.size(), drag_.thumb_held());
     }
 }
 

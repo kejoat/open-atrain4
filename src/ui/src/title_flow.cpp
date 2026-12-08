@@ -174,13 +174,20 @@ std::optional<std::size_t> ScrollTrackDrag::follow(const InputRouter& in, render
     return result;
 }
 
+namespace {
+void draw_thumb(Canvas& canvas, const render::Rect& t, std::size_t top, std::size_t visible, std::size_t count,
+                bool held) {
+    const ScrollThumb thumb = scroll_thumb(t, top, visible, count);
+    canvas.box(t.x, thumb.y, t.x + t.w - 1, thumb.y + thumb.h - 1, colour::white);
+    canvas.outline(t.x, thumb.y, t.x + t.w - 1, thumb.y + thumb.h - 1, held ? colour::hover_yellow : colour::dark);
+}
+}  // namespace
+
 void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& column, std::size_t top,
-                        std::size_t visible, std::size_t count) {
+                        std::size_t visible, std::size_t count, bool held) {
     // Colours of the original's list scroll parts (ui.md 2.3 `C` boxes, 2.9 tracks 78 / 81).
     constexpr std::uint8_t kTrackLine = colour::grey;
     constexpr std::uint8_t kTrackGround = colour::light_grey;
-    constexpr std::uint8_t kThumb = colour::white;
-    constexpr std::uint8_t kThumbEdge = colour::dark;
     const CursorPause pause(desktop);
     desktop.hover().clear(desktop.canvas());
     Canvas& canvas = desktop.canvas();
@@ -201,11 +208,23 @@ void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& 
             canvas.pixel(x, y, (x - t.x) % 4 == 0 || (y - t.y) % 4 == 3 ? kTrackLine : kTrackGround);
         }
     }
-    const ScrollThumb thumb = scroll_thumb(t, top, visible, count);
-    const std::int32_t y0 = thumb.y;
-    const std::int32_t h = thumb.h;
-    canvas.box(t.x, y0, t.x + t.w - 1, y0 + h - 1, kThumb);
-    canvas.outline(t.x, y0, t.x + t.w - 1, y0 + h - 1, kThumbEdge);
+    draw_thumb(canvas, t, top, visible, count, held);
+}
+
+void ScrollTrackDrag::refresh(Desktop& desktop, render::Point origin, const ScrollColumn& column, std::size_t top,
+                              std::size_t visible, std::size_t count) {
+    const bool held = thumb_held();
+    if (held == shown_held_) {
+        return;
+    }
+    shown_held_ = held;
+    if (count <= std::max<std::size_t>(visible, 1)) {
+        return;
+    }
+    const CursorPause pause(desktop);
+    desktop.hover().clear(desktop.canvas());
+    draw_thumb(desktop.canvas(), {origin.x + column.track.x, origin.y + column.track.y, column.track.w, column.track.h},
+               top, visible, count, held);
 }
 
 void add_scroll_column_hits(HitTable& hits, const ScrollColumn& column, std::uint16_t up_id, std::uint16_t down_id) {
@@ -216,8 +235,9 @@ void add_scroll_column_hits(HitTable& hits, const ScrollColumn& column, std::uin
     hits.insert(end, {entry(up_id, column.up), entry(down_id, column.down)});
 }
 
-void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count, std::size_t rows) {
-    draw_scroll_column(desktop, at, list_scroll_column(rows), top, std::max(rows, system_menu::list_rows), count);
+void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count, std::size_t rows,
+                      bool held) {
+    draw_scroll_column(desktop, at, list_scroll_column(rows), top, std::max(rows, system_menu::list_rows), count, held);
 }
 
 void add_list_scroll_hits(HitTable& hits, std::size_t rows) {
@@ -464,7 +484,7 @@ void TitleFlow::refresh_list(Desktop& desktop, bool to_top) {
                    list_visible_);
     decorate_list(desktop);
     if (list_scrolls_) {
-        draw_list_scroll(desktop, list_pos_, list_top_, count, list_visible_);
+        draw_list_scroll(desktop, list_pos_, list_top_, count, list_visible_, track_drag_.thumb_held());
     }
 }
 
@@ -502,7 +522,7 @@ bool TitleFlow::scroll_list(Desktop& desktop, int rows) {
     draw_list_rows(desktop, list_, list_pos_, std::span<const std::string>(list_entries_).subspan(list_top_),
                    list_visible_);
     decorate_list(desktop);
-    draw_list_scroll(desktop, list_pos_, list_top_, list_entries_.size(), list_visible_);
+    draw_list_scroll(desktop, list_pos_, list_top_, list_entries_.size(), list_visible_, track_drag_.thumb_held());
     desktop.hover().resume(desktop.canvas(), hovered);
     return true;
 }
@@ -543,6 +563,8 @@ void TitleFlow::update(Desktop& desktop) {
                 if (top) {
                     static_cast<void>(scroll_list(desktop, static_cast<int>(*top) - static_cast<int>(list_top_)));
                 }
+                track_drag_.refresh(desktop, list_pos_, list_scroll_column(list_visible_), list_top_, list_visible_,
+                                    list_entries_.size());
             }
             const std::array<const HitTable*, 1> tables{&list_.hits};
             const PollResult r = desktop.poll({.dx = list_pos_.x, .dy = list_pos_.y, .tables = tables});
