@@ -157,6 +157,18 @@ TEST_CASE("choices: thumbnails leave the scratch map unchanged", "[editor_ui][ch
     CHECK(cache.make({}).empty());
 }
 
+TEST_CASE("choices: a raised-ground thumbnail has no solid black base", "[editor_ui][choices]") {
+    const editor_ui::PreviewSet set = editor_ui::make_preview_set();
+    render::MapRenderer renderer(set.graphics, set.tables);
+    const editor::Tables tables = test_tables();
+    editor_ui::ThumbnailCache cache(tables, &renderer, set.palette);
+    const std::vector<editor::Command> build{
+        editor::TerrainEdit{.tool = "set", .x = 40, .y = 40, .radius = 2, .height = 40}};  // #340
+    const editor_ui::Thumbnail t = cache.make(build);
+    // (the preview graphics draw no raised ground; with the real graphics the picture holds the green slope only)
+    CHECK(std::ranges::none_of(t.pixels, [](std::int16_t v) { return v == 0; }));
+}
+
 TEST_CASE("real exe: the building picker offers every player building (A4_TEST_EXE)", "[editor_ui][choices][real]") {
     const std::string exe = env("A4_TEST_EXE");
     if (exe.empty()) {

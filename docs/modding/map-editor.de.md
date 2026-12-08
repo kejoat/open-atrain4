@@ -98,6 +98,7 @@ Gesperrte Bedienelemente (Werkzeuge, die später kommen, Knöpfe ohne Wirkung) s
 
 Die **Arbeitsebene** ist die Höhe, auf der Gleise, Brücken und Fahrzeuge gesetzt werden. Normales Land ist Ebene 3.
 Gleise nutzen Ebenen 0 bis 11; Brücken und Einschienenbahn brauchen Ebene 4 oder höher, Tunnel eine Ebene im Gelände.
+Die Ebenentasten laufen ohne Umbruch durch „Oberfläche“, 0, 1 ... 15: E von der Oberfläche führt zu Ebene 0, Q von Ebene 0 zurück zur Oberfläche.
 Sprache: Ansicht > Sprache.
 
 ## 4. Die Werkzeuge
