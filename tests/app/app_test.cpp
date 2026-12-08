@@ -4613,6 +4613,51 @@ TEST_CASE("graphics: a change applies at once and is undone without BEHALTEN? (#
     CHECK_FALSE(app::load_settings(file, found).fullscreen);
 }
 
+TEST_CASE("graphics: a FORMAT change is written to openA4.json only once it is kept (#254)",
+          "[app][options][display]") {
+    Fixture fx;
+    app::AppConfig config = fx.config();
+    config.persist_settings = true;
+    const fs::path file = config.dirs.config_file();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    app::GameApp a(fx.resources(), config, app::Settings{});
+    a.set_canvas(kTitle);
+    a.set_display_info({{2560, 1440}, {1920, 1080}, {1280, 1024}, {1280, 720}}, {2560, 1400});
+    open_options_at_end(a);
+    const render::Point o = opt_origin(kTitle);
+    const std::int32_t end = opt_end(kTitle);
+    const auto stored_format = [&] {
+        bool found = false;
+        return app::load_settings(file, found).display_format;
+    };
+    const auto pick_16_9 = [&] {
+        click(a, opt_at(o, app::kOptionsFormat, end));
+        click(a, drop_row(app::kOptionsFormat, 6, 2));
+    };
+    // The change is live at once, the file keeps the old value while BEHALTEN? waits.
+    pick_16_9();
+    CHECK(a.settings().display_format == app::DisplayFormat::r16_9);
+    CHECK(a.display_confirm_seconds().has_value());
+    CHECK(stored_format() == app::DisplayFormat::automatic);
+    // NEIN: undone, the file is unchanged.
+    click(a, confirm_button(kTitle, false));
+    CHECK(a.settings().display_format == app::DisplayFormat::automatic);
+    CHECK(stored_format() == app::DisplayFormat::automatic);
+    // No answer: the countdown undoes it, the file is unchanged.
+    pick_16_9();
+    a.frame(10'500'000);
+    CHECK_FALSE(a.display_confirm_seconds().has_value());
+    CHECK(a.settings().display_format == app::DisplayFormat::automatic);
+    CHECK(stored_format() == app::DisplayFormat::automatic);
+    // A second setting changed while BEHALTEN? waits (F11) must not carry the format into the file either.
+    pick_16_9();
+    a.toggle_fullscreen();
+    CHECK(stored_format() == app::DisplayFormat::automatic);
+    // JA: kept and stored.
+    click(a, confirm_button(kTitle, true));
+    CHECK(stored_format() == app::DisplayFormat::r16_9);
+}
+
 TEST_CASE("graphics: on the map screen the new canvas lays Optionen out again with BEHALTEN? (#180)",
           "[app][options][display]") {
     Fixture fx;
