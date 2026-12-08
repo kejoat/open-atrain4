@@ -2630,8 +2630,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 
 ## 11. Requested in-game checks (DOSBox)
 
-Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Done in #243e: 9; in #243f: 10 (real EXPAND / REDUCE) and most of 12. Known limits (#243g, see the end of item 12): the bus
-part of 4, the elevated / bridge drag prices (L5 multiplier), the monorail start on a fifth track, station removal, road junction removal and a rail bridge over water. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
+Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Done in #243e: 9; in #243f: 10 (real EXPAND / REDUCE) and most of 12; in #243h: the slope click, the elevated drag at level 5, the bridge price and the road junction removal (item 12). Known limits (#243h, see the end of item 12): the bus
+part of 4, station removal, the monorail start on a fifth track and a rail bridge that crosses water. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
 `tick-gate` test patch):
 
 - **Item 7 verified.** Buying a KIHA-40 with 2 cars: dialog price 1,398,600 DM, cash fell by exactly 139,860 units; the same
@@ -2712,9 +2712,7 @@ part of 4, the elevated / bridge drag prices (L5 multiplier), the monorail start
    after confirming (two clicks: the first click after the drag only ends it) cash fell by 420 units where 4 of the 6 cells
    got a piece ((84,80), (85,80), (84,82), (84,86) in the saved MR/DR): 1,262 x built / visited with built = 2 fits 420
    (1,262 x 2 / 6 = 420.67), so part of the cells was skipped as the code says *(built count hypothesis: 4 pieces were
-   written but some pieces may count once)*. Known limit: elevated (L > 3), tunnel and bridge drag prices were not read in
-   this Berlin game or in the Goeteborg run of #243f (a rail bridge or elevated drag has to start on an existing elevated line end, a tunnel needs a hill;
-   the tunnel price is verified in the Goeteborg check above, 263,250,080 DM at level 5); the oracle (3.8.2, 19,700 drags) is the evidence.
+   written but some pieces may count once)*. Elevated (level 5) and bridge drag prices: read in #243h (item 12 below); the tunnel price in the Goeteborg check of 3.8.2 (263,250,080 DM at level 5).
 10. Done (#243f, 2026-12-08, Goeteborg new game, headless DOSBox, vanilla EXE + `tick-gate`): a **large station built by the player**
     (BAHNHOF tool, type 5 = icon row 3 right; the tool numbers T = 2 * row + column; `DS:0x108A`) on five straight rails along
     a diagonal on flat ground (level 3). Price field 2,400,750 DM (= (960 x 1,000 / 4 + land 75) x 10 DM); one click booked
@@ -2740,19 +2738,31 @@ part of 4, the elevated / bridge drag prices (L5 multiplier), the monorail start
     the road's end cell 0x8D -> 0x90, the same drag over a rail 0x43 gave **0x87**; booked 1,051 units = 1,262 x 5 / 6. **Switch**:
     a 3-step horizontal rail whose two end cells lay on a straight 0x41 made both of them **switches** (0x5A and 0x55), price 7,580,
     booked 758; removing the same drag (price 1,580 = 150 + land 8 units, booked 158) turned 0x55 back into 0x41 and removed 0x5A
-    with the branch (no straight left). All as 3.8.2 / 3.8.2a say. Not repeated in the original: elevated / bridge / tunnel drag
-    prices (the map has no elevated track; a rail bridge starts only on elevated track, and the slope click that would lift a
-    ground rail to level 4 did nothing at the cells tried), the monorail start on a fifth track (the station must stand at level
-    >= 4: the oracle's stage-4 station at level 5; this run's ground-level station could not be expanded to stage 4 again once
-    other rails had been laid in its rows), the road junction removal and a rail bridge over water. They stay covered by the
-    oracle runs (3.8.2 to 3.8.4, 3.8.2c) and the M9.1 comparisons *(hypothesis for the in-game confirmation)*.
-    **#243g (Berlin new game, headless, vanilla + `tick-gate`) - still not confirmed, reasons:** (a) Berlin has real rail pieces at level 4
-    (a viaduct of 0x43 / 0x7F pieces with rail slopes 0x73 / 0x72 around (104..111, 98..112), plus many elevated road pieces 0x8C / 0x8D / 0x7F at level 4;
-    no piece at level 5), so an elevated start exists, but a drag from it at L = 4 costs the same as on the ground (factor L - 3 = 1), so it cannot show
-    the multiplier; only a level-5 start (none on any stock map) or the bridge tool (needs a press exactly on the drawn track end, price field showed a dash
-    for every probed pixel) would. (b) The headless pointer helper slams the mouse into the top-left corner before every move; with the clock running
-    this edge-scrolls the map window (`DS:0x0E94` / `0x0E98` changed between calls, `vy` is clamped to 60), so a pixel computed from the cell formula of
-    maps.md was never reliably on the cell; a press has to be made with the gate stopped or the view read back immediately before it. (c) Slope click
-    geometry (from 3.8.3, not yet seen to work): with variant v = 3 the cursor cell is the first slope cell, i.e. one step beyond the rail end B in
-    direction d; the end B itself must hold a piece with a connection in direction d. Stage-4 station expansion, station removal and junction removal were
-    not repeated.
+    with the branch (no straight left). All as 3.8.2 / 3.8.2a say. Not repeated in #243f: elevated / bridge / tunnel prices, slopes, the monorail start, the junction removal (see #243h).
+    **#243h (Berlin new game, headless, vanilla + `tick-gate`; the pointer tool now has `--freeze`, so presses hit their cell):**
+    - **Slope click verified (rail, variant 2 = piece 0x73, rising in direction 3).** Berlin's own ramp (cells (111,98), (110,99),
+      (110,100), (109,101), level 3): a REMOVE click on any of its cells turned all four back to plain ground and cost **2,000 units**
+      (= 40 x 1000 / 4 / 5, as 3.8.3); a BUILD click on the **first slope cell (111,98), the low end** rebuilt the four cells 0x73 and
+      cost **10,000 units** (= 40 x 1000 / 4, no land part). On open land: a 2-cell rail (17,12) / (16,13) along 0x43, click on the cell
+      beyond its SW end (16,14): cells (16,14), (15,15), (15,16), (14,17) = 0x73 at level 3, 10,000 units. A **second ramp straight on
+      the top of the first** (click at the cell beyond the top, (14,18), pointer at the level-4 position): (14,18) ... (12,21) = 0x73 at
+      level 4, again 10,000 units (c = 40 (L - 3) with L = 4 is 40 too), the ground cells under it got 0x3f support pieces. So a ramp needs
+      no flat rail between two ramps. Not understood: on the Seattle map no slope click built anything at about 100 cursor cells around the SE
+      end of a fresh 0x41 rail and around other ends (no message, no cash), and in Berlin a cursor over houses built nothing either; the
+      four target cells must be free land (the refusals are silent in the preview) *(hypothesis)*.
+    - **Elevated drag at level 5 verified.** Start press on the slope-top cell (12,21) drawn at level 5 (centre y = (y - vy - 1) x 8 + 24 - 16 L),
+      drag of 2 steps along 0x43: price box **10,300 DM** = (2 x 250 x **2** + land 30) x 10, i.e. the factor L - 3 = 2 on cost **and** land
+      (the same two-step drag on the ground costs 5,000 DM + land). Booking **686 units** = 1,030 x 2 / 3 (3 cells visited, the slope top is
+      not rewritten, 2 built); cells (12,22), (11,23) = 0x43 at level 5, supports 0x3f at levels 3 and 4.
+    - **Bridge price verified (level 4, end (104,111) of Berlin's elevated line, pointer on the end piece at the level-4 position).** Rail bridge
+      drag of 3 steps: **375,180 DM** = (3 x 50 x 250 x 1 + land 18) x 10; booked **9,379 units** = 37,518 x 1 / 4 (only the start cell was
+      written: the other three lay on land and were skipped, 3.8.2b); 4 steps: **500,180 DM**, booked 10,003 = 50,018 x 1 / 5, the start cell
+      0x43 -> 0x5b. Pressing the bridge tool on the new level-5 rail end (11,23) showed only a dash (start refused, reason not found), so the
+      L5 bridge multiplier and the pieces over **water** were not seen (no water cell lay on the dragged lines).
+    - **Road junction removal verified.** A road drag across a road (0x8C) gave 0x8E at the crossing and 0x8D arms; a REMOVE drag over one arm
+      cell and the junction turned 0x8E back into 0x8C and removed that arm cell (the arm beyond the junction stays), price box 580 DM, booked
+      58 units (= 250 / 5 + land 8).
+    - **Still not seen** (they stay covered by the oracle): station removal (no preview appeared for a rail drag in the second meadow tried,
+      so no station could be laid), the monorail start on a fifth track (needs a station expanded twice at level 4 or higher, not attempted),
+      a bridge over water, quirk 10 and the bus part of item 4.
+    (#243g failed only because the pointer helper edge-scrolled the map; see `original/README.md`, "Mouse without edge scroll".)
