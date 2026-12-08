@@ -3,6 +3,7 @@
 // the remake's order of use plus the remake's own sections, in content coordinates. Classic keeps the original's
 // records untouched. Hit ids stay those of the original (1000 + index of the clickable `B` record), whatever the place.
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "oa4/app/display_settings.hpp"
@@ -17,7 +18,7 @@ namespace oa4::app {
 
 inline constexpr std::int32_t kOptionsWidth = 408;          // the original's width
 inline constexpr std::int32_t kOptionsScrollWidth = 428;    // with the scroll column at x 407
-inline constexpr std::int32_t kOptionsContentHeight = 626;  // the Modern content (last row's buttons + 11)
+inline constexpr std::int32_t kOptionsContentHeight = 700;  // the Modern content (last row's buttons + 11)
 // The settings pages outside Classic (Optionen, Patches, Spielregeln; #158): as tall as their content, at most the
 // room the canvas leaves between the top menu bar (16 rows) and the bottom bar (32 rows; the original's windows never
 // cover it), centred like every window and moved up where that would reach the bottom bar; a taller content scrolls
@@ -52,6 +53,20 @@ inline constexpr std::uint16_t kOptionsAutosave = 1052;
 // NACHRICHTEN-LOG / MESSAGE LOG (#262): the right cell of the last row, below AUFLÖSUNG; the last button of the page.
 inline constexpr std::uint16_t kOptionsLog = 1053;
 
+// Accessibility and translations (#267, #269): AUTO-PAUSE and COLOUR-BLIND MODE side by side in the row below
+// AUTOSAVE / LOG (each button shows EIN / AUS and a click flips it), LANGUAGE PACK in a full-width row below them (the
+// button shows the chosen pack's name, AUS without one; a click steps through the packs found in the languages folder).
+inline constexpr std::uint16_t kOptionsAutoPause = 1054;
+inline constexpr std::uint16_t kOptionsColourBlind = 1055;
+inline constexpr std::uint16_t kOptionsLanguagePack = 1056;
+
+// What the rows after NACHRICHTEN-LOG show.
+struct OptionsView {
+    bool auto_pause = false;
+    bool colour_blind = false;
+    std::string language_pack_name;  // game encoding; empty = none
+};
+
 // Window 93 of the German CD's A4.FMT (ui.md 17), the copy used when the player's file has none.
 [[nodiscard]] std::vector<formats::FmtRecord> options_builtin_records();
 // True when `records` have the shape of the original's window 93 (the Modern layout moves them by index).
@@ -62,7 +77,8 @@ inline constexpr std::uint16_t kOptionsLog = 1053;
 [[nodiscard]] std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> original,
                                                                      Language language,
                                                                      const DisplaySettings& display = {},
-                                                                     AutosaveMode autosave = AutosaveMode::off);
+                                                                     AutosaveMode autosave = AutosaveMode::off,
+                                                                     const OptionsView& view = {});
 // The box of the clickable record with hit id `id` (1000 + its index among the `B` records); empty when none.
 [[nodiscard]] render::Rect options_button_box(const std::vector<formats::FmtRecord>& records, std::uint16_t id);
 

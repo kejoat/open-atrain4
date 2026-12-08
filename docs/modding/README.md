@@ -27,6 +27,7 @@ installed now.
 | [getting-started.md](getting-started.md) | your first data mod and your first Lua mod, step by step |
 | [manifest.md](manifest.md) | reference of `mod.json` (every field; the JSON Schema is [`data/schema/mod.schema.json`](../../data/schema/mod.schema.json)) |
 | [packages.md](packages.md) | folders and zips, the mods folder, load order, the mod manager in the game |
+| [translations.md](translations.md) | language packs: translate the remake's own texts into another language |
 | [rule-patches.md](rule-patches.md) | how rule patch files work |
 | [rules.md](rules.md) | every rule key with its range (generated from the code) |
 | [assets.md](assets.md) | replacing pictures, sounds and texts; adding maps |

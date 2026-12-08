@@ -198,6 +198,9 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"FAHRZEUGLISTE", "VEHICLE LIST"},
     {"STATIONSLISTE", "STATION LIST"},
     {"VERLAUF", "HISTORY"},
+    {"PAUSE NACH MELDUNG", "PAUSE AFTER MESSAGE"},  // #267
+    {"FARBENBLIND-MODUS", "COLOUR-BLIND MODE"},     // #267
+    {"SPRACHPAKET", "LANGUAGE PACK"},               // #269
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -358,16 +361,25 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "vehicle_list",
     "station_list",
     "history_graph",
+    "auto_pause",
+    "colour_blind",
+    "language_pack",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.
 using Overrides = std::map<Text, std::string>;
 std::mutex g_overrides_mutex;
 std::array<std::shared_ptr<const Overrides>, 2> g_overrides;
+std::shared_ptr<const Overrides> g_pack;  // the language pack's texts (#269): below the mods' replacements
 
 std::shared_ptr<const Overrides> overrides(Language language) {
     const std::scoped_lock lock(g_overrides_mutex);
     return g_overrides[static_cast<std::size_t>(language)];
+}
+
+std::shared_ptr<const Overrides> language_pack_table() {
+    const std::scoped_lock lock(g_overrides_mutex);
+    return g_pack;
 }
 
 // How a text is shown (check_text_override).
@@ -442,6 +454,11 @@ std::string text(Text id, Language language) {
             return it->second;
         }
     }
+    if (const auto pack = language_pack_table()) {
+        if (const auto it = pack->find(id); it != pack->end()) {
+            return it->second;
+        }
+    }
     return to_game_text(builtin_text(id, language));
 }
 
@@ -467,6 +484,17 @@ void set_text_overrides(Language language, std::map<Text, std::string> texts) {
     auto table = texts.empty() ? nullptr : std::make_shared<const Overrides>(std::move(texts));
     const std::scoped_lock lock(g_overrides_mutex);
     g_overrides[static_cast<std::size_t>(language)] = std::move(table);
+}
+
+void set_language_pack_texts(std::map<Text, std::string> texts) {
+    auto table = texts.empty() ? nullptr : std::make_shared<const Overrides>(std::move(texts));
+    const std::scoped_lock lock(g_overrides_mutex);
+    g_pack = std::move(table);
+}
+
+std::string text_placeholders(std::string_view text) {
+    const std::set<char> found = placeholders(text);
+    return {found.begin(), found.end()};
 }
 
 void clear_text_overrides() {

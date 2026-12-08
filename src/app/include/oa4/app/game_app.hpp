@@ -765,6 +765,9 @@ private:
     // The stock base-price inputs of the player's data (PLT1..3.COL, BASE.DAT) and the day/night option.
     [[nodiscard]] sim::city::BasePriceSource stock_bases() const;
     void apply_scroll_options();
+    // Accessibility (#267) and language pack (#269): the process-wide overlay colours and the pack's texts follow the
+    // settings (both off in a Classic run).
+    void apply_accessibility();
     [[nodiscard]] render::Point window_position(render::Size size) const;
     [[nodiscard]] std::string t(Text id) const { return text(id, language()); }
 
@@ -775,6 +778,8 @@ private:
     ui::ClockNames data_clock_{};                 // ... and clock names
     const OriginalTexts* shown_texts_ = nullptr;  // what sync_texts applied (null: the data's)
     bool texts_synced_ = false;
+    std::string applied_pack_;         // the language pack in use (language_pack.hpp)
+    bool auto_pause_pending_ = false;  // a message was shown: the pause banner opens once it is closed (#267)
     Language announced_language_ = Language::de;  // menu language of the last announce_missing_texts check
     std::unique_ptr<audio::SoundBoard> audio_;    // sound and music (ui.md 18)
 

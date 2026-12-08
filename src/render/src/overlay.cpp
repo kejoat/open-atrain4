@@ -2,6 +2,7 @@
 #include "oa4/render/overlay.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <climits>
 
 #include "oa4/render/picking.hpp"
@@ -24,14 +25,25 @@ constexpr Ramp kCatchment{
 constexpr Ramp kMaterial{
     {{230, 200, 150}, {210, 160, 90}, {190, 120, 50}, {150, 80, 30}, {100, 50, 20}, {220, 40, 200}}};
 
+// The colour-blind set (#267): ramps that differ in lightness as well as in hue, with no red / green pair (land value:
+// light yellow to dark violet, demand: light blue-violet to dark purple; the others already keep apart). Level 6 of the
+// catchment and material kinds is a marker; both stay a saturated yellow and a magenta that do not look like the ramp.
+constexpr Ramp kLandValueSafe{
+    {{253, 231, 37}, {122, 209, 81}, {34, 168, 132}, {42, 120, 142}, {68, 1, 84}, {68, 1, 84}}};
+constexpr Ramp kDemandSafe{
+    {{237, 248, 251}, {179, 205, 227}, {140, 150, 198}, {136, 86, 167}, {129, 15, 124}, {129, 15, 124}}};
+
+std::atomic<bool> g_colour_blind{false};
+
 const Ramp* ramp_of(OverlayKind kind) noexcept {
+    const bool safe = g_colour_blind.load(std::memory_order_relaxed);
     switch (kind) {
         case OverlayKind::land_value:
-            return &kLandValue;
+            return safe ? &kLandValueSafe : &kLandValue;
         case OverlayKind::population:
             return &kPopulation;
         case OverlayKind::demand:
-            return &kDemand;
+            return safe ? &kDemandSafe : &kDemand;
         case OverlayKind::catchment:
             return &kCatchment;
         case OverlayKind::material:
@@ -73,6 +85,14 @@ std::uint8_t overlay_band(std::uint32_t value, std::uint32_t max_value) noexcept
     return static_cast<std::uint8_t>(std::min<std::uint32_t>(1 + (v - 1) * kOverlayBands / max_value, kOverlayBands));
 }
 
+void set_overlay_colour_blind(bool on) noexcept {
+    g_colour_blind.store(on, std::memory_order_relaxed);
+}
+
+bool overlay_colour_blind() noexcept {
+    return g_colour_blind.load(std::memory_order_relaxed);
+}
+
 formats::Rgb overlay_colour(OverlayKind kind, int level) noexcept {
     const Ramp* ramp = ramp_of(kind);
     if (ramp == nullptr || level < 1 || level > kOverlayMarker) {
@@ -111,11 +131,12 @@ std::size_t OverlayTinter::apply(Framebuffer8& fb, const MapViewport& view, std:
     if (!have_palette_ || !grid.any() || mh.size() < kOverlayCells) {
         return 0;
     }
-    if (table_kind_ != grid.kind) {
+    if (table_kind_ != grid.kind || table_safe_ != overlay_colour_blind()) {
         for (auto& l : lut_) {
             l.fill(-1);
         }
         table_kind_ = grid.kind;
+        table_safe_ = overlay_colour_blind();
     }
     const Rect clip = intersect(view.redraw, {0, 0, fb.width(), fb.height()});
     if (clip.empty()) {

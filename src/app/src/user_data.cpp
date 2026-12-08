@@ -139,6 +139,7 @@ UserDirs user_dirs_at(const fs::path& root, bool portable) {
             .logs = root / "logs",
             .crash = root / "crash",
             .mods = root / "mods",
+            .languages = root / "languages",
             .data = root / "data",
             .portable = portable};
 }
@@ -168,7 +169,7 @@ UserDirs resolve_user_dirs(const fs::path& override_dir, const fs::path& exe_dir
 }
 
 bool ensure_user_dirs(const UserDirs& dirs, std::string* error) {
-    for (const fs::path& p : {dirs.root, dirs.saves, dirs.logs, dirs.crash, dirs.mods}) {
+    for (const fs::path& p : {dirs.root, dirs.saves, dirs.logs, dirs.crash, dirs.mods, dirs.languages}) {
         std::error_code ec;
         fs::create_directories(p, ec);
         if (ec) {
@@ -273,6 +274,9 @@ Settings load_settings(const fs::path& file, bool& found) {
         s.news_videos = get_bool(j, "news_videos", true);
         s.mux_videos = get_bool(j, "mux_videos", true);
         s.mouse_confine = get_bool(j, "mouse_confine", false);
+        if (const save::Json* lp = j.find("language_pack"); lp != nullptr && lp->kind() == save::Json::Kind::string) {
+            s.language_pack = lp->as_string();
+        }
         if (const save::Json* a = j.find("autosave"); a != nullptr && a->kind() == save::Json::Kind::string) {
             const std::string& v = a->as_string();
             if (v == "monthly") {
@@ -310,6 +314,8 @@ Settings load_settings(const fs::path& file, bool& found) {
             }
             s.extras.right_click_closes_menu = get_bool(*e, "right_click_closes_menu", true);
             s.extras.better_menus = get_bool(*e, "better_menus", true);
+            s.extras.auto_pause_messages = get_bool(*e, "auto_pause_messages", false);
+            s.extras.colour_blind = get_bool(*e, "colour_blind", false);
             s.extras.better_pictures = get_bool(*e, "better_pictures", false);
             if (const save::Json* f = e->find("picture_format");
                 f != nullptr && f->kind() == save::Json::Kind::string &&
@@ -507,7 +513,9 @@ void apply_classic_run(Extras& e) noexcept {
     // title, the original's message box, System hit box and sub-menus.
     e.ghost_preview = false;
     e.one_click_messages = false;
-    e.right_click_closes_menu = false;             // sub-menus stay open on a right click
+    e.right_click_closes_menu = false;  // sub-menus stay open on a right click
+    e.auto_pause_messages = false;      // accessibility options are Modern only (#267)
+    e.colour_blind = false;
     e.better_menus = false;                        // tool windows open over the menu, which is not clickable meanwhile
     e.picture_format = content::ImageFormat::bmp;  // the BMP button writes the original's 8-bit screen BMP
     e.better_pictures = false;
@@ -519,6 +527,8 @@ void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept
     to_store.one_click_messages = stored.one_click_messages;
     to_store.right_click_closes_menu = stored.right_click_closes_menu;
     to_store.better_menus = stored.better_menus;
+    to_store.auto_pause_messages = stored.auto_pause_messages;
+    to_store.colour_blind = stored.colour_blind;
     to_store.picture_format = stored.picture_format;
     to_store.better_pictures = stored.better_pictures;
 }
@@ -569,6 +579,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("mux_videos", save::Json::boolean(s.mux_videos));
     j.set("mouse_confine", save::Json::boolean(s.mouse_confine));
     j.set("autosave", save::Json::string(std::string{autosave_mode_name(s.autosave)}));
+    j.set("language_pack", save::Json::string(s.language_pack));
     j.set("fullscreen", save::Json::boolean(s.fullscreen));
     j.set("display_format", save::Json::string(std::string{format_key(s.display_format)}));
     j.set("resolution", save::Json::string(resolution_key(s.resolution)));
@@ -588,6 +599,8 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("one_click_messages", save::Json::boolean(s.extras.one_click_messages));
     e.set("right_click_closes_menu", save::Json::boolean(s.extras.right_click_closes_menu));
     e.set("better_menus", save::Json::boolean(s.extras.better_menus));
+    e.set("auto_pause_messages", save::Json::boolean(s.extras.auto_pause_messages));
+    e.set("colour_blind", save::Json::boolean(s.extras.colour_blind));
     e.set("better_pictures", save::Json::boolean(s.extras.better_pictures));
     e.set("picture_format", save::Json::string(std::string{content::format_key(s.extras.picture_format)}));
     e.set("magnify", save::Json::number(s.extras.max_magnify));

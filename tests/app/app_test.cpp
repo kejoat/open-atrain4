@@ -53,6 +53,7 @@
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
+#include "oa4/render/overlay.hpp"
 #include "oa4/render/picking.hpp"
 #include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/new_game.hpp"
@@ -4084,7 +4085,7 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
         a.frame(0);
         const render::Point mouse{c.w - 4, c.h - 4};
         CHECK(app::settings_page_room(c.h) == c.h - 48);
-        // Optionen: 432 rows at 480 (scrolls), 492 at 540 (scrolls by 97 rows), the whole 589 rows at 1200.
+        // Optionen: 432 rows at 480 (scrolls), 492 at 540 (scrolls by 97 rows), the whole 700 rows at 1200.
         a.press(ui::system_menu::options);
         REQUIRE(a.window_name() == "options");
         a.input().mouse_move(mouse);
@@ -4439,13 +4440,25 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(autosave.y == format.y + 37);
     CHECK(autosave.x == 8);
     CHECK(autosave.w == 194);
-    CHECK(autosave.y + autosave.h + 11 == app::kOptionsContentHeight);
+    CHECK(autosave.y + autosave.h + 11 + 74 == app::kOptionsContentHeight);
     // NACHRICHTEN-LOG (#262): the right cell of the last row, beside AUTOSAVE; its buttons end the page.
     const render::Rect log_button = opt_box(app::kOptionsLog);
     CHECK(log_button.y == format.y + 37);
     CHECK(log_button.x == 206);
     CHECK(log_button.w == 194);
-    CHECK(log_button.y + log_button.h + 11 == app::kOptionsContentHeight);
+    CHECK(log_button.y + log_button.h + 11 + 74 == app::kOptionsContentHeight);
+    // AUTO-PAUSE and COLOUR-BLIND MODE (#267) in the next row, LANGUAGE PACK (#269) across both columns below it.
+    const render::Rect auto_pause = opt_box(app::kOptionsAutoPause);
+    const render::Rect colour_blind = opt_box(app::kOptionsColourBlind);
+    const render::Rect pack = opt_box(app::kOptionsLanguagePack);
+    CHECK(auto_pause.y == log_button.y + 37);
+    CHECK(auto_pause.x == 8);
+    CHECK(colour_blind.y == auto_pause.y);
+    CHECK(colour_blind.x == 206);
+    CHECK(pack.y == auto_pause.y + 37);
+    CHECK(pack.x == 8);
+    CHECK(pack.w == 2 * 194 + 4);
+    CHECK(pack.y + pack.h + 11 == app::kOptionsContentHeight);
     // The captions in the large label font with the real umlaut (composed from O and two dots, #146).
     const std::vector<formats::FmtRecord> de =
         app::options_modern_records(app::options_builtin_records(), app::Language::de,
@@ -9527,4 +9540,103 @@ TEST_CASE("insight windows (#264): the keys are rebindable, Classic has none", "
     c.press(ui::system_menu::vehicle_list);
     CHECK_FALSE(c.insight().is_open());
     CHECK(c.session()->insights().empty());
+}
+
+TEST_CASE("Optionen: AUTO-PAUSE, COLOUR-BLIND MODE and LANGUAGE PACK buttons (#267, #269)",
+          "[app][options][i267][i269]") {
+    Fixture fx;
+    app::AppConfig config = fx.config();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    std::ofstream(config.dirs.languages / "fr.txt")
+        << "pack.language = fr\npack.name = Francais\noptions = OPTIONS FR\n\n";
+    std::ofstream(config.dirs.languages / "pl.txt")
+        << "pack.language = pl\npack.name = Polski\noptions = OPTIONS PL\n\n";
+    app::GameApp a(fx.resources(), config, app::Settings{});
+    a.set_canvas(kTitle);
+    open_options_at_end(a);
+    const render::Point o = opt_origin(kTitle);
+    const std::int32_t end = opt_end(kTitle);
+    CHECK_FALSE(a.settings().extras.auto_pause_messages);
+    click(a, opt_at(o, app::kOptionsAutoPause, end));
+    CHECK(a.settings().extras.auto_pause_messages);
+    click(a, opt_at(o, app::kOptionsAutoPause, end));
+    CHECK_FALSE(a.settings().extras.auto_pause_messages);
+    CHECK_FALSE(render::overlay_colour_blind());
+    click(a, opt_at(o, app::kOptionsColourBlind, end));
+    CHECK(a.settings().extras.colour_blind);
+    CHECK(render::overlay_colour_blind());
+    // The pack steps through the files found: none -> fr -> pl -> none; the texts follow, the rest stays built in.
+    CHECK(app::text(app::Text::options, app::Language::en) == "OPTIONS");
+    click(a, opt_at(o, app::kOptionsLanguagePack, end));
+    CHECK(a.settings().language_pack == "fr");
+    CHECK(app::text(app::Text::options, app::Language::en) == "OPTIONS FR");
+    CHECK(app::text(app::Text::close, app::Language::en) == "CLOSE");
+    click(a, opt_at(o, app::kOptionsLanguagePack, end));
+    CHECK(a.settings().language_pack == "pl");
+    CHECK(app::text(app::Text::options, app::Language::en) == "OPTIONS PL");
+    click(a, opt_at(o, app::kOptionsLanguagePack, end));
+    CHECK(a.settings().language_pack.empty());
+    CHECK(app::text(app::Text::options, app::Language::en) == "OPTIONS");
+}
+
+TEST_CASE("accessibility (#267, #269): Classic ignores the pack and the colours", "[app][classic][i267][i269]") {
+    Fixture fx;
+    app::AppConfig config = fx.config();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    std::ofstream(config.dirs.languages / "fr.txt") << "pack.language = fr\noptions = OPTIONS FR\n\n";
+    secretary_texts(fx);
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    classic.extras.colour_blind = true;
+    classic.extras.auto_pause_messages = true;
+    classic.language_pack = "fr";
+    {
+        app::GameApp a(fx.resources(), config, classic);
+        CHECK(app::text(app::Text::options, app::Language::en) == "OPTIONS");
+        CHECK_FALSE(render::overlay_colour_blind());
+        // The same events as the log test: the original's boxes, and no pause banner once they are closed.
+        start_log_game(a);
+        a.handle_events(kLogEvents);
+        for (int i = 0; i < 30 && a.modal_open(); ++i) {
+            click(a, {300, 200});
+        }
+        a.frame(100'000);
+        CHECK(a.window_name().empty());
+    }
+    // The same settings in the remake do apply.
+    classic.extras.classic_canvas = false;
+    app::GameApp b(fx.resources(), config, classic);
+    CHECK(app::text(app::Text::options, app::Language::en) == "OPTIONS FR");
+    CHECK(render::overlay_colour_blind());
+}
+
+TEST_CASE("auto-pause (#267): after a message the game stays paused until a click, only when switched on",
+          "[app][i267]") {
+    for (const bool on : {false, true}) {
+        Fixture fx(on ? "autopause-on" : "autopause-off");
+        secretary_texts(fx);
+        app::Settings s;
+        s.extras.auto_pause_messages = on;
+        app::GameApp a(fx.resources(), fx.config(), s);
+        start_log_game(a);
+        a.handle_events(kLogEvents);
+        REQUIRE(a.modal_open());  // the message boxes stop the game as before
+        for (int i = 0; i < 30 && a.modal_open(); ++i) {
+            click(a, {300, 200});
+        }
+        a.frame(100'000);
+        if (!on) {
+            CHECK(a.window_name().empty());
+            continue;
+        }
+        REQUIRE(a.window_name() == "pause_banner");
+        const std::uint64_t ticks = a.session()->ticks();
+        a.frame(1'000'000);
+        CHECK(a.session()->ticks() == ticks);  // still
+        click(a, {300, 300});
+        CHECK_FALSE(a.window_open());
+        a.frame(100'000);
+        CHECK(a.session()->ticks() > ticks);
+        CHECK(a.window_name().empty());  // one banner per message, not one per tick
+    }
 }

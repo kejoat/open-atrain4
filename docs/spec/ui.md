@@ -2632,7 +2632,7 @@ again scrolled to the end with BEHALTEN? up. Every
 section caption is centred in its bar (#96). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE,
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is
 a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
-are always on in Modern. The content is 408 x 626 rows (589 before #260 / #262, 515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
+are always on in Modern. The content is 408 x 700 rows (626 before #267 / #269, 589 before #260 / #262, 515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
 scrolling, build preview, one-click messages, right click, videos, news animations, better menus, mouse in window, pictures (the ids do not follow the place; the
 pictures row has four buttons, ids + 2 k + mode, so it must stay the last section), then the graphics rows 1047..1050
@@ -2640,15 +2640,31 @@ pictures row has four buttons, ids + 2 k + mode, so it must stay the last sectio
 (`kOptionsAutosave`, #260): the row below FORMAT / AUFLÖSUNG, left column, bar AUTOSAVE and one button that shows the
 mode (AUS / OFF, MONATLICH / MONTHLY, QUARTAL / QUARTERLY) and steps to the next one per click; stored as
 `"autosave": "off" | "monthly" | "quarterly"` in openA4.json (Modern only, saves.md 16). NACHRICHTEN-LOG / MESSAGE LOG 1053
-(`kOptionsLog`, #262) is the right cell of the same row (below AUFLÖSUNG), so both share one row and the height stays
-626.
+(`kOptionsLog`, #262) is the right cell of the same row (below AUFLÖSUNG), so both share one row. Below them, **accessibility and translation rows** *(issues #267, #269; Modern only, off
+in a Classic run, which only has the original's window)*: AUTO-PAUSE / PAUSE AFTER MESSAGE (`kOptionsAutoPause` 1054,
+left) and FARBENBLIND-MODUS / COLOUR-BLIND MODE (`kOptionsColourBlind` 1055, right) in one row, each a single
+button that shows EIN / AUS and flips per click, then SPRACHPAKET / LANGUAGE PACK (`kOptionsLanguagePack` 1056) alone
+in the last row across both columns (394 wide): the button shows the pack's name (AUS without one) and steps none ->
+first pack -> ... -> last -> none through the files of `languages/*.txt` (`SystemServices::language_packs`). Stored as
+`extras.auto_pause_messages`, `extras.colour_blind` and `"language_pack": "<code>"` in openA4.json. **AUTO-PAUSE**: when a
+message or news item has been shown (the entries of the message log, so only Modern with messages on) and closed, the
+next tick opens the pause banner of the programmed pause (window 15, "press a key or click") once; the game stands
+still until the click. The original's boxes already stop the game while they are open; the option adds the pause
+*after* them, so the player can look at the map before the clock runs on. **COLOUR-BLIND MODE** switches the colour
+ramps of the land value and demand overlays (`render::set_overlay_colour_blind`; light-to-dark ramps without a red /
+green pair; the other overlays keep apart already); the original's pictures are never recoloured. **LANGUAGE PACK**: a
+text file of the remake's own texts (`app/language_pack.hpp`, docs/modding/translations.md), consulted by `text()` after
+a mod's replacement and before the built-in text, so a missing key stays German or English; the original game's texts
+are not part of it. **Larger UI text is not done**: the remake's windows draw with the fixed bitmap fonts (ASC08L, ASC16L)
+at pixel positions, so an integer font scale needs a layout pass over every window; follow-up issue. The height is
+700.
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in
 `windows/options_layout.hpp`; 480 rows: 432, 540: 492, 1080: 1032). The window is centred and moved up where it would
 reach the bottom bar (`settings_page_y()`), so a page that fills the room sits right under the top bar and ends at
 the bottom bar's top row; no settings page covers either bar (test "settings pages at 960x540 leave the bottom bar
-free"). Optionen shows its whole content when the room holds it (every canvas of 637 rows or more, e.g. 1080; 480 rows
+free"). Optionen shows its whole content when the room holds it (every canvas of 748 rows or more, e.g. 1080; 480 rows
 scroll, 540 rows scroll by 97);
 else it is as tall as the room and **428 wide** with the scroll column
 (the look of the list windows' column, 5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with

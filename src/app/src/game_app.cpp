@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "oa4/app/keymap.hpp"
+#include "oa4/app/language_pack.hpp"
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/save_store.hpp"
 #include "oa4/app/support_bundle.hpp"
@@ -89,6 +90,9 @@ public:
     void set_speed(int speed) override { app_.set_speed(speed); }
     void open_keybindings() override { static_cast<void>(app_.open_keybindings()); }
     void open_message_log() override { static_cast<void>(app_.open_message_log()); }
+    [[nodiscard]] std::vector<LanguagePackInfo> language_packs() const override {
+        return list_language_packs(app_.config_.dirs.languages);
+    }
     SystemUiState& ui_state() override { return app_.system_state_; }
     [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const override {
         namespace sm = ui::system_menu;
@@ -521,10 +525,13 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
     sync_texts();
     reset_flow();
     apply_scroll_options();
+    apply_accessibility();
 }
 
 GameApp::~GameApp() {
-    set_key_overrides({});           // the key table is process-wide: the next app starts from its own settings
+    set_key_overrides({});        // the key table is process-wide: the next app starts from its own settings
+    set_language_pack_texts({});  // so are the language pack and the overlay colours
+    render::set_overlay_colour_blind(false);
     ui::set_compact_money(nullptr);  // the process-wide printer choice ends with the app (frame_inner sets it)
 }
 
@@ -2243,6 +2250,13 @@ void GameApp::run_ticks(std::int64_t elapsed_us) {
     if (!session_ || modal_open() || return_to_title_) {
         return;
     }
+    if (auto_pause_pending_) {
+        // #267: the message was read; the game stays paused until a click (the programmed pause's banner).
+        auto_pause_pending_ = false;
+        OA4_LOG_INFO("app", "auto-pause after a message");
+        open_game_window("pause_banner");
+        return;
+    }
     // Modern turbo (#204): the multiplier only makes more of the same ticks due per real second.
     const int tenths = fast_forward_ ? turbo_tenths(turbo_step_) : 10;
     const std::uint32_t due = pacer_.advance(elapsed_us, settings_.speed, kMaxTicksPerFrame, tenths);
@@ -2800,6 +2814,7 @@ bool GameApp::log_active() const noexcept {
 }
 
 void GameApp::record_log(const ui::ResolvedMessage& m, std::optional<LogKind> kind) {
+    auto_pause_pending_ = settings_.extras.auto_pause_messages && settings_.messages;  // log_active(): Modern only
     const sim::GameState& now = session_->state();
     std::string text;
     for (const std::string& line : m.lines) {
@@ -4189,6 +4204,27 @@ void GameApp::apply_quick_menu() {
     map_hits_ = map_tables();
 }
 
+void GameApp::apply_accessibility() {
+    const bool modern = !settings_.extras.classic_canvas;
+    const bool safe = modern && settings_.extras.colour_blind;
+    if (render::overlay_colour_blind() != safe) {
+        OA4_LOG_INFO("app", "overlay colours: {}", safe ? "colour-blind set" : "standard");
+        render::set_overlay_colour_blind(safe);
+        if (overlay_.active() && overlay_allowed()) {
+            map_dirty_ = true;
+            draw_overlay_button();
+        }
+    }
+    if (!modern || !settings_.extras.auto_pause_messages) {
+        auto_pause_pending_ = false;
+    }
+    const std::string pack = modern ? settings_.language_pack : std::string{};
+    if (pack != applied_pack_) {
+        applied_pack_ = pack;
+        apply_language_pack(config_.dirs.languages, pack);
+    }
+}
+
 void GameApp::settings_changed() {
     apply_key_overrides();
     if (session_) {
@@ -4197,6 +4233,7 @@ void GameApp::settings_changed() {
     apply_quick_menu();
     apply_scroll_options();
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
+    apply_accessibility();
     update_menu_items();
     drawn_hour_ = 0xFFFF;      // clock format may have changed
     draw_picture_label(true);  // the BMP button shows the picture format (#125)

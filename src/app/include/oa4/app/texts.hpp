@@ -178,6 +178,9 @@ enum class Text : std::uint8_t {
     vehicle_list,   // System menu (#264, Modern): the vehicle list
     station_list,   // System menu (#264, Modern): the station list
     history_graph,  // System menu (#264, Modern): the history graphs
+    auto_pause,     // Optionen caption (#267): after a message the game stays paused until a click
+    colour_blind,   // Optionen caption (#267): colour-blind-friendly colours for the remake's overlays
+    language_pack,  // Optionen caption (#269): a translation file of the remake's own texts
     count_,
 };
 
@@ -196,6 +199,13 @@ enum class Text : std::uint8_t {
 // returns them from now on. Set by app::GameArt on every mod change (an empty map clears the language); thread-safe.
 void set_text_overrides(Language language, std::map<Text, std::string> texts);
 void clear_text_overrides();
+
+// The language pack's texts (#269, game encoding; language_pack.hpp): used by text() for every language, after a mod's
+// replacement and before the built-in text, so a key the pack lacks stays as built in. An empty map switches the pack
+// off. Thread-safe.
+void set_language_pack_texts(std::map<Text, std::string> texts);
+// The placeholder digits ("12" for "%1 ... %2") of `text`, sorted.
+[[nodiscard]] std::string text_placeholders(std::string_view text);
 
 // Whether `game_text` may replace text `id`: only placeholders (%1..%9) the built-in text has; a message-box text must
 // fit the box (ui::message_text_fits: at most 3 lines of 32 columns) and, when values are filled in or appended, be no

@@ -34,6 +34,12 @@ struct OverlayGrid {
 // (1 + (value - 1) * 5 / max_value, at most 5; values above max_value are the top band).
 [[nodiscard]] std::uint8_t overlay_band(std::uint32_t value, std::uint32_t max_value) noexcept;
 
+// The colour-blind-friendly colours for the land value and demand overlays (#267; the others keep apart already): a
+// process-wide switch, set from the settings (Optionen) in a Modern run and never in Classic. The tinter and the
+// legend read it at every draw, so the change shows at once.
+void set_overlay_colour_blind(bool on) noexcept;
+[[nodiscard]] bool overlay_colour_blind() noexcept;
+
 // The colour of `level` (1..6) of `kind`; black for level 0, an unknown level or OverlayKind::none.
 [[nodiscard]] formats::Rgb overlay_colour(OverlayKind kind, int level) noexcept;
 
@@ -57,6 +63,7 @@ private:
     formats::Palette palette_{};
     bool have_palette_ = false;
     OverlayKind table_kind_ = OverlayKind::none;
+    bool table_safe_ = false;                             // the colour-blind switch the tables were built for
     std::array<std::array<std::int16_t, 256>, 7> lut_{};  // [level][pixel], -1 = not computed yet
     std::vector<std::uint8_t> done_;                      // scratch: pixels of the clip already visited
 };

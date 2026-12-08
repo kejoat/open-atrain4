@@ -145,7 +145,7 @@ constexpr std::array<std::int32_t, kPictureModes> kPictureButtonW{158, 78, 78, 7
 // drop-down button each) side by side in the row below.
 constexpr int kLastRestSlot = kRestCells - 1 < kCellsAbovePictures ? kRestCells - 1 : kRestCells + 1;
 constexpr int kGraphicsRow = kLastRestSlot / 2 + 1;
-static_assert(kRestY + kRestPitch * (kGraphicsRow + 2) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
+static_assert(kRestY + kRestPitch * (kGraphicsRow + 4) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
 
 Place rest_cell(int cell) {
     const int slot = cell < kCellsAbovePictures ? cell : cell + 2;  // the pictures row takes slots 6 and 7
@@ -153,8 +153,12 @@ Place rest_cell(int cell) {
 }
 
 // GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK;
-// AUTOSAVE (4, #260) and NACHRICHTEN-LOG (5, #262) side by side in the row below FORMAT and AUFLÖSUNG.
+// AUTOSAVE (4, #260) and NACHRICHTEN-LOG (5, #262) side by side in the row below FORMAT and AUFLÖSUNG; AUTO-PAUSE (6,
+// #267) and COLOUR-BLIND MODE (7) in the next row, LANGUAGE PACK (8, #269) alone in the last one, across both columns.
 Place graphics_place(int i) {
+    if (i == 8) {
+        return {kLeftX, kRestY + kRestPitch * (kGraphicsRow + 4), kRowW, kBarH + 2};
+    }
     const int slot = i == 0   ? 2 * kGraphicsRow
                      : i == 3 ? 2 * kGraphicsRow + 1
                      : i >= 4 ? 2 * (kGraphicsRow + 2) + i - 4  // AUTOSAVE (#260) left, NACHRICHTEN-LOG (#262) right
@@ -280,7 +284,8 @@ bool options_records_match(const std::vector<formats::FmtRecord>& records) {
 }
 
 std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang,
-                                                       const DisplaySettings& display, AutosaveMode autosave) {
+                                                       const DisplaySettings& display, AutosaveMode autosave,
+                                                       const OptionsView& view) {
     if (!options_records_match(records)) {
         OA4_LOG_WARN("app", "options: window 93 of A4.FMT has another shape ({} records); the built-in copy is used",
                      records.size());
@@ -385,6 +390,23 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
         rec('6', {logp.x + std::max(4, (logp.w - caption_width(log_caption)) / 2), logp.y + 3}, log_caption));
     records.push_back(rec('B', {logp.x, logp.y + logp.buttons, logp.w, kButtonH},
                           to_game_text(lang == Language::de ? "NACHRICHTEN-LOG" : "MESSAGE LOG")));
+    // AUTO-PAUSE and COLOUR-BLIND MODE (#267): one button each that shows EIN / AUS (kOptionsAutoPause, ...Blind).
+    const auto toggle = [&](int cell, Text caption, bool on) {
+        const Place p = graphics_place(cell);
+        const std::string cap = to_small_text(text(caption, lang));
+        records.push_back(rec('D', {p.x, p.y, p.w, kBarH}));
+        records.push_back(rec('6', {p.x + std::max(4, (p.w - caption_width(cap)) / 2), p.y + 3}, cap));
+        records.push_back(rec('B', {p.x, p.y + p.buttons, p.w, kButtonH}, text(on ? Text::on : Text::off, lang)));
+    };
+    toggle(6, Text::auto_pause, view.auto_pause);
+    toggle(7, Text::colour_blind, view.colour_blind);
+    // LANGUAGE PACK (#269): the whole row; the button shows the pack's name.
+    const Place lp = graphics_place(8);
+    const std::string lp_caption = to_small_text(text(Text::language_pack, lang));
+    records.push_back(rec('D', {lp.x, lp.y, lp.w, kBarH}));
+    records.push_back(rec('6', {lp.x + std::max(4, (lp.w - caption_width(lp_caption)) / 2), lp.y + 3}, lp_caption));
+    records.push_back(rec('B', {lp.x, lp.y + lp.buttons, lp.w, kButtonH},
+                          view.language_pack_name.empty() ? text(Text::off, lang) : view.language_pack_name));
     return records;
 }
 
@@ -566,6 +588,24 @@ public:
                                                                    : AutosaveMode::off;
                 OA4_LOG_INFO("app", "option AUTOSAVE: {}", autosave_mode_name(s.autosave));
                 break;
+            case kOptionsAutoPause:
+                s.extras.auto_pause_messages = !s.extras.auto_pause_messages;
+                OA4_LOG_INFO("app", "option AUTO-PAUSE: {}", s.extras.auto_pause_messages);
+                break;
+            case kOptionsColourBlind:
+                s.extras.colour_blind = !s.extras.colour_blind;
+                OA4_LOG_INFO("app", "option COLOUR-BLIND MODE: {}", s.extras.colour_blind);
+                break;
+            case kOptionsLanguagePack: {
+                // none -> the first pack -> ... -> the last -> none; a pack that vanished since is skipped.
+                const std::vector<LanguagePackInfo> packs = sys_->language_packs();
+                const auto at = std::ranges::find(packs, s.language_pack, &LanguagePackInfo::code);
+                s.language_pack = s.language_pack.empty() ? (packs.empty() ? std::string{} : packs.front().code)
+                                  : at == packs.end() || at + 1 == packs.end() ? std::string{}
+                                                                               : (at + 1)->code;
+                OA4_LOG_INFO("app", "option LANGUAGE PACK: '{}' ({} found)", s.language_pack, packs.size());
+                break;
+            }
             case kOptionsLog:
                 OA4_LOG_INFO("app", "option NACHRICHTEN-LOG pressed");
                 sys_->open_message_log();
@@ -1063,7 +1103,13 @@ private:
             chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + offset));
         }
         chosen_.push_back(static_cast<std::size_t>(s.fullscreen ? kOptionsFullscreen : kOptionsWindowed) - 1000);
-        set_layout(options_modern_records(std::move(records), lang, display_of(s), s.autosave), size_.w,
+        OptionsView view{.auto_pause = s.extras.auto_pause_messages, .colour_blind = s.extras.colour_blind};
+        if (!s.language_pack.empty()) {
+            const std::vector<LanguagePackInfo> packs = sys_->language_packs();
+            const auto at = std::ranges::find(packs, s.language_pack, &LanguagePackInfo::code);
+            view.language_pack_name = at != packs.end() ? at->name : to_pack_text(s.language_pack);
+        }
+        set_layout(options_modern_records(std::move(records), lang, display_of(s), s.autosave, view), size_.w,
                    kContentHeight);
     }
 
