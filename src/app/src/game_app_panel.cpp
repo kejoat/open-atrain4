@@ -108,7 +108,8 @@ PanelGeometry GameApp::panel_geometry(int window) const noexcept {
     return {.x_sat = right - ui::satellite_panel_width(stage),
             .column = right - kPanelColumn,
             .stage = stage,
-            .trim_fast_edge = !settings_.extras.classic_canvas};
+            .trim_fast_edge = !settings_.extras.classic_canvas,
+            .edge_right = !settings_.extras.classic_canvas};
 }
 
 render::Rect GameApp::window_rect(int window) const noexcept {
