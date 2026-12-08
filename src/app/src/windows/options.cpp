@@ -291,12 +291,13 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
         records = options_builtin_records();
     }
     // The two clock buttons (records 2 = 12 ST., 3 = 24 ST.) in English when the page has no English text for them (the
-    // German CD's labels, or none in an edition's window), #249.
+    // German CD's labels, none, or one too long for the half-width button such as the floppy's "24 HOURS"), #249, #386.
     if (lang == Language::en) {
         const std::array<std::pair<std::size_t, Text>, 2> clock{{{2, Text::clock_12}, {3, Text::clock_24}}};
         for (const auto& [i, id] : clock) {
             if (i < records.size() && records[i].type == 'B' &&
-                (records[i].text.empty() || records[i].text.ends_with(" ST."))) {
+                (records[i].text.empty() || records[i].text.ends_with(" ST.") ||
+                 static_cast<std::int32_t>(records[i].text.size()) * 8 > kRightW / 2 - 2)) {
                 records[i].text = text(id, lang);
             }
         }

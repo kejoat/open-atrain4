@@ -96,7 +96,33 @@ std::string_view caption_text(InsightKind kind, Language l) {
     return {};
 }
 
-std::vector<std::string> hint_lines(InsightKind kind, Language l) {
+// The edition's money word in the hints (#385): the DM, dollars of the US CD, pounds of the English floppy.
+std::string_view currency_word(sim::Currency c, Language l) {
+    switch (c) {
+        case sim::Currency::usd:
+            return tr(l, {"DOLLAR", "DOLLARS"});
+        case sim::Currency::gbp:
+            return tr(l, {"PFUND", "POUNDS"});
+        case sim::Currency::dm:
+        case sim::Currency::dm_floppy:
+            break;
+    }
+    return "DM";
+}
+
+std::string with_currency(std::string_view text, sim::Currency c, Language l) {
+    std::string out(text);
+    const std::string_view word = currency_word(c, l);
+    for (std::size_t at = out.find(" DM"); at != std::string::npos; at = out.find(" DM", at + 1 + word.size())) {
+        if (const std::size_t end = at + 3; end < out.size() && out[end] != '.' && out[end] != ',' && out[end] != ' ') {
+            continue;  // part of a longer word
+        }
+        out.replace(at + 1, 2, word);
+    }
+    return out;
+}
+
+std::vector<std::string> hint_lines_impl(InsightKind kind, Language l, sim::Currency currency) {
     std::array<Tr, 2> lines;
     switch (kind) {
         case InsightKind::vehicles:
@@ -120,12 +146,16 @@ std::vector<std::string> hint_lines(InsightKind kind, Language l) {
     }
     std::vector<std::string> out;
     for (const Tr& t : lines) {
-        out.push_back(to_small_text(to_game_text(tr(l, t))));
+        out.push_back(to_small_text(to_game_text(with_currency(tr(l, t), currency, l))));
     }
     return out;
 }
 
 }  // namespace
+
+std::vector<std::string> insight_hint_lines(InsightKind kind, Language language, sim::Currency currency) {
+    return hint_lines_impl(kind, language, currency);
+}
 
 KeyAction insight_key_action(InsightKind kind) noexcept {
     switch (kind) {
@@ -158,11 +188,12 @@ std::size_t InsightWindow::column_count() const noexcept {
 }
 
 bool InsightWindow::open(ui::Desktop& desk, Language language, InsightKind kind, const sim::GameState& state,
-                         const sim::transport::Network* net, const Insights& insights) {
+                         const sim::transport::Network* net, const Insights& insights, sim::Currency currency) {
     if (open_) {
         close(desk);
     }
     language_ = language;
+    currency_ = currency;
     kind_ = kind;
     vehicles_.clear();
     stations_.clear();
@@ -395,7 +426,7 @@ void InsightWindow::draw(ui::Desktop& desk) {
     c.box(at.x + kLeft, at.y + foot, at.x + rect_.w - kLeft - 1, at.y + foot, col::grey);
     if (fonts.asc08s != nullptr) {
         std::int32_t y = foot + 8;
-        for (const std::string& hint : hint_lines(kind_, language_)) {
+        for (const std::string& hint : insight_hint_lines(kind_, language_, currency_)) {
             ui::draw_text8(c, *fonts.asc08s, hint, at.x + kLeft, at.y + y, col::black);
             y += 11;
         }

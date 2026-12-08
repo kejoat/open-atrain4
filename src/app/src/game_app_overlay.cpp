@@ -80,6 +80,12 @@ void GameApp::open_overlay_menu(int window) {
         return;
     }
     panel_window_ = window;
+    if (legend_view_ >= 0) {
+        // #384: the menu saves the pixels under it; a legend in them would come back behind the closed menu.
+        legend_view_ = -1;
+        legend_rect_ = {};
+        redraw_map_view();
+    }
     if (const WindowEntry* e = find_window("overlay_menu")) {
         clear_satellite_hover();
         open_registered(*e);
