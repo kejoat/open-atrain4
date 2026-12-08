@@ -5214,7 +5214,7 @@ TEST_CASE("wheel routing: the map zoom works only over the map view (#130)", "[a
     CHECK(g.map_zoom() == ui::kMapZoomHalf);
 }
 
-TEST_CASE("Alt + wheel over the map steps the view level and shows the EBENE window for 1.5 s (#210)",
+TEST_CASE("Alt + wheel over the map steps the view level and shows the EBENE window while Alt is held (#210, #326)",
           "[app][wheel][level]") {
     Fixture fx;
     app::GameApp g(fx.resources(), fx.config(), app::Settings{});
@@ -5237,11 +5237,10 @@ TEST_CASE("Alt + wheel over the map steps the view level and shows the EBENE win
     CHECK(g.map_window(0).level == 0);
     g.wheel(0, -1, false, at);
     CHECK(g.map_window(0).level == 0);
-    // Releasing Alt does not close the window early; it closes about 1.5 s after the last notch.
-    g.set_alt_held(false);
-    g.frame(1'000'000, true);
+    // #326: the window stays while Alt is held and closes when Alt is released.
+    g.frame(5'000'000, true);
     CHECK(g.level_peek_shown());
-    g.frame(600'000, true);
+    g.set_alt_held(false);
     CHECK_FALSE(g.level_peek_shown());
     // Without Alt the wheel zooms again and the level stays.
     g.wheel(0, -1, false, at);
@@ -5265,6 +5264,66 @@ TEST_CASE("Alt + wheel: an EBENE window opened by hand stays open, a map tool st
         g.frame(1'000'000, true);
     }
     CHECK(g.window_name() == "view_level");  // still open
+}
+
+namespace {
+std::vector<std::uint8_t> frame_pixels(app::GameApp& a) {
+    return {a.framebuffer().pixels().begin(), a.framebuffer().pixels().end()};
+}
+}  // namespace
+
+TEST_CASE("Alt + wheel: closing the level window leaves no remnant on the map (#325, #326)", "[app][wheel][level]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    app::GameApp b(fx.resources(), fx.config(), app::Settings{});
+    start_game_800(a);
+    start_game_800(b);
+    const render::Rect view = a.magnifier().view;
+    const render::Point at{view.x + view.w / 2, view.y + view.h / 2};
+    // Reference: the same level step with the window already gone before the map is repainted.
+    b.set_alt_held(true);
+    b.wheel(0, -1, false, at);
+    b.set_alt_held(false);
+    b.frame(0, true);
+    // The window is shown over the map while Alt is held, the map is repainted under it, Alt up closes it.
+    a.set_alt_held(true);
+    a.wheel(0, -1, false, at);
+    a.frame(0, true);
+    CHECK(a.level_peek_shown());
+    a.set_alt_held(false);
+    a.frame(0, true);
+    CHECK_FALSE(a.level_peek_shown());
+    CHECK(a.map_window(0).level == 14);
+    CHECK(frame_pixels(a) == frame_pixels(b));
+}
+
+TEST_CASE("Alt + wheel: opening the level window by hand closes the shown one first (#325)", "[app][wheel][level]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    app::GameApp b(fx.resources(), fx.config(), app::Settings{});
+    start_game_800(a);
+    start_game_800(b);
+    const render::Rect view = a.magnifier().view;
+    const render::Point at{view.x + view.w / 2, view.y + view.h / 2};
+    // Reference: open the window and close it again, no Alt + wheel.
+    REQUIRE(b.open_game_window("view_level"));
+    b.input().key({.key = ui::Key::escape});
+    b.frame(0, true);
+    b.frame(0, true);
+    a.set_alt_held(true);
+    a.wheel(0, -1, false, at);
+    a.frame(0, true);
+    REQUIRE(a.level_peek_shown());
+    REQUIRE(a.open_game_window("view_level"));
+    CHECK_FALSE(a.level_peek_shown());
+    a.wheel(0, 1, false, at);  // back up inside the window
+    a.set_alt_held(false);
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0, true);
+    a.frame(0, true);
+    CHECK(a.window_name().empty());
+    CHECK(a.map_window(0).level == 15);
+    CHECK(frame_pixels(a) == frame_pixels(b));
 }
 
 TEST_CASE("Alt + wheel: a map tool in the foreground takes the level step (#210)", "[app][wheel][level]") {
