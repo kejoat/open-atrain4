@@ -75,6 +75,11 @@ orders *(code: cost terms right-of-way … total in `5051:003c`)*.
   visit, i.e. about 255 passengers (51 points) delivered per 25 h on average to get one step per visit (each step
   costs 50 and needs >= 1 material unit within 16 rings); 2,500 delivered passengers fill the 500 cap. Deleting a
   station shifts the following records down: the sites keep their G but move to other visit slots.
+- **In game** *(verified 2026-12-08, vanilla headless DOSBox, Berlin new game, #243)*: G of the stations with traffic rose
+  between visits (e.g. a station set to 0 was back at 58 before its next visit); every visit wrote G − 1 (clamped),
+  one growth step took 50 more (e.g. 174 → 123, 133 → 32 with a passage and a tower start 0xBC → 0x9C); the same site
+  came back every 25.21…25.28 game hours; the twelve surface stations without traffic (G = 0) changed exactly one cell
+  of their surroundings per visit: 0x00 → 0xB3, 0xBC / 0xBD → 0x00, towers 0x99 / 0x9A / 0x9B removed (to 0x00).
 
 ### 1.2 `town_growth_tick` `1bba:14a8` **(verified: 5,000, all sub-ticks 0…311, any counter value)**
 
@@ -159,7 +164,8 @@ T[−1] is `DS:0x398F`, the high byte of the growth index word `DS:0x398E` (0 in
 
 ### 1.5 Placement helpers *(code; `tower_start` / `tower_remove` verified inside 1.3)*
 
-- `material_check(x, y, L, type)` `1bba:22fa` *(code only: the oracle runs used the original routine)*: cost m by type: 0x98–0x9C → 6, 0x9D–0xA1 → 10, 0xBD → 1, 0xBC and
+- `material_check(x, y, L, type)` `1bba:22fa` **(verified 2026-12-08: oracle, 908 calls on Berlin and Göteborg against a
+  model of this text and 1.8, 0 differences, #243)**: cost m by type: 0x98–0x9C → 6, 0x9D–0xA1 → 10, 0xBD → 1, 0xBC and
   0xE8–0xED → 3, 0xF0–0xF5 and 0xF8–0xFA → 4, all others 0. First a **dry run for 1 unit** within 16 rings (1.8); if not
   available return −1 (fail). Else consume m units within 16 rings (result ignored, may be partial) and return 0.
   So every growth step needs at least one material unit near the cell.
@@ -177,7 +183,10 @@ Every hour: `p = 6a1a:A278 + 50`, wrap to 0 when ≥ 16,384; process cell indice
 sprite at L is 0x96…0xA7 and `built < target` (MA bits 0–2 < bits 4–6): dry run for **6 material units within 32
 rings** (`material_ring(x, y, L, −6)` in take mode, target 0xFFFF, no sound, 1.8); if nothing is missing consume 6
 (`material_ring(x, y, L, 6)`), built += 1 (MA = (MA & 0x88) | target << 4 | built), redraw. One storey per visit.
-(The material routine itself ran as the original in the check.)
+(The material routine itself ran as the original in the check.) **In game** *(verified 2026-12-08, Berlin, #243)*: at
+their scan hour growing towers with 9…60 units within 32 rings (counted with the model of 1.8) got one storey each
+time (six storeys on five towers) and the units in their rings dropped by exactly 6; growing towers with 0 units (three
+natural ones, one of them twice 328 h apart, and a finished tower set back to "growing" by a poke) stayed unchanged.
 
 ### 1.7 Odd hours `4178:000c` **(verified: 1,000)**
 
@@ -187,10 +196,14 @@ rings** (`material_ring(x, y, L, −6)` in take mode, target 0xFFFF, no sound, 1
 0x198–0x19A, stage 3 tall forest 0x19B–0x19D, maps.md "Variants"; 2,849 of the 3,025 0xB8 cells of the shipped
 maps are in stage 3). Earlier drafts called it "crops".
 
-### 1.8 Materials *(code)*
+### 1.8 Materials *(code; ring walk and cell steps verified 2026-12-08)*
 
-Not verified: the ring walk and the per-cell step `1b60:03aa` / `1b60:0438` are not modelled yet; the checks of 1.3
-and 1.6 ran them as original routines.
+**Verified (oracle, #243):** a model of the ring walk, the cell step and the pile step below against the original
+`1b60:02ae` (wrapper) on Berlin and Göteborg after the original new-game set-up, with random piles, ground sprites
+(0x01, 0x0B, others) and track pieces placed by the original setters around the centre: 2,592 walks (take and deposit,
+both target flags, 858 dry runs, radius 1…8, centres on the map edges) and 908 `material_check` calls, **0
+differences** in the result and in every track sprite of the reached cells. In game (DOSBox, Berlin, 2026-12-08): a
+growing tower with 50 units within 32 rings got its storey at its scan hour and the units in its rings dropped by 6.
 
 - A **material pile** is stored as the track sprite of a cell level: 0xFB…0xFE = 1…4 units, 0xFF = none. Piles can only
   exist on cells whose sprite at that level is 0x01 (player land / warehouse area, *guess*) or 0x0B (factory yard,
@@ -200,9 +213,13 @@ and 1.6 ran them as original routines.
   *verified*: the earlier `DS:` addresses were wrong). The wrapper `1b60:02ae(−1, x, y, L, amount, mode, radius,
   target, sound, 0x20)` sets the globals and calls `material_ring` (first and last arguments unused). Square spiral around (x, y) — for ring r = 1…radius,
   two legs of r steps, direction d starting at 1 and advancing by 2 (mod 8) after each leg (`1e54:0466` neighbour
-  step); the centre cell is never used. At each step up to 4 units are moved via `1b60:03aa`; returns the amount not
-  placed / not found. Negative amount = dry run (nothing written). `1b60:03aa`: L < 3 → level L then L+1; L ≥ 3 →
-  ground level then level 2.
+  step); the centre cell is never used; cells off the map count as nothing moved. At each step min(rest, 4) units are
+  offered to `1b60:03aa`; the walk stops when the rest is 0 and returns the rest (the units not placed / not found,
+  always ≥ 0, also for a dry run). Negative amount = dry run (nothing written, the result counts as if it were).
+- **Cell step** `1b60:03aa(x, y, L, n)`: the two levels are L then L+1 for L < 3, the ground level (`31c9:0008`) then
+  level 2 for L ≥ 3. The pile step runs on the first level with n; **whatever it could not move (level not usable,
+  a track piece there, a full pile on deposit, an empty or too small pile on take) is offered to the second level**;
+  the step returns the units still left. *(Remake before #276: stopped after the first usable level.)*
 - **`5c31:DE8C` is a flag, not a sprite id** (2026-12-05, *code* `1b60:0438`): in deposit mode a cell accepts a pile
   only if its sprite at the level is **0x01 when DE8C = 0** and **0x0B when DE8C ≠ 0**; in take mode both 0x01 and 0x0B
   qualify and DE8C is not read. Pile step per cell (`1b60:0438(x, y, L, n)`, |n| = 1…4, off-map → returns n): deposit
@@ -679,7 +696,12 @@ season/band values before the simulation continues. **At a new game** the first 
 closing `259a` + `1f9a(1)` of `4917:000c` (economy.md 12): its bases are whatever palette the start/map-selection
 screens left in the buffer *(code; the value was not captured — the replay used the snapshot's in-game palette)*.
 **Remake:** the first prices use the season palette of 1 April 0:00 (the same rule as every later hour), recorded as a
-deviation; the lock-step harness sets the original's buffer the same way. B depends on the heap layout (B[1]) and the palette state; vanilla
+deviation; the lock-step harness sets the original's buffer the same way. **B[1] follows the load address** *(verified
+2026-12-08 in game, #243)*: headless DOSBox with `dosbox-a4.conf` and `_.EXE` started from the game folder: DGROUP
+0x65E7, pointer 7629:0000 (as in the Windows snapshots); with `dosbox-test.conf` and a 128-byte variable added to the
+DOS environment first: DGROUP 0x65EF, pointer **7631**:0000. In both the buffer lies at DGROUP + 0x1042 paragraphs,
+so B[1] = DGROUP + 0x1042 changes with everything loaded below the game (environment size, drivers, DOS version)
+and ΣB with it (+8 per paragraph). B depends on the heap layout (B[1]) and the palette state; vanilla
 mode must reproduce it (record the pointer segment and palette words as inputs); a "fixed" mode would use `BASE.DAT`.
 
 Consequences with these values *(oracle runs, 4 × 365 chained days)*: S·120/100 > 4·Bavg (35,200) and
@@ -740,6 +762,10 @@ All values u16; "·k/100" as in 4.3 (16-bit product, then / 100).
 - Then `518d:0002`: if D728 > outstanding[0]/2 → **news 0x17 = takeover, game over** (6.3). Else if held[0] <
   outstanding[0]/2 and D728 > (outstanding[0]/2 − 2405 as u16) → warning `403b:04d6(0x23, 4, text DS:0x5884)`; the
   u16 wrap means **no warning while outstanding[0] < 4,810**.
+- **In game** *(verified 2026-12-08, vanilla headless DOSBox, Berlin year 2, phase 3, #243)*: `D728` poked from 2,024
+  to 9,300 on a Saturday (A-IV: 18,500 shares, player 6,000); at Monday 0:00 the holder bought 14 more (9,314 >
+  9,250), the cover news 0x17 "A IV-Gruppe von seinem Hauptkonkurrenten geschluckt!" followed and then the ending's
+  CODES window.
 - *Quirk:* because of the volume[0] condition, a raider holding all free A-IV shares (free = 0 after the min step,
   D728 = free) is never checked for a takeover that week.
 - **Defence** *(code; issue #35)*: D728 ≤ free ≤ outstanding[0] − held[0], so held[0] ≥ outstanding[0]/2 (A-IV: 9,250
@@ -778,17 +804,36 @@ All values u16; "·k/100" as in 4.3 (16-bit product, then / 100).
   holder's purchase keep the 16-bit product unless the gameplay tweak `tweak.full_share_volume` is on (before, the fix
   covered both and made a slump takeover about 3.5 times faster than in the original).
 
-### 4.6 Trading (`518d:0f24` buy, `518d:11ee` sell; window open Mon–Fri 9–17, [`economy.md`](economy.md) 9.1)
+### 4.6 Trading (`518d:0f24` buy, `518d:11ee` sell; window open Mon–Fri 9–17, [`economy.md`](economy.md) 9.1) **(verified 2026-12-08: oracle, 5,000 random trades, 0 differences, #243)**
 
-- **Buy** Q shares of i: Q > volume[i] → refused. Cost = P·Q + P·Q/100; if cost ≤ cash (unsigned): cash −= cost,
-  fees `DS:0x1378` += P·Q/100, held += Q, volume −= Q. Crossing the majority (held > outstanding/2, i ≠ 0) the first
-  time → **news 8** and a flag bit (`6a1a:61BE` bit i for i < 16, `6a1a:61BC` bit i−16 for 16…31; for i ≥ 32 the bit
-  is lost, so news 8 repeats, *quirk*). Then share value recompute `518d:088c`. **A majority has no other effect**
-  (economy.md 9.7). `518d:01c0` (Börse window opens) shows advisor message 0x46B for every company i = 1…35 whose weekly
-  volume `DS:0x1B0A[i]` is non-zero, held <= outstanding/2 and held + volume > outstanding/2: a "you could take the
-  majority now" hint *(static-read)*.
-- **Sell** Q ≤ held: cash += P·Q − P·Q/100 (plain add); **fees += 7·P·Q/20** (35 % booked as an expense but not paid,
-  *quirk*); held −= Q. Sale proceeds are not income.
+Checked: the original routines on the snapshot with random company, price, quantity (incl. 0, above volume or
+holding, high word set), cash (incl. negative and the exact cost ± 2), fees and majority bits; compared cash, fees,
+holding, volume, both flag words, the news calls, the refusal messages and the recompute of `DS:0x1ABE` / `0x1190`.
+Q = the edited quantity `DS:0xAE44` (32 bit), P = price `+0`; P·Q, the fees and the sale proceeds use the C runtime's
+**signed 32-bit** multiply / divide (`49aa:2106` / `206c`), so they wrap for P·Q > 2,147,483,647 and the sale fee
+7·P·Q wraps for P·Q > 306,783,378 (not reachable with shipped prices; remake: 64 bit, noted in #277).
+**In game** (vanilla headless DOSBox, Berlin, 10 June year 1): company 3 (30,000 shares) with the holding poked to
+14,999 and 78 on offer; KAUF + `<OK>` bought the 78: cash −121,006 (= 1,536 × 78 + 1 %), fees +1,198, cover news 8
+("Übernahme erfolgreich"), bit 3 of `61BE` set, A-IV price 24 → 25. VERK sold all 15,077: cash + P·Q − 1 %, fees
++8,105,395 (35 %), `DS:0x15DC` unchanged, the bit stayed set; closing the exchange showed news 0x26 (ui.md 1299).
+
+- **Buy** Q shares of i: Q = 0 → message (0x1F + s, 0x59); **low 16 bits of Q > volume[i]** → refused (ui.md 15.1).
+  fee = P·Q/100, cost = P·Q + fee; if cost ≤ cash (**unsigned** 32-bit compare: a negative cash passes): cash −= cost,
+  fees `DS:0x1378` += fee, held += Q, volume −= Q (16 bit); else message (0x21, 0x0C). **News 8** only when the
+  purchase **crosses** half: held ≤ outstanding/2 before and > outstanding/2 after, i ≠ 0, and the company's flag bit
+  is clear (`6a1a:61BE` bit i for i < 16, `6a1a:61BC` bit i−16 for 16…31); then the bit is set. For i ≥ 32 the shift
+  count is ≥ 16, the bit is 0 and lost, so news 8 comes again **at every new crossing** (sell below half, buy back),
+  *quirk*; a purchase while already above half never gives it. News 8 runs the normal news mechanism (6.2), whose
+  A-IV price op raised the A-IV price by 5 % in every news-8 case of the check (e.g. 1,606 → 1,686). Then the list
+  `518d:088c` recomputes `DS:0x1ABE` = Σ held and `DS:0x1190` = Σ held·price (unsigned products, 32-bit sum).
+  *(Remake before #277: news 8 at every purchase above half while the bit is clear, i.e. every purchase for i ≥ 32.)*
+  **A majority has no other effect** (economy.md 9.7). `518d:01c0` (Börse window opens) shows advisor message 0x46B
+  for every company i = 1…35 whose weekly volume `DS:0x1B0A[i]` is non-zero, held <= outstanding/2 and held + volume
+  > outstanding/2: a "you could take the majority now" hint *(static-read)*.
+- **Sell** Q: Q = 0 → message (0x1F + s, 0x59); low 16 bits of Q > held → message (0x1F, 0x5B). Else cash += P·Q −
+  P·Q/100 (plain add; the code divides by −100 and adds); **fees += 7·P·Q/20** (35 % booked as an expense but not
+  paid, *quirk*; *verified in game 2026-12-05*, economy.md 3); held −= Q; the quantity becomes the remaining holding.
+  Sale proceeds are not income. Volume and the flag bits are not touched.
 
 ### 4.7 Tuesday 10:00 broker event `2696:0602` **(verified: 3,000, every outcome)**
 
@@ -951,7 +996,9 @@ index = list[k]; `4d31:12b6` **ORs** the cooldown (G1 13, G2 26, G3 52 weeks) in
 **List order** *(code, 2026-12-05)*: candidates are stored in ascending pool order from **list[0]** (`DS:0x57C8`,
 bytes), followed by a 0 terminator at list[c]. So k = `rr(1, c)` (1…c−1) picks one of candidates 2…c and **never the
 first candidate (list[0])**; the last one can be picked. With c = 1, k = 1 reads the terminator: pool record 0.
-**Quirks** *(verified)*: (a) the mask is sign-extended, so with the summer bit **no record matches**; (b) `rr(1, c)`
+**Quirks** *(verified)*: (a) the mask is sign-extended, so with the summer bit **no record matches** (**in game
+2026-12-08**, vanilla headless DOSBox, Berlin, cash held at wealth level 2 so the G2/G3 pickers run, all group
+counters 0: four pool firings in October–November of year 1, none in the 13 summer weeks July–September of year 2); (b) `rr(1, c)`
 never picks the **first** candidate (list[0]; the earlier wording "never the last" was wrong); with exactly one
 candidate list[1] is the terminator 0, so
 **pool record 0 (event 1, cash −500,000)** fires instead; (c) records whose mask has only bit 0 of the phase bits never
@@ -1070,21 +1117,21 @@ Still open (tracked in #243 unless named):
 - Sprite meanings (0x00/0xB3/0xBD/0xBC, 0x01/0x05/0x0B), category names, `152e:2b36` footprint test.
 - `5388` trading formulas.
 - Whether the Growth window refreshes `0x1676`, `0x16A4...`; persistence of `DS:0x398E` and `DS:0x1078`.
-- Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), buy/sell (4.6).
 
 ## 10. Requested checks
 
 Oracle: done 2026-12-04 for sections 1.2-1.7, 1.9, 1.11.6, 2, 3.2-3.3, 4.2-4.7, 5, 6.2 (steps 1-4), 6.4, 6.5, and
 2026-12-05 for 1.12, 3.4, 4.2 (palette), 6.3 (listed ids) and the whole-year lock-step of section 11 (see the
 **verified** markers); the news ids and factories in #55.
-In-game (DOSBox), all still open (#243; item 3 is #233):
-1. Watch a station's G (`+4/+5`) rise with traffic and the cells around it change every ~25 h; set G = 0 and watch decline.
-2. Tower storeys appear only with material piles (track sprites 0xFB–0xFE) within 32 cells.
+In-game (DOSBox): all done (vanilla headless DOSBox, Berlin new game, 2026-12-08, #243; item 3 in #233):
+1. Station G rises with traffic, cells change at the ~25 h visits, G = 0 declines: **done** (1.1).
+2. Tower storeys only with material within 32 rings: **done** (1.6; the walk itself verified by the oracle, 1.8).
 3. ~~Growth with the map in underground view vs. normal view (quirk 1.11.6).~~ Done with the oracle (#233, 1.11.6).
-4. Summer: no random news from the pool; one-candidate case fires event 1.
-5. Buy > 50 % of a company: news 8; set `D728` above half of A-IV's shares: takeover at the next Monday.
-6. Sell shares: report fees jump by 35 % of the sale value.
-7. Compare B[1] (= BASE.DAT buffer segment) between two DOSBox configurations.
+4. Summer: no random news from the pool: **done** (6.5); the one-candidate case (event 1) stays oracle-verified only
+   (6.5, 4,000 states), it needs a single matching pool record, which a running game does not set up on purpose.
+5. Buy > 50 %: news 8 **done** (4.6, in game and oracle); `D728` above half → takeover at the next Monday: **done** (4.5)
+6. Sell shares: fees + 35 % of the sale value: **done 2026-12-05** (economy.md 3), again 2026-12-08 (4.6).
+7. B[1] between two DOSBox configurations: **done**, it moves with DGROUP (4.2).
 
 ## 11. Lock-step against the original (2026-12-05)
 
