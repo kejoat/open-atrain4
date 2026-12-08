@@ -67,8 +67,8 @@ Colours are palette indices. Their look in `PLTI.COL` / `PLT1.COL` bank 3 *(data
   highlight, reaches the bar's last row down to the window's bottom edge (y 451–479; the original ends at 476; on a
   640x480 canvas the driver range of the original, y 1..462, still keeps the pointer inside the buttons). Umsatz extends to the window's left edge and Bank to the right edge where the bar touches them (the corners;
   on a widescreen the bar's gap fill belongs to the outer button, beside an open panel the panel keeps its own boxes).
-  The right panel's column boxes (pad, movement index, dual, fast, BMP) likewise reach the panel's last pixel column
-  (the original leaves 6 columns dead). Classic keeps the original boxes.
+  The right panel's column boxes (pad, movement index, dual, fast, BMP, overlay, turbo) are **not** extended: they react
+  only on their own boxes, the window's right edge stays dead (owner, #357). Classic keeps the original boxes.
 - **Left panel buttons** (`DS:0x3102`) *(data)*: Züge & Busse x 2–15 y 16–230 → 0x80; Bauen y 232–335 → 0x82;
   Projekt y 337–447 → 0x83. System (`DS:0x2A8A`) → 0x88.
 
