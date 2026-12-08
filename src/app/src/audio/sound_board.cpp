@@ -289,6 +289,59 @@ void SoundBoard::set_mod_sounds(ModSounds* mods) {
     missing_clips_.clear();
 }
 
+void SoundBoard::set_music_source(MusicSource source, bool classic) {
+    if (source == source_ && classic == classic_) {
+        return;
+    }
+    source_ = source;
+    classic_ = classic;
+    ++source_epoch_;
+    OA4_LOG_INFO("audio", "music source: {}{}", music_source_name(source), classic ? " (Classic)" : "");
+    bad_tracks_.clear();
+    track_.clear();
+    track_number_ = 0;
+    if (playing_ != 0) {
+        start_track(director_.current());  // a decode still running for the old source is dropped in update()
+    }
+}
+
+bool SoundBoard::source_available(MusicSource source) {
+    switch (source) {
+        case MusicSource::automatic:
+            return true;
+        case MusicSource::cd:
+            return !library_.tracks.empty();
+        case MusicSource::adlib:
+            return !library_.adlib.empty();
+        case MusicSource::mod:
+            return !classic_ && mod_sounds_ != nullptr && mod_sounds_->has_music();
+    }
+    return false;
+}
+
+MusicSource SoundBoard::effective_source(int number) {
+    const bool cd = library_.find_track(number) != nullptr;
+    // automatic: a mod's track, else the CD track, else AdLib; Classic: the edition's own music (no mods).
+    const auto automatic = [&] {
+        if (!classic_ && mod_sounds_ != nullptr && mod_sounds_->mod_music(number)) {
+            return MusicSource::mod;
+        }
+        return cd ? MusicSource::cd : MusicSource::adlib;
+    };
+    switch (source_) {
+        case MusicSource::cd:
+            return cd ? MusicSource::cd : automatic();
+        case MusicSource::adlib:
+            return library_.find_adlib(number) != nullptr ? MusicSource::adlib : automatic();
+        case MusicSource::mod:
+            return !classic_ && mod_sounds_ != nullptr && mod_sounds_->mod_music(number) ? MusicSource::mod
+                                                                                         : automatic();
+        case MusicSource::automatic:
+            break;
+    }
+    return automatic();
+}
+
 void SoundBoard::check_mod_generation() {
     if (mod_sounds_ == nullptr || mod_sounds_->sound_generation() == mod_generation_) {
         return;
@@ -413,11 +466,17 @@ void SoundBoard::start_track(int n) {
     if (decoding_.valid() && decoding_number_ == n) {
         return;  // update() starts it when the decode is done
     }
-    std::optional<content::MusicFile> mod =
-        mod_sounds_ != nullptr ? mod_sounds_->mod_music(n) : std::optional<content::MusicFile>{};
-    const std::filesystem::path* path = library_.find_track(n);
-    if (path == nullptr && !mod && library_.find_adlib(n) != nullptr && start_adlib(n)) {
+    const MusicSource src = effective_source(n);
+    if (src == MusicSource::adlib && start_adlib(n)) {
         return;
+    }
+    std::optional<content::MusicFile> mod = src == MusicSource::mod && mod_sounds_ != nullptr
+                                                ? mod_sounds_->mod_music(n)
+                                                : std::optional<content::MusicFile>{};
+    // A mod's track that cannot be decoded falls back to the CD track (as before #289).
+    const std::filesystem::path* path = library_.find_track(n);
+    if (src == MusicSource::adlib) {
+        path = nullptr;  // an AdLib song that is not there: silent, not a CD track the player did not choose
     }
     if (path == nullptr && !mod) {
         if (bad_tracks_.insert(n).second) {
@@ -435,10 +494,12 @@ void SoundBoard::start_track(int n) {
                  mod ? mod->source.to_string() : path->string());
     decoding_number_ = n;
     std::optional<std::filesystem::path> cd = path != nullptr ? std::optional{*path} : std::nullopt;
-    decoding_ = std::async(std::launch::async, [cd = std::move(cd), mod = std::move(mod), n, gen = mod_generation_]() {
+    decoding_ = std::async(std::launch::async, [cd = std::move(cd), mod = std::move(mod), n, gen = mod_generation_,
+                                                epoch = source_epoch_]() {
         Decoded d;
         d.number = n;
         d.generation = gen;
+        d.epoch = epoch;
         if (mod) {
             try {
                 const std::string label = mod->source.to_string();
@@ -532,8 +593,8 @@ void SoundBoard::update(std::int64_t elapsed_us) {
         if (!d.mod_source.empty()) {
             OA4_LOG_INFO("mods", "music {}: {} (loudness gain {:.2f})", d.number, d.mod_source, d.gain);
         }
-        if (d.generation != mod_generation_) {
-            OA4_LOG_DEBUG("audio", "music {} decoded for an older mod selection; dropped", d.number);
+        if (d.generation != mod_generation_ || d.epoch != source_epoch_) {
+            OA4_LOG_DEBUG("audio", "music {} decoded for an older mod selection or music source; dropped", d.number);
             if (director_.current() == d.number && playing_ == 0 && hold_us_ < 0) {
                 start_track(d.number);
             }

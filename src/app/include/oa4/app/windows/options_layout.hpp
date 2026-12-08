@@ -17,7 +17,7 @@ namespace oa4::app {
 
 inline constexpr std::int32_t kOptionsWidth = 408;          // the original's width
 inline constexpr std::int32_t kOptionsScrollWidth = 428;    // with the scroll column at x 407
-inline constexpr std::int32_t kOptionsContentHeight = 626;  // the Modern content (last row's buttons + 11)
+inline constexpr std::int32_t kOptionsContentHeight = 663;  // the Modern content (last row's buttons + 11)
 // The settings pages outside Classic (Optionen, Patches, Spielregeln; #158): as tall as their content, at most the
 // room the canvas leaves between the top menu bar (16 rows) and the bottom bar (32 rows; the original's windows never
 // cover it), centred like every window and moved up where that would reach the bottom bar; a taller content scrolls
@@ -51,6 +51,11 @@ inline constexpr std::uint16_t kOptionsKeys = 1051;
 inline constexpr std::uint16_t kOptionsAutosave = 1052;
 // NACHRICHTEN-LOG / MESSAGE LOG (#262): the right cell of the last row, below AUFLÖSUNG; the last button of the page.
 inline constexpr std::uint16_t kOptionsLog = 1053;
+// AUFZEICHNEN / RECORD REPLAYS (#288, Modern): the left cell of the new last row; one button showing EIN / AUS, a click
+// toggles. MUSIKQUELLE / MUSIC SOURCE (#289): its right cell, the last button of the page; a click steps through
+// AUTOMATISCH and the sources that are available (CD, ADLIB, MOD).
+inline constexpr std::uint16_t kOptionsReplays = 1054;
+inline constexpr std::uint16_t kOptionsMusicSource = 1055;
 
 // Window 93 of the German CD's A4.FMT (ui.md 17), the copy used when the player's file has none.
 [[nodiscard]] std::vector<formats::FmtRecord> options_builtin_records();
@@ -59,10 +64,10 @@ inline constexpr std::uint16_t kOptionsLog = 1053;
 // The whole Modern content: the original's records (`original`, see options_records_match) at their new places with
 // centred captions, the volumes' bars and arrows, and the remake's sections in `language` (the BILDER row of four
 // buttons, #181, is the last section); the FORMAT and AUFLÖSUNG buttons (#180) show the values of `display`.
-[[nodiscard]] std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> original,
-                                                                     Language language,
-                                                                     const DisplaySettings& display = {},
-                                                                     AutosaveMode autosave = AutosaveMode::off);
+[[nodiscard]] std::vector<formats::FmtRecord> options_modern_records(
+    std::vector<formats::FmtRecord> original, Language language, const DisplaySettings& display = {},
+    AutosaveMode autosave = AutosaveMode::off, bool record_replays = true,
+    audio::MusicSource music_source = audio::MusicSource::automatic);
 // The box of the clickable record with hit id `id` (1000 + its index among the `B` records); empty when none.
 [[nodiscard]] render::Rect options_button_box(const std::vector<formats::FmtRecord>& records, std::uint16_t id);
 

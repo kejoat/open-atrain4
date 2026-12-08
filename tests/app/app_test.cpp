@@ -350,8 +350,10 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.music_volume = 40;
     s.effects_volume = 0;
     s.news_videos = false;
-    s.mux_videos = false;    // saved as "mux_videos"
-    s.mouse_confine = true;  // host setting "mouse_confine" (#178)
+    s.mux_videos = false;                             // saved as "mux_videos"
+    s.mouse_confine = true;                           // host setting "mouse_confine" (#178)
+    s.record_replays = false;                         // #288
+    s.music_source = app::audio::MusicSource::adlib;  // #289
     s.editor_ui_scale = 150;
     s.editor_expert = true;  // the map editor's expert mode is remembered (#71)
     s.extras.smooth_scrolling = true;
@@ -363,6 +365,15 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     CHECK(found);
     CHECK_FALSE(app::Settings{}.mouse_confine);  // off by default
+    CHECK(app::Settings{}.record_replays);       // #288: on by default
+    CHECK(app::Settings{}.music_source == app::audio::MusicSource::automatic);
+    {
+        std::ofstream bad(dir / "music.json");
+        bad << R"({"music_source": "tape", "record_replays": "no"})";  // an unknown source: automatic; a non-bool:
+                                                                       // default
+    }
+    CHECK(app::load_settings(dir / "music.json", found).music_source == app::audio::MusicSource::automatic);
+    CHECK(app::load_settings(dir / "music.json", found).record_replays);
     {
         // The retired cash floor (#137) becomes no rule and is not written again.
         std::ofstream old(dir / "floor.json");
@@ -4440,13 +4451,20 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(autosave.y == format.y + 37);
     CHECK(autosave.x == 8);
     CHECK(autosave.w == 194);
-    CHECK(autosave.y + autosave.h + 11 == app::kOptionsContentHeight);
     // NACHRICHTEN-LOG (#262): the right cell of the last row, beside AUTOSAVE; its buttons end the page.
     const render::Rect log_button = opt_box(app::kOptionsLog);
     CHECK(log_button.y == format.y + 37);
     CHECK(log_button.x == 206);
     CHECK(log_button.w == 194);
-    CHECK(log_button.y + log_button.h + 11 == app::kOptionsContentHeight);
+    // AUFZEICHNEN (#288) and MUSIKQUELLE (#289): the new last row, left and right cell.
+    const render::Rect replays_button = opt_box(app::kOptionsReplays);
+    const render::Rect music_button = opt_box(app::kOptionsMusicSource);
+    CHECK(replays_button.y == format.y + 74);
+    CHECK(replays_button.x == 8);
+    CHECK(music_button.y == replays_button.y);
+    CHECK(music_button.x == 206);
+    CHECK(music_button.w == 194);
+    CHECK(music_button.y + music_button.h + 11 == app::kOptionsContentHeight);
     // The captions in the large label font with the real umlaut (composed from O and two dots, #146).
     const std::vector<formats::FmtRecord> de =
         app::options_modern_records(app::options_builtin_records(), app::Language::de,
@@ -9647,4 +9665,44 @@ TEST_CASE("replay viewer (#266): a replay that does not match is reported, Class
     c.frame(1'000'000);
     CHECK_FALSE(c.record_replay());  // Classic records nothing
     CHECK_FALSE(app::has_replays(fc.root / "user" / "replays"));
+}
+
+TEST_CASE("replays (#288): the Optionen switch stops the recording and its folder", "[app][replay][options]") {
+    // Off: nothing is written, no replay row in the title menu; the button in Optionen toggles it.
+    Fixture fx("replay-off");
+    app::Settings off;
+    off.record_replays = false;
+    app::GameApp a(fx.resources(), fx.config(), off);
+    start_map(a);
+    a.set_speed(80);
+    for (int i = 0; i < 6; ++i) {
+        a.frame(1'000'000);
+    }
+    CHECK_FALSE(a.record_replay());
+    CHECK_FALSE(fs::exists(fx.root / "user" / "replays"));
+    CHECK_FALSE(app::has_replays(fx.root / "user" / "replays"));
+
+    // On: the same game is recorded; switching off later stops further writes but keeps the folder.
+    Fixture fo("replay-on");
+    app::GameApp b(fo.resources(), fo.config(), app::Settings{});
+    start_map(b);
+    b.set_speed(80);
+    for (int i = 0; i < 6; ++i) {
+        b.frame(1'000'000);
+    }
+    REQUIRE(b.record_replay());
+    CHECK(app::has_replays(fo.root / "user" / "replays"));
+
+    // The Optionen button flips the stored value.
+    Fixture fb("replay-button");
+    app::GameApp c(fb.resources(), fb.config(), app::Settings{});
+    c.set_canvas(kTitle);
+    open_options_at_end(c);
+    const render::Point o = opt_origin(kTitle);
+    const std::int32_t end = opt_end(kTitle);
+    CHECK(c.settings().record_replays);
+    click(c, opt_at(o, app::kOptionsReplays, end));
+    CHECK_FALSE(c.settings().record_replays);
+    click(c, opt_at(o, app::kOptionsReplays, end));
+    CHECK(c.settings().record_replays);
 }

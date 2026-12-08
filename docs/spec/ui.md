@@ -2632,7 +2632,7 @@ again scrolled to the end with BEHALTEN? up. Every
 section caption is centred in its bar (#96). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE,
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is
 a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
-are always on in Modern. The content is 408 x 626 rows (589 before #260 / #262, 515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
+are always on in Modern. The content is 408 x 663 rows (626 before #288 / #289, 589 before #260 / #262, 515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
 scrolling, build preview, one-click messages, right click, videos, news animations, better menus, mouse in window, pictures (the ids do not follow the place; the
 pictures row has four buttons, ids + 2 k + mode, so it must stay the last section), then the graphics rows 1047..1050
@@ -2640,8 +2640,21 @@ pictures row has four buttons, ids + 2 k + mode, so it must stay the last sectio
 (`kOptionsAutosave`, #260): the row below FORMAT / AUFLÖSUNG, left column, bar AUTOSAVE and one button that shows the
 mode (AUS / OFF, MONATLICH / MONTHLY, QUARTAL / QUARTERLY) and steps to the next one per click; stored as
 `"autosave": "off" | "monthly" | "quarterly"` in openA4.json (Modern only, saves.md 16). NACHRICHTEN-LOG / MESSAGE LOG 1053
-(`kOptionsLog`, #262) is the right cell of the same row (below AUFLÖSUNG), so both share one row and the height stays
-626.
+(`kOptionsLog`, #262) is the right cell of the same row (below AUFLÖSUNG), so both share one row. A new last row (#288,
+#289; the content is 663 rows now) holds AUFZEICHNEN / RECORD REPLAYS 1054 (`kOptionsReplays`, left: one button EIN / AUS,
+a click toggles; `"record_replays"`, on by default) and MUSIKQUELLE / MUSIC SOURCE 1055 (`kOptionsMusicSource`, right: one
+button showing AUTOMATISCH / CD / ADLIB / MOD; a click steps through AUTOMATISCH and the sources that have music, the
+button asks the sound board `source_available`; `"music_source": "auto" | "cd" | "adlib" | "mod"`).
+
+**Replay recording switch (#288):** off = `record_replay()` writes nothing (no `replays/` folder is created); the title
+menu's REPLAY row keeps its rule (only while a replay exists), so older replays stay watchable; a game's replay written
+before the switch stays as last written. Classic never records.
+
+**Music source (#289):** AUTOMATISCH keeps the order mod track, then CD track, then the floppy AdLib song. CD / ADLIB / MOD
+force one source; a music number the source lacks falls back to the order of AUTOMATISCH, a source with nothing at all is
+not in the button's ring (a stored choice of it plays as AUTOMATISCH). A Classic run plays the imported edition's own
+music (its CD track, else its AdLib song) under AUTOMATISCH and never a mod's; MOD is not offered there. A change restarts
+the playing music; decodes of the old source are dropped.
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in

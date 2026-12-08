@@ -19,6 +19,7 @@
 #include <variant>
 #include <vector>
 
+#include "oa4/app/audio/music_source.hpp"
 #include "oa4/app/display_settings.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/content/image_export.hpp"
@@ -202,6 +203,12 @@ struct Settings {
     bool mouse_confine = false;
     // Modern (#260, openA4.json "autosave": "off" | "monthly" | "quarterly"); the Classic run never autosaves.
     AutosaveMode autosave = AutosaveMode::off;
+    // Modern (#288, openA4.json "record_replays"): every game is recorded as a replay (app/replay.hpp). Off = nothing
+    // is recorded and no replay folder is written; replays that exist stay watchable. Classic never records.
+    bool record_replays = true;
+    // Optionen MUSIK-QUELLE (#289, openA4.json "music_source": "auto" | "cd" | "adlib" | "mod"): where the music comes
+    // from when several sources exist. A choice that is not available (no CD tracks, no mod music) plays like auto.
+    audio::MusicSource music_source = audio::MusicSource::automatic;
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 

@@ -431,7 +431,8 @@ public:
     // ], page up / down, home, end, Esc); true when the key was used.
     [[nodiscard]] int replay_level() const noexcept { return replay_level_; }
     // Writes the running game as a replay (the Modern run records every game; called after a save, at the game end and
-    // when the player leaves). False when nothing was written (Classic, no game, nothing played, a replay is shown).
+    // when the player leaves). False when nothing was written (Classic, Optionen record replays off (#288), no game,
+    // nothing played, a replay is shown).
     bool record_replay();
     // Screenshots (--view): "x,y[,zoom[,level[,dual]]]" puts the camera, zoom (half, full, 2x, 3x), deepest level
     // of window 0 and the dual view (the word dual); a bad text is logged and ignored.

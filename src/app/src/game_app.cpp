@@ -519,6 +519,7 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
       new_fixes_profile_(settings.fixes_profile) {
     audio_->set_mod_sounds(res_.mod_sounds);
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
+    audio_->set_music_source(settings_.music_source, settings_.extras.classic_canvas);
     apply_key_overrides();
     announced_language_ = language();
     sync_texts();
@@ -4251,6 +4252,7 @@ void GameApp::settings_changed() {
     apply_quick_menu();
     apply_scroll_options();
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
+    audio_->set_music_source(settings_.music_source, settings_.extras.classic_canvas);
     update_menu_items();
     drawn_hour_ = 0xFFFF;      // clock format may have changed
     draw_picture_label(true);  // the BMP button shows the picture format (#125)

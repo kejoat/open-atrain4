@@ -145,7 +145,7 @@ constexpr std::array<std::int32_t, kPictureModes> kPictureButtonW{158, 78, 78, 7
 // drop-down button each) side by side in the row below.
 constexpr int kLastRestSlot = kRestCells - 1 < kCellsAbovePictures ? kRestCells - 1 : kRestCells + 1;
 constexpr int kGraphicsRow = kLastRestSlot / 2 + 1;
-static_assert(kRestY + kRestPitch * (kGraphicsRow + 2) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
+static_assert(kRestY + kRestPitch * (kGraphicsRow + 3) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
 
 Place rest_cell(int cell) {
     const int slot = cell < kCellsAbovePictures ? cell : cell + 2;  // the pictures row takes slots 6 and 7
@@ -153,10 +153,12 @@ Place rest_cell(int cell) {
 }
 
 // GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK;
-// AUTOSAVE (4, #260) and NACHRICHTEN-LOG (5, #262) side by side in the row below FORMAT and AUFLÖSUNG.
+// AUTOSAVE (4, #260) and NACHRICHTEN-LOG (5, #262) side by side in the row below FORMAT and AUFLÖSUNG; AUFZEICHNEN (6,
+// #288) and MUSIKQUELLE (7, #289) in the last row.
 Place graphics_place(int i) {
     const int slot = i == 0   ? 2 * kGraphicsRow
                      : i == 3 ? 2 * kGraphicsRow + 1
+                     : i >= 6 ? 2 * (kGraphicsRow + 3) + i - 6  // AUFZEICHNEN (#288) left, MUSIKQUELLE (#289) right
                      : i >= 4 ? 2 * (kGraphicsRow + 2) + i - 4  // AUTOSAVE (#260) left, NACHRICHTEN-LOG (#262) right
                               : 2 * (kGraphicsRow + 1) + i - 1;
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
@@ -280,7 +282,8 @@ bool options_records_match(const std::vector<formats::FmtRecord>& records) {
 }
 
 std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang,
-                                                       const DisplaySettings& display, AutosaveMode autosave) {
+                                                       const DisplaySettings& display, AutosaveMode autosave,
+                                                       bool record_replays, audio::MusicSource music_source) {
     if (!options_records_match(records)) {
         OA4_LOG_WARN("app", "options: window 93 of A4.FMT has another shape ({} records); the built-in copy is used",
                      records.size());
@@ -385,6 +388,22 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
         rec('6', {logp.x + std::max(4, (logp.w - caption_width(log_caption)) / 2), logp.y + 3}, log_caption));
     records.push_back(rec('B', {logp.x, logp.y + logp.buttons, logp.w, kButtonH},
                           to_game_text(lang == Language::de ? "NACHRICHTEN-LOG" : "MESSAGE LOG")));
+    // AUFZEICHNEN (#288) and MUSIKQUELLE (#289): one button each showing the value (kOptionsReplays,
+    // kOptionsMusicSource).
+    const Text source_text = music_source == audio::MusicSource::cd      ? Text::music_cd
+                             : music_source == audio::MusicSource::adlib ? Text::music_adlib
+                             : music_source == audio::MusicSource::mod   ? Text::music_mod
+                                                                         : Text::music_auto;
+    const std::array<std::pair<Text, Text>, 2> last_row{
+        std::pair{Text::record_replays, record_replays ? Text::on : Text::off},
+        std::pair{Text::music_source, source_text}};
+    for (std::size_t i = 0; i < last_row.size(); ++i) {
+        const Place p = graphics_place(6 + static_cast<int>(i));
+        const std::string caption = to_small_text(text(last_row[i].first, lang));
+        records.push_back(rec('D', {p.x, p.y, p.w, kBarH}));
+        records.push_back(rec('6', {p.x + std::max(4, (p.w - caption_width(caption)) / 2), p.y + 3}, caption));
+        records.push_back(rec('B', {p.x, p.y + p.buttons, p.w, kButtonH}, text(last_row[i].second, lang)));
+    }
     return records;
 }
 
@@ -566,6 +585,27 @@ public:
                                                                    : AutosaveMode::off;
                 OA4_LOG_INFO("app", "option AUTOSAVE: {}", autosave_mode_name(s.autosave));
                 break;
+            case kOptionsReplays:
+                s.record_replays = !s.record_replays;
+                OA4_LOG_INFO("app", "option AUFZEICHNEN: {}", s.record_replays ? "on" : "off");
+                break;
+            case kOptionsMusicSource: {
+                // automatic, then every source that has music (CD, AdLib, a mod's tracks); one past the last =
+                // automatic.
+                std::vector<audio::MusicSource> ring{audio::MusicSource::automatic};
+                if (audio::AudioService* audio = ctx.audio()) {
+                    for (int i = 1; i < audio::kMusicSources; ++i) {
+                        if (audio->source_available(static_cast<audio::MusicSource>(i))) {
+                            ring.push_back(static_cast<audio::MusicSource>(i));
+                        }
+                    }
+                }
+                const auto at = std::ranges::find(ring, s.music_source);
+                s.music_source = at == ring.end() || at + 1 == ring.end() ? ring.front() : *(at + 1);
+                OA4_LOG_INFO("app", "option MUSIKQUELLE: {} ({} to choose from)",
+                             audio::music_source_name(s.music_source), ring.size());
+                break;
+            }
             case kOptionsLog:
                 OA4_LOG_INFO("app", "option NACHRICHTEN-LOG pressed");
                 sys_->open_message_log();
@@ -1063,8 +1103,9 @@ private:
             chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + offset));
         }
         chosen_.push_back(static_cast<std::size_t>(s.fullscreen ? kOptionsFullscreen : kOptionsWindowed) - 1000);
-        set_layout(options_modern_records(std::move(records), lang, display_of(s), s.autosave), size_.w,
-                   kContentHeight);
+        set_layout(options_modern_records(std::move(records), lang, display_of(s), s.autosave, s.record_replays,
+                                          s.music_source),
+                   size_.w, kContentHeight);
     }
 
     void set_layout(std::vector<formats::FmtRecord> records, std::int32_t width, std::int32_t height) {

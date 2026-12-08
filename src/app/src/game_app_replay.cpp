@@ -50,7 +50,8 @@ std::string replay_folder_name(std::string_view map, std::string_view stamp) {
 }  // namespace
 
 bool GameApp::record_replay() {
-    if (settings_.extras.classic_canvas || !session_ || replay_ || screen_ != Screen::map || session_->ticks() == 0) {
+    if (settings_.extras.classic_canvas || !settings_.record_replays || !session_ || replay_ ||
+        screen_ != Screen::map || session_->ticks() == 0) {
         return false;
     }
     if (replay_name_.empty()) {

@@ -175,15 +175,21 @@ enum class Text : std::uint8_t {
     no_quicksave,  // #260: F9 without a quick save
     slot_quick,    // #263: the load list's names of the QUICK slot and the autosave slots (autosave: + number)
     slot_autosave,
-    vehicle_list,   // System menu (#264, Modern): the vehicle list
-    station_list,   // System menu (#264, Modern): the station list
-    history_graph,  // System menu (#264, Modern): the history graphs
-    replay_view,    // title System menu (#266, Modern): the list of recorded games to watch (also its caption)
-    replay_none,    // #266: the list's note when no replay exists
-    replay_hud,     // #266: the overlay's title
-    replay_desync,  // #266: the playback stopped, the recorded game and this run differ
-    replay_end,     // #266: the recording is over
-    replay_keys,    // #266: the keys of the viewer (one line)
+    vehicle_list,    // System menu (#264, Modern): the vehicle list
+    station_list,    // System menu (#264, Modern): the station list
+    history_graph,   // System menu (#264, Modern): the history graphs
+    replay_view,     // title System menu (#266, Modern): the list of recorded games to watch (also its caption)
+    replay_none,     // #266: the list's note when no replay exists
+    replay_hud,      // #266: the overlay's title
+    replay_desync,   // #266: the playback stopped, the recorded game and this run differ
+    replay_end,      // #266: the recording is over
+    replay_keys,     // #266: the keys of the viewer (one line)
+    record_replays,  // Optionen (#288): the caption of the replay recording switch (values: on / off)
+    music_source,    // Optionen (#289): the caption of the music source button and its four values
+    music_auto,
+    music_cd,
+    music_adlib,
+    music_mod,
     count_,
 };
 
