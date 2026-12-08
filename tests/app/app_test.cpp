@@ -8464,3 +8464,28 @@ TEST_CASE("right panel with and without a tool (#245): each control, Classic and
         }
     }
 }
+
+TEST_CASE("Pause Prog.: the date text starts on the window row 92, like the original capture (#257)",
+          "[app][pause][ui][257]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map_game(a);
+    alt_key(a, 's');
+    click(a, menu_item(9, kMenuX800));  // Pause Prog.
+    REQUIRE(a.window_name() == "pause_program");
+    const render::Point at = ui::system_menu_slot_position(9, kMenuX800);
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    const render::Framebuffer8& fb = a.framebuffer();
+    // Topmost row holding text pixels (0x90) inside the date field's columns; the yellow mark above is another colour.
+    int top = -1;
+    for (int y = 80; y < 120 && top < 0; ++y) {
+        for (int x = 24; x < 24 + 96; ++x) {
+            if (fb.at({at.x + x, at.y + y}) == 0x90) {
+                top = y;
+                break;
+            }
+        }
+    }
+    CHECK(top == 92);
+}
