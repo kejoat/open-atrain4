@@ -5,6 +5,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <fstream>
 #include <iterator>
+#include <string>
+#include <utility>
 
 #include "../test_tmp.hpp"
 
@@ -28,6 +30,13 @@ std::string read_all(const fs::path& file) {
 void write_all(const fs::path& file, const std::string& text) {
     fs::create_directories(file.parent_path());
     std::ofstream(file, std::ios::binary) << text;
+}
+
+// A SlotMeta with only a label (designated initializers would trip GCC's -Wmissing-field-initializers).
+app::SlotMeta named(std::string label) {
+    app::SlotMeta meta;
+    meta.label = std::move(label);
+    return meta;
 }
 
 // A writer that puts one file AV.DAT with `content` into the folder it gets.
@@ -66,7 +75,7 @@ TEST_CASE("save store: an atomic write replaces the folder as a whole", "[app][s
     const fs::path dir = scratch("store-atomic");
     const fs::path slot = dir / "SAV11";
     std::string error;
-    REQUIRE(app::write_slot_atomic(slot, writer("one"), {.label = "A"}, {}, &error));
+    REQUIRE(app::write_slot_atomic(slot, writer("one"), named("A"), {}, &error));
     CHECK(read_all(slot / "AV.DAT") == "one");
     CHECK(app::read_slot_meta(slot)->label == "A");
     CHECK_FALSE(fs::exists(dir / "SAV11.new"));
@@ -74,7 +83,7 @@ TEST_CASE("save store: an atomic write replaces the folder as a whole", "[app][s
     // A second save replaces the first completely: a file only the old folder had is gone.
     write_all(slot / "OLD.TXT", "x");
     const std::vector<std::uint8_t> thumb{1, 2, 3};
-    REQUIRE(app::write_slot_atomic(slot, writer("two"), {.label = "B"}, thumb, &error));
+    REQUIRE(app::write_slot_atomic(slot, writer("two"), named("B"), thumb, &error));
     CHECK(read_all(slot / "AV.DAT") == "two");
     CHECK_FALSE(fs::exists(slot / "OLD.TXT"));
     CHECK(fs::exists(slot / std::string(app::kSlotThumbFile)));
@@ -87,8 +96,8 @@ TEST_CASE("save store: a failed write leaves the old save and no leftovers", "[a
     const fs::path dir = scratch("store-fail");
     const fs::path slot = dir / "SAV12";
     std::string error;
-    REQUIRE(app::write_slot_atomic(slot, writer("good"), {.label = "KEEP"}, {}, &error));
-    CHECK_FALSE(app::write_slot_atomic(slot, writer("bad", false), {.label = "LOST"}, {}, &error));
+    REQUIRE(app::write_slot_atomic(slot, writer("good"), named("KEEP"), {}, &error));
+    CHECK_FALSE(app::write_slot_atomic(slot, writer("bad", false), named("LOST"), {}, &error));
     CHECK_FALSE(error.empty());
     CHECK(read_all(slot / "AV.DAT") == "good");
     CHECK(app::read_slot_meta(slot)->label == "KEEP");
