@@ -1275,9 +1275,10 @@ TEST_CASE("scroll track (#361): the thumb's frame is yellow while pressed and no
     const auto s16 = make_font(16, "");
     const auto f8 = make_font(8, "");
     const oa4::formats::MessageTable none(36, std::vector<oa4::formats::MessageRecord>{});
+    const auto fmt = make_fmt(25, {list_window(0)});  // Desktop binds *fmt; a null one is UB (UBSan)
     FakePictures pics;
     const UiResources res{
-        .fmt = nullptr, .fonts = fonts_of(l16, s16, f8, f8), .dial = &none, .pname = &none, .pictures = &pics};
+        .fmt = &fmt, .fonts = fonts_of(l16, s16, f8, f8), .dial = &none, .pname = &none, .pictures = &pics};
     Framebuffer8 fb({200, 300}, 0);
     Desktop d(fb, res, test_cursor());
     const ScrollColumn column{.up = {0, 0, 13, 21}, .down = {0, 142, 13, 21}, .track = {0, 21, 13, 100}};
