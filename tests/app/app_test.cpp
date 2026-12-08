@@ -10369,6 +10369,47 @@ TEST_CASE("map overlays (#355): the legend shows only while the pointer is on th
     CHECK(a.map_window_rect(1).contains({a.overlay_legend_rect().x, a.overlay_legend_rect().y}));
 }
 
+TEST_CASE("map overlays (#388): every view of a dual and a triple split shows its legend on its own button",
+          "[app][split][overlay][legend]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    a.frame(0);
+    a.press(app::panel::dual_on);
+    a.frame(0);
+    REQUIRE(a.map_views() == 2);
+    for (int pass = 0; pass < 2; ++pass) {
+        if (pass == 1) {
+            a.press(app::panel::split_left);
+            a.frame(0);
+            REQUIRE(a.map_views() == 3);
+        }
+        for (int w = 0; w < a.map_views(); ++w) {  // an overlay per view, set with the pointer in the view
+            const render::Rect r = a.map_window_rect(w);
+            a.input().mouse_move({r.x + 20, 200});
+            a.frame(0);
+            if (!a.map_overlay(w).active()) {
+                a.key({.key = ui::Key::character, .ch = 'o'});
+                a.frame(0);
+            }
+            REQUIRE(a.map_overlay(w).active());
+        }
+        for (int w = 0; w < a.map_views(); ++w) {
+            const render::Rect b = a.overlay_button_rect(w);
+            a.input().mouse_move({b.x + b.w / 2, b.y + b.h / 2});
+            a.frame(0);
+            a.frame(0);
+            INFO("pass " << pass << " view " << w);
+            CHECK(a.overlay_legend_view() == w);
+            const render::Rect box = a.overlay_legend_rect();
+            const render::Rect win = a.map_window_rect(w);
+            CHECK_FALSE(box.empty());
+            CHECK(render::intersect(box, win) == box);  // inside its own view
+        }
+    }
+}
+
 TEST_CASE("map overlays (#384): the legend is gone when the overlay menu opens and does not come back behind it",
           "[app][overlay][legend]") {
     Fixture fx;

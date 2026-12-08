@@ -1952,7 +1952,8 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
         }
     }
     if (on_canvas) {
-        draw_overlay_legend(layout_.map_view);
+        // #388: layout_.map_view is only window 0 in a split; the legend of window 1 or 2 lies outside it.
+        draw_overlay_legend({0, 0, canvas_.width(), canvas_.height()});
         draw_replay_hud(layout_.map_view);
         draw_quick_note(layout_.map_view);
     }
