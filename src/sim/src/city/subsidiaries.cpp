@@ -293,10 +293,11 @@ std::int32_t value(const City& city, const GameState& state, int category, std::
     }
     const std::int32_t n = counter < 0 ? 1 : counter;
     const std::int32_t p = last_counter < 0 ? 0 : last_counter;
-    const std::int32_t u = city.tables.category_value(static_cast<unsigned>(category)) * 11 / 5;
-    const std::int32_t index = state.economy_index;
-    // The editions' own factors (#274): / 4 -> / 6, / 10; base 500 -> 333, 200; the floppy's g uses 150.
+    // The editions' own factors (#274): / 4 -> / 6, / 10; base 500 -> 333, 200; the floppy's g uses 150; the US CD and
+    // English floppy use u = 22 v / 5 (#303).
     const CurrencyRules& cur = currency_rules(city.net->rules.params.currency);
+    const std::int32_t u = city.tables.category_value(static_cast<unsigned>(category)) * cur.subsidiary_unit / 5;
+    const std::int32_t index = state.economy_index;
     std::int32_t v = 0;
     if (category == 16 || category == 17) {
         v = mul(u * 10, index) / cur.divisor;

@@ -20,6 +20,9 @@ TEST_CASE("German floppy profile: German money, floppy rules (#302)", "[sim][cur
     CHECK(fl.plane_landing == de.plane_landing);
     CHECK(fl.share_price_start == de.share_price_start);
     CHECK(fl.subsidiary_base == de.subsidiary_base);
+    CHECK(fl.subsidiary_unit == de.subsidiary_unit);  // 11 v / 5; the US CD and English floppy use 22 v / 5 (#303)
+    CHECK(currency_rules(Currency::usd).subsidiary_unit == 22);
+    CHECK(currency_rules(Currency::gbp).subsidiary_unit == 22);
     CHECK(fl.price_floor_random == de.price_floor_random);
     CHECK(fl.bus_revenue_divisor == de.bus_revenue_divisor);
     CHECK(fl.end_code_first == de.end_code_first);

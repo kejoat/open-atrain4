@@ -666,6 +666,7 @@ addresses, the other builds have the same routine elsewhere. OpenA4: `sim/curren
 | map Stammkapital, profit and loans at a new game `÷` **(verified: 100,234,878 → 16,705,813 / 10,023,487)** | 4 | 6 | 10 |
 | station / stop asset values `408a:0b64` (small, large, plain stop, stop with building) | 120,000 / 240,000 / 575 / 2,575 | 80,000 / 160,000 / 383 / 1,716 | 48,000 / 96,000 / 230 / 1,030 |
 | subsidiary assets `408a:0b64` | `25 V` (64-bit) | `low32(100 V) / 6` | `low32(10 V)` |
+| subsidiary value unit u `2142:11f4` (verified in the code of every build: `mov al,0x16; mul` in the US CD and both English floppies, shifts and adds for 11 v in the German CD and floppy) | 11 v / 5 | 22 v / 5 | 22 v / 5 |
 | subsidiary value base / growth term `2142:11f4` | 500 u / 30 N | 333 u / 30 N | 200 u / 150 N |
 | share price floor, ceiling, weekly up / down `2696:0040`, random spreads | 25, 1525, 250 / 200; 20, 125, 25 | 16, 1016, 166 / 133; 13, 83, 16 | 10, 610, 100 / 80; 8, 50, 10 |
 | A IV share price set on every load `4d31:00aa` | 500 | 333 | 200 |
@@ -732,7 +733,7 @@ helper.
 |---|---|---|---|
 | divisor D (every site of the table in section 17) | 10 | **4** | 4 |
 | money constants (start cash, share prices and spreads, A IV price on load, super projects, plane, ship, factory fees, station values, end-code bands, bus fare divisor) | pounds | **the German CD's** (e.g. start cash 12,500,000 **verified**: a new game on Goteborg started at 12.5 million, the English floppy at 5 million; end code step `15,000,000 / 4`) | German values |
-| subsidiary value `2142:11f4` | u = 22 v / 5, base 200 u, growth 150 N | u = **11 v / 5** (German), base 500 u, growth **150 N** (floppy) | base 500, growth 150 |
+| subsidiary value `2142:11f4` | u = 22 v / 5, base 200 u, growth 150 N | u = **11 v / 5** (German), base 500 u, growth **150 N** (floppy) | `subsidiary_unit` 11, base 500, growth 150 |
 | subsidiary asset term `408a:0b64` | `low32(10 V)` | **low 32 bits of 25 V** | `wrap32(f V)` |
 | news events 1 / 2 / 0x78 / 0x79 | −50,000 / −100,000 / none / −50,000 | **−125,000 / −250,000 / none / −125,000** (a quarter of the CD's for 1 and 2) | the same (`news_event_cash`) |
 | learning mode, tools `0x114 0x115 0x118 0x119 0x11A` | line `0x7A` | line **`0x79`** (the level-window line) | `learning_tool_line` |
@@ -742,5 +743,6 @@ helper.
 
 Everything else follows the English floppy: calendar (German), loans (floppy order, no own sixth-loan text, interest
 without cap), win without end, no low-cash warning, learning mode on Como (decay 4, tower turnover × 12 / 10). The
-US and English floppy builds also use u = 22 v / 5 in the subsidiary value; OpenA4 still models 11 v / 5 for them
-(issue #303).
+US CD and the English floppy use u = 22 v / 5 in the subsidiary value; OpenA4 models it as
+`CurrencyRules::subsidiary_unit` (22 for dollars and pounds, 11 for the German CD and floppy; #303; checked statically
+in the code of all four builds, not in a running English build).

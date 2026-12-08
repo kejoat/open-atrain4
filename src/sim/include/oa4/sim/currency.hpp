@@ -31,6 +31,7 @@ struct CurrencyRules {
     std::int32_t factory_first_fee = 2;                // the factory's first expense of a production step
     std::int32_t factory_fee = 25;                     // the second one
     std::int32_t share_price_start = 500;              // A IV's share price set on every load (events reset)
+    std::int32_t subsidiary_unit = 11;                 // subsidiary value: u = category value x this / 5 (#303)
     std::int32_t subsidiary_base = 500;                // subsidiary value: base = this x u
     std::int32_t subsidiary_growth = 30;               // subsidiary value: g = this x N
     std::int32_t price_floor_random = 20;              // a share price below the floor: floor - random(0..this)
