@@ -9,9 +9,8 @@
 </p>
 <p align="center"><sub>Donations are voluntary and support development. The game stays free.</sub></p>
 
-<p align="center"><sub>Full guide, game manual and modding docs (English and German)</sub></p>
-
-<h3 align="center">Wiki (English): <a href="https://kejoat.github.io/open-atrain4/">kejoat.github.io/open-atrain4</a><br>
+<h3 align="center"><sub>Full guide, game manual and modding docs (English and German)</sub><br>
+Wiki (English): <a href="https://kejoat.github.io/open-atrain4/">kejoat.github.io/open-atrain4</a><br>
 Wiki (Deutsch): <a href="https://kejoat.github.io/open-atrain4/de/">kejoat.github.io/open-atrain4/de</a></h3>
 
 ## What is OpenA4?
