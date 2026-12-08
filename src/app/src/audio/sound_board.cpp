@@ -467,6 +467,8 @@ void SoundBoard::start_track(int n) {
         return;  // update() starts it when the decode is done
     }
     const MusicSource src = effective_source(n);
+    OA4_LOG_INFO("audio", "music {}: source {} (choice {}{}), speed {}", n, music_source_name(src),
+                 music_source_name(source_), classic_ ? ", Classic" : "", speed_);
     if (src == MusicSource::adlib && start_adlib(n)) {
         return;
     }
