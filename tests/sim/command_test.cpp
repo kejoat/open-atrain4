@@ -284,6 +284,40 @@ TEST_CASE("tool clicks step the RNG mix counter, refused or not (#247, rng.md, t
     CHECK(f.rng.action_counter() == start + 6);
 }
 
+TEST_CASE("selling a train leaves the sell-mode flag set until a train is bought (#248, transport.md 6.1)",
+          "[sim][cmd]") {
+    Fixture f;
+    const auto model = static_cast<std::int32_t>(test::kTrainModel);
+    REQUIRE(f.run(VehicleBuy{.slot = 0, .model = model, .cars = 2}).ok());
+    REQUIRE(f.run(VehicleBuy{.slot = 1, .model = model, .cars = 2}).ok());
+    CHECK_FALSE(f.state.vehicle_value_discount);
+    REQUIRE(f.run(VehicleSell{.slot = 0}).ok());
+    CHECK(f.state.vehicle_value_discount);  // 31 May 11:00 of the Berlin run; the 1 June valuation counts 60 %
+    // Buses have their own window; free (editor) trades and malformed slots leave the flag alone.
+    REQUIRE(f.run(VehicleBuy{.slot = 30, .model = static_cast<std::int32_t>(test::kBusModel), .cars = 0}).ok());
+    CHECK(f.state.vehicle_value_discount);
+    REQUIRE(f.run(VehicleBuy{.slot = 2, .model = model, .cars = 2}, true).ok());
+    CHECK(f.state.vehicle_value_discount);
+    CHECK(f.run(VehicleSell{.slot = 99}).reason == Reason::invalid_argument);
+    CHECK(f.state.vehicle_value_discount);
+    // The valuation of the following month: 60 % in Classic, 100 % with the fix (Modern).
+    class PriceWorld final : public World {
+    public:
+        std::uint16_t vehicle_price(std::uint8_t /*model*/) override { return 6000; }
+    } world;
+    f.state.vehicle_records = {};  // only the one record below counts
+    f.state.vehicle_records[0] = {.model = 18, .b = 3};
+    economy::assets_monthly_valuation(f.state, world, RuleOptions{});
+    CHECK(f.state.vehicles == economy::vehicle_book_value(6000, 18, 3, true));
+    RuleOptions fixed;
+    fixed.fix.vehicle_value_sell_mode = true;
+    economy::assets_monthly_valuation(f.state, world, fixed);
+    CHECK(f.state.vehicles == economy::vehicle_book_value(6000, 18, 3, false));
+    // Buying a train (the window back in buy mode) clears it.
+    REQUIRE(f.run(VehicleBuy{.slot = 0, .model = model, .cars = 2}).ok());
+    CHECK_FALSE(f.state.vehicle_value_discount);
+}
+
 TEST_CASE("vehicle placement and removal through commands (transport.md 6.2)", "[sim][cmd]") {
     Fixture f;
     const tr::Cell start{.x = 40, .y = 40};

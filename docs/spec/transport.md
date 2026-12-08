@@ -2404,7 +2404,7 @@ stations/sites), material stock, and the level-crossing pieces. Growth triggers 
   2…5 (the display sets 5 when the value is < 2); 0x3F6 = OK.
   - Price = `vehicle_book_value(model, n)` (`1177:386e`) = ((p·(n − 2) / g + p) × 333) / 4 with p =
     `DS:0x00EA[model]`, g = 3 for model < 33 else 6; **× 6/10 while the dialog is in sell mode** (`DS:0x1084` ≠ 0;
-    the same flag makes the monthly vehicle valuation 60 %, economy.md 6: quirk).
+    the same flag makes the monthly vehicle valuation 60 %, economy.md 6: quirk). The flag is written only by the mode buttons and **stays after the window closes**; the remake sets it on `vehicle_sell` and clears it on `vehicle_buy` of a train slot (#248).
   - **Buy:** the slot must be empty (else message (0x19, 0x3C)); `cash_check_afford(price)`; the 64-byte record is
     zeroed; flags = 0x20 for freight models 33…42, plus `DS:0x00B2[slot] << 2`; model; n; state 1; speed delay
     `DS:0x007A[model]`; name (4.1); `book_expense(0, price)`. The train is not on the map yet.

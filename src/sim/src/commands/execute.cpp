@@ -259,6 +259,9 @@ Result run(const VehicleBuy& c, const Target& t, bool free) {
     if (c.model < 0 || c.cars < 0) {
         return refuse(Reason::invalid_argument);
     }
+    if (!bus && !free) {
+        t.state->vehicle_value_discount = false;  // the train window buys in buy mode (DS:0x1084 = 0)
+    }
     const tr::ActionResult r = with_money(*t.state, free, [&] {
         return bus ? tr::buy_bus(*t.net, *t.state, slot, static_cast<unsigned>(c.model))
                    : tr::buy_train(*t.net, *t.state, slot, static_cast<unsigned>(c.model),
@@ -277,6 +280,10 @@ Result run(const VehicleSell& c, const Target& t, bool free) {
     }
     const bool bus = bus_slot(c.slot);
     const auto slot = static_cast<unsigned>(c.slot);
+    if (!bus && !free) {
+        // The sell button of the train window sets DS:0x1084 = 1 and nothing resets it, refused sale or not.
+        t.state->vehicle_value_discount = true;
+    }
     const tr::ActionResult r = with_money(*t.state, free, [&] {
         return bus ? tr::sell_bus(*t.net, *t.state, slot) : tr::sell_train(*t.net, *t.state, slot);
     });
