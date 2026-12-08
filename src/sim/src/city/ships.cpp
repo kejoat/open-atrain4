@@ -8,6 +8,7 @@
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/super_project.hpp"
@@ -21,7 +22,7 @@ constexpr int kDockHours = 24;        // hours at the dock after the trade hour
 constexpr int kTradeUnits = 2;        // units per trip
 constexpr int kTradeRadius = 12;      // 6a1a:9F86
 constexpr int kLoadPrice = 90;        // income per unit taken on board
-constexpr int kUnloadPrice = 30;      // expense per unit of the 2 a trip brings (2 - left)
+// The expense per unit of the 2 a trip brings (2 - left) is the currency's (30 DM, 20 dollars, 12 pounds; #274).
 constexpr std::uint8_t kLand = 0x01;  // deposit target sprite (5c31:DE8C = 0)
 
 enum Phase : std::int16_t { kIdle = 0, kApproach = 1, kDocking = 2, kDocked = 3, kUndocking = 4, kLeaving = 5 };
@@ -193,6 +194,8 @@ public:
         (void)detail::set_track(map, s_.tail.x, s_.tail.y, kShipLevel, piece[2]);
     }
     // 41ce:06ee: the trade at the dock (material piles around the dock, 1b60:02ec with radius 12 at level 3).
+    std::int32_t unload_price() const { return currency_rules(city_.net->rules.params.currency).ship_unload; }
+
     void trade() {
         const int x = r_.dock.x;
         const int y = r_.dock.y;
@@ -205,7 +208,7 @@ public:
         } else {
             const int left = detail::material_ring(city_, x, y, kShipLevel, s_.cargo, false, kTradeRadius, kLand);
             // Quirk: the price counts 2 - left even when only one unit was on board.
-            economy::book_expense(state_, Category::subsidiaries, kUnloadPrice * (kTradeUnits - left));
+            economy::book_expense(state_, Category::subsidiaries, unload_price() * (kTradeUnits - left));
             OA4_LOG_DEBUG("city", "ship {}: unloaded {} of {} unit(s) at ({}, {})", s_.current, s_.cargo - left,
                           s_.cargo, x, y);
             s_.cargo = static_cast<std::int16_t>(left);

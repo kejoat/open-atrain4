@@ -141,10 +141,13 @@ Findings:
      25 -> 100).
    - `en-floppy-*`: **x 0.4** (2500 -> 1000, 3750 -> 1500; stock price range 25 -> 10, 1525 -> 610).
    Consistent with a conversion to dollars (about 0.67 per DM), French francs (about 4) and pounds (about 0.4):
-   the economy is *rebalanced by currency*, not only relabelled. Unverified: where the currency sign is drawn, and
-   whether loans, wages and prices in data files (`*.DAT`) are scaled as well. Affected routines found so far: vehicle
-   step/income (`4390:00e4`), stock price update (`2696:0040`), several `5051:*`/`4d31:*`/`4fa9:*` cost/price functions,
-   `408a:0b64`, `2696:058a`.
+   the economy is *rebalanced by currency*, not only relabelled. The price tables in DGROUP (vehicle prices, fares,
+   tool prices) hold the **same values** in the German, US and floppy builds; the scaling is in the code, as a
+   divisor 4 (DE) / 6 (US) / 10 (floppy) where the German code divides by 4 (e.g. the station price
+   `tool_price × 1000 / D` at `3c1f:0ab8`; issue #174, [spec/formats/exe-layouts.md](spec/formats/exe-layouts.md)).
+   Every scaled site and constant of the US and floppy builds (and the few changed otherwise, e.g. news events 1 and
+   2 unscaled in the US build) is listed in [spec/economy.md](spec/economy.md) 17 (issue #274); the start cash and
+   the new game's division of the map's figures were verified in the running original of both editions.
 3. **Calendar.** `calendar_day_type` (`1177:244c`) differs in `us-cd-ceo` and `fr-cd` (holiday/closing-day rules:
    the German rule for early January and the December range is replaced by a different test) and is identical in
    `en-floppy-*`. Likely localised public holidays.
@@ -153,7 +156,8 @@ Findings:
    a save-game protection ("saved game is protected by a secret code", "not the correct value"), a "bankrupt" message,
    a welcome message. The CD builds instead have CD-ROM/MSCDEX detection strings and "Digital Copy prohibited".
 5. **Loan limit.** `de-cd`, `us-cd-ceo`, `fr-cd` contain a "cannot raise more than 5 loans" message; the floppy builds
-   do not (no such string): the 5-loan limit is a CD-edition rule (hypothesis: not enforced on the floppy).
+   do not, but keep the limit: their `loan_take` refuses a sixth loan with the banker's dialogue line 0x5A (code,
+   [spec/economy.md](spec/economy.md) 17).
 6. **US CD** has two extra messages ("legal situation forces us to temporarily suspend relations", "thank you for
    playing"); the German equivalents were not located (string search only), so this may be a text difference.
 7. **Voice file naming:** `de-cd`/`us-cd-ceo` use `1%02i%i.CD`, `fr-cd` uses `%i%02i%i.CD` (language/gender prefix
@@ -166,27 +170,35 @@ Findings:
 10. Small "changed" functions with a 1-4 line difference (about half of the changed list) are mostly function
     boundary artefacts of the analysis, not behavioural changes.
 
-## What OpenA4 supports per edition (issue #164)
+## What OpenA4 supports per edition (issues #164, #174)
 
-OpenA4 reads the game's tables (map view, buildings, transport, city, satellite map), the cursor, the clock names and
-the vehicle texts at fixed offsets of the German CD build (`world::is_supported_exe`), so **only `de-cd` can drive the
-game**. `us-cd-ceo` and `en-floppy-a` can be imported (their files are verified and stored like the CD's) and, with
-`de-cd` imported as well, add their own maps to the new-game list (floppy: Como, Vancouver; US CD: its own Berlin,
-Paris and London scenarios); their texts, rules and prices are not used. Imported alone they do not start: the game
-shows a message naming the edition and asking for the German CD (see [installer.md](installer.md)). Mapping the
-tables of the other builds (other data-segment layout, money scaled per currency, see "Code" below) is open work.
+OpenA4 reads the game's tables (map view, buildings, transport, city, satellite map), the cursor, the clock names,
+the own message texts and the vehicle texts from the player's `_.EXE`. The offsets are known for three layouts
+([spec/formats/exe-layouts.md](spec/formats/exe-layouts.md)): `de-cd`, `us-cd-ceo` / `us-ceo-netplay` and
+`en-floppy-a` / `en-floppy-v1122`. Each of these editions can drive the game alone; with several imported, the
+preferred one (manifest `priority`, German CD first) drives it and the others add their maps (floppy: Como,
+Vancouver; US CD: its own Berlin, Paris and London scenarios). `fr-cd` is recognised but not mapped: imported alone it
+does not start, and the game shows a message naming the edition (see [installer.md](installer.md)).
+
+What follows the imported edition: the DGROUP tables (their values are the same in all three builds except the
+per-category value and margin bytes), the own texts and vehicle names (English in the English builds), the cursor,
+the windows, messages and pictures of its files, and (issue #274) its money scale and the rule differences listed in
+[spec/economy.md](spec/economy.md) 17: Classic plays by the rules of the imported edition (rule key
+`economy.currency`), the floppy's newspaper pages are composed from its JOURNAL / TITRE / PHOTO pictures. What does not
+follow it yet: the US holiday calendar and the floppy's other main-loop differences (issue #280) and the floppy's
+AdLib music (issue #279); see "Candidate options".
 
 ## Candidate options (ADR 0011: differences become options, vanilla stays German CD)
 
-1. **Economy scale / currency profile** (DM, USD x2/3, GBP x0.4, FRF x4). Needs a decision: the remake should keep
-   the reference (DM) rules and offer the others as profiles, or import the scale from the edition the player owns.
+1. **Economy scale / currency profile** (DM, USD x2/3, GBP x0.4, FRF x4). Decided in #274: the scale comes with the
+   imported edition (rule key `economy.currency`, a mod may change it); the French CD is not mapped yet.
 2. **Public-holiday calendar** (German, US, French rules in `calendar_day_type`).
-3. **Loan limit of 5** on/off (floppy builds have no limit).
+3. **Loan limit of 5**: in every build (the floppy only lacks the own text).
 4. **Scenario start states** for Berlin, Paris, London (German CD vs US/FR CD).
 5. **Gender-neutral vs F/H dialogue** (FR and English floppy have two variants).
 6. **Protection/UI items to drop**, not options: save-game protection and code questions, the "format and copy" dialog
    (empty in `de-cd`), CD check.
-7. Presentation: speech language (needs the CD voice files), music (CD audio vs AdLib), news pictures vs video.
+7. Presentation: speech language (needs the CD voice files), music (CD audio vs AdLib: the floppy's `NW<n>.ADD` songs play since #279, [formats/adlib-music.md](spec/formats/adlib-music.md)), news pictures vs video.
 
 ## Recommended merge rules for the importer (several sources can be imported)
 
@@ -206,7 +218,8 @@ tables of the other builds (other data-segment layout, money scaled per currency
 ## Open
 
 - Unpack PAK (v1.06 German floppy, other PAKs) and compare its maps and EXE.
-- Confirm currency scaling in the running game (loans, wages, prices in `*.DAT`) and find where the sign is drawn.
+- Confirm currency scaling in the running game (loans, wages, prices in `*.DAT`), find where the sign is drawn and
+  list every scaled constant per build (the simulation still uses the German ones).
 - Characterise the remaining changed functions (about 150 pairs per build) and the large unmatched blocks of the
   floppy build; compare `HENKOU.DAT`, `BASE.DAT`, `BRAND.DAT`, `TILE.DAT`, `TV.DAT` structure.
 - `ko-a4` was only compared by file list (ADR 0011), not by code.

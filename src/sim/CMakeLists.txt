@@ -6,6 +6,7 @@ openA4_add_module(sim
     SOURCES
         src/bank.cpp
         src/clock.cpp
+        src/currency.cpp
         src/commands/command.cpp
         src/commands/demolish.cpp
         src/commands/execute.cpp

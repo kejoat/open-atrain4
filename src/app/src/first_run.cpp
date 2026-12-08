@@ -6,7 +6,7 @@
 #include <utility>
 
 #include "oa4/core/log.hpp"
-#include "oa4/world/exe_tables.hpp"
+#include "oa4/formats/exe_layout.hpp"
 
 namespace oa4::app {
 
@@ -135,19 +135,19 @@ ImportOutcome describe_import(const content::ImportResult& result, const content
                 unique += m.duplicate_of.empty() ? 1U : 0U;
             }
             line(std::format("{}: {}", pick(language, "Karten", "Maps"), unique));
-            // Issue #164: only the German CD's program file drives the game; say so before the game fails to start.
+            // Issues #164, #174: only builds with known offsets drive the game; say so before the game fails to start.
             const bool playable = std::ranges::any_of(result.available, [&db](const std::string& id) {
                 const content::Edition* e = db.find(id);
-                return e != nullptr && e->exe_sha256 == world::kSupportedExeSha256;
+                return e != nullptr && formats::find_exe_layout(e->exe_size, e->exe_sha256) != nullptr;
             });
             if (!playable) {
                 line(pick(language,
                           "Hinweis: Mit dieser Ausgabe allein kann OpenA4 noch nicht spielen; es braucht zusätzlich "
-                          "die deutsche CD-Ausgabe (ihr Programm enthält die Tabellen des Spiels). Ihre Karten werden "
-                          "dann ebenfalls angeboten.",
-                          "Note: OpenA4 cannot play with this edition alone yet; it also needs the German CD edition "
-                          "(its program file holds the game's tables). The maps of this edition are then offered "
-                          "too."));
+                          "die deutsche CD, die US-CD (C.E.O.) oder die englische Diskettenausgabe (ihr Programm "
+                          "enthält die Tabellen des Spiels). Ihre Karten werden dann ebenfalls angeboten.",
+                          "Note: OpenA4 cannot play with this edition alone yet; it also needs the German CD, the US "
+                          "CD (C.E.O.) or the English floppy edition (their program file holds the game's tables). The "
+                          "maps of this edition are then offered too."));
             }
             if (result.music.starts_with("cd-audio:")) {
                 line(pick(language, "Musik: CD-Audio", "Music: CD audio"));

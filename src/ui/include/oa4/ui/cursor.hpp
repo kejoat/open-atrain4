@@ -20,8 +20,9 @@ struct CursorImage {
 
 // The cursor lives in the game executable (a 256-byte mask plane, 0 = cursor pixel, then a 256-byte colour plane;
 // the first white pixel is at image (1, 1)). It is game data and is read from the user's own `_.EXE` at run time:
-// `exe` is the file as stored. Throws formats::FormatError if the file is too short or the mask plane holds values
-// other than 0x00 / 0xFF (a different build).
+// `exe` is the file as stored; a known build (formats::find_exe_layout) is read at its own offset, any other file at
+// kCursorExeOffset. Throws formats::FormatError if the file is too short or the mask plane holds values other than
+// 0x00 / 0xFF (a different build).
 [[nodiscard]] CursorImage read_cursor_from_exe(std::span<const std::uint8_t> exe);
 // File offset of the cursor image in the German CD build (code address 2f8a:1657, spec 4.1).
 inline constexpr std::size_t kCursorExeOffset = 0x26CF7;

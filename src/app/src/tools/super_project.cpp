@@ -541,13 +541,15 @@ private:
         // fix.construction.super_project_cost: the lines are u16 and the total is their 32-bit sum (no wrap).
         const tr::Network* net = ctx.network();
         const bool wide = net != nullptr && net->rules.fix.super_project_cost;
-        const std::int32_t mul = tr::kProjectMultiplier[static_cast<std::size_t>(project_)];
+        const sim::Currency currency =
+            net != nullptr ? sim::currency_rules(net->rules.params.currency).id : sim::Currency::dm;
+        const std::int32_t mul = tr::project_multiplier(project_, currency);
         for (std::size_t k = 0; k < r.lines.size(); ++k) {
             ui::draw_number(desk.canvas(), *fonts.asc16l, tr::project_line_value(r.lines[k], wide) * mul,
                             kNumberX + dx_, kNumberY + kNumberPitch * static_cast<std::int32_t>(k), kNumberCells,
                             ui::number_format::grey_signed);
         }
-        const std::int32_t total = tr::project_total(project_, r, wide);
+        const std::int32_t total = tr::project_total(project_, r, wide, currency);
         ui::draw_number(desk.canvas(), *fonts.asc16l, total, kNumberX + dx_, kTotalY, kNumberCells,
                         ui::number_format::grey_signed);
         draw_panel(ctx, total, wide, buy_pick);

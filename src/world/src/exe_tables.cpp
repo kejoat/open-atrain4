@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <sstream>
 #include <string_view>
 #include <utility>
@@ -9,10 +10,12 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/sha256.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/formats/exe_layout.hpp"
 
 namespace oa4::world {
 namespace {
 
+using oa4::formats::ExeDgroup;
 using oa4::formats::FormatError;
 
 template <class... Parts>
@@ -22,19 +25,11 @@ template <class... Parts>
     throw FormatError(os.str());
 }
 
-constexpr auto kExeSize = static_cast<std::size_t>(kSupportedExeSize);
-constexpr std::string_view kExeSha256 = kSupportedExeSha256;
-constexpr std::size_t kDsToFile = 0x64440 + 0x5E00;  // DS offset -> file offset
-
 // DGROUP offsets from maps.md. The mode table is indexed by id with base 0x35DC.
 constexpr std::size_t kModeBase = 0x35DC;
 constexpr std::size_t kFootprints = 0x3714;
 constexpr std::size_t kPieces = 0x355C;
 constexpr std::size_t kPiecesEnd = kFootprints;  // the piece words end where the footprint bytes begin
-
-std::uint16_t le16(std::span<const std::uint8_t> b, std::size_t at) {
-    return static_cast<std::uint16_t>(b[at] | (b[at + 1] << 8U));
-}
 
 // Map-view tables (maps.md); DGROUP offsets.
 constexpr std::size_t kTrackKind = 0x1D32;
@@ -67,10 +62,16 @@ constexpr std::size_t kSatLeft = 0x4890;
 constexpr std::size_t kSatRight = 0x4894;
 
 template <class T, std::size_t N>
-void read_words(std::span<const std::uint8_t> exe, std::size_t file_offset, std::array<T, N>& out) {
+void read_words(const ExeDgroup& dg, std::size_t ds, std::array<T, N>& out) {
     for (std::size_t i = 0; i < N; ++i) {
-        out[i] = static_cast<T>(le16(exe, file_offset + 2 * i));
+        out[i] = static_cast<T>(dg.u16(static_cast<std::uint32_t>(ds + 2 * i)));
     }
+}
+
+template <std::size_t N>
+void read_bytes(const ExeDgroup& dg, std::size_t ds, std::array<std::uint8_t, N>& out) {
+    const std::size_t f = dg.at(static_cast<std::uint32_t>(ds), N);
+    std::copy_n(dg.bytes().begin() + static_cast<std::ptrdiff_t>(f), N, out.begin());
 }
 
 // The renderer indexes other tables with these values; reject a table that would make it read outside them.
@@ -88,56 +89,53 @@ void check_view_tables(const ViewTables& v, const std::string& name) {
     }
 }
 
-ViewTables read_view_tables(std::span<const std::uint8_t> exe, const std::string& name) {
-    const auto at = [](std::size_t ds) { return kDsToFile + ds; };
+ViewTables read_view_tables(const ExeDgroup& dg, const std::string& name) {
+    const auto u8 = [&](std::size_t ds) { return dg.u8(static_cast<std::uint32_t>(ds)); };
     ViewTables v;
     for (std::size_t i = 0; i < v.track_kind.size(); ++i) {
-        v.track_kind[i] = static_cast<std::int8_t>(exe[at(kTrackKind + i)]);
+        v.track_kind[i] = static_cast<std::int8_t>(u8(kTrackKind + i));
     }
     for (std::size_t i = 0; i < v.kind_continues.size(); ++i) {
-        v.kind_continues[i] = exe[at(kKindContinues + i - 128)];
+        v.kind_continues[i] = u8(kKindContinues + i - 128);
     }
-    read_words(exe, at(kTerrainIds), v.terrain_ids);
-    read_words(exe, at(kWaterRows), v.water_rows);
+    read_words(dg, kTerrainIds, v.terrain_ids);
+    read_words(dg, kWaterRows, v.water_rows);
     for (std::size_t k = 0; k < v.towers.size(); ++k) {
-        const std::size_t base = at(kTowers + 9 * k);
-        v.towers[k].variant = exe[base];
+        const std::size_t base = kTowers + 9 * k;
+        v.towers[k].variant = u8(base);
         for (std::size_t i = 0; i < kTowerStoreys; ++i) {
-            v.towers[k].storey[i] = exe[base + 1 + i];
+            v.towers[k].storey[i] = u8(base + 1 + i);
         }
     }
-    read_words(exe, at(kRoofGrowing), v.roof_growing);
-    read_words(exe, at(kRoofDone), v.roof_done);
-    read_words(exe, at(kSlopeShape), v.slope_shape);
-    read_words(exe, at(kShapeY), v.shape_y);
-    read_words(exe, at(kShapeHeight), v.shape_height);
-    read_words(exe, at(kWallLeft), v.wall_left);
-    read_words(exe, at(kWallRight), v.wall_right);
-    read_words(exe, at(kWallBottom), v.wall_bottom);
-    read_words(exe, at(kSlopeColours), v.slope_colours);
-    read_words(exe, at(kSlopeColourIndex - 2 * 40), v.slope_colour_index);
-    const auto copy_bytes = [&](std::size_t ds, auto& out) {
-        std::copy_n(exe.begin() + static_cast<std::ptrdiff_t>(at(ds)), out.size(), out.begin());
-    };
-    copy_bytes(kCarColour, v.car_colour);
-    copy_bytes(kRecolourLow, v.recolour_low);
-    copy_bytes(kRecolourHigh, v.recolour_high);
-    v.season_shift = le16(exe, at(kSeasonShift));
-    read_words(exe, at(kHalfShapeY), v.half_shape_y);
-    copy_bytes(kRotateRemap, v.rotate_remap);
+    read_words(dg, kRoofGrowing, v.roof_growing);
+    read_words(dg, kRoofDone, v.roof_done);
+    read_words(dg, kSlopeShape, v.slope_shape);
+    read_words(dg, kShapeY, v.shape_y);
+    read_words(dg, kShapeHeight, v.shape_height);
+    read_words(dg, kWallLeft, v.wall_left);
+    read_words(dg, kWallRight, v.wall_right);
+    read_words(dg, kWallBottom, v.wall_bottom);
+    read_words(dg, kSlopeColours, v.slope_colours);
+    read_words(dg, kSlopeColourIndex - 2 * 40, v.slope_colour_index);
+    read_bytes(dg, kCarColour, v.car_colour);
+    read_bytes(dg, kRecolourLow, v.recolour_low);
+    read_bytes(dg, kRecolourHigh, v.recolour_high);
+    v.season_shift = dg.u16(static_cast<std::uint32_t>(kSeasonShift));
+    read_words(dg, kHalfShapeY, v.half_shape_y);
+    read_bytes(dg, kRotateRemap, v.rotate_remap);
     check_view_tables(v, name);
     return v;
 }
 
-SatelliteTables read_satellite_tables(std::span<const std::uint8_t> exe, const std::string& name) {
-    const auto at = [](std::size_t ds) { return kDsToFile + ds; };
+SatelliteTables read_satellite_tables(const ExeDgroup& dg, const std::string& name) {
+    const auto u8 = [&](std::size_t ds) { return dg.u8(static_cast<std::uint32_t>(ds)); };
     SatelliteTables s;
-    std::copy_n(exe.begin() + static_cast<std::ptrdiff_t>(at(kSatColour)), s.colour.size(), s.colour.begin());
+    read_bytes(dg, kSatColour, s.colour);
     for (std::size_t i = 0; i < 3; ++i) {
-        s.panel_width[i] = exe[at(kSatWidth + 1 + i)];
-        s.thumb_step[i] = exe[at(kSatStep + 1 + i)];
-        s.thumb_left[i] = exe[at(kSatLeft + 1 + i)];
-        s.thumb_right[i] = exe[at(kSatRight + 1 + i)];
+        s.panel_width[i] = u8(kSatWidth + 1 + i);
+        s.thumb_step[i] = u8(kSatStep + 1 + i);
+        s.thumb_left[i] = u8(kSatLeft + 1 + i);
+        s.thumb_right[i] = u8(kSatRight + 1 + i);
         // The scroll offset is computed as 2 e / k; the panel must hold its frame and map box.
         if (s.thumb_step[i] == 0 || s.panel_width[i] < 48) {
             fail(name, ": satellite stage ", i + 1, " has panel width ", static_cast<int>(s.panel_width[i]),
@@ -164,13 +162,12 @@ constexpr std::array<WindowRange, 6> kTransportWindows{{
 constexpr std::size_t kNameTemplatePtr = 0x0306;     // far pointer (offset, image paragraph): trains
 constexpr std::size_t kStationTemplatePtr = 0x02FE;  // stations (transport.md 3.8.4a)
 constexpr std::size_t kStopTemplatePtr = 0x0302;     // bus stops
-constexpr std::size_t kImageToFile = 0x5E00;
-
 // Text at the far pointer stored at DGROUP offset `ptr`; empty (with a warning) if it does not look like a name.
-std::string far_text(std::span<const std::uint8_t> exe, std::size_t ptr) {
-    const std::size_t off = le16(exe, kDsToFile + ptr);
-    const std::size_t seg = le16(exe, kDsToFile + ptr + 2);
-    const std::size_t file = seg * 16 + off + kImageToFile;
+std::string far_text(const ExeDgroup& dg, std::size_t ptr) {
+    const std::span<const std::uint8_t> exe = dg.bytes();
+    const std::uint16_t off = dg.u16(static_cast<std::uint32_t>(ptr));
+    const std::uint16_t seg = dg.u16(static_cast<std::uint32_t>(ptr + 2));
+    const std::size_t file = dg.far(seg, off);
     std::string text;
     for (std::size_t i = file; i < exe.size() && i < file + 17 && exe[i] != 0; ++i) {
         text.push_back(static_cast<char>(exe[i]));
@@ -184,19 +181,25 @@ std::string far_text(std::span<const std::uint8_t> exe, std::size_t ptr) {
     return text;
 }
 
-TransportTables read_transport_tables(std::span<const std::uint8_t> exe) {
-    const auto at = [](std::size_t ds) { return kDsToFile + ds; };
+DgroupWindow read_window(const ExeDgroup& dg, WindowRange r) {
+    DgroupWindow w;
+    w.ds = static_cast<std::uint16_t>(r.begin);
+    w.bytes.reserve(r.end - r.begin);
+    // Byte by byte: a window may span several blocks of a build whose tables lie in another order.
+    for (std::size_t ds = r.begin; ds < r.end; ++ds) {
+        w.bytes.push_back(dg.u8(static_cast<std::uint32_t>(ds)));
+    }
+    return w;
+}
+
+TransportTables read_transport_tables(const ExeDgroup& dg) {
     TransportTables t;
     for (const WindowRange& r : kTransportWindows) {
-        DgroupWindow w;
-        w.ds = static_cast<std::uint16_t>(r.begin);
-        w.bytes.assign(exe.begin() + static_cast<std::ptrdiff_t>(at(r.begin)),
-                       exe.begin() + static_cast<std::ptrdiff_t>(at(r.end)));
-        t.windows.push_back(std::move(w));
+        t.windows.push_back(read_window(dg, r));
     }
-    t.train_name_template = far_text(exe, kNameTemplatePtr);
-    t.station_name_template = far_text(exe, kStationTemplatePtr);
-    t.stop_name_template = far_text(exe, kStopTemplatePtr);
+    t.train_name_template = far_text(dg, kNameTemplatePtr);
+    t.station_name_template = far_text(dg, kStationTemplatePtr);
+    t.stop_name_template = far_text(dg, kStopTemplatePtr);
     return t;
 }
 
@@ -232,13 +235,35 @@ constexpr std::array<WindowRange, 3> kTextWindows{{
     {0x5808, 0x5C98},  // stock-market, loan and bank messages (the last one, DS:0x5C69, ends at 0x5C96)
 }};
 
-std::vector<DgroupWindow> read_windows(std::span<const std::uint8_t> exe, std::span<const WindowRange> ranges) {
+std::vector<DgroupWindow> read_windows(const ExeDgroup& dg, std::span<const WindowRange> ranges) {
     std::vector<DgroupWindow> out;
     for (const WindowRange& r : ranges) {
+        out.push_back(read_window(dg, r));
+    }
+    return out;
+}
+
+// The own texts by their reference offsets. Another build keeps them elsewhere and with other lengths (its
+// language), so each text becomes a window of its own at the reference offset: dgroup_text() finds it unchanged.
+std::vector<DgroupWindow> read_text_windows(const ExeDgroup& dg) {
+    if (dg.layout().is_reference()) {
+        return read_windows(dg, kTextWindows);
+    }
+    constexpr std::size_t kMaxText = 256;
+    std::vector<DgroupWindow> out;
+    for (const formats::DsMove& m : dg.layout().texts) {
+        if (m.here == 0) {
+            OA4_LOG_INFO("world", "the {} build has no text for DS:{:#06x}", dg.layout().name, m.reference);
+            continue;
+        }
         DgroupWindow w;
-        w.ds = static_cast<std::uint16_t>(r.begin);
-        w.bytes.assign(exe.begin() + static_cast<std::ptrdiff_t>(kDsToFile + r.begin),
-                       exe.begin() + static_cast<std::ptrdiff_t>(kDsToFile + r.end));
+        w.ds = m.reference;
+        for (std::size_t f = dg.own(m.here); f < dg.bytes().size() && w.bytes.size() < kMaxText; ++f) {
+            w.bytes.push_back(dg.bytes()[f]);
+            if (dg.bytes()[f] == 0) {
+                break;
+            }
+        }
         out.push_back(std::move(w));
     }
     return out;
@@ -255,18 +280,25 @@ GameTables read_exe_tables(std::span<const std::uint8_t> exe, const std::string&
     if (exe.size() < 2 || exe[0] != 'M' || exe[1] != 'Z') {
         fail(name, ": not a DOS executable (no MZ signature)");
     }
-    const std::string hash = sha256_hex(exe);
-    if (exe.size() != kExeSize || hash != kExeSha256) {
-        fail(name, ": unknown _.EXE build (size ", exe.size(), ", SHA-256 ", hash,
-             "); the map tables are only known for the ", "unpatched German CD build (size ", kExeSize, ", SHA-256 ",
-             kExeSha256, ")");
+    const formats::ExeLayout* layout = formats::find_exe_layout(exe);
+    if (layout == nullptr) {
+        std::string builds;
+        for (const formats::KnownExe& k : formats::known_exes()) {
+            builds +=
+                std::format("{}{} (size {}, SHA-256 {})", builds.empty() ? "" : ", ", k.edition, k.size, k.sha256);
+        }
+        fail(name, ": unknown _.EXE build (size ", exe.size(), ", SHA-256 ", sha256_hex(exe),
+             "); the tables are known for the unpatched builds ", builds);
     }
-    const auto at = [&](std::size_t ds) { return kDsToFile + ds; };
+    OA4_LOG_DEBUG("world", "{}: {} build", name, layout->name);
+    const ExeDgroup dg(exe, *layout);
+    const auto ds = [](std::size_t v) { return static_cast<std::uint32_t>(v); };
 
     GameTables t;
+    t.layout_id = std::string{layout->id};
     for (std::size_t k = 0; k < kBuildingIdCount; ++k) {
-        t.modes[k] = le16(exe, at(kModeBase + 2 * (kBuildingFirstId + k)));
-        t.footprints[k] = exe[at(kFootprints + k)];
+        t.modes[k] = dg.u16(ds(kModeBase + 2 * (kBuildingFirstId + k)));
+        t.footprints[k] = dg.u8(ds(kFootprints + k));
     }
     std::size_t words = 0;
     for (const std::uint8_t f : t.footprints) {
@@ -278,14 +310,14 @@ GameTables read_exe_tables(std::span<const std::uint8_t> exe, const std::string&
     }
     t.pieces.resize(words);
     for (std::size_t i = 0; i < words; ++i) {
-        t.pieces[i] = le16(exe, at(kPieces + 2 * i));
+        t.pieces[i] = dg.u16(ds(kPieces + 2 * i));
     }
-    t.view = read_view_tables(exe, name);
-    t.satellite = read_satellite_tables(exe, name);
-    t.transport = read_transport_tables(exe);
-    t.city_windows = read_windows(exe, kCityWindows);
-    t.picture_windows = read_windows(exe, kPictureWindows);
-    t.text_windows = read_windows(exe, kTextWindows);
+    t.view = read_view_tables(dg, name);
+    t.satellite = read_satellite_tables(dg, name);
+    t.transport = read_transport_tables(dg);
+    t.city_windows = read_windows(dg, kCityWindows);
+    t.picture_windows = read_windows(dg, kPictureWindows);
+    t.text_windows = read_text_windows(dg);
     return t;
 }
 
@@ -309,7 +341,11 @@ std::optional<std::int16_t> dgroup_i16(std::span<const DgroupWindow> windows, st
 
 std::optional<std::string> dgroup_text(std::span<const DgroupWindow> windows, std::uint32_t ds) {
     constexpr std::size_t kMaxText = 256;
-    for (const DgroupWindow& w : windows) {
+    // A window that starts at `ds` first: the per-text windows of another build may be longer than the reference's
+    // text and reach over the next reference offset (read_text_windows).
+    const auto starts = std::ranges::find(windows, ds, [](const DgroupWindow& w) { return std::uint32_t{w.ds}; });
+    for (const DgroupWindow& w :
+         starts != windows.end() ? windows.subspan(static_cast<std::size_t>(starts - windows.begin()), 1) : windows) {
         if (ds < w.ds || ds - w.ds >= w.bytes.size()) {
             continue;
         }
@@ -326,7 +362,7 @@ std::optional<std::string> dgroup_text(std::span<const DgroupWindow> windows, st
 }
 
 bool is_supported_exe(std::span<const std::uint8_t> exe) {
-    return exe.size() == kExeSize && sha256_hex(exe) == kExeSha256;
+    return formats::find_exe_layout(exe) != nullptr;
 }
 
 GameTables read_exe_tables(const formats::ByteSource& exe) {

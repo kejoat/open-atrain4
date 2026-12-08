@@ -4,22 +4,26 @@
 #include <format>
 
 #include "oa4/formats/error.hpp"
+#include "oa4/formats/exe_layout.hpp"
 
 namespace oa4::ui {
 
 CursorImage read_cursor_from_exe(std::span<const std::uint8_t> exe) {
     constexpr std::size_t kBytes = 512;
-    if (exe.size() < kCursorExeOffset + kBytes) {
+    // A known build has its own offset (issue #174); anything else is read at the reference offset and checked below.
+    const formats::ExeLayout* layout = formats::find_exe_layout(exe);
+    const std::size_t offset = layout != nullptr ? layout->cursor_file : kCursorExeOffset;
+    if (exe.size() < offset + kBytes) {
         throw formats::FormatError(std::format("cursor image: executable has {} bytes, need at least {} (offset {:#x})",
-                                               exe.size(), kCursorExeOffset + kBytes, kCursorExeOffset));
+                                               exe.size(), offset + kBytes, offset));
     }
     CursorImage image;
-    const auto data = exe.subspan(kCursorExeOffset, kBytes);
+    const auto data = exe.subspan(offset, kBytes);
     for (std::size_t i = 0; i < 256; ++i) {
         if (data[i] != 0x00 && data[i] != 0xFF) {
             throw formats::FormatError(std::format(
                 "cursor image: mask byte {} at file offset {:#x} is {:#04x}, expected 0x00 or 0xFF (other build?)", i,
-                kCursorExeOffset + i, data[i]));
+                offset + i, data[i]));
         }
         image.mask[i] = data[i];
         image.colour[i] = data[256 + i];

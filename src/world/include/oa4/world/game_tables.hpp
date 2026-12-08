@@ -86,6 +86,9 @@ struct TransportTables {
 };
 
 struct GameTables {
+    // formats::ExeLayout::id of the build the tables come from ("de-cd", "us-cd", "en-floppy"): selects the edition's
+    // money scale and rules (sim::currency_of_layout, issue #274).
+    std::string layout_id{"de-cd"};
     // Mode of id kBuildingFirstId + k (the original's word table is indexed by id; only these 24 entries matter).
     std::array<std::uint16_t, kBuildingIdCount> modes{};
     // Footprint byte of building k: low nibble = width, high nibble = height, 15 means 16 (a 0 nibble stays 0).
@@ -112,8 +115,8 @@ struct GameTables {
 // Byte / little-endian word at DGROUP offset `ds` in `windows`; nullopt when no window holds it.
 [[nodiscard]] std::optional<std::uint8_t> dgroup_u8(std::span<const DgroupWindow> windows, std::uint32_t ds) noexcept;
 [[nodiscard]] std::optional<std::int16_t> dgroup_i16(std::span<const DgroupWindow> windows, std::uint32_t ds) noexcept;
-// NUL-terminated text at DGROUP offset `ds` (at most 256 bytes, within one window); nullopt when no window holds it
-// or it has no terminator there.
+// NUL-terminated text at DGROUP offset `ds` (at most 256 bytes, within one window; a window starting at `ds` is
+// preferred); nullopt when no window holds it or it has no terminator there.
 [[nodiscard]] std::optional<std::string> dgroup_text(std::span<const DgroupWindow> windows, std::uint32_t ds);
 
 }  // namespace oa4::world

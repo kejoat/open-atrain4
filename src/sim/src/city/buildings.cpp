@@ -1209,8 +1209,10 @@ BuildingResult building_tool(City& city, GameState& state, const BuildingRequest
     if (req.tool == kPortTool) {
         base /= 10;
     }
-    out.build = 2 * base;
-    out.land = req.remove ? 0 : 4 * transport::land_price(*city.net, out.x, out.y, h, w);
+    // 2282:17a6: (price << 3) / 4 and (2 land << 3) / 4; the US and floppy builds divide by 6 / 10 (#274).
+    const std::int32_t d = money_divisor(city.net->rules.params);
+    out.build = base * 8 / d;
+    out.land = req.remove ? 0 : 16 * transport::land_price(*city.net, out.x, out.y, h, w) / d;
     out.build =
         transport::filtered_price(*city.net, state, req.tool, w * h, out.level, req.remove, out.build + out.land) -
         out.land;
@@ -1378,7 +1380,7 @@ std::int32_t removal_price(const City& city, Cell c, int level) {
         r.storeys = (ma_of(city, c) & 7) + 1;
         word = static_cast<std::int16_t>(tower_scale(city, r, word));
     }
-    return 2 * word * 1000;
+    return word * 1000 * 8 / money_divisor(city.net->rules.params);
 }
 
 // Why the extra must not replace the building s at c (level): the player's own (kReplaceOwn), or a track piece on its
@@ -1758,7 +1760,8 @@ std::int32_t land_drag_price(const City& city, const GameState& state, const std
     }
     const auto n = static_cast<int>(cells.size());
     return capped_price(
-        transport::filtered_price(*city.net, state, kLandTool, n, level, false, capped_price(sum * 5 / 4)));
+        transport::filtered_price(*city.net, state, kLandTool, n, level, false,
+                                  capped_price(sum * 5 / money_divisor(city.net->rules.params))));
 }
 
 // The removal part of a town house under tweak.demolish_town: the remove click's price (3.8.5c, 2 x word x 1000) of
@@ -1769,7 +1772,8 @@ std::int32_t town_land_removal(const City& city, int s) {
         return 0;
     }
     const BuildingRequest r{.tool = 17, .variant = s == kSmallHouses ? 3 : 5};
-    return std::max(2 * price_word(city, city.net->tables.tool_price_index(r.tool, price_variant(r))) * 1000, 0);
+    const std::int32_t word = price_word(city, city.net->tables.tool_price_index(r.tool, price_variant(r)));
+    return std::max(word * 1000 * 8 / money_divisor(city.net->rules.params), 0);
 }
 
 // tweak.demolish_town (#191): a town house or field at `at`, or a building of the tools' land classes nobody owns
@@ -2118,7 +2122,8 @@ LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool 
             sum = 100;
         }
         out.cells = n;
-        return static_cast<std::int32_t>(static_cast<std::int64_t>(sum) * 5 / 4);
+        // 2282:291a: x 5 / 4; x 5 / 6 and x 5 / 10 in the US and floppy builds (#274).
+        return static_cast<std::int32_t>(static_cast<std::int64_t>(sum) * 5 / money_divisor(city.net->rules.params));
     };
     const std::int32_t vanilla = walk(false);  // sets out.cells
     out.price = transport::filtered_price(*city.net, state, kLandTool, out.cells, out.level, req.sell, vanilla);

@@ -6,6 +6,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 
@@ -92,10 +93,13 @@ std::int32_t vanilla_loan_limit(const GameState& s, const RuleOptions& rules) no
 
 std::int32_t loan_interest(const GameState& s, std::int32_t amount, std::int32_t rate, unsigned term,
                            const RuleParams& p) noexcept {
+    const std::int64_t v = static_cast<std::int64_t>(amount / 100) * rate * static_cast<std::int64_t>(term);
+    if (!currency_rules(p.currency).interest_cap) {
+        return wrap32(v);  // English floppy: a plain 32-bit product, no rich-cash test, no cap (#274)
+    }
     if (s.cash > p.bank_rich_cash) {
         return 0;
     }
-    const std::int64_t v = static_cast<std::int64_t>(amount / 100) * rate * static_cast<std::int64_t>(term);
     return static_cast<std::int32_t>(std::min<std::int64_t>(v, p.bank_max_interest));
 }
 
@@ -116,7 +120,15 @@ void compact_loans(GameState& s) noexcept {
 LoanOutcome take_loan(GameState& s, std::int32_t amount, unsigned term, const RuleOptions& rules) {
     OA4_LOG_SCOPE("bank::take_loan", "amount={} term={} rate={} cash={}", amount, term, s.bank_rate, s.cash);
     LoanOutcome out;
-    if (s.cash > rules.params.bank_rich_cash) {
+    const bool rich = s.cash > rules.params.bank_rich_cash;
+    // The English floppy's loan_take tests the amount and the free slot before the rich cash (#274).
+    const bool floppy_order = currency_rules(rules.params.currency).loan_slot_dialog;
+    const bool slots_full = std::ranges::none_of(s.loan_slots, [](const Loan& l) { return l.empty(); });
+    if (floppy_order && amount == 0) {
+        out.result = LoanResult::amount_zero;
+    } else if (floppy_order && slots_full) {
+        out.result = LoanResult::no_slot;
+    } else if (rich) {
         out.result = LoanResult::rich;
     } else if (amount == 0) {
         out.result = LoanResult::amount_zero;

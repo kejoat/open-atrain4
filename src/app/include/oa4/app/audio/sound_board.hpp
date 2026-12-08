@@ -6,6 +6,9 @@
 //  - Music: the imported CD tracks (editions/<id>/audio/trackNN.flac, docs/installer.md); music number n is CD track
 //    n + 1. MusicDirector holds the original's selection rules (season, weekend, Christmas, holidays, Spielinfo,
 //    game end, the speed > 61 rule); SoundBoard decodes the track in the background and loops it.
+//  - AdLib music (English floppy edition, issue #279, docs/spec/formats/adlib-music.md): without a CD track (and
+//    without a mod track) the edition's NW<n>.ADD file plays instead, synthesised live (formats::AdlibPlayer) and
+//    queued on the music channel; music numbers 5, 6, 7 and 10 play once, the others loop.
 //  - Missing data (no tracks, no clip, no audio device) is logged once and stays silent; the game never stops for it.
 //  - Volumes 0..100 (Settings::music_volume / effects_volume); 0 = off (the original's "digital sound off").
 //  - Mods (issue #26, ModSounds): a clip or voice of a cosmetic mod replaces the original and is normalised to the
@@ -27,6 +30,7 @@
 #include <vector>
 
 #include "oa4/content/replacements.hpp"
+#include "oa4/formats/adlib_music.hpp"
 #include "oa4/formats/voc.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/ui/message.hpp"
@@ -61,6 +65,7 @@ inline constexpr int fast_speed = 61;  // speed above this drops 6, 8, 9, 11, th
 struct SoundLibrary {
     std::map<std::string, std::filesystem::path, std::less<>> clips;
     std::map<int, std::filesystem::path> tracks;
+    std::map<int, std::filesystem::path> adlib;  // NW<n>.ADD of the floppy edition by music number n
 
     // The .VOC / .CD Voice files of the data set (first one per name) and the trackNN.flac files of the first edition
     // that has any (one consistent set of CD tracks).
@@ -68,6 +73,7 @@ struct SoundLibrary {
     // Upper-cases `name`; nullptr when the clip is not there.
     [[nodiscard]] const std::filesystem::path* find_clip(std::string_view name) const;
     [[nodiscard]] const std::filesystem::path* find_track(int number) const;
+    [[nodiscard]] const std::filesystem::path* find_adlib(int number) const;
 };
 
 // Sounds of the enabled cosmetic mods (app::GameArt; tests use fakes).
@@ -90,6 +96,9 @@ public:
 
 // Music number of a CD track file name "trackNN.flac" (any case): NN - 1, nullopt for other names or NN < 2.
 [[nodiscard]] std::optional<int> music_number_of_track_file(std::string_view file_name);
+
+// Music number of an AdLib file name "NWn.ADD" (any case): n in 1..max_number, nullopt for other names.
+[[nodiscard]] std::optional<int> music_number_of_adlib_file(std::string_view file_name);
 
 // What music_play did to the CD (4820:0196).
 enum class MusicAction : std::uint8_t {
@@ -242,6 +251,8 @@ public:
 private:
     void apply(MusicAction action);
     void start_track(int n);
+    bool start_adlib(int n);
+    void top_up_adlib();
     void stop_music_output();
     [[nodiscard]] const formats::PcmSound* load_clip(std::string_view name);
     [[nodiscard]] bool music_audible() const noexcept { return sink_ != nullptr && music_volume_ > 0; }
@@ -275,9 +286,10 @@ private:
     bool speech_restore_ = false;                       // a spoken number runs; the music returns after it
     bool voice_ = false;                                // the effects channel plays a message voice
 
-    int playing_ = 0;                  // music number queued on the sink
-    int track_number_ = 0;             // music number of track_
-    std::vector<std::int16_t> track_;  // decoded PCM of track_number_ (kept for restarts)
+    int playing_ = 0;                              // music number queued on the sink
+    int track_number_ = 0;                         // music number of track_
+    std::vector<std::int16_t> track_;              // decoded PCM of track_number_ (kept for restarts)
+    std::unique_ptr<formats::AdlibPlayer> adlib_;  // the AdLib song that plays (music number playing_), if any
     std::future<Decoded> decoding_;
     int decoding_number_ = 0;
     std::int64_t hold_us_ = -1;  // speed > 61 hold: time until the old track replays (-1 = no hold)

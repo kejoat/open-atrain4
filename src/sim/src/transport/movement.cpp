@@ -4,6 +4,7 @@
 #include <cstdlib>
 
 #include "oa4/core/log.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 
@@ -197,7 +198,7 @@ std::int32_t freight_exchange(Network& net, GameState& state, unsigned slot, std
     std::int32_t income = 0;
     if (v.load > old) {
         delta = v.load - old;
-        vehicle_book_expense(net, state, slot, Category::trains, (2 * delta) / 4);
+        vehicle_book_expense(net, state, slot, Category::trains, (2 * delta) / money_divisor(net.rules.params));
         if (control && !origin.set) {
             origin = {.x = static_cast<std::uint8_t>(net.stations.x(st)),
                       .y = static_cast<std::uint8_t>(net.stations.y(st)),
@@ -221,7 +222,8 @@ std::int32_t freight_exchange(Network& net, GameState& state, unsigned slot, std
             const auto a = static_cast<std::uint16_t>(net.tables.fare(v.model) * static_cast<unsigned>(delta));
             b = static_cast<std::uint16_t>(a * static_cast<unsigned>(f));
         }
-        income = hooks::filter(net.rules, HookId::vehicle_revenue, static_cast<std::int32_t>((b / 150) >> 2U),
+        const auto d = static_cast<std::uint32_t>(money_divisor(net.rules.params));  // >> 2 in DM (#274)
+        income = hooks::filter(net.rules, HookId::vehicle_revenue, static_cast<std::int32_t>((b / 150) / d),
                                {slot, static_cast<std::int64_t>(st), delta}, state);
         vehicle_book_income(net, state, slot, Category::trains, income);
         if (v.load == 0) {
@@ -246,16 +248,20 @@ std::int32_t unload_passengers(Network& net, GameState& state, unsigned slot, st
     tab.add_stat(st, kStatGrowth, static_cast<std::uint32_t>(2 * load), net.rules.fix.station_stat_cap);
     tab.add_stat(st, kStatPassengers, static_cast<std::uint32_t>(load), net.rules.fix.station_stat_cap);
     const std::int32_t q = std::max(1, f / 4);
+    // Trains: R / 4 in DM, / 6 dollars, / 10 pounds; buses keep R, which the floppy computes with / 130 (#274).
+    const CurrencyRules& cur = currency_rules(net.rules.params.currency);
+    const std::int32_t per = is_bus_slot(slot) ? cur.bus_revenue_divisor : 100;
     const std::int32_t revenue = hooks::filter(net.rules, HookId::vehicle_revenue,
-                                               static_cast<std::int32_t>(net.tables.fare(v.model)) * q * load / 100,
+                                               static_cast<std::int32_t>(net.tables.fare(v.model)) * q * load / per,
                                                {slot, static_cast<std::int64_t>(st), load}, state);
     if (is_bus_slot(slot)) {
         vehicle_book_income(net, state, slot, Category::buses, revenue);
     } else {
-        vehicle_book_income(net, state, slot, Category::trains, revenue / 4);
+        vehicle_book_income(net, state, slot, Category::trains, revenue / cur.divisor);
     }
     // Trains add the undivided R (quirk 4).
-    const std::int32_t stat = net.rules.fix.station_revenue_stat && !is_bus_slot(slot) ? revenue / 4 : revenue;
+    const std::int32_t stat =
+        net.rules.fix.station_revenue_stat && !is_bus_slot(slot) ? revenue / cur.divisor : revenue;
     tab.add_stat(st, kStatRevenue, static_cast<std::uint16_t>(static_cast<std::uint32_t>(stat) & 0xFFFFU),
                  net.rules.fix.station_stat_cap);
     OA4_LOG_TRACE("transport", "slot {} unloads {} tens at stop {} (f {}): revenue {}", slot, load, st, f, revenue);
@@ -385,7 +391,7 @@ void board_passengers(Network& net, GameState& state, unsigned slot) {
     v.load = static_cast<std::uint8_t>(p / 10);
     // Category 0 also for buses (quirk 5).
     const Category cat = net.rules.fix.boarding_cost_category && is_bus_slot(slot) ? Category::buses : Category::trains;
-    vehicle_book_expense(net, state, slot, cat, (2 * (v.load / 10)) / 4);
+    vehicle_book_expense(net, state, slot, cat, (2 * (v.load / 10)) / money_divisor(net.rules.params));
     tab.add_stat(st, kStatPassengers, v.load, net.rules.fix.station_stat_cap);
     ++net.counters.boardings;
     OA4_LOG_TRACE("transport", "slot {} boards at stop {}: demand {} f {} -> load {}", slot, st, d, f, v.load);
@@ -401,9 +407,10 @@ void move_one_cell(Network& net, GameState& state, unsigned slot, const Position
         // The car count byte as it is (not n()): a stray city write can leave 0 there (city-and-market.md 1.12).
         const auto n = static_cast<std::int32_t>(v.cars_n);
         const bool bus = is_bus_slot(slot);
-        const std::int32_t cost = hooks::filter(
-            net.rules, HookId::vehicle_running_cost,
-            (bus ? net.rules.params.running_cost_bus : net.rules.params.running_cost_train) * n, {slot, n}, state);
+        // Trains: 4 n / 4 in the German code, 4 n / 6 and 4 n / 10 in the US and floppy builds (#274).
+        const std::int32_t train = 4 * net.rules.params.running_cost_train * n / money_divisor(net.rules.params);
+        const std::int32_t cost = hooks::filter(net.rules, HookId::vehicle_running_cost,
+                                                bus ? net.rules.params.running_cost_bus * n : train, {slot, n}, state);
         vehicle_book_expense(net, state, slot, bus ? Category::buses : Category::trains, cost);
     }
     const Car vacated = v.cars[v.n() - 1];

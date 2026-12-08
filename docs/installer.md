@@ -97,18 +97,23 @@ Supported editions (recognised by the SHA-256 of the game program `_.EXE`):
 | Edition id | Edition | Import | Play |
 |---|---|---|---|
 | `de-cd` | A IV Network$, German CD (reference) | yes | yes |
-| `us-cd-ceo` | C.E.O., US CD | yes | only together with `de-cd` (adds its maps) |
-| `en-floppy-a` | A IV Network$, English floppy (build A) | yes | only together with `de-cd` (adds Como and Vancouver) |
-| `us-ceo-netplay`, `fr-cd`, `en-floppy-v1122` | US standalone install, French CD, English floppy v1.122 | recognised only (file list not recorded yet) | no |
+| `us-cd-ceo` | C.E.O., US CD | yes | yes (alone, or adds its maps to `de-cd`) |
+| `en-floppy-a` | A IV Network$, English floppy (build A) | yes | yes (alone, or adds Como and Vancouver to `de-cd`) |
+| `us-ceo-netplay`, `en-floppy-v1122` | US standalone install, English floppy v1.122 | recognised only (file list not recorded yet) | their program file is read like `us-cd-ceo` / `en-floppy-a` |
+| `fr-cd` | French CD | recognised only | no |
 
-**Why only the German CD plays (issue #164):** the game reads its map, rule and window tables, the mouse pointer and
-some texts at fixed offsets of the German CD's `_.EXE` (`world::is_supported_exe`, `src/world/src/exe_tables.cpp`).
-The other builds hold the same tables at other offsets and with prices scaled to their currency
-([editions.md](editions.md) "Code"), and those offsets are not mapped yet. An import without the German CD succeeds,
-but the import screen notes that the game cannot be played with it alone, and starting the game shows a message that
-names the edition and what to import (`app::unsupported_exe_message`) instead of failing in the first table reader.
-The German CD is always the preferred edition when it is imported (manifest `priority` 10), so its program file and
-texts drive the game and the other editions add their maps.
+**Which editions play (issues #164, #174):** the game reads its map, rule and window tables, the mouse pointer and
+some texts from `_.EXE`. They lie at other offsets in every build; OpenA4 knows the offsets of the German CD, the US CD
+and the English floppy builds ([`spec/formats/exe-layouts.md`](spec/formats/exe-layouts.md), `formats::known_exes()`,
+`world::is_supported_exe`). Any of those editions can be imported alone and played: the tables, own texts, day and
+month names, vehicle names and the cursor then come from that edition's program file, the windows, messages and
+pictures from its files, and so does the money scale: the builds scale prices in their code (US ×2/3, floppy ×0.4
+against the German DM values) and Classic follows the edition that drives the game ([`spec/economy.md`](spec/economy.md)
+17, issue #274). An import with none of the three
+(e.g. the French CD alone) succeeds, but the import screen notes that the game cannot be played with it alone, and
+starting the game shows a message that names the edition and what to import (`app::unsupported_exe_message`) instead
+of failing in the first table reader. The preferred edition (manifest `priority`: German CD 10, US CD 20, English
+floppy 40) drives the game with its program file and texts; the other imported editions add their maps.
 
 Import without a window (scripts, sandbox tests; the import screen calls the same importer):
 
@@ -242,7 +247,7 @@ tracks without decoding.
 **Merge rules.** Editions are ordered by the manifest `priority` (German CD first as the reference, then the other CD
 editions, then floppies). `primary` in `import.json` is the first imported edition in that order (texts and rules);
 `music` is `cd-audio:<id>` of the first CD edition with audio, otherwise `opl:<id>` (synthesizer music of a floppy
-edition, played through OPL emulation). Maps of all editions are listed; a map whose four 128×128 grids (`MA/MB/MH/MR.DAT`)
+edition, played through OPL emulation: `NW<n>.ADD`, [adlib-music.md](spec/formats/adlib-music.md)). Maps of all editions are listed; a map whose four 128×128 grids (`MA/MB/MH/MR.DAT`)
 equal those of a map of a preferred edition is marked `duplicate_of` it (same map under another name or with other
 company data: the floppy's Göteborg, Cleveland and Cayman Islands are the CD's Göteborg, Seattle and Kaiman Inseln;
 Como and Vancouver are new). The map name comes from `AV.DAT` offset `0x20` (16 bytes; the game's font draws `g` as Ö).

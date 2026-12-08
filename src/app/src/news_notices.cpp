@@ -41,6 +41,48 @@ std::string news_palette(unsigned n) {
     return std::format("NEWS{:04}.PAL", n);
 }
 
+std::string floppy_news_picture(unsigned n, unsigned k) {
+    const unsigned photo = (n == 0x1A || n == 0x3A || n == 0x79) ? 8U : n;
+    return std::format("JOURNAL{}+TITRE{}+PHOTO{}.256", k & 1U, n, photo);
+}
+
+std::optional<FloppyNewsParts> parse_floppy_news_picture(std::string_view name) {
+    constexpr std::string_view kJournal = "JOURNAL";
+    constexpr std::string_view kTitre = "+TITRE";
+    constexpr std::string_view kPhoto = "+PHOTO";
+    constexpr std::string_view kExt = ".256";
+    if (!name.starts_with(kJournal) || !name.ends_with(kExt)) {
+        return std::nullopt;
+    }
+    name.remove_prefix(kJournal.size());
+    name.remove_suffix(kExt.size());
+    const auto number = [&name](std::string_view prefix, unsigned& out) {
+        if (!prefix.empty()) {
+            if (!name.starts_with(prefix)) {
+                return false;
+            }
+            name.remove_prefix(prefix.size());
+        }
+        std::size_t digits = 0;
+        unsigned v = 0;
+        while (digits < name.size() && digits < 4 && name[digits] >= '0' && name[digits] <= '9') {
+            v = v * 10U + static_cast<unsigned>(name[digits] - '0');
+            ++digits;
+        }
+        if (digits == 0) {
+            return false;
+        }
+        name.remove_prefix(digits);
+        out = v;
+        return true;
+    };
+    FloppyNewsParts p;
+    if (!number({}, p.journal) || !number(kTitre, p.titre) || !number(kPhoto, p.photo) || !name.empty()) {
+        return std::nullopt;
+    }
+    return p;
+}
+
 std::string news_animation_picture(unsigned n) {
     return std::format("RE_{:03}.256", n);
 }

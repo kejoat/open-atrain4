@@ -37,6 +37,7 @@ is the full reverse-engineering reference.
 | `a4gfx.py` | `.256` images → PNG |
 | `capcompare.py` | compares a raw DOSBox capture with a `.256` picture + palette (finds the position, counts differing pixels, `--diff` PNG) |
 | `mdf2cue.py` | Alcohol MDS/MDF → BIN/CUE (+ ISO of the data track) |
+| `adlib_trace.py` | runs the English floppy's AdLib driver `ADLIBM.COM` in Unicorn (x86 emulation, no DOS) on an `NW<n>.ADD` and prints the OPL register writes per 60 Hz tick: the reference for `src/formats/src/adlib_music.cpp` (format: `docs/spec/formats/adlib-music.md`; needs `unicorn`, e.g. `local/tools/oracle-venv`) |
 | `dosbox/keys.ps1`, `mouse.ps1`, `snap.ps1`, `textscr.py` | drive DOSBox from scripts (keys as scancodes, mouse, screenshots, text screen); see "Automating" |
 | `dosbox/tickgate.py` | steps the original tick by tick (needs patch `tick-gate`): `status`, `stop`, `run N`, `run --to T`, `free`, `step-dump N --out DIR` |
 | `dosbox/snapshot.py` | full memory snapshot of the running game (`save`, `info`): 0-0x10FFEF (+ `--extended` up to 16 MB), CPU state, manifest with edition, DGROUP base, date, cash; into `local/snapshots/` |

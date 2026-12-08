@@ -39,8 +39,9 @@ void station_upkeep(GameState& state, const RuleOptions& rules = {});
 
 // assets_monthly_valuation (6): shares, loans, land, buildings, vehicles, subsidiaries.
 void assets_monthly_valuation(GameState& state, World& world, const RuleOptions& rules = {});
-[[nodiscard]] std::int32_t vehicle_book_value(std::uint16_t price, std::uint8_t model, std::uint8_t b,
-                                              bool discount) noexcept;
+// `divisor`: the money divisor of the currency (rule_params.hpp money_divisor; 4 in DM).
+[[nodiscard]] std::int32_t vehicle_book_value(std::uint16_t price, std::uint8_t model, std::uint8_t b, bool discount,
+                                              std::int32_t divisor = 4) noexcept;
 
 // balance_sheet_update (5): the nine steps, plain i32 arithmetic.
 void balance_sheet_update(GameState& state, const RuleOptions& rules = {});

@@ -1,8 +1,10 @@
 #include "oa4/ui/clock.hpp"
 
 #include <format>
+#include <optional>
 
 #include "oa4/formats/error.hpp"
+#include "oa4/formats/exe_layout.hpp"
 
 namespace oa4::ui {
 namespace {
@@ -40,15 +42,19 @@ std::uint32_t read_u16(std::span<const std::uint8_t> exe, std::size_t at) {
 }  // namespace
 
 ClockNames read_clock_names_from_exe(std::span<const std::uint8_t> exe) {
-    constexpr std::size_t kDsToFile = 0x6A240;
+    // A known build through its layout (issue #174); any other file with the reference offsets.
+    const formats::ExeLayout* layout = formats::find_exe_layout(exe);
+    const std::size_t ds_file = (layout != nullptr ? *layout : formats::reference_exe_layout()).ds_file;
+    const std::optional<formats::ExeDgroup> dg =
+        layout != nullptr ? std::optional{formats::ExeDgroup(exe, *layout)} : std::nullopt;
     ClockNames names;
-    const auto table = [&](std::size_t pointer_ds, std::size_t count, auto&& out) {
-        const std::size_t pointer_at = pointer_ds + kDsToFile;
+    const auto table = [&](std::uint32_t pointer_ds, std::size_t count, auto&& out) {
+        const std::size_t pointer_at = dg ? dg->at(pointer_ds, 2) : pointer_ds + ds_file;
         if (pointer_at + 2 > exe.size()) {
             throw formats::FormatError(std::format(
                 "clock names: pointer at file offset {:#x} is outside the {}-byte file", pointer_at, exe.size()));
         }
-        const std::size_t start = read_u16(exe, pointer_at) + kDsToFile;
+        const std::size_t start = read_u16(exe, pointer_at) + ds_file;
         if (start + count * 3 > exe.size()) {
             throw formats::FormatError(std::format(
                 "clock names: table at file offset {:#x} (+{} bytes) is outside the file", start, count * 3));

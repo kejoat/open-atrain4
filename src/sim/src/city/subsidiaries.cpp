@@ -9,6 +9,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/piece_layer.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/currency.hpp"
 
 namespace oa4::sim::city {
 namespace {
@@ -26,6 +27,21 @@ Nibbles block_nibbles(const City& city, int x, int y) {
 // 32-bit multiply / divide steps of the original (products wrap like a 32-bit register).
 std::int32_t mul(std::int32_t v, std::int64_t k) {
     return wrap32(static_cast<std::int64_t>(v) * k);
+}
+
+// The monthly valuation's subsidiary term (408a:0b64): factor x V as a 64-bit product in the German code; the US
+// code takes the low 32 bits of V x 4 factor and divides by 6, the floppy code a 32-bit V x 4 factor / 10 (#274).
+std::int64_t subsidiary_asset(const RuleParams& p, std::int32_t v) {
+    const std::int64_t f = p.value_subsidiary_factor;
+    switch (currency_rules(p.currency).id) {
+        case Currency::usd:
+            return wrap32(4 * f * v) / 6;
+        case Currency::gbp:
+            return wrap32(4 * f * v / 10);
+        case Currency::dm:
+            break;
+    }
+    return f * v;
 }
 
 // Base V of 1bba:0a3a: ((w (c5 + 10)) / 4 + c5) as a 16-bit factor x (S + 5), then / 6 x (I / 2) / 50.
@@ -235,8 +251,9 @@ std::int32_t turnover(const City& city, const GameState& state, int x, int y, in
     std::int32_t v = base_value(city, state, c, n);
     v = adjust(city, state, v, c, x, y, n);
     v = mul(v, info.factor) / 100;
-    OA4_LOG_TRACE("city", "turnover ({}, {}): category {} factor {} -> {}", x, y, c, info.factor, v / 4);
-    return v / 4;
+    const std::int32_t d = money_divisor(city.net->rules.params);  // / 4 in DM, / 6 dollars, / 10 pounds (#274)
+    OA4_LOG_TRACE("city", "turnover ({}, {}): category {} factor {} -> {}", x, y, c, info.factor, v / d);
+    return v / d;
 }
 
 // 1bba:135e (economy.md 4.1): no month, news-flag or size factor. The marina scales with c1 / 8; the large office
@@ -253,7 +270,7 @@ std::int32_t turnover_fixed(const City& city, const GameState& state, int x, int
         v = mul(v, static_cast<std::int32_t>(ma & 7U) + 3) / 8;
         factor = 492;
     }
-    return mul(v, factor) / 100 / 4;
+    return mul(v, factor) / 100 / money_divisor(city.net->rules.params);
 }
 
 std::int32_t value(const City& city, const GameState& state, int category, std::int16_t counter,
@@ -269,13 +286,15 @@ std::int32_t value(const City& city, const GameState& state, int category, std::
     const std::int32_t p = last_counter < 0 ? 0 : last_counter;
     const std::int32_t u = city.tables.category_value(static_cast<unsigned>(category)) * 11 / 5;
     const std::int32_t index = state.economy_index;
+    // The editions' own factors (#274): / 4 -> / 6, / 10; base 500 -> 333, 200; the floppy's g uses 150.
+    const CurrencyRules& cur = currency_rules(city.net->rules.params.currency);
     std::int32_t v = 0;
     if (category == 16 || category == 17) {
-        v = mul(u * 10, index) / 4;
+        v = mul(u * 10, index) / cur.divisor;
     } else {
-        const std::int32_t base = 500 * u;
+        const std::int32_t base = cur.subsidiary_base * u;
         const std::int32_t cap = mul(base, 130);
-        const std::int32_t g = mul(n, 30);
+        const std::int32_t g = mul(n, cur.subsidiary_growth);
         std::int32_t e = p > 0 ? 17 : 16;
         // One step up and one step down, each with two alternatives (not cumulative).
         if (index > 160) {
@@ -338,7 +357,7 @@ std::int32_t value_total(const City& city, const GameState& state) {
             } else {
                 v += v / 5;
             }
-            sum = sat_add(sum, static_cast<std::int64_t>(city.net->rules.params.value_subsidiary_factor) * v);
+            sum = sat_add(sum, subsidiary_asset(city.net->rules.params, v));
         }
     }
     return sum;

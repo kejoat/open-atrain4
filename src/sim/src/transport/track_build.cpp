@@ -1238,7 +1238,7 @@ SlopeResult slope_click(Network& net, GameState& state, const SlopeRequest& req,
     out.price = {.cost = filtered_price(net, state, req.road ? 5 : 0, 1, level, req.remove,
                                         slope_price(level, req.remove, net.rules.params)),
                  .land = 0};
-    const std::int32_t needed = net.rules.fix.slope_price ? out.price.shown() : slope_afford_amount(out.price.shown());
+    const std::int32_t needed = net.rules.fix.slope_price ? out.price.shown() : slope_afford_amount(out.price.shown(), net.rules.params);
     if (!free && !can_afford(state, needed)) {
         out.refused_cash = true;
         return out;

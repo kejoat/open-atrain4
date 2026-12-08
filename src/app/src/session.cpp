@@ -62,7 +62,10 @@ std::string apply_effective_rules(const world::GameTables* tables, const RulePat
     for (const world::DgroupWindow& w : tables->transport.windows) {
         tt.load(w.ds, w.bytes);
     }
-    auto rule_set = sim::RuleSet::vanilla(&tt, &ct);
+    // Classic follows the imported edition: its money scale and rules come with its EXE (#274).
+    const sim::Currency currency = sim::currency_of_layout(tables->layout_id);
+    auto rule_set = sim::RuleSet::vanilla(&tt, &ct, currency);
+    OA4_LOG_INFO("app", "rules of the {} build: money in {}", tables->layout_id, sim::to_string(currency));
     if (patch) {
         patch(rule_set);
     }

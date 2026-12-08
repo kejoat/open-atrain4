@@ -11,6 +11,7 @@
 #include <optional>
 #include <vector>
 
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -23,7 +24,8 @@ inline constexpr int kProjectSchwebebahn = 1;
 // Slot and train model of a finished project (6).
 inline constexpr unsigned kProjectSlot[kSuperProjects] = {50, 51};
 inline constexpr std::uint8_t kProjectModel[kSuperProjects] = {53, 54};
-inline constexpr std::int32_t kProjectMultiplier[kSuperProjects] = {2'500, 3'750};
+// Price per cost point: 2,500 / 3,750 in DM; the editions' own values come from currency.hpp (#274).
+[[nodiscard]] std::int32_t project_multiplier(int project, Currency currency = Currency::dm) noexcept;
 // Reduced map of the dialog (4.2): screen origin, 255 x 121 pixels, rows 6..126.
 inline constexpr int kReducedMapX = 25;
 inline constexpr int kReducedMapY = 70;
@@ -85,10 +87,12 @@ struct ProjectSurvey {
 };
 [[nodiscard]] ProjectSurvey project_survey(const Network& net, int flag, int px, int py);
 // Cost lines of a survey (low words) and the booked total; `wide` = fix.construction.super_project_cost.
-[[nodiscard]] ProjectCost project_cost(int project, const ProjectSurvey& s, bool wide = false) noexcept;
+[[nodiscard]] ProjectCost project_cost(int project, const ProjectSurvey& s, bool wide = false,
+                                       Currency currency = Currency::dm) noexcept;
 // Total of a record's stored lines: (i16 sum) x multiplier, negative above 32,767 (quirk 2); with `wide` the lines
 // are read as u16 and summed in 32 bits.
-[[nodiscard]] std::int32_t project_total(int project, const SuperProject& r, bool wide = false) noexcept;
+[[nodiscard]] std::int32_t project_total(int project, const SuperProject& r, bool wide = false,
+                                        Currency currency = Currency::dm) noexcept;
 
 // --- the dialog (4.2 - 4.5) ---
 
@@ -116,7 +120,8 @@ struct AcceptPlan {
     std::int32_t total = 0;
 };
 // `wide`: the total of fix.construction.super_project_cost.
-[[nodiscard]] AcceptPlan project_accept_plan(const GameState& state, int project, bool wide = false);
+[[nodiscard]] AcceptPlan project_accept_plan(const GameState& state, int project, bool wide = false,
+                                             Currency currency = Currency::dm);
 // What ACCEPT books (4.5, 12; issue #79): the record's total plus the price of the buildings the extra sp_build_over
 // buys (`bought`: at least one). The original - vanilla lines (`wide` off), nothing bought - books its total as it is,
 // a negative one included (quirk 2: a credit). Every remake path never credits: a negative part gives nullopt (ACCEPT

@@ -7,6 +7,7 @@
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 
@@ -166,36 +167,6 @@ unsigned follow_up(unsigned n) noexcept {
     }
 }
 
-// Plain 32-bit cash change of an event (6.3).
-std::int32_t cash_of(unsigned n) noexcept {
-    switch (n) {
-        case 1:
-        case 3:
-        case 4:
-        case 0x29:
-            return -500'000;
-        case 2:
-            return -1'000'000;
-        case 5:
-            return -375'000;
-        case 0x28:
-            return -25'000;
-        case 0x48:
-            return -250'000;
-        case 0x63:
-            return 2'500;
-        case 0x64:
-            return 12'500;
-        case 0x78:
-            return -125'000;
-        case 0x4F:
-        case 0x7A:
-            return -50'000;
-        default:
-            return 0;
-    }
-}
-
 void phase_op(GameState& s, unsigned op) {
     int p = s.economy_phase;
     switch (op & 7U) {
@@ -288,7 +259,7 @@ void effect(City& c, GameState& s, unsigned n) {
     if (const std::uint32_t f = flag_of(n); f != 0) {
         detail::set_flag(c, s, f, true);
     }
-    if (const std::int32_t v = cash_of(n); v != 0) {
+    if (const std::int32_t v = news_event_cash(c.net->rules.params.currency, n); v != 0) {
         s.cash = economy::cash_plain(s, v);  // plain add, no saturation (saturating in endless play)
     }
     if (const unsigned m = follow_up(n); m != 0 && nw.ci(m) == 0) {
@@ -742,7 +713,7 @@ void news_reset(City& city, GameState& state) {
     state.flag_bank_closed = false;
     state.flag_loan_surcharge = false;
     state.economy_phase = 1;
-    state.share_price[0] = 500;
+    state.share_price[0] = static_cast<std::uint16_t>(currency_rules(city.net->rules.params.currency).share_price_start);
 }
 
 }  // namespace oa4::sim::city

@@ -473,6 +473,14 @@ palette there (like the Börse, ADR 0007); on a wider screen the area outside it
 saved background; the cursor position is not changed. With video on, most news ids show the animated variant
 (3.2) instead.
 
+**English floppy** *(code of its picture show; page layout verified headless 2026-12-08, new game on Goteborg)*: the
+build has no `NEWS<n>.256`. Its routine loads `PLTJ.COL` (all 8 banks) once, then draws `JOURNAL<k>.256` at (0, 0) with
+k = bit 7 of the event's A byte (the second argument of the call; k > 1 draws nothing), the headline `TITRE<n>.256` at
+(17, 111) and the photo `PHOTO<m>.256` at (17, 243) (m = n, but 8 for the events 0x1A, 0x3A and 0x79), all opaque,
+and fades to bank k of `PLTJ.COL`. The newspaper of the first game is this page for news 0x38. **Remake** (#274):
+`news_notices.hpp floppy_news_picture`, composed by `GameArt` when the data folder has `JOURNAL0.256` but no
+`NEWS<n>.256`.
+
 **Game start: what the original shows** *(verified headless 2026-12-06, vanilla EXE, German CD, NACHRICHT on)*. After the
 map is chosen in *Neues Spiel* the title fades out; then the **first new game** of the run shows **only** `OVER05` over
 the whole 640 × 480 screen (the picture's palette, no map, no bottom bar, no side panels) with the secretary's message
@@ -3117,6 +3125,14 @@ in the original).
   number still follows the rules, so turning the volume up plays the right season.
 - *Hypotheses (not checked in DOSBox):* a new game starts the season music like a loaded one; the hold of the speed >
   61 rule lasts the rest of the old track.
+- **English floppy edition (#279):** there is no CD audio; music number n plays `NW<n>.ADD` through the AdLib driver
+  (format and driver: [`formats/adlib-music.md`](formats/adlib-music.md)). The sound board uses it when neither a mod
+  nor a CD track provides number n: the song is synthesised live (own OPL2 emulation `formats::Opl2`, sequencer
+  `formats::AdlibSequencer` = a port of the driver, register-exact against the original driver) and queued on the
+  music channel at 49,716 Hz. Differences from the CD build, read from the floppy's `music_play` (`_.EXE` 24b5c):
+  numbers 5, 6, 7 and 10 play once and then stay silent, all others loop in the driver; at game speed > 61 a dropped
+  request (6, 8, 9, 11) is ignored **before** the old music is stopped, so the old song simply plays on (no silent
+  hold).
 - Settings (`openA4.json`, `Settings` in `user_data.hpp`): `music_volume` and `effects_volume`, 0…100, default 100;
   0 = off (effects 0 = the original's digital sound off, which also silences the voices). They belong to the remake
   section of the Optionen window (its last content row; not in Classic), which calls `settings_changed()`: it passes

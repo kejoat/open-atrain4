@@ -5,6 +5,7 @@
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/super_project.hpp"
@@ -27,7 +28,6 @@ constexpr int kBack = 3;               // the opposite direction: entry and desc
 constexpr int kTopLevel = 15;          // levels stop here
 constexpr int kParkedSteps = 300;      // counter after a landing
 constexpr int kLaneBlockedWait = 100;  // counter when the approach lane is blocked
-constexpr std::int32_t kLandingIncome = 700;
 constexpr int kTakeOffCells = 4;  // home + 4 cells ahead: lift-off
 constexpr int kDescentBase = 35;  // descent starts 35 - 2 ground cells behind home
 constexpr int kEntrySearch = 200;
@@ -164,8 +164,10 @@ void fly(City& city, GameState& state, PlaneRecord& r, std::size_t i) {
             if (at(c, r.home_x, r.home_y)) {
                 r.phase = kParked;
                 r.counter = kParkedSteps;
-                economy::book_income(state, Category::subsidiaries, kLandingIncome);
-                OA4_LOG_DEBUG("city", "plane {}: landed at ({}, {}), income {}", i, c.x, c.y, kLandingIncome);
+                // 700 DM, 466 dollars, 280 pounds (#274).
+                const std::int32_t income = currency_rules(city.net->rules.params.currency).plane_landing;
+                economy::book_income(state, Category::subsidiaries, income);
+                OA4_LOG_DEBUG("city", "plane {}: landed at ({}, {}), income {}", i, c.x, c.y, income);
             }
             break;
         default:

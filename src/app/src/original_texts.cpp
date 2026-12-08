@@ -5,11 +5,13 @@
 #include <exception>
 #include <format>
 #include <utility>
+#include <vector>
 
 #include "assets.hpp"    // oa4::viewer::load_fmt, load_messages
 #include "data_set.hpp"  // oa4::viewer::DataSet (src/viewer, shared data-folder scan)
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
+#include "oa4/formats/exe_layout.hpp"
 
 namespace oa4::app {
 namespace {
@@ -282,11 +284,12 @@ std::optional<OriginalTexts> load_other_texts(const viewer::DataSet& data, Langu
             };
             OriginalTexts out = texts_from_edition(other, id, data_fmt, viewer::load_fmt(*fmt), data_dial,
                                                    messages("DIALH.TXT"), data_pname, messages("PNAME.TXT"));
-            if (other == Language::de) {
-                // The German CD's day and month names (the reader knows that build's tables only).
-                if (const viewer::AssetFile* exe = data.find("_.EXE", id)) {
-                    const formats::FileSource src(exe->path);
-                    out.clock = ui::read_clock_names_from_exe(src.read_vector(0, static_cast<std::size_t>(src.size())));
+            // The edition's own day and month names when its build is known (issue #174).
+            if (const viewer::AssetFile* exe = data.find("_.EXE", id)) {
+                const formats::FileSource src(exe->path);
+                const std::vector<std::uint8_t> bytes = src.read_vector(0, static_cast<std::size_t>(src.size()));
+                if (formats::find_exe_layout(bytes) != nullptr) {
+                    out.clock = ui::read_clock_names_from_exe(bytes);
                 }
             }
             return out;

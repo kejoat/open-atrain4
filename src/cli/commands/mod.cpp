@@ -224,7 +224,7 @@ int rules(std::span<const std::string_view> argv) {
         OA4_LOG_ERROR("cli", "mod rules: the EXE reader did not cover all table ranges of {}", *exe);
         return oa4::cli::kExitError;
     }
-    const auto set = oa4::sim::RuleSet::vanilla(&tt, &ct);
+    const auto set = oa4::sim::RuleSet::vanilla(&tt, &ct, oa4::sim::currency_of_layout(tables.layout_id));
     std::string text = std::format("# vanilla rules of {} (catalogue version {})\n# rules hash {}\n", *exe,
                                    oa4::sim::kRulesCatalogueVersion, set.hash({}));
     for (const oa4::sim::RuleDef& d : oa4::sim::RuleSet::catalogue()) {

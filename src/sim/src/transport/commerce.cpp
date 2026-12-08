@@ -37,17 +37,18 @@ bool can_afford(const GameState& state, std::int32_t price) noexcept {
     return static_cast<std::int64_t>(state.cash) - price >= 0;
 }
 
-std::int32_t train_price(const Tables& tables, unsigned model, unsigned cars, bool sell_mode) {
+std::int32_t train_price(const Tables& tables, unsigned model, unsigned cars, bool sell_mode,
+                         const RuleParams& params) {
     return economy::vehicle_book_value(tables.price(model), static_cast<std::uint8_t>(model),
-                                       static_cast<std::uint8_t>(cars), sell_mode);
+                                       static_cast<std::uint8_t>(cars), sell_mode, money_divisor(params));
 }
 
-std::int32_t bus_price(const Tables& tables, unsigned model) noexcept {
-    return static_cast<std::int32_t>(tables.price(model)) * 25 / 4;
+std::int32_t bus_price(const Tables& tables, unsigned model, const RuleParams& params) noexcept {
+    return static_cast<std::int32_t>(tables.price(model)) * 25 / money_divisor(params);
 }
 
-std::int32_t bus_sale_value(const Tables& tables, unsigned model) noexcept {
-    return static_cast<std::int32_t>(tables.price(model)) * 25 * 3 / 5 / 4;
+std::int32_t bus_sale_value(const Tables& tables, unsigned model, const RuleParams& params) noexcept {
+    return static_cast<std::int32_t>(tables.price(model)) * 25 * 3 / 5 / money_divisor(params);
 }
 
 ActionResult buy_train(Network& net, GameState& state, unsigned slot, unsigned model, unsigned cars) {
@@ -61,7 +62,7 @@ ActionResult buy_train(Network& net, GameState& state, unsigned slot, unsigned m
     if (v.model != 0) {
         return refuse(Refusal::slot_occupied, static_cast<int>(slot));
     }
-    const std::int32_t price = train_price(net.tables, model, cars, false);
+    const std::int32_t price = train_price(net.tables, model, cars, false, net.rules.params);
     if (!can_afford(state, price)) {
         return refuse(Refusal::cannot_afford, static_cast<int>(slot));
     }
@@ -97,7 +98,7 @@ ActionResult sell_train(Network& net, GameState& state, unsigned slot) {
     if (v.on_map()) {
         return refuse(Refusal::on_map, static_cast<int>(slot));
     }
-    const std::int32_t value = train_price(net.tables, v.model, v.cars_n, true);
+    const std::int32_t value = train_price(net.tables, v.model, v.cars_n, true, net.rules.params);
     v = Vehicle{};
     net.freight.clear_slot(slot);
     economy::book_income(state, Category::trains, value);
@@ -115,7 +116,7 @@ ActionResult buy_bus(Network& net, GameState& state, unsigned slot, unsigned mod
     if (v.model != 0) {
         return refuse(Refusal::slot_occupied, static_cast<int>(slot));
     }
-    const std::int32_t price = bus_price(net.tables, model);
+    const std::int32_t price = bus_price(net.tables, model, net.rules.params);
     if (!can_afford(state, price)) {
         return refuse(Refusal::cannot_afford, static_cast<int>(slot));
     }
@@ -142,7 +143,7 @@ ActionResult sell_bus(Network& net, GameState& state, unsigned slot) {
     if (v.on_map()) {
         return refuse(Refusal::on_map, static_cast<int>(slot));
     }
-    const std::int32_t value = bus_sale_value(net.tables, v.model);
+    const std::int32_t value = bus_sale_value(net.tables, v.model, net.rules.params);
     if (!net.rules.fix.bus_sale && !can_afford(state, value)) {  // quirk 8: the sale is tested like a purchase
         return refuse(Refusal::cannot_afford, static_cast<int>(slot));
     }
@@ -232,7 +233,7 @@ ActionResult place_vehicle(Network& net, GameState& state, unsigned slot, int x,
     v.countdown = 0;
     vehicle_step(net, state, slot);
     net.vehicles[slot].speed_delay = delay;
-    const std::int32_t fee = place_fee(net, slot, false) / 4;
+    const std::int32_t fee = place_fee(net, slot, false) / money_divisor(net.rules.params);
     economy::book_expense(state, static_cast<Category>(slot / 30), fee);
     OA4_LOG_DEBUG("transport", "placed slot {} at ({}, {}) L{}, fee {}", slot, x, y, level, fee);
     return {.refusal = Refusal::none, .amount = fee, .slot = static_cast<int>(slot)};
@@ -265,8 +266,9 @@ ActionResult remove_vehicle(Network& net, GameState& state, int x, int y, int le
     Vehicle& v = net.vehicles[slot];
     // Quirk 10: the fee of the vehicle selected in the list, doubled; the fix charges the removed vehicle's
     // placement fee (computed before the record is cleared).
+    const std::int32_t d = money_divisor(net.rules.params);
     const std::int32_t fee =
-        net.rules.fix.removal_fee ? place_fee(net, slot, false) / 4 : place_fee(net, selected_slot, true) / 4;
+        net.rules.fix.removal_fee ? place_fee(net, slot, false) / d : place_fee(net, selected_slot, true) / d;
     auto bytes = v.to_bytes();
     bytes[0] = static_cast<std::uint8_t>(bytes[0] & 0x24U);
     bytes[0x1C] = static_cast<std::uint8_t>(VehicleState::bought);

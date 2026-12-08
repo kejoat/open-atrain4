@@ -17,6 +17,7 @@
 #include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/satellite.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/ui/canvas.hpp"
 #include "oa4/ui/hit.hpp"
 
@@ -198,8 +199,9 @@ inline constexpr std::uint32_t kDosBoxDriveSerial = 0x00001234;
 [[nodiscard]] std::int32_t online_id(std::uint32_t drive_serial) noexcept;
 // The end code (4c42:000c): `scenario_word` = DS:0x0FA6, `lost` = game-over bit 0 of 6a1a:61BE, `year` = DS:0x0FAC,
 // `majorities` = number of majority flags, `profit` = aktiva - liabilities of the current month (0 when negative).
+// `currency`: the profit bands of the edition (2.5 / 3.75 million units in DM; #274).
 [[nodiscard]] std::int32_t end_code(unsigned scenario_word, bool lost, unsigned year, unsigned majorities,
-                                    std::uint32_t profit) noexcept;
+                                    std::uint32_t profit, sim::Currency currency = sim::Currency::dm) noexcept;
 
 // Vehicle follow (1177:2f66, maps.md "Vehicle follow"): the top-left cell, before the camera clamp, that brings the
 // head car at (x, y, level) into the middle of map window `view` (l = view.x, r - l = view.w) at zoom z. The row term

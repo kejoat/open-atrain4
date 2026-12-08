@@ -206,6 +206,10 @@ Result run(const LoanTake& c, const Target& t, bool free) {
         case bank::LoanResult::rich:
             return refuse(Reason::rich, speaker, 0x5A);
         case bank::LoanResult::no_slot:
+            // The English floppy has no own text for it: its banker says dialogue line 0x5A (#274).
+            if (currency_rules(t.rules->params.currency).loan_slot_dialog) {
+                return refuse(Reason::no_loan_slot, speaker, 0x5A);
+            }
             return refuse(Reason::no_loan_slot, 0, kMsgClosed);
         case bank::LoanResult::ok:
             break;
@@ -1207,8 +1211,8 @@ Result run(const SuperProjectPick& c, const Target& t, bool free) {
     }
     // The amount ACCEPT would book (issue #79); a combination that ACCEPT refuses shows the plain sum.
     const bool wide = t.net->rules.fix.super_project_cost;
-    const std::int32_t total =
-        tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)], wide);
+    const std::int32_t total = tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)],
+                                                 wide, currency_rules(t.net->rules.params.currency).id);
     Result out;
     out.amount = tr::project_charge(total, wide, bought, buy_out).value_or(wrap_add(total, buy_out));
     out.code = t.state->super_projects[static_cast<std::size_t>(c.project)].level;
@@ -1225,7 +1229,8 @@ Result run(const SuperProjectStart& c, const Target& t, bool free) {
     // fix.construction.super_project_cost: the 32-bit total (positive, at most 377,280,000 units: cash and the
     // i32 bookings hold it).
     const bool wide = t.net != nullptr && t.net->rules.fix.super_project_cost;
-    const tr::AcceptPlan plan = tr::project_accept_plan(*t.state, c.project, wide);
+    const tr::AcceptPlan plan = tr::project_accept_plan(
+        *t.state, c.project, wide, t.net != nullptr ? currency_rules(t.net->rules.params.currency).id : Currency::dm);
     if (plan.step == tr::AcceptStep::ignored) {
         return refuse(Reason::no_effect);
     }

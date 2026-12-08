@@ -68,6 +68,7 @@ struct SpecValue {
 const std::array kSpecValues{
     SpecValue{"economy.newgame.cash", 12'500'000},
     SpecValue{"economy.newgame.map_divisor", 4},
+    SpecValue{"economy.currency", 0},
     SpecValue{"economy.cash.max", 2'000'000'000},
     SpecValue{"economy.cash.min", -1'000'000'000},
     SpecValue{"economy.win_cash", 1'900'000'000},
@@ -140,6 +141,10 @@ std::vector<Family> families() {
     f.push_back(one("economy.newgame.cash", RT::i32, "economy.md 12", "cash of a new game on every map"));
     f.push_back(one("economy.newgame.map_divisor", RT::i16, "economy.md 12",
                     "the map's Stammkapital, profit and loans are divided by this at a new game", 1, 32767));
+    f.push_back(one("economy.currency", RT::u8, "economy.md 17",
+                    "money scale of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6), 2 pounds "
+                    "(English floppy, / 10)",
+                    0, 2));
     f.push_back(one("economy.cash.max", RT::i32, "economy.md 2", "upper clamp of the saturating bookings"));
     f.push_back(one("economy.cash.min", RT::i32, "economy.md 2", "lower clamp of the saturating bookings"));
     f.push_back(one("economy.win_cash", RT::i32, "economy.md 11", "cash that wins the game"));
@@ -717,7 +722,7 @@ const RuleDef* RuleSet::find(std::string_view key) {
     return it == idx.end() ? nullptr : &catalogue_vector()[it->second];
 }
 
-RuleSet RuleSet::vanilla(const transport::Tables* transport, const city::CityTables* city) {
+RuleSet RuleSet::vanilla(const transport::Tables* transport, const city::CityTables* city, Currency currency) {
     const auto& cat = catalogue_vector();
     RuleSet set;
     set.exe_loaded_ = transport != nullptr && city != nullptr;
@@ -730,7 +735,17 @@ RuleSet RuleSet::vanilla(const transport::Tables* transport, const city::CityTab
             set.values_[i] = read_exe(d, *transport, *city);
         }
     }
-    OA4_LOG_DEBUG("sim", "rule set: {} keys, EXE values {}", cat.size(), set.exe_loaded_ ? "loaded" : "unknown");
+    // The edition's own values of the money keys (currency.hpp).
+    for (const CurrencyKey& k : currency_key_values(currency)) {
+        const auto it = key_index().find(k.key);
+        if (it == key_index().end()) {
+            OA4_LOG_ERROR("sim", "rule set: currency key {} is not in the catalogue (programming error)", k.key);
+            continue;
+        }
+        set.values_[it->second] = k.value;
+    }
+    OA4_LOG_DEBUG("sim", "rule set: {} keys, EXE values {}, currency {}", cat.size(),
+                  set.exe_loaded_ ? "loaded" : "unknown", to_string(currency));
     return set;
 }
 
@@ -902,8 +917,8 @@ std::string RuleSet::hash(const RuleOptions& options) const {
     return "sha256:" + sha256_hex(canonical(options));
 }
 
-std::string vanilla_rules_hash(const transport::Tables* transport, const city::CityTables* city) {
-    return RuleSet::vanilla(transport, city).hash(RuleOptions{});
+std::string vanilla_rules_hash(const transport::Tables* transport, const city::CityTables* city, Currency currency) {
+    return RuleSet::vanilla(transport, city, currency).hash(RuleOptions{});
 }
 
 }  // namespace oa4::sim

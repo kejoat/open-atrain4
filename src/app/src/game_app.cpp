@@ -2406,6 +2406,15 @@ void GameApp::queue_news(unsigned n, ui::PortraitRemap remap) {
     notice.news = n;
     notice.picture = news_picture(n);
     notice.palette = {.file = news_palette(n), .bank = PaletteChoice::kPalFile};
+    // The English floppy has no NEWS<n>.256: its page is JOURNAL<k> + TITRE<n> + PHOTO<m> over PLTJ.COL bank k,
+    // k = bit 7 of the event's A byte (news_notices.hpp, #274).
+    if (res_.ui.pictures != nullptr && res_.ui.pictures->picture(notice.picture) == nullptr &&
+        res_.ui.pictures->picture(kFloppyNewsPage) != nullptr) {
+        const sim::city::City* city = session_ ? session_->city() : nullptr;
+        const unsigned k = city != nullptr && n >= 1 && n <= 149 ? city->state.news.a(n) >> 7U : 0U;
+        notice.picture = floppy_news_picture(n, k);
+        notice.palette = {.file = kFloppyNewsPalette, .bank = static_cast<int>(k)};
+    }
     notice.clip = std::string{audio::clip::news};
     const unsigned dialog = news_dialog(n);
     bool logged = false;
@@ -3718,6 +3727,10 @@ bool GameApp::bank_click(std::int32_t id) {
             drain_events();  // big-loan news 0x32: its picture show comes over the bank window (economy.md 9.3)
             break;
         case sim::cmd::Reason::no_loan_slot:
+            if (out.message_a != 0) {  // English floppy: the banker's dialogue line (#274)
+                queue_message(out.message_a, out.message_b);
+                break;
+            }
             queue_own_text(Text::no_loan_slot, true, speaker);  // the original's message 0x404 is not in the spec
             break;
         default:

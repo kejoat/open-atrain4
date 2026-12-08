@@ -536,7 +536,8 @@ ActionResult apply_station_stage(Network& net, GameState& state, std::size_t st,
     const std::int32_t price =
         filtered_price(net, state, kStationTool, 1, net.stations.level(st), !expand,
                        expand ? station_expand_price(net, st, station_land(net, st)) : station_reduce_price(net, st));
-    if (!free && !can_afford(state, price / 4)) {
+    const std::int32_t d = money_divisor(net.rules.params);  // 4 DM, 6 dollars, 10 pounds (#274)
+    if (!free && !can_afford(state, price / d)) {
         return {.refusal = Refusal::cannot_afford, .amount = 0, .slot = -1};
     }
     if (catalogue_nearly_full(net, tool_area(net.tool_variant))) {
@@ -551,7 +552,7 @@ ActionResult apply_station_stage(Network& net, GameState& state, std::size_t st,
     if (r < 0) {
         return {.refusal = Refusal::rebuild_failed, .amount = 0, .slot = -1};
     }
-    const std::int32_t booked = free ? 0 : price / 4;
+    const std::int32_t booked = free ? 0 : price / d;
     if (!free) {
         economy::book_expense(state, Category::trains, booked);
     }
@@ -643,18 +644,20 @@ StationResult station_click(Network& net, GameState& state, const StationRequest
                       req.bus ? "bus-stop" : "station", req.x, req.ys, out.code, level);
         return out;  // 3c1f:0ab8(0): no price
     }
-    // 3c1f:0ab8: tool_price(3 / 8, T) x 1000 / 4 (/5 removing) and, building, land_price(anchor, w, h) / 4.
-    out.price = net.tables.tool_price(req.bus ? kBusStopTool : kStationTool, type, req.prices) * 1000 / 4;
+    // 3c1f:0ab8: tool_price(3 / 8, T) x 1000 / 4 (/5 removing) and, building, land_price(anchor, w, h) / 4; the
+    // US and floppy builds divide by 6 / 10 (#274).
+    const std::int32_t d = money_divisor(net.rules.params);
+    out.price = net.tables.tool_price(req.bus ? kBusStopTool : kStationTool, type, req.prices) * 1000 / d;
     if (req.remove) {
         out.price /= net.rules.params.remove_divisor;
     } else {
-        out.land = land_price(net, anchor.x, anchor.y, area.w, area.h) / 4;
+        out.land = land_price(net, anchor.x, anchor.y, area.w, area.h) / d;
     }
     out.price = filtered_price(net, state, req.bus ? kBusStopTool : kStationTool, area.w * area.h, level, req.remove,
                                out.price + out.land) -
                 out.land;
     const std::int32_t total = out.price + out.land;
-    if (!free && !can_afford(state, net.rules.fix.station_price ? total : total / 4)) {
+    if (!free && !can_afford(state, net.rules.fix.station_price ? total : total / d)) {
         out.refused_cash = true;  // quirk 23: a quarter of the price is tested
         return out;
     }

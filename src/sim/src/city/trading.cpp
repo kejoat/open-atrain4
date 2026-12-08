@@ -6,6 +6,7 @@
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/city/subsidiaries.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -69,11 +70,12 @@ OfferFigures figures(const City& city, const GameState& state, unsigned c, std::
     if (last < 1) {
         last = 1;
     }
-    out.turnover = n / 4;
+    const std::int32_t d = money_divisor(city.net->rules.params);  // / 4 in DM, / 6 dollars, / 10 pounds (#274)
+    out.turnover = n / d;
     // 2142:1340: margin % x counter / 100 (32-bit), its low word x 10 (16 x 16 -> 32 bit), then / 4.
     const auto margin = static_cast<std::int16_t>(static_cast<std::int32_t>(city.tables.margin_percent(c)) *
                                                   static_cast<std::int32_t>(raw) / 100);
-    out.profit = static_cast<std::int32_t>(margin) * 10 / 4;
+    out.profit = static_cast<std::int32_t>(margin) * 10 / d;
     // 16-bit product, divided by the word `last` (both >= 1 here).
     const auto product = static_cast<std::int16_t>(static_cast<std::int32_t>(n) * 100);
     out.growth = static_cast<std::int32_t>(product) / static_cast<std::int32_t>(last);
@@ -81,8 +83,8 @@ OfferFigures figures(const City& city, const GameState& state, unsigned c, std::
         out.growth = kGrowthNone;
     }
     const std::int32_t v = phase_adjusted(state, value(city, state, static_cast<int>(c), n, last));
-    out.commission = v / 20 / 4;
-    out.value = v / 4;
+    out.commission = v / 20 / d;
+    out.value = v / d;
     return out;
 }
 

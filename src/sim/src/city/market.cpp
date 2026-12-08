@@ -5,6 +5,7 @@
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/city/subsidiaries.hpp"
@@ -139,20 +140,22 @@ std::uint16_t move_company(City& city, GameState& state, unsigned i, std::uint16
     p = static_cast<std::uint16_t>(p + noise - b / 20 + d);
     // Clamps (32-bit compares against last week's price W).
     const std::int32_t w = state.share_price2[i];
+    // The random spreads of the editions (20 / 125 / 25 in DM; #274).
+    const CurrencyRules& cur = currency_rules(rp.currency);
     const auto clamp_floor_ceiling = [&] {
         if (p < rp.price_floor) {
-            p = static_cast<std::uint16_t>(rp.price_floor - rr(city, state, 0, 20));
+            p = static_cast<std::uint16_t>(rp.price_floor - rr(city, state, 0, cur.price_floor_random));
         }
         if (p > rp.price_ceiling) {
-            p = static_cast<std::uint16_t>(rp.price_ceiling + rr(city, state, 0, 125));
+            p = static_cast<std::uint16_t>(rp.price_ceiling + rr(city, state, 0, cur.price_ceiling_random));
         }
     };
     clamp_floor_ceiling();
     if (p > w + rp.price_week_up) {
-        p = static_cast<std::uint16_t>(w + rp.price_week_up + rr(city, state, 0, 25));
+        p = static_cast<std::uint16_t>(w + rp.price_week_up + rr(city, state, 0, cur.price_week_random));
     }
     if (p + rp.price_week_down < w) {
-        p = static_cast<std::uint16_t>(w - rp.price_week_down + rr(city, state, 0, 25));
+        p = static_cast<std::uint16_t>(w - rp.price_week_down + rr(city, state, 0, cur.price_week_random));
     }
     clamp_floor_ceiling();
     return p;
