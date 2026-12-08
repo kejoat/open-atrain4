@@ -1,7 +1,8 @@
 // Text input, window 19: the on-screen keyboard of the name buttons (ui.md 8.3). The records draw the frame, the EDIT
 // label and the three buttons (OK 1000, BS 1001, DEL 1002); the character grid (ids 0x100 + cell), the text field and
-// its cursor are drawn by code. The grid layout (13 x 5 cells of 13 x 18 at (10, 40)) is a hypothesis: the spec gives
-// only the ids; there is no capture of the window yet.
+// its cursor are drawn by code. The OK button is only the Enter arrow of the record (original capture, #330): no label
+// is drawn over it. The grid layout (13 x 5 cells of 13 x 18 at (10, 40)) is a hypothesis: the spec gives only the
+// ids.
 #include "oa4/app/windows/text_input.hpp"
 
 #include <algorithm>
@@ -175,7 +176,6 @@ private:
         ui::draw_text16(c, *fonts.asc16l, text_, fx + 4, fy + 2, ui::colour::black);
         const std::int32_t cx = fx + 4 + 8 * static_cast<std::int32_t>(cursor_);
         c.box(cx, fy + 3, cx, fy + kFieldH - 4, ui::colour::black);
-        ui::draw_text16(c, *fonts.asc16l, "OK", at.x + 188 + 11, at.y + 40 + 3, ui::colour::black);
     }
 
     TextInputRequest request_;
