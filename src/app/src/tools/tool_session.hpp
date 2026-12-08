@@ -151,6 +151,8 @@ protected:
     // (track, road, tunnel, bridge, monorail and their slopes, stations, bus stops, buildings). Not the land tool (its
     // second mode sells land), the vehicle tools or the demolish tool.
     [[nodiscard]] virtual bool ctrl_removes() const noexcept { return false; }
+    // Shift replaces property of others (WindowContext::build_over_held): only the building tools (#250).
+    [[nodiscard]] virtual bool supports_build_over() const noexcept { return false; }
     // The player's own building under the mouse may be highlighted for removal in build mode (#117); false while the
     // tool is in the middle of something (a drag line).
     [[nodiscard]] virtual bool hover_removal_allowed() const noexcept { return true; }

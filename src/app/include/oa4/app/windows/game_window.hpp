@@ -165,12 +165,14 @@ public:
     // is held (transport.md 3.8.5g; the command building_replace instead of building_place).
     [[nodiscard]] virtual bool build_over_held() { return false; }
     // The building tools put a reservation instead of a building: the Optionen extra "reserve buildings" is on and Alt
-    // is held (transport.md 3.8.5i; the command building_reserve instead of building_place). Keymap (#211): ALT +
-    // CLICK, "reserve a building" - add it to app/keymap.cpp when that table is merged.
+    // is held (transport.md 3.8.5i; the command building_reserve instead of building_place). Key table (#211): ALT +
+    // CLICK, KeyAction::reserve_click.
     [[nodiscard]] virtual bool reserve_held() { return false; }
     // Display of the reservations (3.8.5i): the map as it would look with every reserved building built, for the tools
     // to draw as a faint ghost; nullopt without reservations or a game.
     [[nodiscard]] virtual std::optional<MapPreview> reservation_preview(render::Rect /*clip*/) { return std::nullopt; }
+    // The extra itself (Optionen), Shift or not: whether the tool hint mentions Shift (#250).
+    [[nodiscard]] virtual bool build_over_enabled() { return false; }
     // Fix fix.ui.boerse_refresh of the game's rules (issues #49, #100): the Börse redraws its trade part after a buy.
     // Off in test fakes.
     [[nodiscard]] virtual bool boerse_refresh() { return false; }

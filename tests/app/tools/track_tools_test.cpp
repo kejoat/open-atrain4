@@ -105,6 +105,10 @@ public:
     bool modern = false;  // a Modern run (#134)
     [[nodiscard]] bool modern_ui() override { return modern_canvas || modern_ui_on; }
     bool modern_canvas = false;  // the Modern canvas (#232: the nearest-cell drag line)
+    [[nodiscard]] bool hover_removal() override { return hover; }
+    [[nodiscard]] bool build_over_enabled() override { return over_extra; }
+    bool hover = false;       // Modern: Ctrl + right click removes (#117)
+    bool over_extra = false;  // the Optionen extra "build over" is on (#250)
     bool open_window(std::string_view name) override {
         const app::WindowEntry* e = child_windows ? app::find_window(name) : nullptr;
         return e != nullptr && manager.open(*this, *e);
@@ -1238,5 +1242,40 @@ TEST_CASE("track tools: straight and diagonal rail drags to every edge ask for a
         REQUIRE(portal != nullptr);
         CHECK(cmd::to_string(*portal) == cmd::to_string(cmd::PortalBuild{.x = end.x, .y = end.y, .level = 3}));
         CHECK(ctx.world.piece(end.x, end.y) == sim::transport::kPortalPiece);
+    }
+}
+
+namespace {
+
+// Lowest row of ink in column 18 (the window's left part): the hint strip under the window extends it by
+// 16 px per line + 6 (#250).
+std::int32_t lowest_ink_row(const ToolContext& ctx) {
+    for (std::int32_t y = 479; y >= 0; --y) {
+        if (ctx.at(18, y) != kMapFill) {
+            return y;
+        }
+    }
+    return -1;
+}
+
+std::int32_t hint_height(std::string_view tool, bool hover, bool extra) {
+    ToolContext plain;
+    REQUIRE(plain.open(tool));
+    ToolContext ctx;
+    ctx.hover = hover;
+    ctx.over_extra = extra;
+    REQUIRE(ctx.open(tool));
+    return lowest_ink_row(ctx) - lowest_ink_row(plain);
+}
+
+}  // namespace
+
+TEST_CASE("track tools: the hint box names only the Ctrl removal, never SHIFT: BUILD OVER (#250)",
+          "[app][tools][g2a][hint]") {
+    for (const std::string_view tool : {"tool_rail", "tool_road", "tool_tunnel", "tool_bridge", "tool_monorail"}) {
+        CAPTURE(tool);
+        CHECK(hint_height(tool, true, true) == 16 + 6);   // one line even with the extra on
+        CHECK(hint_height(tool, true, false) == 16 + 6);  // the rule off: the same
+        CHECK(hint_height(tool, false, true) == 0);       // no right-click removal: no box at all
     }
 }

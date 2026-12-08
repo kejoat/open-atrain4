@@ -447,20 +447,26 @@ bool MapToolWindow::hover_removal_applies(WindowContext& ctx) const {
 
 void MapToolWindow::open_hint(WindowContext& ctx) {
     const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
-    if (!ctrl_removes() || !ctx.hover_removal() || font == nullptr) {
+    // Only what works here (#250): the Ctrl line where the removal applies, the Shift line for the building tools with
+    // the extra "build over" on. In the language of the tool window above it (#169).
+    std::vector<std::string> lines;
+    if (ctrl_removes() && ctx.hover_removal()) {
+        lines.push_back(ui_text(ctx, window_id_, "STRG + RECHTSKLICK: ENTFERNEN", "CTRL + RIGHT CLICK: REMOVE"));
+    }
+    if (supports_build_over() && ctx.build_over_enabled()) {
+        lines.push_back(ui_text(ctx, window_id_, "SHIFT: ÜBERBAUEN", "SHIFT: BUILD OVER"));
+    }
+    if (lines.empty() || font == nullptr) {
         return;
     }
-    // In the language of the tool window above it (#169).
-    const std::array<std::string, 2> lines{
-        ui_text(ctx, window_id_, "STRG + RECHTSKLICK: ENTFERNEN", "CTRL + RIGHT CLICK: REMOVE"),
-        ui_text(ctx, window_id_, "SHIFT: ÜBERBAUEN", "SHIFT: BUILD OVER")};
     std::int32_t w = window_rect_.w;
     for (const std::string& l : lines) {
         w = std::max(w, static_cast<std::int32_t>(l.size()) * kHintCellW + 8);
     }
     ui::Desktop& desk = ctx.desktop();
     const ui::CursorPause pause(desk);
-    hint_ = {window_rect_.x, window_rect_.y + window_rect_.h, w, 2 * kHintRowH + 6};
+    hint_ = {window_rect_.x, window_rect_.y + window_rect_.h, w,
+             static_cast<std::int32_t>(lines.size()) * kHintRowH + 6};
     if (!desk.stack().save(desk.canvas(), kHintSaveId, hint_.x, hint_.y, hint_.w, hint_.h)) {
         OA4_LOG_WARN("app", "tool {}: modifier hint not drawn (background not saved)", tool_);
         hint_ = {};

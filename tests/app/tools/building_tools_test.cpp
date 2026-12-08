@@ -200,6 +200,8 @@ public:
     [[nodiscard]] bool hover_removal() override { return hover; }
     bool hover = false;       // Modern: own buildings highlighted for removal, right click removes (#117)
     bool build_over = false;  // the Optionen extra is on and Shift is held
+    [[nodiscard]] bool build_over_enabled() override { return over_extra; }
+    bool over_extra = false;  // the Optionen extra alone (#250)
     // Better menus (#114): the menu's right edge and one menu cell (a hit box over the left strip, event 0x82).
     [[nodiscard]] bool better_menus() override { return better; }
     [[nodiscard]] bool modern_ui() override { return modern; }
@@ -1832,6 +1834,26 @@ TEST_CASE("level keys: Q / E change the view level of the building, land and dem
 
 namespace {
 
+std::int32_t lowest_ink_row(const ToolContext& ctx) {
+    for (std::int32_t y = 479; y >= 0; --y) {
+        if (ctx.at(18, y) != kMapFill) {
+            return y;
+        }
+    }
+    return -1;
+}
+
+// Height of the hint strip under the hotel window (#250): lines of 16 px + 6.
+std::int32_t hint_height(bool hover, bool extra) {
+    ToolContext plain;
+    REQUIRE(plain.open("tool_hotel"));
+    ToolContext ctx;
+    ctx.hover = hover;
+    ctx.over_extra = extra;
+    REQUIRE(ctx.open("tool_hotel"));
+    return lowest_ink_row(ctx) - lowest_ink_row(plain);
+}
+
 // A non-modal window on the right panel with one box (a vehicle number of the panel's grid), as the vehicle panel is.
 class NumberBox final : public app::GameWindow {
 public:
@@ -1913,4 +1935,12 @@ TEST_CASE("right panel during a tool (#246): zoom and the stage arrows run, the 
     CHECK_FALSE(ctx.issued.empty());
     ctx.click({300, 200}, ui::Button::right);
     CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("building tools: the hint box shows SHIFT: BUILD OVER only with the extra on (#250)",
+          "[app][tools][g2c][hint]") {
+    CHECK(hint_height(true, true) == 2 * 16 + 6);  // Ctrl and Shift line
+    CHECK(hint_height(true, false) == 16 + 6);     // the rule off: only the Ctrl line
+    CHECK(hint_height(false, true) == 16 + 6);     // no removal: only the Shift line
+    CHECK(hint_height(false, false) == 0);
 }

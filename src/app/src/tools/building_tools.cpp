@@ -227,6 +227,7 @@ protected:
 
     void on_mode(WindowContext& ctx) override { on_cursor(ctx, cursor_cell()); }
     [[nodiscard]] bool ctrl_removes() const noexcept override { return true; }
+    [[nodiscard]] bool supports_build_over() const noexcept override { return true; }
 
     // Window 48's hook first resets DS:0x382E, so a fresh window gets its row pictures.
     void on_window_drawn(WindowContext& /*ctx*/) override { rows_group_ = -1; }
