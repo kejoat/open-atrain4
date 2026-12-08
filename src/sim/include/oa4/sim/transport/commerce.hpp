@@ -50,7 +50,7 @@ struct ActionResult {
 // Trains, monorails, freight trains: slot 0..29, model 1..42, cars 2..5.
 ActionResult buy_train(Network& net, GameState& state, unsigned slot, unsigned model, unsigned cars);
 ActionResult sell_train(Network& net, GameState& state, unsigned slot);
-// Buses: slot 30..49, model 43..52.
+// Buses: slot 30..49 (and 52..61 with tweak.more_buses, #377), model 43..52.
 ActionResult buy_bus(Network& net, GameState& state, unsigned slot, unsigned model);
 ActionResult sell_bus(Network& net, GameState& state, unsigned slot);
 

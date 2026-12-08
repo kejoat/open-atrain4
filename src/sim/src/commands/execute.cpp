@@ -250,11 +250,11 @@ Result run(const LoanRepay& c, const Target& t, bool free) {
 }
 
 bool train_slot(std::int32_t slot) noexcept {
-    return slot >= 0 && slot < static_cast<std::int32_t>(tr::kFirstBusSlot);
+    return slot >= 0 && tr::is_train_slot(static_cast<unsigned>(slot));
 }
+// Buses 1..20 (30..49) and 21..30 (52..61, tweak.more_buses #377; buy_bus refuses them without the switch).
 bool bus_slot(std::int32_t slot) noexcept {
-    return slot >= static_cast<std::int32_t>(tr::kFirstBusSlot) &&
-           slot < static_cast<std::int32_t>(tr::kFirstProjectSlot);
+    return slot >= 0 && tr::is_bus_slot(static_cast<unsigned>(slot));
 }
 
 Result run(const VehicleBuy& c, const Target& t, bool free) {
@@ -317,8 +317,8 @@ Result run(const VehiclePlace& c, const Target& t, bool free) {
 }
 
 Result run(const VehicleRemove& c, const Target& t, bool free) {
-    if (!flag(c.bus_tool) || c.selected < 0 || c.selected >= static_cast<std::int32_t>(tr::kFirstProjectSlot) ||
-        !tr::MapLayers::inside(c.x, c.y) || c.level < 0 || c.level >= tr::kDrLevels) {
+    if (!flag(c.bus_tool) || (!train_slot(c.selected) && !bus_slot(c.selected)) || !tr::MapLayers::inside(c.x, c.y) ||
+        c.level < 0 || c.level >= tr::kDrLevels) {
         return refuse(Reason::invalid_argument);
     }
     const tr::ActionResult r = with_money(*t.state, free, [&] {
@@ -347,13 +347,6 @@ Result run(const VehicleReverse& c, const Target& t, bool /*free*/) {
     return out;
 }
 
-void set_bit(tr::StopTable& table, std::size_t rec, std::size_t base, unsigned index, bool on) {
-    const std::size_t off = base + index / 8;
-    const auto bit = static_cast<std::uint8_t>(1U << (index % 8));
-    const std::uint8_t b = table.byte(rec, off);
-    table.set_byte(rec, off, static_cast<std::uint8_t>(on ? (b | bit) : (b & ~bit)));
-}
-
 Result run(const ScheduleSet& c, const Target& t, bool /*free*/) {
     const bool bus = bus_slot(c.slot);
     const bool valid_departure = (c.departure >= 0 && c.departure <= 11) || c.departure == 14 || c.departure == 15;
@@ -369,15 +362,9 @@ Result run(const ScheduleSet& c, const Target& t, bool /*free*/) {
     if (net.vehicles[static_cast<std::size_t>(c.slot)].model == 0) {
         return refuse(Reason::slot_empty);
     }
-    const auto rec = static_cast<std::size_t>(c.stop);
-    const auto index = static_cast<unsigned>(bus ? c.slot - static_cast<std::int32_t>(tr::kFirstBusSlot) : c.slot);
-    const std::size_t off = tr::kStopNibbles + index / 2;
-    const std::uint8_t b = table.byte(rec, off);
-    const auto nib = static_cast<unsigned>(c.departure);
-    table.set_byte(rec, off,
-                   static_cast<std::uint8_t>((index % 2 == 0) ? ((b & 0xF0U) | nib) : ((b & 0x0FU) | (nib << 4U))));
-    set_bit(table, rec, tr::kStopPm, index, c.pm != 0);
-    set_bit(table, rec, tr::kStopTurn, index, c.turn != 0);
+    // Buses 21..30 (#377) keep their fields in ExtraBuses; set_stop_fields picks the place.
+    (void)tr::set_stop_fields(net, static_cast<unsigned>(c.slot), static_cast<std::size_t>(c.stop), c.turn != 0 ? 1 : 0,
+                              c.departure, c.pm != 0 ? 1 : 0);
     Result out;
     out.index = c.slot;
     return out;
@@ -1554,6 +1541,10 @@ RuleLock rule_lock(const SetRule& c, const Target& t) {
             // #363: the extra ports' ship records and the extra airports' planes exist only with the switch.
             if (t.city != nullptr && ((!after.tweak.more_ports && city::ports_over_limit(*t.city, s)) ||
                                       (!after.tweak.more_airports && city::airports_over_limit(*t.city)))) {
+                return RuleLock::over_limit;
+            }
+            // #377: buses 21..30 run only with their switch.
+            if (!after.tweak.more_buses && t.net != nullptr && t.net->extra_buses_used()) {
                 return RuleLock::over_limit;
             }
             break;

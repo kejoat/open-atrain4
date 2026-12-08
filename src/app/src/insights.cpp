@@ -113,7 +113,7 @@ void Insights::observe(const sim::GameState& s, const tr::Network* net) {
     if (net == nullptr) {
         return;
     }
-    for (std::size_t slot = 0; slot < tr::kSlots; ++slot) {
+    for (std::size_t slot = 0; slot < tr::kAllSlots; ++slot) {
         const tr::Vehicle& v = net->vehicles[slot];
         VehicleLedger& l = ledgers_[slot];
         Seen& seen = seen_[slot];
@@ -233,7 +233,7 @@ Insights Insights::from_json(const save::Json& json, std::vector<std::string>* p
         for (const save::Json& row : vehicles->items()) {
             std::array<std::int64_t, 10> v{};
             const bool ok = row_numbers(row, v.size(), v.data()) && v[0] >= 0 &&
-                            v[0] < static_cast<std::int64_t>(tr::kSlots) && v[1] >= 1 &&
+                            v[0] < static_cast<std::int64_t>(tr::kAllSlots) && v[1] >= 1 &&
                             v[1] < static_cast<std::int64_t>(tr::kModelCount) && v[2] >= 0 && v[2] <= 999 &&
                             v[3] >= 0 && v[3] <= 12 && v[8] >= 0 && v[9] >= 0;
             if (!ok) {
@@ -267,7 +267,7 @@ Insights Insights::from_json(const save::Json& json, std::vector<std::string>* p
 std::vector<VehicleRow> vehicle_rows(const Insights& insights, const sim::GameState& state, const tr::Network& net) {
     std::vector<VehicleRow> rows;
     const std::int32_t now = state.year * 12 + static_cast<std::int32_t>(state.month);
-    for (std::size_t slot = 0; slot < tr::kSlots; ++slot) {
+    for (std::size_t slot = 0; slot < tr::kAllSlots; ++slot) {
         const tr::Vehicle& v = net.vehicles[slot];
         if (v.model == 0) {
             continue;
@@ -275,7 +275,7 @@ std::vector<VehicleRow> vehicle_rows(const Insights& insights, const sim::GameSt
         const VehicleLedger& l = insights.ledger(slot);
         VehicleRow row;
         row.slot = slot;
-        row.bus = slot >= tr::kFirstBusSlot && slot < tr::kFirstProjectSlot;
+        row.bus = tr::is_bus_slot(static_cast<unsigned>(slot));
         row.name = vehicle_name(v);
         row.model = v.model;
         if (l.used && l.model == v.model) {

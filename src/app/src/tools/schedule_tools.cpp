@@ -118,7 +118,7 @@ constexpr int kCameraDx = 13;
 constexpr int kCameraDy = 25;
 
 [[nodiscard]] bool is_bus(int slot) noexcept {
-    return slot >= static_cast<int>(net::kFirstBusSlot);
+    return slot >= 0 && net::is_bus_slot(static_cast<unsigned>(slot));
 }
 [[nodiscard]] const net::StopTable& table_of(const net::Network& n, int slot) {
     return is_bus(slot) ? n.bus_stops : n.stations;
@@ -194,6 +194,7 @@ public:
         OA4_LOG_SCOPE("ScheduleWindow::open", "window={}", fmt_id_);
         const net::Network* n = ctx.network();
         modern_ = ctx.modern_ui();
+        grid_.bus_count = bus_slots(n);  // 30 with tweak.more_buses (#377): the 10 x 3 grid holds them all
         if (n == nullptr || !pick_vehicle(*n)) {
             // Capture notes (INDEX tools): the bus schedule opens nothing without buses.
             OA4_LOG_INFO("app", "schedule window {}: no {} bought, nothing opens", fmt_id_, bus_ ? "bus" : "train");
@@ -417,8 +418,8 @@ private:
     // selected row stay.
     bool pick_vehicle(const net::Network& n) {
         for (int i = 0; i < grid_.slots(); ++i) {
-            if (selectable(n.vehicles[static_cast<std::size_t>(grid_.first_slot() + i)], modern_)) {
-                slot() = grid_.first_slot() + i;
+            if (selectable(n.vehicles[static_cast<std::size_t>(grid_.slot_at(i))], modern_)) {
+                slot() = grid_.slot_at(i);
                 return true;
             }
         }

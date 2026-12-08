@@ -768,4 +768,160 @@ std::size_t apply_count_limits(const Json& json, std::uint16_t av_ports, std::ui
     return taken;
 }
 
+Json extra_buses_to_json(const sim::transport::Network& net) {
+    namespace tr = sim::transport;
+    const auto num = [](std::size_t v) { return Json::number(static_cast<std::int64_t>(v)); };
+    Json vehicles = Json::array();
+    for (unsigned slot = tr::kFirstExtraBusSlot; slot < tr::kAllSlots; ++slot) {
+        const tr::Vehicle& v = net.vehicles[slot];
+        if (v.model == 0) {
+            continue;
+        }
+        Json bytes = Json::array();
+        for (const std::uint8_t b : v.to_bytes()) {
+            bytes.push_back(Json::number(b));
+        }
+        Json e = Json::array();
+        e.push_back(num(slot));
+        e.push_back(std::move(bytes));
+        vehicles.push_back(std::move(e));
+    }
+    const tr::ExtraBuses& x = net.extra_buses;
+    const tr::ExtraBuses fresh{};
+    Json stops = Json::array();
+    for (std::size_t st = 0; st < tr::kBusStopCount; ++st) {
+        for (std::size_t k = 0; k < tr::kExtraBusSlots; ++k) {
+            if (x.turn[st][k] != fresh.turn[st][k] || x.pm[st][k] != fresh.pm[st][k] ||
+                x.nibble[st][k] != fresh.nibble[st][k]) {
+                Json e = Json::array();
+                e.push_back(num(st));
+                e.push_back(num(tr::kFirstExtraBusSlot + k));
+                e.push_back(Json::number(x.turn[st][k]));
+                e.push_back(Json::number(x.pm[st][k]));
+                e.push_back(Json::number(x.nibble[st][k]));
+                stops.push_back(std::move(e));
+            }
+        }
+    }
+    Json junctions = Json::array();
+    for (std::size_t j = 0; j < tr::kPbRecords; ++j) {
+        for (std::size_t k = 0; k < tr::kExtraBusSlots; ++k) {
+            if (x.pb[j][k] != 0) {
+                Json e = Json::array();
+                e.push_back(num(j));
+                e.push_back(num(tr::kFirstExtraBusSlot + k));
+                e.push_back(Json::number(x.pb[j][k]));
+                junctions.push_back(std::move(e));
+            }
+        }
+    }
+    if (vehicles.items().empty() && stops.items().empty() && junctions.items().empty()) {
+        return {};
+    }
+    Json out = Json::object();
+    out.set("vehicles", std::move(vehicles));
+    out.set("stops", std::move(stops));
+    out.set("junctions", std::move(junctions));
+    return out;
+}
+
+std::size_t apply_extra_buses(const Json& json, sim::transport::Network& net, std::vector<std::string>* problems) {
+    namespace tr = sim::transport;
+    const auto problem = [problems](std::string text) {
+        OA4_LOG_WARN("save", "OPENA4.JSON extra_buses: {}", text);
+        if (problems != nullptr) {
+            problems->push_back(std::move(text));
+        }
+    };
+    if (!json.is_object()) {
+        if (json.kind() != Json::Kind::null) {
+            problem("not an object; ignored");
+        }
+        return 0;
+    }
+    // An integer in lo..hi; nullopt for anything else.
+    const auto int_in = [](const Json& n, std::int64_t lo, std::int64_t hi) -> std::optional<std::int64_t> {
+        if (n.kind() != Json::Kind::number) {
+            return std::nullopt;
+        }
+        const std::int64_t v = n.as_int(std::numeric_limits<std::int64_t>::min());
+        return v < lo || v > hi ? std::nullopt : std::optional<std::int64_t>{v};
+    };
+    // An array of `hi.size()` integers, each in lo[i]..hi[i].
+    const auto ints = [&int_in](const Json& e, std::span<const std::int64_t> lo,
+                                std::span<const std::int64_t> hi) -> std::optional<std::vector<std::int64_t>> {
+        if (!e.is_array() || e.items().size() != hi.size()) {
+            return std::nullopt;
+        }
+        std::vector<std::int64_t> out;
+        for (std::size_t i = 0; i < hi.size(); ++i) {
+            const auto v = int_in(e.items()[i], lo[i], hi[i]);
+            if (!v) {
+                return std::nullopt;
+            }
+            out.push_back(*v);
+        }
+        return out;
+    };
+    constexpr auto kFirst = static_cast<std::int64_t>(tr::kFirstExtraBusSlot);
+    constexpr auto kLast = static_cast<std::int64_t>(tr::kAllSlots) - 1;
+    std::size_t taken = 0;
+    if (const Json* vehicles = json.find("vehicles"); vehicles != nullptr && vehicles->is_array()) {
+        for (const Json& e : vehicles->items()) {
+            const std::optional<std::int64_t> slot =
+                e.is_array() && e.items().size() == 2 ? int_in(e.items()[0], kFirst, kLast) : std::nullopt;
+            const Json* bytes = slot ? &e.items()[1] : nullptr;
+            std::array<std::uint8_t, tr::kVehicleBytes> rec{};
+            bool ok = bytes != nullptr && bytes->is_array() && bytes->items().size() == rec.size();
+            for (std::size_t i = 0; ok && i < rec.size(); ++i) {
+                const auto b = int_in(bytes->items()[i], 0, 255);
+                ok = b.has_value();
+                rec[i] = ok ? static_cast<std::uint8_t>(*b) : 0;
+            }
+            if (!ok || rec[1] < 43 || rec[1] > 52) {
+                problem(
+                    std::format("vehicle {} is not [slot 52..61, [64 bytes of a bus record]]; skipped", excerpt(e)));
+                continue;
+            }
+            net.vehicles[static_cast<std::size_t>(*slot)] = tr::Vehicle::from_bytes(rec);
+            ++taken;
+        }
+    }
+    if (const Json* stops = json.find("stops"); stops != nullptr && stops->is_array()) {
+        constexpr std::array<std::int64_t, 5> lo{0, kFirst, 0, 0, 0};
+        constexpr std::array<std::int64_t, 5> hi{static_cast<std::int64_t>(tr::kBusStopCount) - 1, kLast, 1, 1, 15};
+        for (const Json& e : stops->items()) {
+            const auto v = ints(e, lo, hi);
+            if (!v || !net.bus_stops.active(static_cast<std::size_t>((*v)[0]))) {
+                problem(std::format("stop entry {} is not [bus stop in use, slot 52..61, turn, pm, nibble]; skipped",
+                                    excerpt(e)));
+                continue;
+            }
+            const auto st = static_cast<std::size_t>((*v)[0]);
+            const auto k = static_cast<std::size_t>((*v)[1] - kFirst);
+            net.extra_buses.turn[st][k] = static_cast<std::uint8_t>((*v)[2]);
+            net.extra_buses.pm[st][k] = static_cast<std::uint8_t>((*v)[3]);
+            net.extra_buses.nibble[st][k] = static_cast<std::uint8_t>((*v)[4]);
+            ++taken;
+        }
+    }
+    if (const Json* junctions = json.find("junctions"); junctions != nullptr && junctions->is_array()) {
+        constexpr std::array<std::int64_t, 3> lo{0, kFirst, 0};
+        constexpr std::array<std::int64_t, 3> hi{static_cast<std::int64_t>(tr::kPbRecords) - 1, kLast, 255};
+        for (const Json& e : junctions->items()) {
+            const auto v = ints(e, lo, hi);
+            if (!v || net.pb[static_cast<std::size_t>((*v)[0]) * tr::kPbBytes] == 0) {
+                problem(
+                    std::format("junction entry {} is not [PB record in use, slot 52..61, byte]; skipped", excerpt(e)));
+                continue;
+            }
+            net.extra_buses.pb[static_cast<std::size_t>((*v)[0])][static_cast<std::size_t>((*v)[1] - kFirst)] =
+                static_cast<std::uint8_t>((*v)[2]);
+            ++taken;
+        }
+    }
+    OA4_LOG_DEBUG("save", "OPENA4.JSON extra_buses: {} entries taken", taken);
+    return taken;
+}
+
 }  // namespace oa4::save

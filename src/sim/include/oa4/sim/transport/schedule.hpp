@@ -44,7 +44,8 @@ struct StopList {
     bool operator==(const StopList&) const = default;
 };
 
-// 3a59:02ea: the stop list of `slot` (trains 0..29, buses 30..49) at the time of day hour / sub_tick (0..311).
+// 3a59:02ea: the stop list of `slot` (trains 0..29, buses 30..49 and 52..61) at the time of day hour / sub_tick
+// (0..311).
 [[nodiscard]] StopList stop_list(const Network& net, unsigned slot, int hour, int sub_tick);
 
 // The rows last index the window keeps (36bd:2fc4): the last non-empty row, at least 8.

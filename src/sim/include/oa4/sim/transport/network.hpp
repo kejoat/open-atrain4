@@ -20,9 +20,18 @@
 
 namespace oa4::sim::transport {
 
-inline constexpr unsigned kSlots = 52;
+inline constexpr unsigned kSlots = 52;  // the original's AT records: trains 0..29, buses 30..49, Super Projects 50/51
 inline constexpr unsigned kFirstBusSlot = 30;
 inline constexpr unsigned kFirstProjectSlot = 50;
+// Remake, Modern rule switch tweak.more_buses (#377, transport.md 3.8.5j): ten bus slots beyond the original's twenty.
+// They follow the AT table (52..61), so every original slot keeps its number and its tick; AT.DAT holds slots 0..51,
+// the save sidecar the rest ("extra_buses"). Bus k (1..30) is slot 29 + k for k <= 20, else 31 + k.
+inline constexpr unsigned kExtraBusSlots = 10;
+inline constexpr unsigned kFirstExtraBusSlot = kSlots;
+inline constexpr unsigned kAllSlots = kSlots + kExtraBusSlots;
+inline constexpr unsigned kOriginalBuses = kFirstProjectSlot - kFirstBusSlot;
+inline constexpr unsigned kMaxBuses = kOriginalBuses + kExtraBusSlots;
+static_assert(kExtraBusSlots == kExtraBusRecords && kSlots == kVehicleSlots);
 inline constexpr unsigned kCarsMax = 5;
 inline constexpr std::size_t kVehicleBytes = 64;
 inline constexpr std::size_t kStationCount = 60;
@@ -33,6 +42,32 @@ inline constexpr std::size_t kApRecords = 100;
 inline constexpr std::size_t kApBytes = 7;
 inline constexpr std::size_t kPbRecords = 150;
 inline constexpr std::size_t kPbBytes = 23;
+
+// Slot classes: every test of "train, bus or Super Project train" goes through these (never a plain range).
+[[nodiscard]] constexpr bool is_train_slot(unsigned slot) noexcept {
+    return slot < kFirstBusSlot;
+}
+[[nodiscard]] constexpr bool is_extra_bus_slot(unsigned slot) noexcept {
+    return slot >= kFirstExtraBusSlot && slot < kAllSlots;
+}
+[[nodiscard]] constexpr bool is_bus_slot(unsigned slot) noexcept {
+    return (slot >= kFirstBusSlot && slot < kFirstProjectSlot) || is_extra_bus_slot(slot);
+}
+[[nodiscard]] constexpr bool is_project_slot(unsigned slot) noexcept {
+    return slot >= kFirstProjectSlot && slot < kSlots;
+}
+// Bus number - 1 (0..29) of a bus slot; it is also the bus's index into the per-bus fields of SB / PB records (0..19)
+// and of ExtraBuses (20..29, minus 20).
+[[nodiscard]] constexpr unsigned bus_index(unsigned slot) noexcept {
+    return is_extra_bus_slot(slot) ? kOriginalBuses + (slot - kFirstExtraBusSlot) : slot - kFirstBusSlot;
+}
+[[nodiscard]] constexpr unsigned bus_slot(unsigned index) noexcept {
+    return index < kOriginalBuses ? kFirstBusSlot + index : kFirstExtraBusSlot + (index - kOriginalBuses);
+}
+// Buses the game may hold: 30 with tweak.more_buses, else the original's 20.
+[[nodiscard]] constexpr unsigned bus_count(const RuleOptions& rules) noexcept {
+    return rules.tweak.more_buses ? kMaxBuses : kOriginalBuses;
+}
 
 // AT byte 0 flags (4.1).
 inline constexpr std::uint8_t kFlagOnMap = 0x01;
@@ -175,6 +210,55 @@ struct FreightStops {
     bool operator==(const FreightStops&) const = default;
 };
 
+// The per-bus fields of buses 21..30 (#377, slots 52..61) that the original keeps in fixed fields of 20 buses: in each
+// SB record the TURN / PM bits and the departure nibble (0x22.., 0x26.., 0x2A..), in each PB record the junction field
+// byte (3 + bus). Index [record][slot - 52]; they move with their records like the SB / PB bytes. Not in the original's
+// files: the save sidecar keeps the values that differ from a fresh record ("extra_buses").
+struct ExtraBuses {
+    static constexpr std::uint8_t kFreshNibble = 14;  // a new stop: one hour (the 0xEE of 1f6e:1802)
+    using StopRow = std::array<std::uint8_t, kExtraBusSlots>;
+    std::array<StopRow, kBusStopCount> turn{};
+    std::array<StopRow, kBusStopCount> pm{};
+    std::array<StopRow, kBusStopCount> nibble = fresh_nibbles();
+    std::array<StopRow, kPbRecords> pb{};
+
+    // Every field as in fresh records (nothing to save).
+    [[nodiscard]] bool fresh() const noexcept;
+    // SB record i created (fresh fields) or deleted (the later records up to `last` move down, `last` becomes fresh).
+    void stop_created(std::size_t i) noexcept;
+    void stop_deleted(std::size_t i, std::size_t last) noexcept;
+    // PB record i created (zero) or deleted (the later records up to `last` move down).
+    void junction_created(std::size_t i) noexcept;
+    void junction_deleted(std::size_t i, std::size_t last) noexcept;
+    bool operator==(const ExtraBuses&) const = default;
+
+private:
+    static std::array<StopRow, kBusStopCount> fresh_nibbles() noexcept {
+        std::array<StopRow, kBusStopCount> a{};
+        for (StopRow& r : a) {
+            r.fill(kFreshNibble);
+        }
+        return a;
+    }
+};
+
+// The schedule fields of vehicle `slot` at record `stop` of its stop table (AS for trains, SB for buses; transport.md
+// 4.8): TURN bit, PM bit and departure nibble at index i (trains: the slot, buses: bus_index). Plain record reads; the
+// reads of slots 50 / 51 past their AS record (quirk 3) stay with their callers (far_byte). Extra buses read
+// ExtraBuses. A stop outside the table reads 0.
+struct StopFields {
+    unsigned turn = 0;
+    unsigned pm = 0;
+    unsigned nibble = 0;
+};
+struct Network;
+[[nodiscard]] StopFields stop_fields(const Network& net, unsigned slot, std::size_t stop);
+// Writes them (a negative value leaves its field as it is). False (nothing written) for a stop outside the table.
+bool set_stop_fields(Network& net, unsigned slot, std::size_t stop, int turn, int nibble, int pm);
+// The PB field byte of bus `slot` in junction record `record` (3.5); 0 outside the table or for a non-bus slot.
+[[nodiscard]] std::uint8_t pb_field_byte(const Network& net, std::size_t record, unsigned slot);
+void set_pb_field_byte(Network& net, std::size_t record, unsigned slot, std::uint8_t value);
+
 // The switch of FreightStops (tweak.freight_stop_control; Classic runs keep the original rules, so it is off there).
 [[nodiscard]] inline bool freight_stops_on(const RuleOptions& rules) noexcept {
     return rules.tweak.freight_stop_control;
@@ -186,7 +270,8 @@ struct Network {
     RuleOptions rules{};
     MapLayers map{};
     CityInputs city{};
-    std::array<Vehicle, kSlots> vehicles{};
+    // Slots 0..51 are the AT records; 52..61 the extra buses of tweak.more_buses (#377), empty without the switch.
+    std::array<Vehicle, kAllSlots> vehicles{};
     StopTable stations{kStationCount, kStationBytes};
     StopTable bus_stops{kBusStopCount, kBusStopBytes};
     std::vector<std::uint8_t> ap = std::vector<std::uint8_t>(kApRecords * kApBytes, 0);
@@ -214,9 +299,14 @@ struct Network {
     bool monorail_station_track_used = false;
     // Per-stop freight settings of tweak.freight_stop_control (#200); see FreightStops.
     FreightStops freight{};
+    // Per-bus SB / PB fields of buses 21..30 (#377); see ExtraBuses.
+    ExtraBuses extra_buses{};
 
-    // Fills the records from the raw files AT/AS/SB/AP/PB (sizes as saves.md 1). Returns false and logs the
-    // offending file if a size is wrong (nothing is changed then).
+    // True while a bus stands in one of the slots 52..61 (the game then needs tweak.more_buses).
+    [[nodiscard]] bool extra_buses_used() const noexcept;
+
+    // Fills the records from the raw files AT/AS/SB/AP/PB (sizes as saves.md 1); the extra bus slots and their fields
+    // become empty / fresh. Returns false and logs the offending file if a size is wrong (nothing is changed then).
     bool load_records(std::span<const std::uint8_t> at, std::span<const std::uint8_t> as,
                       std::span<const std::uint8_t> sb, std::span<const std::uint8_t> ap_file,
                       std::span<const std::uint8_t> pb_file);

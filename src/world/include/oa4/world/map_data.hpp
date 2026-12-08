@@ -33,6 +33,9 @@ struct MapFiles {
     // Remake-only piece layer of freely placed buildings (issue #195, saves.md 15, core/piece_layer.hpp): one entry
     // per cell (y*128+x, map coordinates), empty = none (every map in the original's format).
     std::vector<std::uint16_t> pieces;
+    // Remake-only vehicle records after AT's 52 (the buses 21..30 of tweak.more_buses, issue #377): whole 64-byte
+    // records, drawn as slots 52, 53, ...; empty = none.
+    std::vector<std::uint8_t> at_extra;
 };
 
 // Corner heights of a cell in quarter levels (MH & 0x3F of the four corner cells, maps.md "Heights").
@@ -55,7 +58,7 @@ struct VehicleCar {
     int level = 0;
     std::uint16_t sprite = 0;  // 0x140..0x19F
     std::uint8_t model = 0;    // record byte 1 (selects the colour code)
-    int slot = 0;              // record number 0..51
+    int slot = 0;              // record number 0..51 (52.. = MapFiles::at_extra, #377)
     bool operator==(const VehicleCar&) const = default;
 };
 

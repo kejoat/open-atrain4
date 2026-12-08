@@ -31,7 +31,7 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `oa4.options.get` | sim, ui | 1.0 | `oa4.options.get(id) -> boolean or integer` | A rule option of the running game (`fix.*`, `tweak.*`): switches as booleans, parameters as integers. |
 | `oa4.stations` | sim, ui | 1.0 | `oa4.stations() -> {{index, x, y, level, size, growth, passengers, revenue, freight}, ...}` | The train stations in use (index 0..59); empty without a transport model. |
 | `oa4.bus_stops` | sim, ui | 1.0 | `oa4.bus_stops() -> {{index, x, y, level, size, growth, ...}, ...}` | The bus stops in use (index 0..39), same fields as stations. |
-| `oa4.vehicles` | sim, ui | 1.0 | `oa4.vehicles() -> {{slot, model, cars, on_map, x, y, load, station}, ...}` | The bought vehicles (slots 0..29 trains, 30..49 buses); x, y = head car. |
+| `oa4.vehicles` | sim, ui | 1.0 | `oa4.vehicles() -> {{slot, model, cars, on_map, x, y, load, station}, ...}` | The bought vehicles (slots 0..29 trains, 30..49 and 52..61 buses); x, y = head car. |
 | `oa4.cell` | sim, ui | 1.0 | `oa4.cell(x, y) -> {ground_level, height, landclass, track}` | One map cell (0..127); error without a map. |
 | `oa4.stocks` | sim, ui | 1.0 | `oa4.stocks() -> {{company, price, last_price, held}, ...}` | The stock market: price now and last Saturday, shares held. |
 | `oa4.economy.status` | sim, ui | 1.0 | `oa4.economy.status() -> {index, phase, bank_rate, bank_closed, surcharge}` | The economy index and phase and the bank's state. |

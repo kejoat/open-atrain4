@@ -549,8 +549,8 @@ void check_vehicles(const tr::Network& net, Collector& c) {
         if (v.model == 0) {
             continue;
         }
-        const bool train = slot < 30;
-        const bool bus = slot >= 30 && slot < 50;
+        const bool train = tr::is_train_slot(static_cast<unsigned>(slot));
+        const bool bus = tr::is_bus_slot(static_cast<unsigned>(slot));  // 52..61: buses 21..30 (#377)
         const bool ok_model = train ? v.model <= 42
                               : bus ? (v.model >= 43 && v.model <= 52)
                                     : (v.model >= 53 && v.model <= 54);
@@ -627,8 +627,8 @@ void check_vehicle_track(const tr::Network& net, Collector& c) {
     }
 }
 
-// Flags and departure nibbles of the vehicles that exist (slots 0..49; the Super Project trains have no nibbles of
-// their own).
+// Flags and departure nibbles of the vehicles that exist (trains and buses; the Super Project trains have no nibbles
+// of their own).
 void check_vehicle_schedules(const tr::Network& net, Collector& c) {
     for (std::size_t slot = 0; slot < net.vehicles.size(); ++slot) {
         const tr::Vehicle& v = net.vehicles[slot];
@@ -641,15 +641,13 @@ void check_vehicle_schedules(const tr::Network& net, Collector& c) {
                   std::format("slot {}: model {} with flags {:#04x} (bit 5 is the freight bit of models 33..42)", slot,
                               v.model, v.flags));
         }
-        if (slot >= tr::kFirstProjectSlot) {
+        if (tr::is_project_slot(static_cast<unsigned>(slot))) {
             continue;
         }
-        const bool bus = slot >= tr::kFirstBusSlot;
+        const bool bus = tr::is_bus_slot(static_cast<unsigned>(slot));
         const tr::StopTable& t = bus ? net.bus_stops : net.stations;
-        const std::size_t index = bus ? slot - tr::kFirstBusSlot : slot;
         for (std::size_t rec = 0; rec < t.count() && t.active(rec); ++rec) {
-            const auto b = static_cast<unsigned>(t.byte(rec, tr::kStopNibbles + index / 2));
-            const unsigned nibble = index % 2 == 0 ? (b & 0x0FU) : (b >> 4U);
+            const unsigned nibble = tr::stop_fields(net, static_cast<unsigned>(slot), rec).nibble;
             if (nibble == 12 || nibble == 13) {
                 c.add(
                     "B-SCHEDULE-DEPARTURE", in_map(t.x(rec), t.y(rec)) ? t.x(rec) : -1,

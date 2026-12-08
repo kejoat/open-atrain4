@@ -22,6 +22,15 @@ void TransportWorld::on_month_start(GameState& state) {
 
 void TransportWorld::on_vehicle_step(GameState& state, unsigned slot) {
     vehicle_step(*net_, state, slot);
+    // tweak.more_buses (#377): bus 21 + k (slot 52 + k) steps right after bus 1 + k (slot 30 + k) in the same tick, so
+    // it keeps the 52-tick cadence and the original slots their order. An empty slot does nothing (vehicle_step
+    // returns at model 0), so a game without the extra buses runs exactly as before.
+    if (slot >= kFirstBusSlot && slot < kFirstBusSlot + kExtraBusSlots) {
+        const unsigned extra = kFirstExtraBusSlot + (slot - kFirstBusSlot);
+        if (net_->vehicles[extra].model != 0) {
+            vehicle_step(*net_, state, extra);
+        }
+    }
 }
 
 void TransportWorld::on_super_projects(GameState& state) {

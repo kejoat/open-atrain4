@@ -152,4 +152,18 @@ inline constexpr std::string_view kCountLimitsKey = "count_limits";
 std::size_t apply_count_limits(const Json& json, std::uint16_t av_ports, std::uint16_t av_airport,
                                sim::GameState& state, std::vector<std::string>* problems = nullptr);
 
+// Buses 21..30 (tweak.more_buses, issue #377, saves.md 14d): AT.DAT holds the original's slots 0..51; the sidecar's
+// top-level object "extra_buses" holds the rest: "vehicles" = [[slot 52..61, [64 bytes of the AT record]], ...] for
+// the bought ones, "stops" = [[SB record, slot, turn, pm, nibble], ...] and "junctions" = [[PB record, slot, field
+// byte], ...] for the per-bus fields that differ from a fresh record (transport ExtraBuses).
+inline constexpr std::string_view kExtraBusesKey = "extra_buses";
+// The "extra_buses" object, or a null Json when no extra bus is bought and every field is fresh.
+[[nodiscard]] Json extra_buses_to_json(const sim::transport::Network& net);
+// Applies an "extra_buses" object to a network read from AT/SB/PB (load_records left the extra slots empty and the
+// fields fresh). Entries out of range, of the wrong kind, a vehicle that is not a bus (model 43..52) and fields of a
+// record that is not in use (the original may have removed it since) are skipped with a message in problems.
+// Returns the number of entries taken.
+std::size_t apply_extra_buses(const Json& json, sim::transport::Network& net,
+                              std::vector<std::string>* problems = nullptr);
+
 }  // namespace oa4::save

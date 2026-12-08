@@ -8,8 +8,8 @@ namespace oa4::sim::transport {
 
 Diagram schedule_diagram(const Network& net, int hour, int sub_tick, unsigned slot) {
     Diagram d;
-    if (slot >= kFirstProjectSlot) {
-        OA4_LOG_ERROR("transport", "schedule_diagram: slot {} is not a train or bus (0..49)", slot);
+    if (!is_train_slot(slot) && !is_bus_slot(slot)) {
+        OA4_LOG_ERROR("transport", "schedule_diagram: slot {} is not a train or bus (0..49, 52..61)", slot);
         d.status = -2;
         return d;
     }

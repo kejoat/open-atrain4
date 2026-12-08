@@ -1544,7 +1544,7 @@ user interface, S = a fixed structure of the simulation.
 | Airports (tool 22) | 1 | R: −14 (0x23, 0x75) when `DS:0x16A0` ≠ 0, after the booking (3.8.5d step 4, quirk); T: the 2 plane records `5c31:1AAC` / `1A7C` (AV `0x192C`, 4.13), set up for the one airport | **lifted**: `tweak.more_airports` (below) |
 | Monorails (S-Bahn, models 31, 32) | none of their own | the train dialog offers two monorail **models**; each of the 30 train slots 0…29 may hold one (6.1: buy needs only an empty slot, no model test; `33d2:0006`) | nothing to lift: as many monorails as free train slots; the start rule (platform 5) is `tweak.monorail_any_platform` |
 | Trains (passenger, monorail, freight) | 30 | T + S: AT slots 0…29 (2.1); one slot per tick of the 52-slot round robin (main-loop step 11, `4390:00e4`); per-slot bits in AS (`0x22…0x39`: TURN, PM, departure nibbles for slots 0…31) and AP (`3 + slot/8`) | not lifted: follow-up #368 |
-| Buses | 20 | T + S: AT slots 30…49; SB per-slot fields (`0x22…0x33`, room for 20 slots), PB one field byte per bus slot (3.5); bus dialog buttons 0x132…0x145 (U) | not lifted here: owner request for up to 30 buses is #377 (design there: slots 52…61 stepped right after 30…39, SB / PB extensions in the sidecar) |
+| Buses | 20 | T + S: AT slots 30…49; SB per-slot fields (`0x22…0x33`, room for 20 slots), PB one field byte per bus slot (3.5); bus dialog buttons 0x132…0x145 (U) | **lifted to 30**: `tweak.more_buses` (#377, below) |
 | Super Project trains | 2 | T + S: slots 50 / 51 hard-wired to HGV / Schwebebahn (models 53 / 54, `5051:1250`) | not lifted: follow-up #370 |
 | Train stations | 60 | T: AS records (`1f6e:16bc` returns −1 when all are used, 3.8.4b); the station index lives in bytes of schedules and statistics; the stop-length quirk of slots 50 / 51 reads the **next** record (6.3) | not lifted: follow-up #369 |
 | Bus stops | 40 | T: SB records (`1f6e:1802`) | not lifted: follow-up #369 |
@@ -1555,7 +1555,7 @@ user interface, S = a fixed structure of the simulation.
 | Cell catalogue (DB.DAT stacks) | 511 | T (saves.md 8) | lifted before: `tweak.unlimited_catalogue` (M9.16) |
 | Cars per train | 2…5 | R + U: dialog buttons 0x3F2…0x3F5; a train is laid on n cells | not a count of buildings; not part of #363 |
 
-Why the four follow-ups are not lifted here: each limit is a record table whose index the simulation stores in fixed
+Why the other follow-ups are not lifted here (buses: see `tweak.more_buses` below): each limit is a record table whose index the simulation stores in fixed
 fields (station bytes of schedules, per-slot bit fields of AS / SB / AP / PB, the 52-slot tick order) or reads past
 (the 6.3 stop-length quirk), and the original's files have no place for the extra records. A remake-only table would
 change the timing of every vehicle (the round robin) or need new, wider record layouts throughout the transport model
@@ -1586,16 +1586,49 @@ the design questions.
 - Save: AV.DAT keeps the flag 1 and records 0 / 1 (an airport that stands), the sidecar the further pairs; the load
   counts 1 + the further pairs.
 
-Both: a game with more than the original's count lists `more_ports` / `more_airports` in `"remake_extras"` (remake-only:
-the remake in Classic refuses it); the switch can be turned off in a running game only while the count is back within
-the original's (`MidGame::unless_over_limit`, `cmd::RuleLock::over_limit`, text "ES STEHEN MEHR HÄFEN ODER FLUGHÄFEN ALS
-IM ORIGINAL." / "MORE PORTS OR AIRPORTS STAND THAN THE ORIGINAL ALLOWS."); every change goes through `set_rule` and the
-journal (#148). The replay state hash covers the sidecar's `"count_limits"`. Tests:
+**`tweak.more_buses`** (#377; same rules; decided by Claude for the owner's request 2026-12-08): up to 30 buses.
+
+- **Slots.** Buses 21…30 use remake-only slots 52…61 after the AT table (`Network::vehicles` has 62 entries; AT.DAT and
+  `at_bytes()` stay 52). Bus k is slot 29 + k for k ≤ 20, else 31 + k (`bus_slot`, `bus_index`). Every test of "train,
+  bus or Super Project train" goes through `is_train_slot` / `is_bus_slot` / `is_project_slot` (never a plain range):
+  the AP / PB junction choice, `vehicle_at` (the extra slots after 0…51, so the first hit among the original's slots is
+  unchanged), the stop test and schedule trace, revenue and cost categories (also the placement fee, formerly
+  `slot / 30`), the slope sprite base, the commands, the valuation (`vehicle_records` 50 + 10), the city's bus count,
+  the editor's validator, the Lua `oa4.vehicles()` list and the game-script vehicle queries (0…61).
+- **Tick order.** The round robin of main-loop step 11 stays over the 52 AT slots; at the tick of slot 30 + k
+  (k = 0…9) `TransportWorld::on_vehicle_step` steps slot 52 + k right after it when it holds a bus. Every bus keeps its
+  52-tick cadence; buses 1…20 move exactly as before, and an empty extra slot does nothing, so a game without buses
+  21…30 is bit-identical with the switch on or off (and Classic, which has no rule options, never has them).
+- **Per-bus fields.** SB holds the TURN / PM bits (`0x22…`, `0x26…`) and departure nibbles (`0x2A…0x33`) of 20 buses,
+  PB one field byte per bus (`3 + bus`). Buses 21…30 keep theirs in `Network::extra_buses` (`ExtraBuses`: per SB record
+  turn / pm / nibble, per PB record the field byte), read and written through `stop_fields` / `set_stop_fields` /
+  `pb_field_byte` / `set_pb_field_byte` (the stop test, the schedule trace and router, `schedule_set`, the window
+  edits). The tables follow their records: a new stop starts at TURN 0, PM 0, nibble 14 (the `0xEE` of `1f6e:1802`), a
+  deleted stop or junction record moves the later ones down like the SB / PB bytes, a new junction record starts at
+  0 (also the editor's junction repair).
+- **Purchase.** `buy_bus` refuses slots 52…61 while the switch is off (`invalid_argument`; the original's dialog has 20
+  buttons); with it the bus windows (purchase, placement, schedule, the right panel's number grid, the Spielinfo
+  timetable) show numbers 21…30 where the original draws a dash. A bus is named "BUS 21"…"BUS 30". The right panel's
+  cells 21…30 use their own event kind (2800 + panel offset) so that they do not collide with window 1's train grid;
+  a bus 21…30 chosen in the Spielinfo timetable is kept in the session only (AV `0x131E` keeps the last original
+  vehicle). The map view draws them from `MapFiles::at_extra`.
+- **Save** (saves.md 14d): the sidecar's `"extra_buses"` holds the records and the fields that differ from a fresh
+  record; the original sees 20 buses.
+
+All three: a game with more than the original's count lists `more_ports` / `more_airports` / `more_buses` in
+`"remake_extras"` (remake-only: the remake in Classic refuses it); the switch can be turned off in a running game only
+while the count is back within the original's (`MidGame::unless_over_limit`, `cmd::RuleLock::over_limit`, text "DAS
+SPIEL HAT MEHR HÄFEN, FLUGHÄFEN ODER BUSSE ALS DAS ORIGINAL." / "THE GAME HAS MORE PORTS, AIRPORTS OR BUSES THAN THE
+ORIGINAL."); every change goes through `set_rule` and the journal (#148). The replay state hash covers the sidecar's
+`"count_limits"` and `"extra_buses"`. Tests: `tests/sim/more_buses_test.cpp` `[limits]` (slot classes, bus 21 refused
+off, 30 buses bought / placed / run, the same-tick order, identical runs with the switch on and no extra bus, two
+identical runs with 30 buses, the fields' tables, schedule fields, the lock), `tests/save/extra_buses_test.cpp` (AT.DAT
+/ sidecar split, round trip, stale and malformed entries),
 `tests/sim/city_buildings_test.cpp` `[limits]` (airports: refused off, three on, removal order, lock, two identical
 runs), `tests/sim/ships_test.cpp` and `planes_test.cpp` `[limits]` (records beyond the tables, trip order, step order,
 removal), `tests/save/count_limits_test.cpp` (AV.DAT / sidecar split, round trip, stale parts, malformed records).
 *Hypothesis, not checked in DOSBox:* the original loading such a save refuses further ports / airports and runs the
-first five ships / the first airport's planes.
+first five ships / the first airport's planes; it runs buses 1…20 and knows nothing of 21…30.
 
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 

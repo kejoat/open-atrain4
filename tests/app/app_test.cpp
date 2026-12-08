@@ -8554,6 +8554,7 @@ constexpr std::array kClassicDefaults{
     ClassicDefault{"tweak.green_without_material", 0},
     ClassicDefault{"tweak.more_ports", 0},
     ClassicDefault{"tweak.more_airports", 0},
+    ClassicDefault{"tweak.more_buses", 0},
 };
 
 // SHA-256 over every file of a save folder except the sidecar (which names the run's options and extras).
@@ -8977,7 +8978,7 @@ TEST_CASE("game script (#278): vehicle and piece queries, drag end outside the v
     CHECK(wrong.find("expected vehicle 0 head_x 11, it is 10") != std::string::npos);
     CHECK(wrong.find("vehicle 0: model 7") != std::string::npos);  // the failure carries the whole record
     CHECK(run_game_script(*g.a, host, R"({"do":"expect","head_x":1})").find("needs \"vehicle\"") != std::string::npos);
-    CHECK(run_game_script(*g.a, host, R"({"do":"query","of":"vehicle","slot":52})").find("slot") != std::string::npos);
+    CHECK(run_game_script(*g.a, host, R"({"do":"query","of":"vehicle","slot":62})").find("slot") != std::string::npos);
     CHECK(run_game_script(*g.a, host, R"({"do":"expect","vehicle":0,"stops":[3]})").find("stops differ") !=
           std::string::npos);
 

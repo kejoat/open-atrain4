@@ -242,6 +242,11 @@ const std::array kCatalogue{
               "more than one airport: every airport gets its own two planes (the further ones kept in the save's "
               "OPENA4.JSON, AV.DAT keeps the airport flag at 1). A game with more than one airport is marked "
               "remake-only and the switch stays on while it has them"),
+    OA4_TWEAK(more_buses, "tweak.more_buses", "transport.md 3.8.5j; saves.md 14d",
+              "up to 30 buses instead of 20: buses 21..30 run in remake-only slots, each right after bus 1..10 in "
+              "the same tick (the first 20 keep their timing); they and their timetables live in the save's "
+              "OPENA4.JSON. A game with more than 20 buses is marked remake-only and the switch stays on while it has "
+              "them"),
 };
 // clang-format on
 
@@ -325,7 +330,7 @@ MidGame option_mid_game(std::string_view id) noexcept {
     if (id == "tweak.free_building_placement") {
         return MidGame::unless_free_placed;  // off would leave buildings whose pieces only the layer knows (#195)
     }
-    if (id == "tweak.more_ports" || id == "tweak.more_airports") {
+    if (id == "tweak.more_ports" || id == "tweak.more_airports" || id == "tweak.more_buses") {
         return MidGame::unless_over_limit;  // off with more than the original's count would strand ships / planes
     }
     return MidGame::allowed;

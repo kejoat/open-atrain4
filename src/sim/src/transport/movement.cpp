@@ -69,7 +69,7 @@ int pb_field(const Network& net, int x, int y, int level, unsigned slot, int r) 
             break;
         }
         if (net.pb[o] == x && net.pb[o + 1] == y && net.pb[o + 2] == level) {
-            const std::uint8_t b = net.far_byte(kFarPb + static_cast<std::uint32_t>(o + 3 + slot - kFirstBusSlot));
+            const std::uint8_t b = pb_field_byte(net, i, slot);  // buses 21..30 (#377): ExtraBuses
             return (b >> static_cast<unsigned>(((r & 7) / 2) * 2)) & 3;
         }
     }
@@ -141,7 +141,7 @@ void portal_arrival(Network& net, GameState& state, unsigned slot) {
     } else {
         v.load = static_cast<std::uint8_t>(v.load != 0 ? 0 : n - 1);
         // tweak.freight_stop_control (#200): material bought outside the map counts from the portal.
-        if (slot < kFirstBusSlot) {
+        if (is_train_slot(slot)) {
             FreightStops::Origin& o = net.freight.origin[slot];
             o = {};
             if (freight_stops_on(net.rules) && v.load != 0) {
@@ -167,9 +167,9 @@ std::int32_t freight_exchange(Network& net, GameState& state, unsigned slot, std
     const int level = v.cars[0].level;  // the head's level byte after the move (4390:0b9b)
     const int n = static_cast<int>(v.n());
     const int old = v.load;
-    const bool control = freight_stops_on(net.rules) && slot < kFirstBusSlot;
+    const bool control = freight_stops_on(net.rules) && is_train_slot(slot);
     FreightStops::Origin no_origin{};
-    FreightStops::Origin& origin = slot < kFirstBusSlot ? net.freight.origin[slot] : no_origin;
+    FreightStops::Origin& origin = is_train_slot(slot) ? net.freight.origin[slot] : no_origin;
     const std::uint8_t blocked = control && st < kStationCount ? net.freight.blocked[slot][st] : 0;
     const bool may_load = (blocked & FreightStops::kNoLoad) == 0;
     const bool may_unload = (blocked & FreightStops::kNoUnload) == 0;
@@ -296,19 +296,22 @@ void station_stop(Network& net, GameState& state, unsigned slot, bool booked_run
         return;
     }
     const auto ust = static_cast<std::uint32_t>(st);
-    const unsigned idx = bus ? slot - kFirstBusSlot : slot;
-    // 5c31 offsets: slots 50/51 read past their AS record here (quirk 3), hence the far reads.
+    const unsigned idx = bus ? bus_index(slot) : slot;
+    // 5c31 offsets: slots 50/51 read past their AS record here (quirk 3), hence the far reads. Buses 21..30 (#377)
+    // have their fields in ExtraBuses.
+    const bool extra = is_extra_bus_slot(slot);
+    const StopFields extra_fields = extra ? stop_fields(net, slot, ust) : StopFields{};
     const auto far = [&net](std::size_t off) { return net.far_byte(static_cast<std::uint32_t>(off)); };
     const std::size_t base = bus ? kFarSb + ust * kBusStopBytes : kFarAs + ust * kStationBytes;
-    const std::uint8_t nib_byte = far(base + kStopNibbles + idx / 2);
-    const unsigned h = (idx % 2 == 0) ? (nib_byte & 15U) : (nib_byte >> 4U);
+    const std::uint8_t nib_byte = extra ? 0 : far(base + kStopNibbles + idx / 2);
+    const unsigned h = extra ? extra_fields.nibble : (idx % 2 == 0) ? (nib_byte & 15U) : (nib_byte >> 4U);
     if (h == 15) {
         OA4_LOG_TRACE("transport", "slot {} passes stop {}", slot, st);
         return;
     }
     int wait = 6;
     if (h < 12) {
-        const unsigned pm = (far(base + kStopPm + idx / 8) >> (idx % 8)) & 1U;
+        const unsigned pm = extra ? extra_fields.pm : (far(base + kStopPm + idx / 8) >> (idx % 8)) & 1U;
         const int departure = static_cast<int>((pm * 12 + h) * 6);
         const int now = state.hour * 6 + state.sub_tick / 52;
         wait = now < departure ? departure - now : departure - now + kDayTurns;
@@ -332,9 +335,11 @@ void station_stop(Network& net, GameState& state, unsigned slot, bool booked_run
     v.station = static_cast<std::uint8_t>(st);
     ++net.counters.arrivals;
 
-    const std::size_t turn_base = slot < kFirstBusSlot ? kFarAs + ust * kStationBytes : kFarSb + ust * kBusStopBytes;
-    const unsigned tidx = slot < kFirstBusSlot ? slot : slot - kFirstBusSlot;
-    const bool turn = ((far(turn_base + kStopTurn + tidx / 8) >> (tidx % 8)) & 1U) != 0;
+    // The TURN bit: slots 50 / 51 read the bus-stop table here (their index is >= 30), as in the original.
+    const std::size_t turn_base = is_train_slot(slot) ? kFarAs + ust * kStationBytes : kFarSb + ust * kBusStopBytes;
+    const unsigned tidx = is_train_slot(slot) ? slot : slot - kFirstBusSlot;
+    const bool turn =
+        extra ? extra_fields.turn != 0 : ((far(turn_base + kStopTurn + tidx / 8) >> (tidx % 8)) & 1U) != 0;
 
     const std::int32_t unloaded = v.load;
     const std::int32_t revenue = is_freight_model(v.model) ? freight_exchange(net, state, slot, sti, f)
@@ -592,7 +597,7 @@ Position head_position(const Vehicle& v) {
 }
 
 int vehicle_at(const Network& net, int x, int y, int level, unsigned skip_slot) {
-    for (unsigned s = 0; s < kSlots; ++s) {
+    for (unsigned s = 0; s < kAllSlots; ++s) {
         const Vehicle& v = net.vehicles[s];
         if (!v.on_map() || s == skip_slot) {
             continue;
@@ -802,7 +807,7 @@ std::uint8_t car_sprite_code(const Network& net, unsigned slot, unsigned j, bool
     }
     if (!after_reversal && (car.level >> 4U) != 0) {
         // Slope fix-up, applied after the 0xFF -> 0 step and so also when route_next gave -1.
-        const unsigned base = slot < kFirstBusSlot ? 0x70U : 0x74U;
+        const unsigned base = is_train_slot(slot) ? 0x70U : 0x74U;
         code = ((code & 0xF0U) + (static_cast<unsigned>(t) - base) + 12U) & 0xFFU;
     }
     return static_cast<std::uint8_t>(code);
@@ -960,8 +965,8 @@ int material_exchange(Network& net, int x, int y, int level, int amount, bool ta
 }
 
 void vehicle_step(Network& net, GameState& state, unsigned slot) {
-    if (slot >= kSlots) {
-        OA4_LOG_ERROR("transport", "vehicle_step: slot {} outside 0..51", slot);
+    if (slot >= kAllSlots) {
+        OA4_LOG_ERROR("transport", "vehicle_step: slot {} outside 0..61", slot);
         return;
     }
     Vehicle& v = net.vehicles[slot];
@@ -1039,9 +1044,11 @@ void sync_economy(const Network& net, GameState& state) {
         state.bus_stops[i].active = net.bus_stops.active(i);
         state.bus_stops[i].byte3 = net.bus_stops.byte(i, kStopKind);
     }
+    // The original's 50 valued slots, then the extra buses 52..61 (#377; empty without tweak.more_buses).
     for (std::size_t i = 0; i < state.vehicle_records.size(); ++i) {
-        state.vehicle_records[i].model = net.vehicles[i].model;
-        state.vehicle_records[i].b = net.vehicles[i].cars_n;
+        const std::size_t slot = i < kVehicleValuedSlots ? i : kFirstExtraBusSlot + (i - kVehicleValuedSlots);
+        state.vehicle_records[i].model = net.vehicles[slot].model;
+        state.vehicle_records[i].b = net.vehicles[slot].cars_n;
     }
 }
 

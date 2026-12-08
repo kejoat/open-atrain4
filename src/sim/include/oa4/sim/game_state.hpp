@@ -16,6 +16,8 @@ inline constexpr unsigned kStationCount = 60;
 inline constexpr unsigned kBusStopCount = 40;
 inline constexpr unsigned kVehicleValuedSlots = 50;  // valuation covers 50 of the 52 slots (quirk 4)
 inline constexpr unsigned kVehicleSlots = 52;
+// The extra bus slots of tweak.more_buses (#377, transport 52..61): valued after the original's 50 records.
+inline constexpr unsigned kExtraBusRecords = 10;
 inline constexpr unsigned kCompanyCount = 36;
 inline constexpr unsigned kLoanSlots = 5;
 inline constexpr unsigned kLandRows = 128;
@@ -241,7 +243,8 @@ struct GameState {
     // --- assets of the transport network (stubs of M6) ---
     std::array<Station, kStationCount> stations{};
     std::array<BusStop, kBusStopCount> bus_stops{};
-    std::array<VehicleSlot, kVehicleValuedSlots> vehicle_records{};
+    // The 50 valued AT records, then the extra buses (#377; empty without tweak.more_buses).
+    std::array<VehicleSlot, kVehicleValuedSlots + kExtraBusRecords> vehicle_records{};
     bool vehicle_value_discount = false;  // DS:0x1084 != 0 (x 6/10), meaning open
 
     // --- shares (M7 stock market) ---

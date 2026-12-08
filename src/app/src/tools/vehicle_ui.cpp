@@ -52,12 +52,31 @@ std::optional<int> VehicleGrid::slot_of(std::uint16_t id) const noexcept {
     if (index < 0 || index >= slots() || index >= columns * rows) {
         return std::nullopt;
     }
-    return first_slot() + index;
+    return slot_at(index);
+}
+
+int VehicleGrid::index_of(int slot) const noexcept {
+    if (slot < 0) {
+        return -1;
+    }
+    const auto s = static_cast<unsigned>(slot);
+    if (!buses) {
+        return net::is_train_slot(s) ? slot : -1;
+    }
+    if (!net::is_bus_slot(s)) {
+        return -1;
+    }
+    const auto index = static_cast<int>(net::bus_index(s));
+    return index < slots() ? index : -1;
+}
+
+int bus_slots(const net::Network* n) noexcept {
+    return n != nullptr ? static_cast<int>(net::bus_count(n->rules)) : kBusSlots;
 }
 
 const net::Vehicle* vehicle(WindowContext& ctx, int slot) {
     const net::Network* n = ctx.network();
-    if (n == nullptr || slot < 0 || slot >= static_cast<int>(net::kSlots)) {
+    if (n == nullptr || slot < 0 || slot >= static_cast<int>(net::kAllSlots)) {
         return nullptr;
     }
     return &n->vehicles[static_cast<std::size_t>(slot)];
@@ -133,7 +152,8 @@ void draw_vehicle_grid(WindowContext& ctx, const VehicleGrid& grid, int selected
         }
     }
     const formats::BitmapFont* digits = desk.resources().fonts.asc08l;
-    // Every cell of the grid is drawn; the bus grid's numbers 21..30 have no slot and show a dash in 0x0D.
+    // Every cell of the grid is drawn; the bus grid's numbers 21..30 have no slot and show a dash in 0x0D (with
+    // tweak.more_buses they are slots 52..61, #377).
     const int cells = grid.columns * grid.rows;
     for (int i = 0; i < cells; ++i) {
         const render::Rect c = grid.cell(i);
@@ -145,7 +165,7 @@ void draw_vehicle_grid(WindowContext& ctx, const VehicleGrid& grid, int selected
             }
             continue;
         }
-        const net::Vehicle* v = vehicle(ctx, grid.first_slot() + i);
+        const net::Vehicle* v = vehicle(ctx, grid.slot_at(i));
         if (digits != nullptr) {
             const std::uint8_t colour = v != nullptr && v->on_map() ? vcolour::on_map : vcolour::off_map;
             if (n < 10) {
@@ -160,8 +180,8 @@ void draw_vehicle_grid(WindowContext& ctx, const VehicleGrid& grid, int selected
             canvas.box(c.x, c.y + 12, c.x + c.w - 1, c.y + 14, texts.model_colour[v->model]);
         }
     }
-    const int sel = selected_slot - grid.first_slot();
-    if (sel >= 0 && sel < grid.slots() && sel < cells) {
+    const int sel = grid.index_of(selected_slot);
+    if (sel >= 0 && sel < cells) {
         mark_box(ctx, grid.cell(sel), true);
     }
 }

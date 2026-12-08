@@ -42,7 +42,7 @@ int s8(int v) {
 class Machine {
 public:
     Machine(const Network& net, Network* out, unsigned slot, int hour, int sub_tick)
-        : net_(net), out_(out), slot_(slot), train_(slot < kFirstBusSlot || slot >= kFirstProjectSlot) {
+        : net_(net), out_(out), slot_(slot), train_(!is_bus_slot(slot)), extra_(is_extra_bus_slot(slot)) {
         at_ = net.vehicles[slot].to_bytes();
         hour_ = hour;
         sub_ = sub_tick;
@@ -151,16 +151,32 @@ private:
 
     // --- station record bits ---------------------------------------------------------------------------------
     [[nodiscard]] const StopTable& stops() const { return train_ ? net_.stations : net_.bus_stops; }
-    [[nodiscard]] unsigned index() const { return train_ ? slot_ : slot_ - kFirstBusSlot; }
+    [[nodiscard]] unsigned index() const { return train_ ? slot_ : bus_index(slot_); }
     [[nodiscard]] std::uint8_t stop_byte(int st, std::size_t off) const {
         const std::uint32_t base = train_ ? kFarAs : kFarSb;
         const std::size_t stride = train_ ? kStationBytes : kBusStopBytes;
         return net_.far_byte(base + static_cast<std::uint32_t>(static_cast<std::size_t>(st & 0xFF) * stride + off));
     }
-    // 3a59:000e TURN bit, 3a59:00f0 nibble.
-    [[nodiscard]] int turn_bit(int st) const { return (stop_byte(st, kStopTurn + index() / 8) >> (index() % 8)) & 1; }
-    [[nodiscard]] int pm_bit(int st) const { return (stop_byte(st, kStopPm + index() / 8) >> (index() % 8)) & 1; }
+    // 3a59:000e TURN bit, 3a59:00f0 nibble. Buses 21..30 (#377) read ExtraBuses.
+    [[nodiscard]] StopFields extra_fields(int st) const {
+        return stop_fields(net_, slot_, static_cast<std::size_t>(st & 0xFF));
+    }
+    [[nodiscard]] int turn_bit(int st) const {
+        if (extra_) {
+            return static_cast<int>(extra_fields(st).turn);
+        }
+        return (stop_byte(st, kStopTurn + index() / 8) >> (index() % 8)) & 1;
+    }
+    [[nodiscard]] int pm_bit(int st) const {
+        if (extra_) {
+            return static_cast<int>(extra_fields(st).pm);
+        }
+        return (stop_byte(st, kStopPm + index() / 8) >> (index() % 8)) & 1;
+    }
     [[nodiscard]] int nibble(int st) const {
+        if (extra_) {
+            return static_cast<int>(extra_fields(st).nibble);
+        }
         return (stop_byte(st, kStopNibbles + index() / 2) >> ((index() % 2) * 4)) & 15;
     }
     StopTable* out_table() const {
@@ -182,8 +198,25 @@ private:
         const std::uint8_t b = t->byte(rec, off);
         t->set_byte(rec, off, static_cast<std::uint8_t>((b & ~(mask << shift)) | ((value & mask) << shift)));
     }
-    void set_turn(int st, int v) { write_bits(st, kStopTurn, 1, 1, static_cast<unsigned>(v)); }  // 34c3:000c
-    void set_nibble(int st, int v) { write_bits(st, kStopNibbles, 4, 15, static_cast<unsigned>(v)); }
+    void write_extra(int st, int turn, int nibble) {
+        if (out_ == nullptr || !set_stop_fields(*out_, slot_, static_cast<std::size_t>(st & 0xFF), turn, nibble, -1)) {
+            OA4_LOG_WARN("transport", "schedule router: bus stop {} outside the table, write skipped", st);
+        }
+    }
+    void set_turn(int st, int v) {  // 34c3:000c
+        if (extra_) {
+            write_extra(st, v & 1, -1);
+            return;
+        }
+        write_bits(st, kStopTurn, 1, 1, static_cast<unsigned>(v));
+    }
+    void set_nibble(int st, int v) {
+        if (extra_) {
+            write_extra(st, -1, v & 15);
+            return;
+        }
+        write_bits(st, kStopNibbles, 4, 15, static_cast<unsigned>(v));
+    }
     void set_pass(int st) {  // 36bd:35ae
         set_turn(st, 0);
         set_nibble(st, 15);
@@ -219,6 +252,9 @@ private:
         return off < 0 ? 0 : net_.far_byte(kFarAp + static_cast<std::uint32_t>(off));
     }
     [[nodiscard]] std::uint8_t pb_byte(int j) const {
+        if (extra_) {
+            return j < 0 ? 0 : pb_field_byte(net_, static_cast<std::size_t>(j), slot_);
+        }
         const int off = j * static_cast<int>(kPbBytes) + 3 + static_cast<int>(index());
         return off < 0 ? 0 : net_.far_byte(kFarPb + static_cast<std::uint32_t>(off));
     }
@@ -247,6 +283,15 @@ private:
             return;
         }
         const unsigned sh = pb_shift(dir);
+        if (extra_) {
+            if (sh < 8 && static_cast<std::size_t>(j) < kPbRecords) {
+                const auto mask = static_cast<std::uint8_t>(3U << sh);
+                const std::uint8_t b = pb_field_byte(*out_, static_cast<std::size_t>(j), slot_);
+                set_pb_field_byte(*out_, static_cast<std::size_t>(j), slot_,
+                                  static_cast<std::uint8_t>((b & ~mask) | ((static_cast<unsigned>(value) & 3U) << sh)));
+            }
+            return;
+        }
         const std::size_t o = static_cast<std::size_t>(j) * kPbBytes + 3 + index();
         if (sh < 8 && o < out_->pb.size()) {
             const auto mask = static_cast<std::uint8_t>(3U << sh);
@@ -1484,6 +1529,7 @@ private:
     Network* out_;
     unsigned slot_;
     bool train_;
+    bool extra_;  // bus 21..30 (#377): per-bus fields in ExtraBuses
     At at_{};
     At scratch_{};  // 61c0: the record saved around the trace and the router
     int hour_ = 0;
@@ -1521,29 +1567,8 @@ StopList make_list(Machine& m, int result) {
 
 // 36bd:33ca / 3508 / 35ae and 34c3:000c through the schedule bits of one station.
 void write_schedule(Network& net, unsigned slot, int st, int turn, int nibble, int pm) {
-    const bool bus = is_bus_slot(slot);
-    StopTable& t = bus ? net.bus_stops : net.stations;
-    if (st < 0 || static_cast<std::size_t>(st) >= t.count()) {
+    if (st < 0 || !set_stop_fields(net, slot, static_cast<std::size_t>(st), turn, nibble, pm)) {
         OA4_LOG_WARN("transport", "schedule: station {} outside the table", st);
-        return;
-    }
-    const unsigned i = bus ? slot - kFirstBusSlot : slot;
-    const auto rec = static_cast<std::size_t>(st);
-    const auto bit = static_cast<std::uint8_t>(1U << (i % 8));
-    if (turn >= 0) {
-        const std::uint8_t b = t.byte(rec, kStopTurn + i / 8);
-        t.set_byte(rec, kStopTurn + i / 8, static_cast<std::uint8_t>(turn != 0 ? (b | bit) : (b & ~bit)));
-    }
-    if (pm >= 0) {
-        const std::uint8_t b = t.byte(rec, kStopPm + i / 8);
-        t.set_byte(rec, kStopPm + i / 8, static_cast<std::uint8_t>(pm != 0 ? (b | bit) : (b & ~bit)));
-    }
-    if (nibble >= 0) {
-        const std::size_t off = kStopNibbles + i / 2;
-        const unsigned sh = (i % 2) * 4;
-        const std::uint8_t b = t.byte(rec, off);
-        t.set_byte(rec, off,
-                   static_cast<std::uint8_t>((b & ~(15U << sh)) | ((static_cast<unsigned>(nibble) & 15U) << sh)));
     }
 }
 
@@ -1581,7 +1606,7 @@ void write_row(Network& net, unsigned slot, const StopRow& r, bool time_chosen) 
 }  // namespace
 
 StopList stop_list(const Network& net, unsigned slot, int hour, int sub_tick) {
-    if (slot >= kFirstProjectSlot) {
+    if (!is_train_slot(slot) && !is_bus_slot(slot)) {
         StopList out;
         out.result = -2;
         out.error = 6;
@@ -1619,7 +1644,7 @@ bool stop_list_extend(StopList& list, int row) {
 
 StopEditResult stop_edit(Network& net, const StopEditRequest& req) {
     StopEditResult out;
-    if (req.slot >= kFirstProjectSlot || net.vehicles[req.slot].model == 0) {
+    if ((!is_train_slot(req.slot) && !is_bus_slot(req.slot)) || net.vehicles[req.slot].model == 0) {
         return out;
     }
     const bool bus = is_bus_slot(req.slot);

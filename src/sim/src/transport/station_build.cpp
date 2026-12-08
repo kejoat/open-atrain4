@@ -394,6 +394,8 @@ int create_record(Network& net, bool bus, Cell anchor, int level, int type, int 
     }
     if (!bus) {
         net.freight.station_created(i);  // remake per-stop freight settings (#200) start at the automatic rule
+    } else {
+        net.extra_buses.stop_created(i);  // buses 21..30 (#377): their fields start like the record's (one hour)
     }
     return static_cast<int>(i);
 }
@@ -413,6 +415,8 @@ void delete_record(Network& net, bool bus, std::size_t i) {
     std::fill_n(raw.begin() + static_cast<std::ptrdiff_t>(last * stride), stride, std::uint8_t{0});
     if (!bus) {
         net.freight.station_deleted(i);  // the per-stop freight settings (#200) follow their records
+    } else {
+        net.extra_buses.stop_deleted(i, last);  // so do the fields of buses 21..30 (#377)
     }
 }
 

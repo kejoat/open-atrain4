@@ -75,7 +75,7 @@ struct CityStats {
     std::uint16_t stations = 0;                   // DS:0x16A4 (load only)
     std::uint16_t train_slots = 0;                // DS:0x16A6: used train slots 0..29 (load only)
     std::uint16_t bus_stops = 0;                  // DS:0x16AA (load only)
-    std::uint16_t bus_slots = 0;                  // DS:0x16AC: used bus slots 30..49 (load only)
+    std::uint16_t bus_slots = 0;                  // DS:0x16AC: used bus slots 30..49 and 52..61 (#377) (load only)
     std::uint16_t bus_slots_flag = 0;             // DS:0x16AE: of those, byte 0 bit 0 set (load only)
     std::array<std::uint16_t, 4> distribution{};  // DS:0x16B0..0x16B6 percentages (load only)
 };
