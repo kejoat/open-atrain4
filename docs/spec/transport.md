@@ -2630,8 +2630,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 
 ## 11. Requested in-game checks (DOSBox)
 
-Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Still open (#243): the bus
-part of 4, 9, 12, quirk 10 (real EXPAND / REDUCE) and the monorail start on a fifth track. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
+Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Done in #243e: 9. Known limits: the bus
+part of 4, 12, quirk 10 (real EXPAND / REDUCE) and the monorail start on a fifth track. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
 `tick-gate` test patch):
 
 - **Item 7 verified.** Buying a KIHA-40 with 2 cars: dialog price 1,398,600 DM, cash fell by exactly 139,860 units; the same
@@ -2704,14 +2704,25 @@ part of 4, 9, 12, quirk 10 (real EXPAND / REDUCE) and the monorail start on a fi
 6. Done: news 3 weekly, 500,000 units.
 7. Done: train buy / unplaced sale.
 8. Done (fee, position); open: quirk 10 (remove with another vehicle selected in the list).
-9. Open: drag 10 cells of flat rail on own land at ground level: price shown = 9 steps × 250 + land; the same on level
-   4/5 (elevated), a tunnel and a bridge; remove a stretch (one fifth). One drag of about 2.5 cells in the park showed
-   5,120 (not decomposed); the drag itself works headless (button held, mouse moved, price field read), but the cell
-   count and the land share could not be read back, so the oracle (3.8.2, 19,700 drags) stays the evidence.
+9. Done (2026-12-08, #243e; flat ground and remove, headless Berlin, German CD): the price box shows only the total in DM
+   (cost + land) x 10; the **cell count and the land share are not shown** while dragging (no other text or marker on screen).
+   Read from the far data segment `6a1a` during the held drag: cost `6a1a:9B66` = 250 x s and land `6a1a:641C` as the
+   formula says. Drag of 5 steps (6 cells): cost 1,250 + land 12 = 1,262 units, field "12,620"; 6 steps: 1,500 + 12 = 1,512,
+   field "15,120". Remove mode over the same 5 steps: cost 250 (= 1,250 / 5) + land 12 (full) = 262, field "2,620". Booking:
+   after confirming (two clicks: the first click after the drag only ends it) cash fell by 420 units where 4 of the 6 cells
+   got a piece ((84,80), (85,80), (84,82), (84,86) in the saved MR/DR): 1,262 x built / visited with built = 2 fits 420
+   (1,262 x 2 / 6 = 420.67), so part of the cells was skipped as the code says *(built count hypothesis: 4 pieces were
+   written but some pieces may count once)*. Known limit: elevated (L > 3), tunnel and bridge drag prices were not read in
+   this Berlin game (a rail bridge or elevated drag has to start on an existing elevated line end, a tunnel needs a hill;
+   the tunnel price is verified in the Goeteborg check above, 263,250,080 DM at level 5); the oracle (3.8.2, 19,700 drags) is the evidence.
 10. Partly done: see above (windows 85 / 86, prices; platform counts after a real expand / reduce open).
 11. Done 2026-12-05 (SP.0, [`super-projects.md`](super-projects.md) 10): Super Project cost lines, ACCEPT, one cell per
     working day, completion and the train in slot 50/51.
-12. Open: construction (3.8.2–3.8.4): drag rail across a straight rail at a shallow angle (switch appears, `AP` record), a
-    road across a road (junction 0x8E), rail across a road at a right angle (level crossing); remove one branch of a
-    switch; build a rail bridge over the river (pillars under two of three cells); build a small station next to five
-    straight rails, expand it twice and reduce it; remove it (plain rail stays).
+12. Known limit (#243e): construction cases (rail across rail at a shallow angle, road across road, level crossing, switch
+    removal, rail bridge over the river, small station next to five rails, EXPAND twice / REDUCE, removal of the station)
+    were not repeated in the original. Reasons: Berlin has no free land (a drag built 4 of 6 cells and skipped the rest),
+    the camera cannot be moved by poking DS:0x0E94 / 0x0E98 in a running game (the view stays), the click that opens window
+    86 on a large (elevated) station was not found (clicks on the ground mapping of the large records opened nothing, only
+    the small kinds open window 85), and the old accident state keeps raising modal news covers. They stay covered by the oracle runs
+    (3.8.2 to 3.8.4, 3.8.2c) and the M9.1 comparisons; quirk 10 (platform counts after a real EXPAND / REDUCE) and the
+    monorail start on a fifth track (oracle: stage-4 station, level 5) have no in-game confirmation *(hypothesis)*.
