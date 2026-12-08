@@ -221,8 +221,10 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
         draw_movement_index(desk_->canvas(), *font, window_right_edge(shown), views_[view_slot(shown)].step);
     }
     if (pictures && window == 0) {
-        draw_picture_label(true);   // #125: the BMP button shows the chosen format
-        draw_overlay_button(true);  // #320: the overlay icon on the square button (Modern)
+        draw_picture_label(true);  // #125: the BMP button shows the chosen format
+    }
+    if (pictures) {
+        draw_overlay_button(true, window);  // #320, #327: the overlay icon on the square button (Modern)
     }
     if (pictures && window_ctx_) {
         // The TRAIN / BUS mark, the number grid and the info (stage >= 2) lie over the pictures.

@@ -9486,6 +9486,45 @@ TEST_CASE("map overlays (#320): the square button shows an icon per overlay and 
     CHECK(pixels_of(a, r) == vanilla);
 }
 
+TEST_CASE("map overlays (#327): the square buttons of views 2 and 3 show the icon too, off is the original",
+          "[app][overlay][button][triple]") {
+    using render::OverlayKind;
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    open_three(a);
+    REQUIRE(a.map_views() == 3);
+    a.frame(0);
+    std::vector<std::vector<std::uint8_t>> vanilla;
+    for (int w = 0; w < 3; ++w) {
+        vanilla.push_back(pixels_of(a, a.overlay_button_rect(w)));
+    }
+    std::vector<std::vector<std::uint8_t>> seen;
+    for (const OverlayKind k : {OverlayKind::land_value, OverlayKind::population, OverlayKind::demand,
+                                OverlayKind::catchment, OverlayKind::material}) {
+        a.key({.key = ui::Key::character, .ch = 'o'});
+        a.frame(0);
+        REQUIRE(a.map_overlay().kind() == k);
+        const std::vector<std::uint8_t> first = pixels_of(a, a.overlay_button_rect(0));
+        for (int w = 1; w < 3; ++w) {
+            const std::vector<std::uint8_t> icon = pixels_of(a, a.overlay_button_rect(w));
+            CHECK(icon != vanilla[static_cast<std::size_t>(w)]);
+            CHECK(icon == first);  // one overlay for all views: the same icon
+        }
+        for (const auto& other : seen) {
+            CHECK(first != other);
+        }
+        seen.push_back(first);
+    }
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    REQUIRE(a.map_overlay().kind() == OverlayKind::none);
+    for (int w = 0; w < 3; ++w) {
+        CHECK(pixels_of(a, a.overlay_button_rect(w)) == vanilla[static_cast<std::size_t>(w)]);
+    }
+}
+
 TEST_CASE("map overlays (#320): the square button opens a menu; a row switches and closes it",
           "[app][overlay][button]") {
     using render::OverlayKind;

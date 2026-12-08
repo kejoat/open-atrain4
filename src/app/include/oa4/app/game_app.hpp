@@ -231,7 +231,7 @@ public:
     // The map overlay state (#261; tests).
     [[nodiscard]] const MapOverlay& map_overlay() const noexcept { return overlay_; }
     // The overlay button of window 0's panel (Modern, where the BMP button's neighbour space is free).
-    [[nodiscard]] render::Rect overlay_button_rect() const noexcept;
+    [[nodiscard]] render::Rect overlay_button_rect(int window = 0) const noexcept;
     // Optionen > TASTENBELEGUNG (#212, Modern only): the window to give the rebindable actions another key. False in
     // Classic, while a video, the form or a picture show is up, or when it could not open.
     bool open_keybindings();
@@ -593,11 +593,13 @@ private:
     void tint_overlay(render::Framebuffer8& fb, const render::MapViewport& view);
     void draw_overlay_legend(render::Rect clip);
     // The square panel button (window 0's panel): the original's picture, with the overlay's icon over it (#320).
-    void draw_overlay_button(bool fresh);
+    // `window`: whose panel (0, or 1 / 2 in split views, #327); `fresh` false with window 0 draws every shown panel.
+    void draw_overlay_button(bool fresh, int window = 0);
     // The overlay menu beside the panel button of map window `window` (#320); choosing sets the overlay.
     void open_overlay_menu(int window);
     void set_overlay_kind(render::OverlayKind kind);
-    std::vector<std::uint8_t> overlay_base_;  // the square button's original pixels (icon off / panel redraw)
+    std::array<std::vector<std::uint8_t>, 3>
+        overlay_base_;  // per window;  // the square button's original pixels (icon off / panel redraw)
     MapOverlay overlay_;
     std::optional<StationRef> overlay_station_;  // the catchment overlay's station: last one under the mouse
     render::Point overlay_mouse_{-1, -1};        // where the mouse was when overlay_station_ was looked up
