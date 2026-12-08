@@ -9721,6 +9721,21 @@ std::vector<std::uint8_t> pixels_of(app::GameApp& a, render::Rect r) {
     return out;
 }
 
+namespace {
+
+// O in every shown view (the key acts on the view under the pointer, #354).
+void o_in_every_view(app::GameApp& a) {
+    for (int w = 0; w < a.map_views(); ++w) {
+        const render::Rect v = a.map_window_rect(w);
+        a.input().mouse_move({v.x + v.w / 2, v.y + v.h / 2});
+        a.frame(0);
+        a.key({.key = ui::Key::character, .ch = 'o'});
+        a.frame(0);
+    }
+}
+
+}  // namespace
+
 TEST_CASE("map overlays (#320): the square button shows an icon per overlay and is the original when off",
           "[app][overlay][button]") {
     using render::OverlayKind;
@@ -9776,8 +9791,7 @@ TEST_CASE("map overlays (#320): every state draws the v1 icon block (10 x 9 fram
         }
         a.frame(0);
         for (const Expect& e : expects) {
-            a.key({.key = ui::Key::character, .ch = 'o'});
-            a.frame(0);
+            o_in_every_view(a);
             REQUIRE(a.map_overlay().kind() == e.kind);
             for (int w = 0; w < views; ++w) {
                 const render::Rect r = a.overlay_button_rect(w);
@@ -9826,8 +9840,7 @@ TEST_CASE("map overlays (#327): the square buttons of views 2 and 3 show the ico
     std::vector<std::vector<std::uint8_t>> seen;
     for (const OverlayKind k : {OverlayKind::land_value, OverlayKind::population, OverlayKind::demand,
                                 OverlayKind::catchment, OverlayKind::material}) {
-        a.key({.key = ui::Key::character, .ch = 'o'});
-        a.frame(0);
+        o_in_every_view(a);
         REQUIRE(a.map_overlay().kind() == k);
         const std::vector<std::uint8_t> first = pixels_of(a, a.overlay_button_rect(0));
         for (int w = 1; w < 3; ++w) {
@@ -9840,8 +9853,7 @@ TEST_CASE("map overlays (#327): the square buttons of views 2 and 3 show the ico
         }
         seen.push_back(first);
     }
-    a.key({.key = ui::Key::character, .ch = 'o'});
-    a.frame(0);
+    o_in_every_view(a);
     REQUIRE(a.map_overlay().kind() == OverlayKind::none);
     for (int w = 0; w < 3; ++w) {
         CHECK(pixels_of(a, a.overlay_button_rect(w)) == vanilla[static_cast<std::size_t>(w)]);
@@ -9984,11 +9996,171 @@ TEST_CASE("split views (#336): the overlay button and its menu work in every vie
         REQUIRE(x >= 0);
         click(a, {x + 80, 282 + 6 + 3 * 18 + 8});
         CHECK_FALSE(a.window_open());
-        CHECK(a.map_overlay().kind() == OverlayKind::demand);
+        CHECK(a.map_overlay(w).kind() == OverlayKind::demand);
         click(a, {r.x + r.w / 2, r.y + r.h / 2});
         REQUIRE(a.window_name() == "overlay_menu");
         click(a, {x + 80, 282 + 6 + 8});  // OFF
-        CHECK(a.map_overlay().kind() == OverlayKind::none);
+        CHECK(a.map_overlay(w).kind() == OverlayKind::none);
+    }
+}
+
+TEST_CASE("split views (#354): every view keeps its own overlay, tint and icon; O acts on the view under the pointer",
+          "[app][split][overlay]") {
+    using render::OverlayKind;
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    open_three(a);
+    REQUIRE(a.map_views() == 3);
+    a.frame(0);
+    const std::array<render::Rect, 3> btn{a.overlay_button_rect(0), a.overlay_button_rect(1),
+                                          a.overlay_button_rect(2)};
+    const std::vector<std::uint8_t> vanilla1 = pixels_of(a, btn[1]);
+    const std::array<OverlayKind, 3> kinds{OverlayKind::land_value, OverlayKind::demand, OverlayKind::none};
+    // O acts on the view under the pointer (demand = four presses in view 1, land value = one in window 0).
+    const auto centre = [&](int w) {
+        const render::Rect v = a.map_window_rect(w);
+        return render::Point{v.x + v.w / 2, v.y + v.h / 2};
+    };
+    a.input().mouse_move(centre(1));
+    a.frame(0);
+    for (int i = 0; i < 3; ++i) {
+        a.key({.key = ui::Key::character, .ch = 'o'});
+    }
+    a.frame(0);
+    CHECK(a.map_overlay(1).kind() == OverlayKind::demand);
+    CHECK(a.map_overlay(0).kind() == OverlayKind::none);  // only view 2 changed
+    CHECK(a.map_overlay(2).kind() == OverlayKind::none);
+    a.input().mouse_move(centre(0));
+    a.frame(0);
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    CHECK(a.map_overlay(0).kind() == kinds[0]);
+    CHECK(a.map_overlay(1).kind() == kinds[1]);
+    CHECK(a.map_overlay(2).kind() == kinds[2]);
+    // Each button shows its own icon.
+    CHECK(pixels_of(a, btn[0]) != pixels_of(a, btn[1]));
+    CHECK(pixels_of(a, btn[1]) != vanilla1);
+    // The pointer outside every view (on the panel): the key acts on view 1 (window 0).
+    a.input().mouse_move({btn[0].x + 2, btn[0].y - 60});
+    a.frame(0);
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    CHECK(a.map_overlay(0).kind() == OverlayKind::population);
+    CHECK(a.map_overlay(1).kind() == OverlayKind::demand);
+}
+
+TEST_CASE("split views (#354): the menu of a view changes only that view; closing the split keeps the main view's overlay",
+          "[app][split][overlay]") {
+    using render::OverlayKind;
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    a.frame(0);
+    a.input().mouse_move({600, 300});
+    a.frame(0);
+    a.key({.key = ui::Key::character, .ch = 'o'});  // main view: land value
+    a.frame(0);
+    a.press(app::panel::dual_on);
+    a.frame(0);
+    REQUIRE(a.map_views() == 2);
+    CHECK(a.map_overlay(1).kind() == OverlayKind::land_value);  // the new view starts with the main view's overlay
+    const render::Rect r = a.overlay_button_rect(1);
+    click(a, {r.x + r.w / 2, r.y + r.h / 2});
+    REQUIRE(a.window_name() == "overlay_menu");
+    const std::int32_t x = panel_right(a, 1) - 48 - 198;
+    click(a, {x + 80, 282 + 6 + 3 * 18 + 8});  // demand
+    CHECK(a.map_overlay(1).kind() == OverlayKind::demand);
+    CHECK(a.map_overlay(0).kind() == OverlayKind::land_value);
+    a.press(app::panel::dual_on);  // TEILEN in the main view removes the others
+    a.frame(0);
+    REQUIRE(a.map_views() == 1);
+    CHECK(a.map_overlay(0).kind() == OverlayKind::land_value);
+}
+
+TEST_CASE("map overlays (#355): the legend shows only while the pointer is on the button of a view with an overlay",
+          "[app][split][overlay][legend]") {
+    using render::OverlayKind;
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    a.frame(0);
+    const auto over = [&](int w) {
+        const render::Rect r = a.overlay_button_rect(w);
+        a.input().mouse_move({r.x + r.w / 2, r.y + r.h / 2});
+        a.frame(0);
+        a.frame(0);
+    };
+    a.input().mouse_move({600, 300});
+    a.frame(0);
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    CHECK(a.overlay_legend_view() == -1);  // overlay on, pointer elsewhere: no legend
+    over(0);
+    CHECK(a.overlay_legend_view() == 0);
+    const render::Rect box = a.overlay_legend_rect();
+    CHECK_FALSE(box.empty());
+    CHECK(render::intersect(box, a.overlay_button_rect(0)).empty());
+    a.input().mouse_move({600, 300});
+    a.frame(0);
+    a.frame(0);
+    CHECK(a.overlay_legend_view() == -1);
+    // Off: no legend on the button.
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    REQUIRE(a.map_overlay(0).kind() == OverlayKind::none);
+    over(0);
+    CHECK(a.overlay_legend_view() == -1);
+    // Per view: view 2 has an overlay, view 1 has none.
+    a.input().mouse_move({600, 300});
+    a.press(app::panel::dual_on);
+    a.frame(0);
+    REQUIRE(a.map_views() == 2);
+    a.input().mouse_move({a.map_window_rect(1).x + 50, 300});
+    a.frame(0);
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    REQUIRE(a.map_overlay(1).active());
+    REQUIRE_FALSE(a.map_overlay(0).active());
+    over(0);
+    CHECK(a.overlay_legend_view() == -1);
+    over(1);
+    CHECK(a.overlay_legend_view() == 1);
+    CHECK(a.map_window_rect(1).contains({a.overlay_legend_rect().x, a.overlay_legend_rect().y}));
+}
+
+TEST_CASE("map overlays (#355): the legend keeps clear of an open sales bar and a tool window", "[app][overlay][legend]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1280, 720});
+    a.frame(0);
+    a.input().mouse_move({300, 200});
+    a.frame(0);
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    alt_key(a, '4');  // Umsatz
+    a.frame(0);
+    a.open_game_window("tool_port");
+    a.frame(0);
+    const render::Rect r = a.overlay_button_rect(0);
+    a.input().mouse_move({r.x + r.w / 2, r.y + r.h / 2});
+    a.frame(0);
+    a.frame(0);
+    REQUIRE(a.overlay_legend_view() == 0);
+    const render::Rect box = a.overlay_legend_rect();
+    REQUIRE_FALSE(box.empty());
+    CHECK(render::intersect(box, a.map_window_rect(0)) == box);  // inside the view
+    for (const render::Rect& w : a.open_window_rects()) {
+        INFO("window " << w.x << "," << w.y << " " << w.w << "x" << w.h);
+        CHECK(render::intersect(box, w).empty());
     }
 }
 

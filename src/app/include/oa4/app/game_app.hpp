@@ -229,7 +229,13 @@ public:
     bool open_help();
     [[nodiscard]] const HelpWindow& help() const noexcept { return help_; }
     // The map overlay state (#261; tests).
-    [[nodiscard]] const MapOverlay& map_overlay() const noexcept { return overlay_; }
+    // Each map view has its own overlay (#354); `window` 0 is the main view.
+    // The overlay legend: the view that shows it (-1 none) and its rectangle (#355; tests).
+    [[nodiscard]] int overlay_legend_view() const noexcept { return legend_view_; }
+    [[nodiscard]] render::Rect overlay_legend_rect() const noexcept { return legend_view_ < 0 ? render::Rect{} : legend_rect_; }
+    // The rectangles of the open game windows (tests).
+    [[nodiscard]] std::vector<render::Rect> open_window_rects() const { return game_windows_.rects(); }
+    [[nodiscard]] const MapOverlay& map_overlay(int window = 0) const noexcept { return overlays_[view_slot(window)]; }
     // The overlay button of window 0's panel (Modern, where the BMP button's neighbour space is free).
     [[nodiscard]] render::Rect overlay_button_rect(int window = 0) const noexcept;
     // Optionen > TASTENBELEGUNG (#212, Modern only): the window to give the rebindable actions another key. False in
@@ -596,23 +602,37 @@ private:
     // Map overlays (#261, Modern only; game_app_overlay.cpp): O or the panel's button steps to the next overlay, the
     // levels are recomputed at most once per game hour (and when the catchment's station changes), the tint is drawn
     // over every map view after the map picture, the legend over the map's bottom left corner.
-    void cycle_overlay();
+    void cycle_overlay(int window);
+    // The view the O key acts on: the one under the pointer, else view 1 (window 0).
+    [[nodiscard]] int overlay_view() const noexcept;
     [[nodiscard]] bool overlay_allowed() const noexcept;
     // True when the levels changed and the map must be drawn again (frame()).
-    bool refresh_overlay();
-    void tint_overlay(render::Framebuffer8& fb, const render::MapViewport& view);
+    bool refresh_overlay(int window);
+    bool refresh_overlays();  // every shown view
+    [[nodiscard]] bool any_overlay_active() const noexcept;
+    void tint_overlay(render::Framebuffer8& fb, const render::MapViewport& view, int window);
+    // #355: the legend shows only while the pointer is on the button of a view whose overlay is on (per view). It is
+    // placed clear of open windows, the panels and the bottom bar; hiding redraws the map.
     void draw_overlay_legend(render::Rect clip);
+    void update_overlay_legend();
+    [[nodiscard]] render::Rect place_overlay_legend(int window, render::Size size) const;
     // The square panel button (window 0's panel): the original's picture, with the overlay's icon over it (#320).
     // `window`: whose panel (0, or 1 / 2 in split views, #327); `fresh` false with window 0 draws every shown panel.
     void draw_overlay_button(bool fresh, int window = 0);
     // The overlay menu beside the panel button of map window `window` (#320); choosing sets the overlay.
     void open_overlay_menu(int window);
-    void set_overlay_kind(render::OverlayKind kind);
+    void set_overlay_kind(render::OverlayKind kind, int window);
     std::array<std::vector<std::uint8_t>, 3>
         overlay_base_;  // per window;  // the square button's original pixels (icon off / panel redraw)
-    MapOverlay overlay_;
-    std::optional<StationRef> overlay_station_;  // the catchment overlay's station: last one under the mouse
-    render::Point overlay_mouse_{-1, -1};        // where the mouse was when overlay_station_ was looked up
+    // One overlay per map view (#354; session only, not in AV.DAT), with the catchment overlay's station (the last one
+    // under the mouse in that view) and where the mouse was when it was looked up.
+    std::array<MapOverlay, 3> overlays_;
+    int legend_view_ = -1;           // the view whose legend is shown (#355), -1 none
+    render::Rect legend_rect_{};     // where it is drawn
+    render::OverlayKind legend_kind_ = render::OverlayKind::none;
+    bool legend_picked_ = false;
+    std::array<std::optional<StationRef>, 3> overlay_station_{};
+    std::array<render::Point, 3> overlay_mouse_{render::Point{-1, -1}, render::Point{-1, -1}, render::Point{-1, -1}};
     std::unique_ptr<PictureJob> picture_job_;
     int picture_percent_ = -1;  // what the label shows now (-1 = the format)
     // Draws panel w's satellite part (unless `satellite` is false: 3df6:034e alone leaves the box empty), its

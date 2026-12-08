@@ -66,6 +66,12 @@ public:
     // Rows the open windows take off the bottom of the map view (the largest GameWindow::map_view_cut).
     [[nodiscard]] std::int32_t map_view_cut() const noexcept;
     [[nodiscard]] bool contains(std::string_view name) const noexcept;
+    // The topmost window is a map tool that lets the right panel's buttons through (#245).
+    [[nodiscard]] bool top_passes_panel_events() const noexcept {
+        return !open_.empty() && open_.back().window->passes_panel_events();
+    }
+    // The rectangles of every open window (GameWindow::drawn_rects), for placing things clear of them (#355).
+    [[nodiscard]] std::vector<render::Rect> rects() const;
 
     // Closes the window `name` (and the windows above it); false when it is not open.
     bool close(WindowContext& ctx, std::string_view name);

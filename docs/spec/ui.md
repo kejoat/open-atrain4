@@ -3317,7 +3317,7 @@ the map picture is the original's pixel for pixel).
   The original runs 0x9B only to end the dual view (4.4.2): with one view it does nothing, so the remake can use it.
   **Decision (with #321):** in Modern the square button is the overlay button *in every state* (one view, two, three);
   splitting works only through the TEILEN button (4.4.2). The square buttons of windows 1 and 2 (0xD0, 0x7 9B + 0x700)
-  open the same menu (no icon there). Classic: the button is the original's (ends the dual view), nothing changes.
+  open the menu of their own view and show their own icon (#327, #354). Classic: the button is the original's (ends the dual view), nothing changes.
   *Icon:* with the overlay off the button is the original's picture pixel for pixel (the pixels are saved when the
   panel is drawn and put back). With an overlay on, the button shows the original's square frame (10 x 9, black, at button column 2, row 4) with an own pixel icon in its inside (8 x 7; `overlay_icon`, `app/map_overlay.cpp`, drawn on every shown panel, #327): six glyph rows in black plus a colour bar as the last row, 8 pixels wide in the overlay's five legend band colours (`a`..`e`); some marks use yellow / orange (population windows, material) or the catchment's dark and mid blue (centre dot, radius line):
   land value the edition's currency sign (DM for the CD and the German floppy, `$` US, the pound UK, from
@@ -3335,8 +3335,18 @@ the map picture is the original's pixel for pixel).
   front to back and every pixel is tinted once (a cell with level 0 still hides the cells behind it). Buildings
   that rise above their diamond keep their upper part. HD art: the tint is drawn into the 8-bit map picture *after* the
   HD snapshot is taken, so the tinted canvas pixels differ from it and stay in front of the HD layer.
-- **Legend:** a grey box with black frame at the bottom left of the map view (above the bottom bar in the widescreen
-  layout), redrawn with every map repaint that touches it: title, note, a five-swatch colour bar with low / high
+- **One overlay per view (#354):** every map view (window 0..2) has its own overlay (`GameApp::overlays_`, session
+  only: the overlay is not in AV.DAT, so it is not saved). The square button and the overlay menu of a view change only
+  that view; **O** changes the view under the pointer (`view_at`), view 1 (window 0) when the pointer is over no view; each
+  button shows its own icon; each view tints with its own levels. A new split view starts with the overlay of the view it
+  splits off; closing the split (TEILEN rules, #321) leaves the remaining main view with its own overlay, and when
+  window 2 moves up (`close_view`, `fit_third_view`) its overlay moves with it. The hourly levels are cached per view; a
+  view with the same kind, hour and station copies the levels of an earlier view instead of computing them again.
+- **Legend (#355):** shown **only while the pointer is on the square button of a view whose overlay is not off** (per
+  view; hidden at once when the pointer leaves, the map picture is redrawn so no remnant stays, like the quick note
+  #331). A grey box with black frame, placed clear of every open window (UMSATZ bar, tool windows), the panels, the
+  button and the bottom bar: first left of the panel at the button's height, then above that, then the first free spot
+  in the view (bottom left first); with nothing free it is drawn on top but inside the view. Content: title, note, a five-swatch colour bar with low / high
   labels and single swatches for the markers. Texts in DE and EN (`overlay_legend`), upper case in the 8-pixel small
   font.
 - **Levels** (all read from the running game; nothing new is stored, nothing is saved). Each cell gets level 0 (not

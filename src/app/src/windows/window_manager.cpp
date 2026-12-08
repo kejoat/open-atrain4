@@ -380,6 +380,15 @@ std::int32_t WindowManager::map_view_cut() const noexcept {
     return cut;
 }
 
+std::vector<render::Rect> WindowManager::rects() const {
+    std::vector<render::Rect> out;
+    for (const Open& o : open_) {
+        const std::vector<render::Rect> r = o.window->drawn_rects();
+        out.insert(out.end(), r.begin(), r.end());
+    }
+    return out;
+}
+
 bool WindowManager::contains(std::string_view name) const noexcept {
     for (const Open& o : open_) {
         if (o.entry->name == name) {

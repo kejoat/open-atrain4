@@ -367,7 +367,7 @@ render::OverlayKind MapOverlay::cycle() noexcept {
     return kind_;
 }
 
-bool MapOverlay::refresh(const GameSession& session, std::optional<StationRef> station) {
+bool MapOverlay::refresh(const GameSession& session, std::optional<StationRef> station, const MapOverlay* peer) {
     if (!active()) {
         return false;
     }
@@ -380,6 +380,15 @@ bool MapOverlay::refresh(const GameSession& session, std::optional<StationRef> s
                                 (static_cast<std::uint64_t>(s.day) << 8U) ^ s.hour;
     if (valid_ && stamp == stamp_ && station == station_) {
         return false;
+    }
+    if (peer != nullptr && peer != this && peer->valid_ && peer->kind_ == kind_ && peer->stamp_ == stamp &&
+        peer->station_ == station) {
+        grid_ = peer->grid_;
+        valid_ = true;
+        stamp_ = stamp;
+        station_ = station;
+        picked_ = station.has_value();
+        return true;
     }
     const tr::Network* net = session.network();
     OA4_LOG_SCOPE("MapOverlay::refresh", "kind={} stamp={:#x} station={}", overlay_id(kind_), stamp,

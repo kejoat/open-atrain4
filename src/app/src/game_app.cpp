@@ -157,8 +157,8 @@ public:
         const MapWindowView& v = app_.views_[GameApp::view_slot(window)];
         return MapViewSettings{.zoom = v.zoom, .rotated = v.rotated, .level = v.level};
     }
-    [[nodiscard]] render::OverlayKind overlay_kind() const override { return app_.overlay_.kind(); }
-    void set_overlay_kind(render::OverlayKind kind) override { app_.set_overlay_kind(kind); }
+    [[nodiscard]] render::OverlayKind overlay_kind() const override { return app_.overlays_[GameApp::view_slot(app_.panel_window_)].kind(); }
+    void set_overlay_kind(render::OverlayKind kind) override { app_.set_overlay_kind(kind, app_.panel_window_); }
     void set_map_view_settings(int window, const MapViewSettings& settings) override {
         if (app_.screen_ == Screen::map && app_.desk_) {
             app_.set_view_settings(std::clamp(window, 0, kMaxMapViews - 1), settings);
@@ -1523,7 +1523,7 @@ void GameApp::key(const ui::KeyInput& key) {
         return;
     }
     if (overlay_allowed() && !modal_open() && !typing && key_matches(KeyAction::map_overlay, key)) {
-        cycle_overlay();  // #261: O steps to the next map overlay (Modern only; overlay_allowed is false in Classic)
+        cycle_overlay(overlay_view());  // #261, #354: O steps the view under the pointer to to the next map overlay (Modern only; overlay_allowed is false in Classic)
         return;
     }
     // I opens the INFORMATION menu (#315), and closes it again while it is open on its menu page.
@@ -1848,7 +1848,7 @@ void GameApp::draw_map_with_hd(render::Framebuffer8& fb, render::Rect area, bool
     if (hd != HdDraw::none) {
         end_hd_map(fb, area);
     }
-    tint_overlay(fb, map_viewport());  // after the HD snapshot: the tinted pixels differ from it and stay visible
+    tint_overlay(fb, map_viewport(), 0);  // after the HD snapshot: the tinted pixels differ from it and stay visible
 }
 
 void GameApp::end_hd_map(const render::Framebuffer8& source, render::Rect area) {
@@ -1898,7 +1898,7 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
         fb.fill_rect(window_rect(1), 0);
         if (res_.painter != nullptr && session_) {
             res_.painter->draw(fb, session_->map_data(), window_viewport(1));
-            tint_overlay(fb, window_viewport(1));
+            tint_overlay(fb, window_viewport(1), 1);
         }
         if (on_canvas && hd_on_) {
             layers_.fill(window_rect(1), ui::kNoTag);  // window 1 has no HD map: its 8-bit picture shows (#126)
@@ -1908,7 +1908,7 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
         fb.fill_rect(window_rect(2), 0);
         if (res_.painter != nullptr && session_) {
             res_.painter->draw(fb, session_->map_data(), window_viewport(2));
-            tint_overlay(fb, window_viewport(2));
+            tint_overlay(fb, window_viewport(2), 2);
         }
         if (on_canvas && hd_on_) {
             layers_.fill(window_rect(2), ui::kNoTag);
@@ -1962,7 +1962,7 @@ void GameApp::paint_map_part(render::Rect part) {
                 const HdTarget target(hd ? res_.painter : nullptr, nullptr, nullptr);
                 res_.painter->draw(canvas_, session_->map_data(), view);
             }
-            const bool overlaid = overlay_.active();
+            const bool overlaid = overlays_[0].active();
             if (hd) {
                 // Drawn with this repaint's clipping, not the full view's; terrain clips in 8-pixel columns and may
                 // reach up to 7 pixels left of the part (maps.md "Terrain" step 6).
@@ -1977,7 +1977,7 @@ void GameApp::paint_map_part(render::Rect part) {
                 }
             }
             if (overlaid) {
-                tint_overlay(canvas_, view);  // after the snapshot (see draw_map_with_hd)
+                tint_overlay(canvas_, view, 0);  // after the snapshot (see draw_map_with_hd)
             }
         }
     }
@@ -2241,6 +2241,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         draw_full_map_screen();
     }
     update_pick_view();
+    update_overlay_legend();
     if (!quick_note_.empty() && (quick_note_left_us_ -= elapsed_us) <= 0) {
         hide_quick_note();  // about 1.5 s of wall-clock time, also while the game is paused (#331)
     }
@@ -2367,7 +2368,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         desk_->hover().resume(desk_->canvas(), hovered);
         drawn_hour_ = session_->state().hour;
     }
-    if (overlay_.active() && refresh_overlay()) {
+    if (any_overlay_active() && refresh_overlays()) {
         map_dirty_ = true;  // #261: the levels changed (new game hour, another station)
     }
     if (replay_) {  // #266: the viewer's overlay changed (speed, pause, a command ran): the map is drawn again under it
@@ -4500,9 +4501,11 @@ void GameApp::apply_accessibility() {
     if (render::overlay_colour_blind() != safe) {
         OA4_LOG_INFO("app", "overlay colours: {}", safe ? "colour-blind set" : "standard");
         render::set_overlay_colour_blind(safe);
-        if (overlay_.active() && overlay_allowed()) {
+        if (any_overlay_active() && overlay_allowed()) {
             map_dirty_ = true;
-            draw_overlay_button(false);
+            for (int w = 0; w < map_views(); ++w) {
+                draw_overlay_button(false, w);
+            }
         }
     }
     if (!modern || !settings_.extras.auto_pause_messages) {
