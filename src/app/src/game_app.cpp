@@ -2125,6 +2125,9 @@ void GameApp::redraw_map_view() {
     drawn_ticks_ = session_ ? session_->ticks() : 0;
     const ui::CursorPause pause(*desk_);
     const bool hovered = desk_->hover().suspend(desk_->canvas());
+    if (level_peek_ && window_ctx_) {
+        level_peek_->lift(*window_ctx_);  // #346: its saved background must not contain the window
+    }
     paint_map_view(canvas_);
     if (layout_.map_view.y + layout_.map_view.h > layout_.bottom_row.y) {
         ui::draw_bottom_bar(*desk_, layout_);  // widescreen: the view runs under the bar
@@ -3452,6 +3455,9 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
 
 bool GameApp::wheel_level(float dy, render::Point at) {
     const int window = dual_ ? view_at(at).value_or(1) : 0;  // #336: the view under the mouse
+    if (level_peek_ && peek_window_ != window) {
+        hide_level_peek();  // #347: it follows the view under the pointer, before this view's map is repainted
+    }
     const bool manual = game_windows_.contains("view_level");
     int notches = ui::take_wheel_notches(level_rest_, dy);
     int level = views_[static_cast<std::size_t>(window)].level;
@@ -3487,7 +3493,7 @@ bool GameApp::wheel_level(float dy, render::Point at) {
 
 void GameApp::show_level_peek(int window, int level) {
     if (!level_peek_) {
-        panel_window_ = window;
+        panel_window_ = peek_window_ = window;
         level_peek_ = std::make_unique<LevelPeek>();
         const ui::CursorPause pause(*desk_);
         level_peek_->open(*window_ctx_);
@@ -3501,6 +3507,10 @@ void GameApp::set_alt_held(bool held) {
     if (!held) {
         hide_level_peek();  // #326: the level window stays while Alt is held
     }
+}
+
+render::Point GameApp::level_peek_at() const noexcept {
+    return level_peek_ ? level_peek_->at() : render::Point{};
 }
 
 void GameApp::hide_level_peek() {

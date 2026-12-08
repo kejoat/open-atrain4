@@ -509,20 +509,28 @@ std::unique_ptr<GameWindow> map_window_options(const WindowEntry& entry) {
 namespace oa4::app {
 
 Step LevelPeek::open(WindowContext& ctx) {
-    at_ = {factory::panel_window_x(ctx, 96), factory::kLevelY};
+    at_ = {factory::panel_window_x(ctx, 96), factory::kLevelY};  // the panel of the view it was opened for (#347)
+    draw(ctx);
+    return Step::keep;
+}
+
+void LevelPeek::draw(WindowContext& ctx) {
     set_hit_offset({});
     draw_fmt(ctx, factory::kLevelWindow, at_);
     ui::Desktop& desk = ctx.desktop();
     const ui::CursorPause pause(desk);
     factory::draw_level_column(desk.canvas(), desk.resources().fonts.asc08s, at_.x + factory::kColumnX,
                                at_.y + factory::kColumnY, factory::kLevels);
-    return Step::keep;
+}
+
+void LevelPeek::lift(WindowContext& ctx) {
+    close_fmt_windows(ctx);
 }
 
 void LevelPeek::refresh(WindowContext& ctx) {
     ctx.desktop().stack().discard(static_cast<std::int32_t>(factory::kLevelWindow));
-    close_fmt_windows(ctx);  // the slot is gone: nothing is restored, the bookkeeping is cleared
-    open(ctx);
+    close_fmt_windows(ctx);  // bookkeeping only if lift() was skipped: the slot is gone, nothing is restored
+    draw(ctx);
     set_level(ctx, level_);
 }
 

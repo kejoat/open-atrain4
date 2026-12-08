@@ -464,6 +464,7 @@ public:
     [[nodiscard]] std::vector<std::string_view> game_windows() const { return game_windows_.names(); }
     // The EBENE window shown by Alt + wheel is up (#210).
     [[nodiscard]] bool level_peek_shown() const noexcept { return level_peek_ != nullptr; }
+    [[nodiscard]] render::Point level_peek_at() const noexcept;
     // #331: the grey note under the System menu after F5 / F9 (empty when none shows) and where it is drawn.
     [[nodiscard]] const std::string& quick_note() const noexcept { return quick_note_; }
     [[nodiscard]] render::Rect quick_note_rect() const noexcept { return quick_note_rect_; }
@@ -945,6 +946,7 @@ private:
     double wide_split_ = 0.5;             // Modern: centre of window 1's panel as a fraction of the map area
     bool split_drag_ = false;             // Modern: window 1's panel column is being dragged (#127)
     std::int32_t split_grab_ = 0;         // cursor x - panel x when the drag started
+    int peek_window_ = 0;                 // the view the level window of Alt + wheel belongs to (#347)
     int panel_window_ = 0;                // the window whose panel opened the current map-window window
     std::int32_t view_cut_ = 0;           // rows the Umsatz bar takes off the map view (6a1a:4B24 = 448 - cut)
     bool fast_forward_ = false;
