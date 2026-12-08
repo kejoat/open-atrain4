@@ -45,7 +45,7 @@ void put(Framebuffer8& fb, std::int32_t x, std::int32_t y, std::uint8_t v) noexc
 
 }  // namespace
 
-SatelliteGeometry satellite_geometry(int stage, Point panel) noexcept {
+SatelliteGeometry satellite_geometry(int stage, Point panel, bool wide) noexcept {
     const int s = stage_index(stage);
     SatelliteGeometry g;
     g.stage = s + 1;
@@ -56,6 +56,11 @@ SatelliteGeometry satellite_geometry(int stage, Point panel) noexcept {
     g.bar_y1 = panel.y + kBarTop;
     g.bar_y2 = panel.y + kBarBottom;
     g.columns = (kBoxRight[static_cast<std::size_t>(s)] - kBoxLeft) / 2 + (s == 0 ? 4 : 0);
+    if (wide && s == 2) {
+        g.wide = true;
+        g.x2 = panel.x + kWideBoxRight;
+        g.columns = (kWideBoxRight - kBoxLeft) / 2;
+    }
     return g;
 }
 
@@ -278,6 +283,7 @@ void SatelliteMap::draw_rows(Framebuffer8& fb, const world::MapData& map, const 
     const int first = std::max(row_begin, kSatelliteFirstRow);
     const int end = std::min(row_end, kSatelliteRowEnd);
     const int groups = (g.columns + 3) / 4;
+    const auto in_box = [&g](std::int32_t x) { return !g.wide || x <= g.x2; };  // wide: the last group is cut
     const bool stage1 = g.stage == 1;
     std::array<std::uint8_t, 4> c{};
     for (int r = first; r < end; ++r) {
@@ -304,7 +310,9 @@ void SatelliteMap::draw_rows(Framebuffer8& fb, const world::MapData& map, const 
                 }
             } else {
                 for (std::size_t i = 0; i < px.size(); ++i) {
-                    put(fb, x + static_cast<std::int32_t>(i), y, px[i]);
+                    if (in_box(x + static_cast<std::int32_t>(i))) {
+                        put(fb, x + static_cast<std::int32_t>(i), y, px[i]);
+                    }
                 }
             }
             previous = c[3];

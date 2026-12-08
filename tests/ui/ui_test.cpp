@@ -1452,3 +1452,20 @@ TEST_CASE("8-pixel fonts compose Ae/Oe/Ue from A/O/U plus two dots above the cel
     draw_text8(c, large, "A", 0, 5, 7);  // a plain letter gets no dots
     CHECK(fb.at({2, 3}) == 0);
 }
+
+TEST_CASE("draw_text8_vertical reads bottom to top, glyph rows left to right (#359)", "[ui][canvas][text]") {
+    const auto font = make_font(8, "", "AB", oa4::formats::FontVariant::small);  // only the glyph's left column
+    Framebuffer8 fb({30, 40}, 0);
+    Canvas c(fb);
+    draw_text8_vertical(c, font, "A B", 10, 30, 7);
+    // 'A' pen 0: its column lands on row 30, its 8 glyph rows on x 10..17; the space advances 3, 'B' starts at pen 9.
+    for (std::int32_t r = 0; r < 8; ++r) {
+        CHECK(fb.at({10 + r, 30}) == 7);
+        CHECK(fb.at({10 + r, 21}) == 7);
+        CHECK(fb.at({10 + r, 29}) == 0);
+        CHECK(fb.at({10 + r, 25}) == 0);
+    }
+    CHECK(fb.at({9, 30}) == 0);
+    CHECK(text8_length(font, "A B") == 6 + 3 + 6 - 1);
+    CHECK(text8_length(font, "") == 0);
+}

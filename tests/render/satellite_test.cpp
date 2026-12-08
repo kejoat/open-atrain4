@@ -298,3 +298,42 @@ TEST_CASE("satellite: route colours of the Spielinfo line map, every remap (3df6
     CHECK(sat.route_colour(map, 3, 20, false) == 0);     // land with a colour turns black
     CHECK(sat.route_colour(map, 5, 31, false) == 0xB2);  // cell type 0
 }
+
+TEST_CASE("satellite (#358): the Modern stage 3 box and bar run to the picture's frame", "[render][satellite]") {
+    const SatelliteGeometry classic = render::satellite_geometry(3, {480, 16});
+    const SatelliteGeometry wide = render::satellite_geometry(3, {480, 16}, true);
+    CHECK(wide.x1 == classic.x1);
+    CHECK(wide.x2 == 624);  // x_sat + 144 instead of 138
+    CHECK(wide.columns == 63);
+    CHECK(wide.wide);
+    CHECK_FALSE(classic.wide);
+    for (const int stage : {1, 2}) {  // only stage 3 changes
+        CHECK(render::satellite_geometry(stage, {480, 16}, true) == render::satellite_geometry(stage, {480, 16}));
+    }
+
+    const world::MapData map = world::MapData::from_files(make_files(), "synthetic");
+    const render::SatelliteMap sat(make_tables());
+    render::Framebuffer8 fb({640, 480}, kOld);
+    sat.draw_rows(fb, map, wide, 4);
+    CHECK(fb.at({wide.x1 + 125, 23}) == column_colour(4 + 62));  // the 63rd column's second pixel
+    CHECK(fb.at({wide.x2, 23}) != kOld);                         // the half column up to the frame
+    CHECK(fb.at({wide.x2 + 1, 23}) == kOld);                     // the picture's frame stays
+    CHECK(fb.at({wide.x2 + 1, 143}) == kOld);
+
+    // The bar and the thumb use the same width: the largest offset grows from 58 to 64 columns (63 shown of 128).
+    const world::SatelliteTables t = make_tables();
+    CHECK(render::satellite_scroll_at(classic, t, 9999) == 58);
+    CHECK(render::satellite_scroll_at(wide, t, 9999) == 64);
+    render::Framebuffer8 bar({640, 480}, 0x10);
+    CHECK(sat.draw_bar(bar, wide, 100) == 64);
+    CHECK(bar.at({wide.x2, 148}) == 0x90);  // thumb outline at the right end
+    CHECK(bar.at({wide.x2 + 1, 148}) == 0x10);
+
+    // Hover and click stay inside the wider box; the click maps the box's right end to a camera column.
+    const Rect view{32, 16, 448, 432};
+    CHECK(render::satellite_hover(wide, {wide.x2, 80}, view, 1).x1 <= wide.x2);
+    CHECK(render::satellite_in_box(wide, {wide.x2, 80}));
+    CHECK_FALSE(render::satellite_in_box(classic, {wide.x2, 80}));
+    CHECK(render::satellite_click_camera(wide, 64, {wide.x2, 80}, view, 1).x >
+          render::satellite_click_camera(classic, 58, {classic.x2, 80}, view, 1).x);
+}

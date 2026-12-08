@@ -262,4 +262,41 @@ void draw_text8(Canvas& canvas, const formats::BitmapFont& font, std::string_vie
     }
 }
 
+void draw_text8_vertical(Canvas& canvas, const formats::BitmapFont& font, std::string_view text, std::int32_t x,
+                         std::int32_t y_bottom, std::uint8_t index) noexcept {
+    const bool large = font.variant() == formats::FontVariant::large;
+    std::int32_t pen = 0;
+    for (const char ch : text) {
+        const auto code = static_cast<std::uint8_t>(ch);
+        if (code < formats::BitmapFont::kFirstCode) {
+            break;
+        }
+        const std::size_t glyph = code - formats::BitmapFont::kFirstCode;
+        if (code != 0x20 && glyph < font.glyph_count()) {
+            const auto rows = font.glyph(glyph);
+            for (std::size_t r = 0; r < rows.size(); ++r) {
+                for (std::int32_t c = 0; c < static_cast<std::int32_t>(formats::BitmapFont::kCellWidth); ++c) {
+                    if ((rows[r] & (0x80U >> c)) != 0) {
+                        canvas.pixel(x + static_cast<std::int32_t>(r), y_bottom - (pen + c), index);
+                    }
+                }
+            }
+        }
+        pen += code == 0x20 ? (large ? 4 : 3) : (large ? 9 : 6);
+    }
+}
+
+std::int32_t text8_length(const formats::BitmapFont& font, std::string_view text) noexcept {
+    const bool large = font.variant() == formats::FontVariant::large;
+    std::int32_t pen = 0;
+    for (const char ch : text) {
+        const auto code = static_cast<std::uint8_t>(ch);
+        if (code < formats::BitmapFont::kFirstCode) {
+            break;
+        }
+        pen += code == 0x20 ? (large ? 4 : 3) : (large ? 9 : 6);
+    }
+    return std::max<std::int32_t>(0, pen - 1);
+}
+
 }  // namespace oa4::ui

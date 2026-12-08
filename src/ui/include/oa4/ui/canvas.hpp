@@ -91,4 +91,12 @@ void draw_text16(Canvas& canvas, const formats::BitmapFont& font, std::string_vi
 void draw_text8(Canvas& canvas, const formats::BitmapFont& font, std::string_view text, std::int32_t x, std::int32_t y,
                 std::uint8_t index, bool fixed_pen = false) noexcept;
 
+// Modern (#359): `text` rotated 90 degrees counter-clockwise (reads bottom to top), as the Artdink copyright strip of
+// the medium satellite stage: glyph row r lands on column x + r, the first character's pen starts at row `y_bottom`
+// and moves up. Same pens as draw_text8; transparent, one colour.
+void draw_text8_vertical(Canvas& canvas, const formats::BitmapFont& font, std::string_view text, std::int32_t x,
+                         std::int32_t y_bottom, std::uint8_t index) noexcept;
+// Length in pixels of `text` drawn with draw_text8 (pen advances, no gap after the last glyph).
+[[nodiscard]] std::int32_t text8_length(const formats::BitmapFont& font, std::string_view text) noexcept;
+
 }  // namespace oa4::ui

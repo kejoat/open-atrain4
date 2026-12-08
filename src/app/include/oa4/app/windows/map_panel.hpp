@@ -122,6 +122,8 @@ struct PanelGeometry {
     bool edge_right = false;
     // Modern (#336): windows 1 and 2 get the BMP box too (code 0x42, the same action as window 0's).
     bool bmp = false;
+    // Modern (#358): at stage 3 the satellite box and bar reach the picture's grey end (render::kWideBoxRight).
+    bool wide_box = false;
 };
 
 // The panel's hit table (DS:0x2B30 / 0x2DEE, data: Berlin snapshot) without the vehicle grid and TRAIN / BUS / info

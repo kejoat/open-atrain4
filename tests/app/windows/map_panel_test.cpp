@@ -264,3 +264,14 @@ TEST_CASE("map panel: vehicle follow cell (1177:2f66) against the original in DO
     // Window 1 left of the split (32..304) uses its own l..r but window 0's t..b; level bits above 15 are ignored.
     CHECK(app::follow_cell({32, 16, 272, 432}, 432, 1, 50, 60, 0x12) == render::Point{45, 29});
 }
+
+TEST_CASE("map panel (#358): Modern stage 3 hit boxes of the satellite reach the picture's frame", "[app][map-panel]") {
+    const ui::HitTable wide = app::panel_hit_table(0, {.x_sat = 480, .column = 592, .stage = 3, .wide_box = true});
+    CHECK(hit_at(wide, {624, 143}) == 0x9D);  // x2 = 144
+    CHECK(hit_at(wide, {625, 100}) == std::nullopt);
+    CHECK(hit_at(wide, {624, 150}) == 0x9E);
+    // The flag changes stage 3 only.
+    const ui::HitTable s2 = app::panel_hit_table(0, {.x_sat = 544, .column = 592, .stage = 2, .wide_box = true});
+    CHECK(hit_at(s2, {619, 100}) == 0x9D);  // 544 + 75
+    CHECK(hit_at(s2, {620, 100}) == std::nullopt);
+}
