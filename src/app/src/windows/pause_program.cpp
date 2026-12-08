@@ -171,8 +171,12 @@ private:
         c.box(x, at_.y + 92, x + kFieldW - 1, at_.y + 92 + kFieldRows - 1, sysui::kFieldFill);
         ui::draw_text16(c, *fonts.asc16l, text, x, at_.y + kTextY, sysui::kTextBlack);
         // Cursor mark on the last glyph of the chosen part: two rows above and one below the field.
-        const int last_glyph = english_ ? (field_ == Field::year ? 4 : field_ == Field::month ? 8 : 11)
-                                        : (field_ == Field::day ? 1 : field_ == Field::month ? 5 : 11);
+        const int last_glyph = english_ ? (field_ == Field::year    ? 4
+                                           : field_ == Field::month ? 8
+                                                                    : 11)
+                                        : (field_ == Field::day     ? 1
+                                           : field_ == Field::month ? 5
+                                                                    : 11);
         const std::int32_t mx = x + 8 * last_glyph;
         c.box(mx, at_.y + 90, mx + 6, at_.y + 91, sysui::kMarker);
         c.box(mx, at_.y + kDateBoxY + 17, mx + 6, at_.y + kDateBoxY + 17, sysui::kMarker);

@@ -141,10 +141,11 @@ std::vector<Family> families() {
     f.push_back(one("economy.newgame.cash", RT::i32, "economy.md 12", "cash of a new game on every map"));
     f.push_back(one("economy.newgame.map_divisor", RT::i16, "economy.md 12",
                     "the map's Stammkapital, profit and loans are divided by this at a new game", 1, 32767));
-    f.push_back(one("economy.currency", RT::u8, "economy.md 17",
-                    "money scale and code rules of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6, no New "
-                    "Year rest), 2 pounds (English floppy, / 10, the win does not end the game)",
-                    0, 2));
+    f.push_back(
+        one("economy.currency", RT::u8, "economy.md 17",
+            "money scale and code rules of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6, no New "
+            "Year rest), 2 pounds (English floppy, / 10, the win does not end the game)",
+            0, 2));
     f.push_back(one("economy.cash.max", RT::i32, "economy.md 2", "upper clamp of the saturating bookings"));
     f.push_back(one("economy.cash.min", RT::i32, "economy.md 2", "lower clamp of the saturating bookings"));
     f.push_back(one("economy.win_cash", RT::i32, "economy.md 11", "cash that wins the game"));
@@ -224,7 +225,9 @@ std::vector<Family> families() {
     f.push_back(one("economy.index.max", RT::i16, "economy.md 10", "highest economy index"));
     f.push_back(one("economy.index.drift_threshold", RT::i16, "economy.md 10",
                     "the 22:00 index drift moves only when the draw 1..99 is above this"));
-    f.push_back(one("economy.low_cash_warning", RT::i32, "economy.md 2", "the low-cash warning (message 0x35, issue #282) comes when the cash after a tool's price would be below this; not in the English floppy edition"));
+    f.push_back(one("economy.low_cash_warning", RT::i32, "economy.md 2",
+                    "the low-cash warning (message 0x35, issue #282) comes when the cash after a tool's price would be "
+                    "below this; not in the English floppy edition"));
     // --- transport (transport.md) ---
     f.push_back({.pattern = "transport.model.<m>.price",
                  .var1 = "m",
