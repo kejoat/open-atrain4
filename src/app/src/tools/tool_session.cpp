@@ -36,6 +36,7 @@ constexpr std::uint8_t kWhite = ui::colour::white;  // 0xBF
 // 1e54:0c40: the footprint's border is drawn with 2965:3c8f in colour 2, mode 8 (XOR; drawing it again erases it),
 // so the outline shows as the palette neighbours of the map pixels (dark on the grey roads, capture tools/19).
 constexpr std::uint8_t kOutlineXor = 0x02;
+constexpr std::uint8_t kOutlineInk = 0xBF;  // the UI's white (palette index of the frames)
 // The drag previews (454e:184a track line, 2282:2b6a land rectangle) draw their lines in colour 0x0F, mode 8.
 constexpr std::uint8_t kLineXor = 0x0F;
 
@@ -698,6 +699,18 @@ std::optional<ScreenCell> MapToolWindow::cell_at(WindowContext& ctx, render::Poi
 
 void MapToolWindow::xor_outline(WindowContext& ctx) {
     render::Framebuffer8& fb = ctx.desktop().canvas().framebuffer();
+    // #376: the original's XOR outline turns into black, white and yellow specks over varied terrain and water. With
+    // the ghost preview (Modern) the outline is one solid ink instead; the call toggles, like the XOR.
+    if (!outline_saved_.empty()) {
+        outline_saved_.restore(fb);
+        return;
+    }
+    if (ctx.ghost_preview() && ctx.modern_ui()) {
+        for (const render::Point p : outline_) {
+            outline_saved_.put(fb, p, kOutlineInk);
+        }
+        return;
+    }
     for (const render::Point p : outline_) {
         fb.put(p, static_cast<std::uint8_t>(fb.at(p) ^ kOutlineXor));
     }
@@ -874,7 +887,10 @@ std::vector<render::Point> MapToolWindow::finish_points(WindowContext& ctx, std:
         }
         points = std::move(canvas_points);
     }
-    std::erase_if(points, [&clip](render::Point p) { return !clip.contains(p); });
+    const std::vector<render::Rect> ui = ctx.ui_overlay_rects();  // #375
+    std::erase_if(points, [&clip, &ui](render::Point p) {
+        return !clip.contains(p) || std::ranges::any_of(ui, [p](const render::Rect& r) { return r.contains(p); });
+    });
     return points;
 }
 
@@ -1025,7 +1041,10 @@ std::vector<render::Point> map_cell_pixels(WindowContext& ctx, std::span<const r
         }
         points = std::move(canvas_points);
     }
-    std::erase_if(points, [&clip](render::Point p) { return !clip.contains(p); });
+    const std::vector<render::Rect> ui = ctx.ui_overlay_rects();  // menus, bars, panels over the view (#375)
+    std::erase_if(points, [&clip, &ui](render::Point p) {
+        return !clip.contains(p) || std::ranges::any_of(ui, [p](const render::Rect& r) { return r.contains(p); });
+    });
     std::sort(points.begin(), points.end(),
               [](render::Point a, render::Point b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
     points.erase(std::unique(points.begin(), points.end()), points.end());

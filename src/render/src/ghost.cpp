@@ -127,6 +127,35 @@ void SavedPixels::restore(Framebuffer8& fb) {
     pixels_.clear();
 }
 
+namespace {
+bool in_any(std::span<const Rect> rects, Point p) {
+    return std::ranges::any_of(rects, [p](const Rect& r) { return r.contains(p); });
+}
+}  // namespace
+
+void SavedPixels::restore_in(Framebuffer8& fb, std::span<const Rect> rects) {
+    std::vector<std::pair<Point, std::uint8_t>> keep;
+    for (auto it = pixels_.rbegin(); it != pixels_.rend(); ++it) {
+        if (in_any(rects, it->first)) {
+            fb.put(it->first, it->second);
+        } else {
+            keep.push_back(*it);
+        }
+    }
+    pixels_.assign(keep.rbegin(), keep.rend());
+}
+
+// A UI part drawn over the pixels since they were saved owns them now: putting the old map pixel back would be the
+// remnant of #375.
+void SavedPixels::restore_outside(Framebuffer8& fb, std::span<const Rect> rects) {
+    for (auto it = pixels_.rbegin(); it != pixels_.rend(); ++it) {
+        if (!in_any(rects, it->first)) {
+            fb.put(it->first, it->second);
+        }
+    }
+    pixels_.clear();
+}
+
 void draw_ghost(Framebuffer8& fb, const GhostPicture& p, GhostStyle style, PaletteMixer* mixer, Rect clip, Rect exclude,
                 SavedPixels& saved) {
     if (!p.has_picture()) {

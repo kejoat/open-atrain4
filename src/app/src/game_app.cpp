@@ -265,6 +265,24 @@ public:
                                                                            : std::string{};
     }
     [[nodiscard]] std::int32_t menu_right() override { return app_.left_menu_right(); }
+    [[nodiscard]] std::vector<render::Rect> ui_overlay_rects() override {
+        if (app_.screen_ != Screen::map || app_.settings_.extras.classic_canvas) {
+            return {};
+        }
+        const ui::MapScreenLayout& l = app_.layout_;
+        const std::int32_t w = l.screen.w;
+        const std::int32_t h = l.screen.h;
+        std::vector<render::Rect> out{
+            {0, 0, w, ui::kTopBarHeight}, {0, 0, app_.left_menu_right(), h}, {l.satellite_x, 0, w - l.satellite_x, h}};
+        // The bottom bar with the frame pieces beside it; where the bar is narrower than the canvas the map shows
+        // under its sides, so only the bar itself is covered.
+        const std::int32_t x0 = l.bottom_left_frame.w > 0 ? l.bottom_left_frame.x : l.bottom_bar.at.x;
+        const std::int32_t x1 = l.bottom_bar.at.x + ui::kBottomBarWidth + std::max(l.bottom_bar.extra.w, 0);
+        out.push_back({x0, l.bottom_row.y, x1 - x0, l.bottom_row.h});
+        out.push_back(l.bottom_left_gap);
+        std::erase_if(out, [](const render::Rect& r) { return r.empty(); });
+        return out;
+    }
     void menu_tables(std::vector<const ui::HitTable*>& out) override {
         app_.left_menu_hits_ =
             ui::left_panel_hits(app_.layout_, app_.settings_.quick_menu, !app_.settings_.extras.classic_canvas,

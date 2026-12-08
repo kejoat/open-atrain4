@@ -275,6 +275,11 @@ public:
     bool station_rails() override { return rails; }
     const sim::city::City* city_model() override { return &world.c; }
 
+    std::vector<render::Rect> ui_overlay_rects() override { return ui_rects; }
+    bool modern_ui() override { return modern; }
+    bool modern = false;
+
+    std::vector<render::Rect> ui_rects;  // menus / bars over the map view (#375); empty = Classic
     bool ghost = true;
     bool project_map = false;
     bool sp_build_over = false;
@@ -609,6 +614,99 @@ TEST_CASE("ghost preview: the ghost is drawn below the tool window, cut only by 
         }
     }
     CHECK(found > 20);
+}
+
+// The pixels of `r` on the canvas.
+std::vector<std::uint8_t> rect_pixels(const PlainContext& ctx, render::Rect r) {
+    std::vector<std::uint8_t> out;
+    for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+        for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+            out.push_back(ctx.fb.at({x, y}));
+        }
+    }
+    return out;
+}
+
+TEST_CASE("ghost preview: ghost, red refusal and outline never touch menus, bars and panels (#375)",
+          "[app][tools][ghost]") {
+    constexpr std::uint8_t kUi = 0x77;
+    const tr::Cell site{40, 44};
+    const render::Point at = cell_point(site);
+    // Stand-ins for the left menu, the bottom bar and the right panel: bands over the station's footprint and beside
+    // it.
+    const std::vector<render::Rect> bands{{at.x - 60, at.y - 60, 70, 120},    // left of / through the ghost
+                                          {at.x - 40, at.y - 3, 100, 6},      // a bar crossing the ghost
+                                          {at.x + 10, at.y - 60, 100, 120}};  // a panel right of the cursor
+    for (const bool refused : {false, true}) {
+        for (const render::Rect band : bands) {
+            CAPTURE(refused, band.x, band.y, band.w, band.h);
+            GhostContext ctx;
+            ctx.ui_rects = {band};
+            lay_station_track(ctx.world, site);
+            if (refused) {
+                ctx.world.state.cash = 10;
+            }
+            open_station_tool(ctx, 1);
+            ctx.move(kOffMap);
+            const std::vector<std::uint8_t> clean = ctx.pixels();
+            ctx.fb.fill_rect(band, kUi);  // the UI part, drawn over the map
+            const std::vector<std::uint8_t> ui_only = ctx.pixels();
+            ctx.move(at);
+            CHECK((refused ? ctx.last_free : ctx.last).has_picture());
+            CHECK(diff(rect_pixels(ctx, band), std::vector<std::uint8_t>(rect_pixels(ctx, band).size(), kUi)) ==
+                  std::string{});
+            CHECK(ctx.pixels() != ui_only);  // something was drawn outside the band
+            // A UI part painted over the ghost (a menu opened) and the pointer leaving: the UI keeps its pixels.
+            ctx.fb.fill_rect(band, kUi);
+            ctx.move(kOffMap);
+            CHECK(diff(rect_pixels(ctx, band), std::vector<std::uint8_t>(rect_pixels(ctx, band).size(), kUi)) ==
+                  std::string{});
+            // Outside the band the map is as before.
+            ctx.fb.fill_rect(band, 0);
+            std::vector<std::uint8_t> after = ctx.pixels();
+            std::vector<std::uint8_t> want = clean;
+            for (std::int32_t y = band.y; y < band.y + band.h; ++y) {
+                for (std::int32_t x = band.x; x < band.x + band.w; ++x) {
+                    want[static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x)] = 0;
+                }
+            }
+            CHECK(diff(want, after) == std::string{});
+        }
+    }
+}
+
+TEST_CASE("ghost preview: the footprint outline is one solid ink in Modern, the XOR outline in Classic (#376)",
+          "[app][tools][ghost]") {
+    PlainContext plain;
+    lay_station_track(plain.world, kSite);
+    open_station_tool(plain, 1);
+    plain.move(kOffMap);
+    const std::vector<std::uint8_t> before = plain.pixels();
+    plain.move(cell_point(kSite));
+    const std::vector<std::uint8_t> xored = plain.pixels();
+    std::vector<std::size_t> outline;  // the pixels the original's XOR outline changes
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        if (before[i] != xored[i] && i % 640 >= 128) {
+            outline.push_back(i);
+        }
+    }
+    REQUIRE(outline.size() > 20);
+
+    GhostContext ctx;
+    ctx.modern = true;
+    lay_station_track(ctx.world, kSite);
+    open_station_tool(ctx, 1);
+    ctx.move(kOffMap);
+    const std::vector<std::uint8_t> clean = ctx.map_area();
+    ctx.move(cell_point(kSite));
+    std::uint8_t ink = 0;
+    for (const std::size_t i : outline) {
+        const std::uint8_t v = ctx.pixels()[i];
+        ink = ink == 0 ? v : ink;
+        CHECK(v == ink);  // no terrain-dependent colours along the edge
+    }
+    ctx.move(kOffMap);
+    CHECK(diff(clean, ctx.map_area()) == std::string{});
 }
 
 TEST_CASE("ghost preview: in remove mode the station under the cursor is highlighted", "[app][tools][ghost]") {

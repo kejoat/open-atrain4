@@ -289,6 +289,7 @@ private:
     bool button_held_ = false;                       // the same for a button of the window
     std::vector<render::Point> outline_;
     std::vector<render::Point> lines_;
+    render::SavedPixels outline_saved_;  // the solid outline's covered pixels (Modern with the ghost, #376)
     GhostOverlay ghost_;
     GhostOverlay reserved_;  // the reservations, below ghost_
 };
