@@ -4,6 +4,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <string>
 
+#include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
 
 using Catch::Matchers::ContainsSubstring;
@@ -195,4 +196,26 @@ TEST_CASE("A4.FMT: the last number of a graphic strip may lack its comma", "[for
         "I,001,002,003,004,255,000,102\r\n");
     REQUIRE(f.window(0).records.size() == 1);
     CHECK(f.window(0).records[0].numbers == std::vector<std::int32_t>{1, 2, 3, 4, 255, 0, 102});
+}
+
+namespace {
+int formats_warnings() {
+    int n = 0;
+    for (const std::string& line : oa4::log::recent_lines()) {
+        n += line.find(" WARN ") != std::string::npos && line.find("[formats]") != std::string::npos ? 1 : 0;
+    }
+    return n;
+}
+}  // namespace
+
+TEST_CASE("A4.FMT: one damaged line of the original is no warning, several are (#251)", "[formats][texts][log]") {
+    const std::string bad = "0,80,011,,\r\n";
+    const int before = formats_warnings();
+    const A4Fmt one = parse("@000,010,010,\r\n" + bad);
+    CHECK(one.window(0).records.size() == 1);
+    CHECK_FALSE(one.window(0).records[0].problem.empty());  // still kept raw with the reason
+    CHECK(formats_warnings() == before);
+    const A4Fmt many = parse("@000,010,010,\r\n" + bad + bad + bad);
+    CHECK(many.window(0).records.size() == 3);
+    CHECK(formats_warnings() == before + 1);
 }

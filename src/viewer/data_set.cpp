@@ -154,6 +154,11 @@ bool has_voice_signature(const fs::path& path) {
 
 void scan_folder(const fs::path& folder, const std::string& edition, std::vector<AssetFile>& out) {
     std::error_code ec;
+    // A listed edition may not be imported, and the floppy has no audio folder by design: not a problem.
+    if (!fs::is_directory(folder, ec)) {
+        OA4_LOG_DEBUG("viewer", "scan_folder: {} is not a folder, skipped", folder.string());
+        return;
+    }
     fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, ec);
     if (ec) {
         OA4_LOG_WARN("viewer", "cannot list {}: {}", folder.string(), ec.message());

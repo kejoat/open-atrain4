@@ -7,15 +7,18 @@
 #include <cctype>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "../test_tmp.hpp"
 #include "../ui/ui_test_support.hpp"
 #include "assets.hpp"
 #include "data_set.hpp"
 #include "oa4/app/texts.hpp"
+#include "oa4/core/log.hpp"
 #include "oa4/ui/message.hpp"
 
 namespace {
@@ -200,4 +203,20 @@ TEST_CASE("real data: every own label fits the German A4.FMT, an English edition
         CHECK(ed->window_translated(w));
     }
     CHECK_FALSE(ed->window_translated(49));  // another height in the English file: stays German
+}
+
+TEST_CASE("data set: a listed edition without an audio folder is no warning (#251)", "[app][texts][log]") {
+    namespace fs = std::filesystem;
+    const fs::path root = oa4::test::unique_root("oa4-dataset-audio") / "data";
+    const fs::path edition = root / "editions" / "en-floppy-a";
+    fs::create_directories(edition / "files");  // the floppy has no CD audio by design
+    {
+        std::ofstream manifest(edition / "manifest.tsv");
+        manifest << "priority\t2\nlanguage\ten\n";
+    }
+    const viewer::DataSet set = viewer::DataSet::scan(root);
+    CHECK(set.editions().size() == 1);
+    for (const std::string& line : log::recent_lines()) {
+        CHECK((line.find(" WARN ") == std::string::npos || line.find("en-floppy-a") == std::string::npos));
+    }
 }

@@ -110,6 +110,9 @@ FmtRecord parse_line(const ByteSource& src, std::size_t window_index, std::uint6
     return rec;
 }
 
+// Damaged lines of the original files themselves (one is known in the German CD's window 83) stay below this.
+constexpr std::size_t kToleratedDamagedLines = 2;
+
 }  // namespace
 
 FmtKind fmt_kind_of(char type) noexcept {
@@ -186,6 +189,8 @@ A4Fmt read_a4fmt(const ByteSource& source) {
 
     std::vector<FmtWindow> windows;
     windows.reserve(starts.size());
+    std::size_t damaged = 0;
+    std::string first_problem;
     for (std::size_t w = 0; w < starts.size(); ++w) {
         const std::size_t begin = starts[w];
         const std::size_t end = (w + 1 < starts.size()) ? starts[w + 1] : data.size();
@@ -231,7 +236,12 @@ A4Fmt read_a4fmt(const ByteSource& source) {
                     bad.raw = std::string(line);
                     bad.offset = at;
                     bad.problem = e.what();
-                    OA4_LOG_WARN("formats", "{}", bad.problem);
+                    // The German CD's own file has one such line (window 83): not worth a warning at every start,
+                    // only a file with several is reported (below).
+                    OA4_LOG_DEBUG("formats", "{}", bad.problem);
+                    if (damaged++ == 0) {
+                        first_problem = bad.problem;
+                    }
                     win.records.push_back(std::move(bad));
                 }
                 if (win.records.back().kind == FmtKind::unknown) {
@@ -242,6 +252,9 @@ A4Fmt read_a4fmt(const ByteSource& source) {
             line_start = last ? record.size() : line_end + 1;
         }
         windows.push_back(std::move(win));
+    }
+    if (damaged > kToleratedDamagedLines) {
+        OA4_LOG_WARN("formats", "{}: {} damaged lines kept raw, the first: {}", source.name(), damaged, first_problem);
     }
     return A4Fmt(std::move(windows));
 }
