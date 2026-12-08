@@ -111,6 +111,28 @@ Map name = 16 bytes at `AV.DAT+0x20`. A map folder is the same file set as a sav
 | `A4.FMT` | 96 screens (`@nnn,x,y,` blocks), UI layout with label text | same 96 screens everywhere; sizes 34,418 (DE), 35,125 (US), 35,344 (FR), 34,886 (floppy). Eight screens differ in line count. Screens 3 and 4 (a "format and copy" dialog for floppy savegames) are **empty in `de-cd`** but present in US/FR/floppy; the floppy also differs in screens 12 and 57..60. A few dozen coordinates differ (about 5 % of lines) |
 | Readme | `README.TXT` (floppy 3,517 bytes, last-minute notes; CEO 98,177 bytes), `LIESMICH.TXT` (DE, 127,909), `LISEZMOI.TXT` (FR, 14,928), `WARNINGE.TXT` (US netplay) | per language, not comparable; `README.TXT` of the CEO CD documents last-minute changes not in the manual |
 
+## Recorded file lists of the two installed builds (#298, #299)
+
+Compared file by file (names case-insensitive, sizes, SHA-256) against their reference edition. The manifests
+`data/editions/en-floppy-v1122.tsv` and `us-ceo-netplay.tsv` come from `openA4-cli make-manifest` (the same command
+reproduces `en-floppy-a.tsv` exactly); both import with 0 missing / 0 different, and a headless Classic new game
+starts from the imported data.
+
+- **`en-floppy-v1122`** (556 files) vs `en-floppy-a` (561): 551 identical; 2 differ (`DIP.DAT`, a settings file, and
+  `_.EXE`: one 28-byte code range at file 0x245DF, see Code 8; no data differs); 3 only in v1.122 (`DEXENP.PAK`, the
+  installer's packed program, `SVIEW.EXE`, `README.BAT`); 8 only in build A (`CRACK.EXE`, `PAKINST.BAT`, `INSTALL.BAT`,
+  `VER`, `NW.PIF`, `DECOMP.PIF`, `A4.ICO`, `DECOMP2.ICO`). All maps, pictures, texts, music files and tables are
+  byte-identical, so the importer treats every map as a duplicate. Same layout `en-floppy`.
+- **`us-ceo-netplay`** (594 files, medium `cd`, no install prefix) vs `us-cd-ceo`: of the CD's `HD\` folder every
+  game file is present and identical except `DIP.DAT` and `_.EXE` (the ten empty `SAVnn\SAV` markers are not in the
+  install); the 145 map files are identical. Added: `NETPLAY.EXE` (76,960 bytes), `NETPLAY.INI`, `WARNINGE.TXT`,
+  `CURRENT.RST`, `END.DAT`, `EXEMPLE.VOC`, `PRE_INTR.LBM`, `A4.ICO` and four `.PIF` launcher files. From the CD root it
+  carries only what the network game needs: `ACCRED.EXE`, `NETMUX.EXE`, the `MUXS*.CFG` files, `RE_001.FLC/.256`,
+  `NEWS0141.256/.PAL`, `TIME.CD`, the readmes and `INSTALL.LOG` (the install's log, kind `extra`). It has no
+  `NEWS0001..` pictures, no videos and no CD audio. Same layout `us-cd`. OpenA4 asks for numbered news pictures and the
+  CD tracks; where they are missing it shows no picture and plays no music (log warning). Importing the CD image
+  together with it adds them (`us-cd-ceo` has priority 20, the standalone install 25).
+
 ## Code (game EXE)
 
 Method: every `_.EXE` imported into its own Ghidra project (16-bit real mode, default analysis), per function the
@@ -167,8 +189,12 @@ Findings:
 8. **`en-floppy-a` vs `en-floppy-v1122`:** 28 bytes differ in the code, in one 465-byte routine at `2e24:0608`
    (v1.122 layout; image offset 0x1e9df): a byte-difference computation is rewritten (build A starts from a constant 0
    where v1.122 computes the difference). Looks like a bug fix; effect unknown. Strings and data are identical.
-9. **`us-cd-ceo` vs `us-ceo-netplay`:** 164 bytes of data in `_.EXE`: the news picture path string (`%c:RE_%03i.256`
-   vs fixed `C:\RE_001.256`) and a 142-byte table that is zeroed in the netplay build (purpose unknown).
+9. **`us-cd-ceo` vs `us-ceo-netplay`:** 164 bytes of data in `_.EXE`, in four runs: a flag byte (file 0x6C796, 1 -> 0),
+   a 142-byte table zeroed in the netplay build (0x6C7C6; it starts like a table of `FILE-00:` debug labels, purpose
+   unknown) and the two news picture path strings: `%c:RE_%03i.256` (0x6E120) becomes the fixed `C:\RE_001.256` and
+   `%c:\NEWS%04i.256` (0x6E14D) the fixed `C:\NEWS0141.256`. So the standalone program reads one fixed picture of each
+   kind from the root of drive C instead of the CD's numbered ones (hypothesis from the strings; the install carries
+   exactly `RE_001.*` and `NEWS0141.*`). No code differs.
 10. Small "changed" functions with a 1-4 line difference (about half of the changed list) are mostly function
     boundary artefacts of the analysis, not behavioural changes.
 

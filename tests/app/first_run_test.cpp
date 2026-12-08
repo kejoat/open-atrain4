@@ -2,6 +2,7 @@
 // editions of the content tests (no game data).
 #include "oa4/app/first_run.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <chrono>
@@ -114,9 +115,13 @@ TEST_CASE("first run: stage texts and importable editions", "[app][first-run]") 
     const auto editions = oa4::app::importable_editions(oa4::content::EditionDb::builtin());
     REQUIRE(!editions.empty());
     CHECK_THAT(editions.front(), ContainsSubstring("(de-cd)"));
-    for (const auto& e : editions) {
-        CHECK_THAT(e, !ContainsSubstring("us-ceo-netplay"));  // exe-only: recognised, not importable
-    }
+    // Every recognised build has a recorded file list now, also the US standalone install and floppy v1.122.
+    const auto listed = [&](const std::string& id) {
+        return std::ranges::any_of(editions,
+                                   [&](const std::string& e) { return e.find("(" + id + ")") != std::string::npos; });
+    };
+    CHECK(listed("us-ceo-netplay"));
+    CHECK(listed("en-floppy-v1122"));
 }
 
 TEST_CASE("first run: an import without a playable build says the game cannot be played with it yet (#164, #174)",

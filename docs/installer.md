@@ -99,7 +99,8 @@ Supported editions (recognised by the SHA-256 of the game program `_.EXE`):
 | `de-cd` | A IV Network$, German CD (reference) | yes | yes |
 | `us-cd-ceo` | C.E.O., US CD | yes | yes (alone, or adds its maps to `de-cd`) |
 | `en-floppy-a` | A IV Network$, English floppy (build A) | yes | yes (alone, or adds Como and Vancouver to `de-cd`) |
-| `us-ceo-netplay`, `en-floppy-v1122` | US standalone install, English floppy v1.122 | recognised only (file list not recorded yet) | their program file is read like `us-cd-ceo` / `en-floppy-a` |
+| `us-ceo-netplay` | C.E.O., US standalone install with `NETPLAY.EXE` (#299) | yes (594 files; no CD music, no videos, one news picture) | yes (alone; its program file is read like `us-cd-ceo`) |
+| `en-floppy-v1122` | A IV Network$, English floppy v1.122 (#298) | yes (556 files) | yes (alone, or adds Como and Vancouver to `de-cd`; the program is read like `en-floppy-a`) |
 | `fr-cd` | French CD | recognised only | no |
 
 **Which editions play (issues #164, #174):** the game reads its map, rule and window tables, the mouse pointer and
@@ -279,7 +280,6 @@ A debug build needs about 6× longer (SHA-256 and FLAC without optimisation).
 
 - Reading CD audio from a physical drive (raw audio sector reads per platform) is not implemented: a CD in a drive
   imports everything except the music, with a warning.
-- Manifests for the French CD, the US standalone build, the English floppy v1.122 and the German floppy v1.06 are not
-  recorded yet (the first three are recognised by their EXE).
+- Manifests for the French CD and the German floppy v1.06 are not recorded yet (the French CD is recognised by its EXE).
 - The importer refuses a target inside a source folder, so the player data folder must not lie inside the game folder
   being imported (choose another `--user-dir` then).
