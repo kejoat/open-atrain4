@@ -49,6 +49,7 @@ constexpr std::uint16_t kUp = 1004;
 constexpr std::uint16_t kDown = 1005;
 constexpr std::int32_t kDateX = 24;  // first glyph of "TT MMM J JJJ" (box x 8 + 16)
 constexpr std::int32_t kDateBoxY = 89;
+constexpr std::int32_t kTextY = 92;      // glyph row of the date: 2 px lower than the old 90 (#257, capture system/08)
 constexpr std::int32_t kFieldW = 96;     // 12 glyphs of 8 pixels
 constexpr std::int32_t kFieldRows = 14;  // the dark field: rows 92..105
 
@@ -158,7 +159,7 @@ private:
                       (de ? kMonthsDe : kMonthsEn).at(static_cast<std::size_t>(p.month - 1)), de ? 'J' : 'Y', p.year);
         const std::int32_t x = at_.x + kDateX;
         c.box(x, at_.y + 92, x + kFieldW - 1, at_.y + 92 + kFieldRows - 1, sysui::kFieldFill);
-        ui::draw_text16(c, *fonts.asc16l, text, x, at_.y + 90, sysui::kTextBlack);
+        ui::draw_text16(c, *fonts.asc16l, text, x, at_.y + kTextY, sysui::kTextBlack);
         // Cursor mark on the last glyph of the chosen part: two rows above and one below the field.
         const int last_glyph = field_ == Field::day ? 1 : field_ == Field::month ? 5 : 11;
         const std::int32_t mx = x + 8 * last_glyph;
