@@ -3546,37 +3546,34 @@ void GameApp::hide_quick_note() {
 }
 
 void GameApp::draw_quick_note(render::Rect clip) {
-    constexpr std::int32_t kBarHeight = 16;  // the System menu bar
-    constexpr std::int32_t kPad = 8;
-    constexpr std::int32_t kHeight = 15;
+    // #366: the same box as the turbo message (#204): FMT window frame with a white 16-row text field, 8 pixels of
+    // margin around it, a clear gap below the 16-pixel System menu bar.
+    constexpr std::int32_t kBarHeight = 16;
+    constexpr std::int32_t kGap = 8;
+    constexpr std::int32_t kMargin = 8;
+    constexpr std::int32_t kHeight = 40;
     if (quick_note_.empty() || !desk_) {
         return;
     }
-    const formats::BitmapFont* font = desk_->resources().fonts.asc08s;
-    if (font == nullptr) {
-        return;
-    }
-    std::int32_t w = 0;
-    for (const char c : quick_note_) {
-        w += c == ' ' ? 3 : 6;  // like the Symbolleiste captions
-    }
-    w += 2 * kPad;
+    const std::int32_t text_w = 8 * static_cast<std::int32_t>(quick_note_.size());
+    const std::int32_t w = text_w + 4 * kMargin;
     const std::int32_t x = std::clamp(layout_.system.x + (144 - w) / 2, 0, std::max(0, canvas_.width() - w));
-    const render::Rect box{x, kBarHeight, w, kHeight};
+    const render::Rect box{x, kBarHeight + kGap, w, kHeight};
     quick_note_rect_ = box;
     if (render::intersect(box, clip).empty()) {
         return;
     }
-    ui::Canvas& canvas = desk_->canvas();
-    const std::int32_t x2 = box.x + box.w - 1;
-    const std::int32_t y2 = box.y + box.h - 1;
-    canvas.box(box.x, box.y, x2, y2, ui::colour::black);
-    canvas.box(box.x + 1, box.y + 1, x2 - 1, y2 - 1, ui::colour::grey);
-    canvas.line(box.x + 1, box.y + 1, x2 - 1, box.y + 1, ui::colour::white);
-    canvas.line(box.x + 1, box.y + 1, box.x + 1, y2 - 1, ui::colour::white);
-    canvas.line(box.x + 1, y2 - 1, x2 - 1, y2 - 1, ui::colour::dark);
-    canvas.line(x2 - 1, box.y + 1, x2 - 1, y2 - 1, ui::colour::dark);
-    ui::draw_text8(canvas, *font, quick_note_, box.x + kPad, box.y + (box.h - 8) / 2, ui::colour::black);
+    formats::FmtRecord field;
+    field.type = 'D';
+    field.kind = formats::fmt_kind_of('D');
+    field.numbers = {kMargin, 10, w - 2 * kMargin, 20};
+    field.text = quick_note_;
+    const formats::A4Fmt fmt(std::vector<formats::FmtWindow>{{.id = 0,
+                                                              .width = static_cast<std::uint32_t>(w),
+                                                              .height = static_cast<std::uint32_t>(kHeight),
+                                                              .offset = 0,
+                                                              .records = {std::move(field)}}});
+    ui::FmtRenderer(fmt, desk_->resources().fonts).draw(desk_->canvas(), 0, box.x, box.y);
 }
 
 bool GameApp::wheel_over_map(render::Point at) const {

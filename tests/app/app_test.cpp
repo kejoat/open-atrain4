@@ -9224,14 +9224,16 @@ TEST_CASE("quick save / load show a grey note under the System menu for 1.5 s, t
         }
         return out;
     };
-    const render::Rect probe{240, 16, 170, 16};  // wider than any note, right under the System button
+    const render::Rect probe{240, 16, 170, 56};  // wider than any note, right under the System button
     const std::vector<std::uint8_t> before = snapshot(probe);
 
     a.key(kF5);
     REQUIRE_FALSE(a.quick_note().empty());
     CHECK(a.quick_note() == app::to_small_text(app::text(app::Text::quick_saved_note, a.language())));
     const render::Rect box = a.quick_note_rect();
-    CHECK(box.y == 16);  // right below the 16-pixel System menu bar
+    CHECK(box.y >= 16 + 6);  // #366: a clear gap below the 16-pixel System menu bar, not docked
+    CHECK(box.y <= 16 + 10);
+    CHECK(box.h == 40);  // the turbo message box (#204)
     CHECK(box.x + box.w / 2 >= 240);
     CHECK(box.x + box.w / 2 <= 410);
     CHECK(snapshot(probe) != before);
