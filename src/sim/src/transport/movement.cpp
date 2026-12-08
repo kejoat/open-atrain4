@@ -556,7 +556,10 @@ bool road_can_enter(const Network& net, int x, int y, int level, int d, int cls)
     return ok && route_next(net.tables, cls, t, d) != -1;
 }
 
-std::int16_t demand(const Network& net, const GameState& state, int x, int y) {
+namespace {
+
+// The block sum s of transport.md 5.1, before the economy factor and the two integer divisions.
+std::int16_t demand_sum(const Network& net, const GameState& state, int x, int y) {
     const int bx = std::clamp(x, 0, kMapSize - 1) / 8;
     const int by = std::clamp(y, 0, kMapSize - 1) / 8;
     const auto b = static_cast<std::size_t>(by * 16 + bx);
@@ -566,14 +569,22 @@ std::int16_t demand(const Network& net, const GameState& state, int x, int y) {
     const unsigned hour = std::min<unsigned>(state.hour, 23U);
     const int h1 = net.tables.i8(kProfile1 + hour);
     const int h2 = net.tables.i8(kProfile2 + hour);
-    std::int16_t s = 0;
     if (state.day_type == 0) {
-        s = w16((h1 * b_hi) / 5 + (h2 * b_hi) / 5 + h1 * c_sum + h2 * a_lo);
-    } else {
-        s = w16((h1 * c_sum) / 5 + (h1 + h2) * b_hi + (h2 * a_lo) / 5);
+        return w16((h1 * b_hi) / 5 + (h2 * b_hi) / 5 + h1 * c_sum + h2 * a_lo);
     }
+    return w16((h1 * c_sum) / 5 + (h1 + h2) * b_hi + (h2 * a_lo) / 5);
+}
+
+}  // namespace
+
+std::int16_t demand(const Network& net, const GameState& state, int x, int y) {
+    const std::int16_t s = demand_sum(net, state, x, y);
     const int factor = state.economy_index / 10 + 13;
     return static_cast<std::int16_t>(w16(factor * w16(s / 4)) / 20);
+}
+
+std::int32_t demand_fine(const Network& net, const GameState& state, int x, int y) {
+    return (state.economy_index / 10 + 13) * static_cast<std::int32_t>(demand_sum(net, state, x, y));
 }
 
 Position head_position(const Vehicle& v) {

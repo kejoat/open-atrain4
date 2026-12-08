@@ -3286,7 +3286,7 @@ the map picture is the original's pixel for pixel).
   |---|---|---|---|
   | Land value | cell | price class `min(15, (9 landclass + 2 c0 + c1 + 3 c2 + c3) / 16 + 1)`, max = the highest class on the map | [`city-and-market.md`](city-and-market.md) 2 |
   | Population density | 8 x 8 block | `((c1 + c2 + c3) / 2 + c0) / 2` of the block nibbles (the hourly population index, 1.9, for one block), max = the densest block | 1.9 |
-  | Passenger demand | 8 x 8 block | `demand(x, y)` at the current hour and day type, negative = 0, max = the block with the most demand now | [`transport.md`](transport.md) 5.1 |
+  | Passenger demand | 8 x 8 block | `demand(x, y)` at the current hour and day type, negative = 0, max = the block with the most demand now. Computed before demand()'s integer divisions (`demand_fine`, factor x s): by night demand() truncates to 0 for nearly every block (peak 2 at 03:00 in Göteborg), which blanked the overlay from 0:00 to about 6:00 (#335) | [`transport.md`](transport.md) 5.1 |
   | Catchment | station | the block of the station's anchor: 5 (where demand is read); a *chosen* railway station also the cells within Chebyshev distance 18 of its anchor: 3 (the freight search radius, transport.md 5.3); the anchor cell: 6. A bus stop has no freight reach. No chosen station: every station's block and anchor | 5.1, 5.3 |
   | Material | cell | units of the stock pieces `0xFB..0xFE` (1..4 each) summed over the cell's 12 track levels, max 8; the factories (subsidiary category 0, the producers) are marker 6 | city-and-market.md 1.8, transport.md 5.3 |
 
