@@ -10,7 +10,7 @@ import Screenshot from '../../../../components/Screenshot.astro';
 
 ## Bildschirmaufbau
 
-Die Karte füllt die Mitte des Bildschirms. Rundherum <Status kind="manual" />:
+Die Karte füllt die Mitte des Bildschirms. Rundherum <Status kind="code" />:
 
 - **oben:** das *System*-Menü und eine Statusleiste mit Datum und Uhrzeit,
 - **links:** die Baumenüs für Züge und Busse, Gebäude und Großprojekte,
@@ -23,8 +23,7 @@ Die Karte füllt die Mitte des Bildschirms. Rundherum <Status kind="manual" />:
 ## Maus
 
 - **Linksklick** öffnet ein Menü oder bestätigt; ein Klick auf eine Nachricht schließt sie (ebenso jede Taste oder ein Rechtsklick).
-- **Rechtsklick** schließt Menüs, Untermenüs und die meisten Fenster. <Status kind="verified" /> Die drei Baumenüs links
-  schließen sich nur mit einem Linksklick auf ihren Namen. <Status kind="manual" />
+- **Rechtsklick** schließt die meisten Fenster und beendet ein laufendes Werkzeug, schließt im Original aber **kein** offenes Menü und kein Untermenü (die Remake-Option *Rechtsklick schließt Menü* tut es, in Modern standardmäßig an). <Status kind="verified" /> Die drei Menüs links (Busse und Züge, Bauen, Projekt) schließen sich nur mit einem Linksklick auf ihren eigenen Namen: Der einzige Programmteil, der sie löscht, ist das Umschalten hinter diesen drei Knöpfen (das andere untere Menü zu öffnen schließt das erste, ein geladenes Spiel schließt alle), und ein Eintrag lässt sie offen, solange das Werkzeug läuft. <Status kind="code" />
 - **Klicken und Ziehen** wählt Flächen aus, zum Beispiel beim Landkauf.
 - Das Spiel nutzt einen Bildpunkt je Mausschritt (keine eigene Beschleunigung); der Zeiger-Fixpunkt liegt einen Bildpunkt
   rechts unterhalb der linken oberen Pfeilecke. <Status kind="code" />
@@ -80,7 +79,7 @@ ihre eigene Kamera, ihren Zoom, ihre Ebene und ihr Feld, und der Knopf für eine
 | Enter | Remake (Modern): bestätigt ein Text- oder Fragefenster, wo auch immer die Maus steht; das Enter des Originals ist ein Linksklick am Mauszeiger und bestätigt nur, solange der Zeiger auf OK / JA ruht |
 | F11 | Remake: Vollbild an/aus |
 
-<Status kind="manual" /> (aus dem US-Handbuch; die Menüs heißen dort *Train & Bus*, *Build* und *Project*)
+<Status kind="code" /> (aus dem US-Handbuch; die Menüs heißen dort *Train & Bus*, *Build* und *Project*)
 
 :::tip[Alle Tasten im Spiel]
 Im OpenA4-Nachbau (Modern) öffnet **F1** oder **H** die Tastenhilfe: ein Fenster mit allen Tasten und Mausaktionen
@@ -132,7 +131,7 @@ Originaltasten. Startest du OpenA4 mit `--reset-settings`, sichert es die alte E
 ## Das *System*-Menü
 
 *Neues Spiel*, *Spiel laden*, *Spiel sichern*, Optionen, Spielinformationen, *Spieltakt*, Pausenzeitpunkt, Beenden.
-Das Öffnen hält die Uhr an. <Status kind="manual" />
+Das Öffnen hält die Uhr an. <Status kind="code" />
 
 <Screenshot shot="r-options" scale={1} alt="Das Optionsfenster des OpenA4-Nachbaus mit Musik, Uhr, Raster, Mausrad, BILDER (BMP CLASSIC, BMP, PNG, JPG), Grafik, Tastenbelegung, Format und Auflösung." caption="Optionen im Nachbau: die Zeile BILDER, GRAFIK mit FORMAT und AUFLÖSUNG und die Zeile TASTEN." />
 

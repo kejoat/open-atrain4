@@ -10,7 +10,7 @@ import Screenshot from '../../../../components/Screenshot.astro';
 import Advisor from '../../../../components/Advisor.astro';
 
 Jeder Tipp sagt, woher er stammt: <Status kind="verified" /> im laufenden Spiel geprüft, <Status kind="code" /> aus dem
-Programm gelesen, <Status kind="manual" /> aus dem Handbuch des Spiels (sinngemäß). Beträge in DM der deutschen CD.
+Programm gelesen, <Status kind="hypothesis" /> noch nicht geprüft (teils aus dem Handbuch des Spiels, sinngemäß). Beträge in DM der deutschen CD.
 
 ## Die Top 12
 
@@ -54,7 +54,7 @@ Aufschwung.
 
 - **Was die Vermögenssteuer nicht sieht.** Sie beträgt 5 % von Liegenschaften, Bauten und Filialen; Barvermögen,
   Fahrzeuge und Aktien gehören nicht dazu. <Status kind="verified" /> Die Beschreibung des Moskau-Szenarios gibt
-  denselben Hinweis: investieren hält die Steuern niedrig. <Status kind="manual" />
+  denselben Hinweis: investieren hält die Steuern niedrig.
 - **Ertragsteuer ist die Hälfte des Gewinns.** Ein Jahr mit Verlust kostet (fast) keine Ertragsteuer. <Status kind="verified" />
 - **Barvermögen bringt Zinsen:** 0,1 % deines niedrigsten Barvermögens um Mitternacht seit der letzten Zahlung,
   gezahlt am 24. <Status kind="verified" />
@@ -85,41 +85,41 @@ Aufschwung.
 - **Nur große Bahnhöfe lassen sich erweitern** (zweimal, jedes Mal zwei Gleise und ein Bahnsteig mehr).
   <Status kind="code" />
 - **Regeln für Bahnhöfe:** ein gerades Gleis von mindestens 5 Blöcken entlang des Bahnsteigs; nicht in einer Kurve, an
-  einem Hang, an einer Weiche oder auf Wasser; kleine Bahnhöfe nur auf Bodenhöhe. <Status kind="manual" /> <Status kind="code" />
+  einem Hang, an einer Weiche oder auf Wasser; kleine Bahnhöfe nur auf Bodenhöhe. <Status kind="code" />
 - **Nachts fährt kaum jemand** (1:00–4:59): Leg den ersten Zug des Tages in die Morgenspitze um 7:00.
   <Status kind="code" />
-- **Busse für kurze Wege:** Bushaltestellen lohnen sich für Strecken unter 15 Blöcken. Keine Haltestellen an Hängen
-  oder auf Hochstraßen. <Status kind="manual" />
+- **Busse für kurze Wege:** das Handbuch rät zu Strecken unter 15 Blöcken. Im Spiel gibt es diese Grenze nicht: der Fahrpreis wächst mit der Entfernung bis 96 Felder,
+  der steilste Zuwachs liegt bei 48 bis 64 Feldern, kurze Fahrten sind also nur eine Frage der Busgeschwindigkeit. <Status kind="code" /> Keine Haltestellen an Hängen oder auf Hochstraßen.
 - **Standardfahrplan:** Ein Zug hält an jedem Bahnhof eine Stunde. Kommt er später an als seine nächste Abfahrtszeit,
   wartet er bis zu dieser Zeit am nächsten Tag; prüf also die Fahrpläne nach dem Bau langer Strecken.
-  <Status kind="manual" />
+  <Status kind="code" />
 - **Baumaterial:** Neue Gebäude brauchen Material im Umkreis von 32 Feldern, das Stadtwachstum im Umkreis von 16.
   Halte eigenes Land nahe den Bahnhöfen als Lager, am besten hinter dem Bahnhof, damit eine spätere Erweiterung es
-  nicht kostet. <Status kind="code" /> <Status kind="manual" />
-- **Das Land bleibt dir**, wenn du Gleise, Straßen oder Bahnhöfe abreißt. <Status kind="manual" />
+  nicht kostet. <Status kind="code" />
+- **Das Land bleibt dir**, wenn du Gleise, Straßen oder Bahnhöfe abreißt. <Status kind="code" />
 
 ## Grenzen, die man kennen sollte
 
 | Was | Grenze | Quelle |
 | --- | --- | --- |
-| Filialen | 512 | <Status kind="manual" /> |
+| Filialen | 512 | <Status kind="verified" /> |
 | Börsenunternehmen | 36 (eines ist dein eigener Konzern) | <Status kind="code" /> |
 | Züge | 30 Plätze, je 2–5 Wagen (laut Handbuch 1–5) | <Status kind="code" /> |
 | Busse | 20 Plätze | <Status kind="code" /> |
 | Bahnhöfe / Haltestellen | 60 / 40 pro Karte | <Status kind="code" /> |
-| Monorail-Züge | 2 | <Status kind="manual" /> |
-| Häfen | 5 pro Karte | <Status kind="manual" /> |
-| Flughafen | 1 pro Karte, braucht mindestens 128 freie Felder | <Status kind="manual" /> |
+| Monorail-Züge | 2 | <Status kind="code" /> |
+| Häfen | 5 pro Karte | <Status kind="code" /> |
+| Flughafen | 1 pro Karte; Grundfläche 8 x 16 = 128 freie Blöcke (wie im Handbuch) | <Status kind="code" /> |
 | Ebenen | 16: 12 über dem Boden, der Boden, 3 darunter; Gleise bis zur 8. über dem Boden (das Handbuch sagt 13 darüber) | <Status kind="verified" /> |
 | Kredite | 5 gleichzeitig (CD-Fassungen) | <Status kind="code" /> |
 | Speicherplätze | 10 | <Status kind="verified" /> |
 
 Weitere Regeln aus dem Handbuch: **keine diagonalen Straßen**; **Brücken nur auf Bodenhöhe und nur über Wasser** (über
-Land Hochgleise nutzen); Kreuzungen brauchen zwei Weichen, die einen Abzweig bilden, keine rechtwinkligen Kreuzungen. Im Spiel setzt eine
+Land Hochgleise nutzen); Kreuzungen brauchen zwei Weichen, die einen Abzweig bilden, keine rechtwinkligen Kreuzungen. Die Brücken- und die Kreuzungsregel stimmen mit dem Code überein (nur Schiene über Straße ergibt einen Übergang; Brückenfelder gibt es nur über Boden unter der normalen Ebene); „keine diagonalen Straßen“ stimmt: Jedes Straßenstück in der Verbindungstabelle des Programms nutzt nur die vier Rasterachsen, und das normale Straßenwerkzeug setzt nur diese Stücke (Schiene hat acht Richtungen). Im Spiel setzt eine
 Brücke eine Hochstrecke über Wasser oder ein Tal fort: siehe
 [Tunnel, Brücken & S-Bahn](/open-atrain4/de/guides/tunnels-and-bridges/) und
 [Ebenen & Höhen](/open-atrain4/de/guides/levels/).
-<Status kind="manual" />
+<Status kind="code" />
 
 ## Zeit sparen
 
@@ -127,11 +127,11 @@ Brücke eine Hochstrecke über Wasser oder ein Tal fort: siehe
   auf Geld wartest. <Status kind="code" />
 - **Nachrichten halten die Uhr an**, bis du sie wegklickst. <Status kind="verified" />
 - Das Fenster *Umsatz* hält die Uhr nicht an, du kannst also dein Geld beobachten, während das Spiel läuft.
-  <Status kind="manual" />
+  <Status kind="code" />
 - **Schließ den *Bericht* und öffne ihn neu**, um aktuelle Zahlen zu sehen; er aktualisiert sich nicht, solange er
   offen ist. <Status kind="verified" />
 - Im Schnelllauf (Sanduhr) kannst du keine Befehle geben. Ein Rechtsklick oder Esc beendet ihn.
-  <Status kind="manual" /> <Status kind="code" />
+ <Status kind="code" />
 
 Mehr: [Steuerung und Tastenkürzel](/open-atrain4/de/start/controls/), [alle Geldregeln](/open-atrain4/de/guides/finances/),
 [Zeit und Uhr](/open-atrain4/de/guides/time/).

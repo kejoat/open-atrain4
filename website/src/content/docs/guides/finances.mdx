@@ -105,7 +105,7 @@ event can close the bank for a while. (The manual says 9 to 17.) <Status kind="c
 | number of loans | at most 5 at the same time (CD versions) |
 | repayment | the **full amount in one go** on the due date at 11:00 (reminder 14 days before); no instalments, no early repayment <Status kind="verified" /> |
 | missed repayment | the amount is subtracted anyway; at zero or below you are bankrupt |
-| minimum | 10.00 (in the units the window shows) <Status kind="manual" /> |
+| minimum | the manual names 10.00; the game only refuses an amount of 0 and anything above your limit <Status kind="code" /> |
 
 The whole interest is an expense of the year you borrow in, even for a 3-year loan.
 
@@ -218,7 +218,7 @@ it again to see current numbers. <Status kind="verified" />
 "Buildings" means the book value of stations, track and other structures you built; "subsidiaries" are
 the businesses you run; "shares" is the book value of the stock you hold. The manual's other groups are **expenses**
 (running costs, subsidiaries, public buildings, fees, loan interest) and **income** (rail, bus, subsidiaries, sales,
-interest and dividends). <Status kind="manual" />
+interest and dividends). In the program the report adds up exactly these five income and these expense counters. <Status kind="code" />
 
 **Where money counts for tax:**
 

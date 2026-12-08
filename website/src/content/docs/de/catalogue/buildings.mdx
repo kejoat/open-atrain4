@@ -20,8 +20,8 @@ Wie ein Gebäude dein Spiel beeinflusst:
 - **Einnahmen.** Am Ersten jedes Monats berechnet das Spiel aus Stadtteil, Stadtgröße, Jahreszeit und Wirtschaftslage den Jahresumsatz jedes Gebäudes und bucht ein Zwölftel davon. Deine Ergebnisrechnung zeigt den ganzen Umsatz als Ertrag und den Rest als Aufwand, bei dir bleibt also die **Marge** des Gebäudes: von 10 % bei einer Fabrik oder einem Haus bis zu 42 % bei einem Wolkenkratzer. <Status kind="code" />
 - **Unterhalt.** Es gibt keinen, außer Steuern: der Buchwert eines Gebäudes gehört zur Grundlage der Vermögenssteuer, 5 % im Jahr, und sein Gewinn wird mit 50 % besteuert. <Status kind="code" />
 - **Kosten.** Der Preis in der Liste ist der Listenpreis der deutschen CD; das Land unter dem Gebäude kommt zum Landpreis dazu (das Werkzeugfenster zeigt ihn; höchstens etwa 12.000 DM je Landblock). Das Spiel verbraucht außerdem **Baumaterial** aus dem Vorrat im Umkreis von 32 Blöcken und lehnt den Bau ab, wenn nicht genug da ist. **Der Abbau eines Gebäudes kostet so viel wie sein Bau.** <Status kind="code" />
-- **Die Stadt.** Wohnbauten und die Spenden (Parks, Wälder, Kirchen, Schulen) helfen einer Stadt beim Wachsen und heben das Mietniveau ihrer Stadtteile; Läden, Hotels und Büros folgen den Menschen, die du mit deinen Bahnhöfen bringst. <Status kind="manual" />
-- **Grenze.** Höchstens **512 Filialen** gleichzeitig. <Status kind="manual" />
+- **Die Stadt.** Wohnbauten und die Spenden (Parks, Wälder, Kirchen, Schulen) helfen einer Stadt beim Wachsen und heben das Mietniveau ihrer Stadtteile; Läden, Hotels und Büros folgen den Menschen, die du mit deinen Bahnhöfen bringst. <Status kind="hypothesis" /> Dass sie Standard und Mieten eines Stadtteils heben, wie das Handbuch sagt, bestätigt der Code nicht: Er kennt keinen eigenen Standard-Wert, diese Bauten wirken nur über die Stadtteilwerte ([Ratgeber Stadtwachstum](/open-atrain4/de/guides/city-growth/)).
+- **Grenze.** Höchstens **512 Filialen** gleichzeitig. <Status kind="verified" />
 
 **Abreißen in OpenA4.** Im Original entfernst du ein Gebäude mit seinem eigenen Werkzeug: die Gruppe des Gebäudes im
 Bau-Menü öffnen, auf *ENTFERNEN* schalten und genau auf das Gebäude klicken. Das Remake bringt ein Werkzeug für jedes
@@ -95,7 +95,7 @@ Das teuerste Vergnügungsgebäude. Es hat eines der größten Umsatzgewichte all
 Ein Wasserprojekt: du baust es auf offenem Wasser nahe dem Ufer. Es nutzt Platz, den kein anderes Gebäude brauchen könnte, und bringt ein hohes Umsatzgewicht bei 33 % Marge.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 4400000, "max": 5200000}, "margin": {"n": 27, "t": "27 %"}, "sizes": 3}} pics={["buildings-07_hotel_1", "buildings-08_hotel_2", "buildings-09_hotel_3"]} name="Hotel" kicker="Unterkunft" facts={[["Preis", "4.400.000 – 5.200.000 DM"], ["Marge", "27 %"], ["Standort", "Freies Land"], ["Varianten", "3 Größen"]]} pros={["27 % Marge, die beste der drei Unterkunftsarten"]} cons={["Braucht ein entwickeltes Gebiet, um die Zimmer zu füllen"]}>
-Das große Unterkunftsgebäude, für große Gebiete und Tourismusgegenden. Nach dem Handbuch richtet sich die Wahl der Unterkunft nach der Entwicklungsstufe des Gebiets: Hotels passen in große, entwickelte Gegenden.
+Das große Unterkunftsgebäude, für große Gebiete und Tourismusgegenden. Das Spiel wählt die Unterkunft nach der Entwicklungsstufe des Gebiets: Hotels passen in große, entwickelte Gegenden.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 2400000, "max": 2800000}, "margin": {"n": 24, "t": "24 %"}, "sizes": 3}} pics={["buildings-10_pension_1", "buildings-11_pension_2", "buildings-12_pension_3"]} name="Pension" kicker="Unterkunft" facts={[["Preis", "2.400.000 – 2.800.000 DM"], ["Marge", "24 %"], ["Standort", "Freies Land"], ["Varianten", "3 Größen"]]} pros={["Billig, eine gute erste Unterkunft in einer Kleinstadt"]} cons={["Sehr kleines Umsatzgewicht: in absoluten Zahlen bringt sie wenig"]}>
 Die billigste Unterkunft: kleine Zimmer für kleine und ländliche Gegenden. Sie kostet etwa die Hälfte eines Hotels und bringt trotzdem 24 % Marge, ihr Umsatzgewicht ist aber winzig.
@@ -128,22 +128,22 @@ Das zweite Denkmal der Kulturgruppe. Fast dieselbe Wirtschaftlichkeit wie der Tu
 Eine große Halle für Messen. Sie ist der beste Verdiener der Kulturgruppe mit 38 % Marge und braucht nur ein entwickeltes Gebiet, um gefüllt zu werden.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 6800000, "max": 7000000}, "margin": {"n": 36, "t": "36 %"}, "sizes": 3}} pics={["buildings-38_wohnungen_1", "buildings-39_wohnungen_2", "buildings-40_wohnungen_3"]} name="Wohnungen" kicker="Wohnen" facts={[["Preis", "6.800.000 – 7.000.000 DM"], ["Marge", "36 %"], ["Standort", "Freies Land nahe Bahnhof oder Straße"], ["Varianten", "3 Größen"]]} pros={["36 % Marge; hilft dem Wachstum; recht billig"]} cons={["Das Umsatzgewicht ist klein, die Menge zählt"]}>
-Mietwohnungen. Das Handbuch nennt Wohngebäude entscheidend für das Wachstum der Stadt und rät, früh zu investieren. Sie haben 36 % Marge, die beste der drei Wohnformen, und kosten viel weniger als Gewerbebauten.
+Mietwohnungen. Das Handbuch nennt Wohngebäude entscheidend für das Wachstum der Stadt und rät, früh zu investieren <Status kind="hypothesis" />. Sie haben 36 % Marge, die beste der drei Wohnformen, und kosten viel weniger als Gewerbebauten.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 1400000, "max": 1800000}, "margin": {"n": 10, "t": "10 %"}, "sizes": 3}} pics={["buildings-41_haeuser_1", "buildings-42_haeuser_2", "buildings-43_haeuser_3"]} name="Häuser" kicker="Wohnen" facts={[["Preis", "1.400.000 – 1.800.000 DM"], ["Marge", "10 %"], ["Standort", "Freies Land"], ["Varianten", "3 Größen"]]} pros={["Sehr billig; stößt ein Gebiet an"]} cons={["10 % Marge; winziger Umsatz"]}>
 Einfamilienhäuser. Die billigsten Gebäude des Spiels und ein guter Weg, ein neues Entwicklungsgebiet anzustoßen, mit 10 % Marge aber kaum rentabel.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 2000000, "max": 2400000}, "margin": {"n": 10, "t": "10 %"}, "sizes": 3}} pics={["buildings-44_villen_1", "buildings-45_villen_2", "buildings-46_villen_3"]} name="Villen" kicker="Wohnen" facts={[["Preis", "2.000.000 – 2.400.000 DM"], ["Marge", "10 %"], ["Standort", "Freies Land in einem Gebiet mit hohem Standard"], ["Varianten", "3 Größen"], ["Saison", "Doppelter Umsatz im Juni und Juli"]]} pros={["Billig; Sommerbonus"]} cons={["10 % Marge"]}>
-Luxuswohnungen: laut Handbuch ermöglichen Parks, Kirchen und Schulen Luxuswohnungen und höhere Mieten. Die Marge ist nur 10 %, dafür gibt es einen Sommerbonus.
+Luxuswohnungen: laut Handbuch ermöglichen Parks, Kirchen und Schulen Luxuswohnungen und höhere Mieten <Status kind="hypothesis" />. Die Marge ist nur 10 %, dafür gibt es einen Sommerbonus.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 14000000, "max": 15600000}, "margin": {"n": 38, "t": "38 %"}, "sizes": 5}} pics={["buildings-47_buero_mittel_1", "buildings-48_buero_mittel_2", "buildings-49_buero_mittel_3", "buildings-50_buero_mittel_4", "buildings-51_buero_mittel_5"]} name="Bürohaus (mittel)" kicker="Mietgebäude" facts={[["Preis", "14.000.000 – 15.600.000 DM"], ["Marge", "38 %"], ["Standort", "Freies Land; ein hohes Gebäude braucht freien Raum darüber"], ["Varianten", "5 Größen, 24 Stockwerke"]]} pros={["38 % Marge; wächst mit der gewählten Größe"]} cons={["Kein Einkommen bis zur Fertigstellung; der Preis wächst mit der Stockwerkszahl"]}>
-Mittlere Bürotürme (laut Handbuch 24 Stockwerke). Ein Turm wächst Stockwerk für Stockwerk, und jedes Stockwerk braucht 6 weitere Einheiten Material aus dem Vorrat in der Nähe; ohne Material steht der Turm still. Miete gibt es erst, wenn er fertig ist. 38 % Marge gehören zu den besten.
+Mittlere Bürotürme (laut Handbuch 24 Stockwerke; der Code baut 6 gezeichnete Stockwerke des Modells, genau ein Viertel, das Handbuch zählt also vier Geschosse je gezeichnetem Stockwerk <Status kind="code" />). Ein Turm wächst Stockwerk für Stockwerk, und jedes Stockwerk braucht 6 weitere Einheiten Material aus dem Vorrat in der Nähe; ohne Material steht der Turm still. Miete gibt es erst, wenn er fertig ist. 38 % Marge gehören zu den besten.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 20000000, "max": 21600000}, "margin": {"n": 41, "t": "41 %"}, "sizes": 5}} pics={["buildings-52_buero_hoch_1", "buildings-53_buero_hoch_2", "buildings-54_buero_hoch_3", "buildings-55_buero_hoch_4", "buildings-56_buero_hoch_5"]} name="Hochhaus (hoch)" kicker="Mietgebäude" facts={[["Preis", "20.000.000 – 21.600.000 DM"], ["Marge", "41 %"], ["Standort", "Freies Land mit freiem Raum darüber"], ["Varianten", "5 Größen, 28 Stockwerke"]]} pros={["41 % Marge"]} cons={["Dauert länger; Miete erst wenn fertig"]}>
-Die hohe Version (laut Handbuch 28 Stockwerke) mit 41 % Marge. Sie braucht länger bis zur Fertigstellung und der Listenpreis liegt bei rund 20 Millionen DM in voller Höhe.
+Die hohe Version (laut Handbuch 28 Stockwerke; der Code baut 7 gezeichnete Stockwerke, wieder ein Viertel <Status kind="code" />) mit 41 % Marge. Sie braucht länger bis zur Fertigstellung und der Listenpreis liegt bei rund 20 Millionen DM in voller Höhe.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 30000000, "max": 31600000}, "margin": {"n": 42, "t": "42 %"}, "sizes": 5}} pics={["buildings-57_buero_gross_1", "buildings-58_buero_gross_2", "buildings-59_buero_gross_3", "buildings-60_buero_gross_4", "buildings-61_buero_gross_5"]} name="Wolkenkratzer (groß)" kicker="Mietgebäude" facts={[["Preis", "30.000.000 – 31.600.000 DM"], ["Marge", "42 %"], ["Standort", "Freies Land mit freiem Raum darüber"], ["Varianten", "5 Größen, 32 Stockwerke"]]} pros={["42 % Marge, riesiges Umsatzgewicht"]} cons={["Braucht eine große Stadt zum Füllen; das teuerste Mietgebäude"]}>
-Der größte Turm (laut Handbuch 32 Stockwerke) und die beste Marge von allen, 42 %. Ein sehr großes Umsatzgewicht macht ihn zum besten Geldbringer in einer großen Stadt, bei einem Listenpreis von rund 30 Millionen DM in voller Höhe.
+Der größte Turm (laut Handbuch 32 Stockwerke; der Code baut 8 gezeichnete Stockwerke, wieder ein Viertel <Status kind="code" />) und die beste Marge von allen, 42 %. Ein sehr großes Umsatzgewicht macht ihn zum besten Geldbringer in einer großen Stadt, bei einem Listenpreis von rund 30 Millionen DM in voller Höhe.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 1200000, "margin": null, "sizes": null}} pics={["buildings-27_stadtpark_1", "buildings-28_stadtpark_2", "buildings-29_stadtpark_3", "buildings-30_stadtpark_4"]} name="Stadtpark" kicker="Verschiedenes" facts={[["Preis", "1.200.000 DM"], ["Einkommen", "keines"], ["Besitz", "nein (Spende)"]]} pros={["Hebt den Standard des Gebiets, erlaubt höhere Mieten"]} cons={["Bringt selbst kein Geld"]}>
 Vier Anordnungen. Eine Spende: kein Einkommen, kein Besitz, aber es hebt den Standard des Gebiets.
@@ -155,10 +155,10 @@ Zwei Größen, die billigsten Gebäude des Spiels. Er verbessert das Gebiet ring
 Zwei Gebäude. Auch sie sind Spenden: kein Einkommen, aber sie ermöglichen Luxuswohnungen und höhere Mieten und regen das Wachstum an.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 160000000, "margin": null, "sizes": null}} pics={["projects-05_flughafen_1"]} name="Flughafen" kicker="Großprojekt" facts={[["Preis", "160.000.000 DM + Land"], ["Grenze", "einer pro Karte"], ["Braucht", "mindestens 128 freie Blöcke"]]} pros={["Das größte Gebäude des Spiels", "Ein bleibendes Wahrzeichen"]} cons={["Nur einer pro Karte; nach dem Abbau nicht wieder kaufbar oder verkäuflich", "Braucht eine sehr große freie Fläche und eine Menge Bargeld"]}>
-Das größte Gebäude: es braucht mindestens 128 freie Blöcke und existiert nur einmal pro Karte. Es zählt in der Zeile Flughäfen des Wachstumsfensters. <Status kind="manual" /> <Status kind="code" />
+Das größte Gebäude: es existiert nur einmal pro Karte und zählt in der Zeile Flughäfen des Wachstumsfensters <Status kind="code" />. Laut Handbuch braucht es mindestens 128 freie Blöcke, und das stimmt: Seine Grundfläche sind 8 Reihen zu 16 Feldern, genau 128 Blöcke, die alle frei sein müssen <Status kind="code" />.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 16000000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Hafen" kicker="Großprojekt" facts={[["Preis", "16.000.000 DM (ein Zehntel des Flughafens)"], ["Grenze", "5 pro Karte"], ["Braucht", "Wasser am Ufer (3 x 3)"]]} pros={["Schafft Arbeitsplätze und belebt die örtliche Wirtschaft", "Empfängt Rohmaterial, das von außerhalb der Karte angeliefert wird"]} cons={["Nicht verkäuflich", "Nur auf Wasser am Ufer", "Höchstens 5"]}>
-Ein Hafen, der Rohmaterial von Produktionszentren außerhalb der Karte empfängt und so die Lagerflächen ringsum versorgt. Das Spiel setzt beim Bau ein Hafenschiff ein. <Status kind="manual" /> <Status kind="code" />
+Ein Hafen, der Rohmaterial von Produktionszentren außerhalb der Karte empfängt und so die Lagerflächen ringsum versorgt. Das Spiel setzt beim Bau ein Hafenschiff ein. <Status kind="code" />
 </CatalogItem>
 </CatalogList>
 
@@ -172,17 +172,17 @@ Ein Hafen, der Rohmaterial von Produktionszentren außerhalb der Karte empfängt
 
 ## So wählst du
 
-- **Zuerst Wohnbauten.** Wohnungen sind die bestbezahlten Wohnformen (36 %), und das Handbuch nennt Wohnbauten entscheidend für das Wachstum der Stadt: investiere früh. <Status kind="manual" />
+- **Zuerst Wohnbauten.** Wohnungen sind die bestbezahlten Wohnformen (36 %), und das Handbuch nennt Wohnbauten entscheidend für das Wachstum der Stadt: investiere früh. <Status kind="hypothesis" /> Der Code bestätigt das nicht: Er kennt keinen eigenen Standard-Wert, nur Stadtteilwerte.
 - **Dann ergänze, was der Stadtteil braucht:** Unterkünfte und Läden in Tourismus- und Geschäftsgebieten, Büros, wo die Stadt schon groß ist. Büros haben die besten Margen, bringen aber erst nach der Fertigstellung Miete.
 - **Beachte die Saison.** Ein Golfclub verdient von März bis November, eine Skistation im Januar und Februar. Der Jachthafen verdient das ganze Jahr gleich viel. Mische sie oder halte Bargeld für die schwachen Monate bereit.
 - **Sorge zuerst für Material.** Baue eine Fabrik (oder lass Güterzüge fahren) nahe deinen Bahnhöfen, sonst wird nichts anderes gebaut.
 - **Teuer ist nicht immer besser.** Der Golfclub für 40 Millionen DM hat 33 % Marge, kaum mehr als ein viel billigeres Hotel mit 27 %, braucht aber viel mehr Umsatz, um sich zu rechnen.
-- **Spenden heben den Standard** eines Stadtteils, ohne etwas zu kosten: ein paar Parks und eine Schule nahe Wohnungen erlauben Luxuswohnungen und höhere Mieten. <Status kind="manual" />
+- **Spenden heben den Standard** eines Stadtteils, ohne etwas zu kosten: ein paar Parks und eine Schule nahe Wohnungen erlauben Luxuswohnungen und höhere Mieten. <Status kind="hypothesis" /> Vom Code nicht bestätigt (siehe oben).
 
 ## Spenden (Verschiedenes)
 
-Das sind die Spenden deiner Gruppe: kein Einkommen, kein Besitz, und sie zählen nicht zu den 512 Filialen. Sie heben den Standard des Stadtteils, erlauben Luxuswohnungen und höhere Mieten und regen das Wachstum an. <Status kind="manual" /> Die genauen Größen- und Variantenknöpfe haben wir im laufenden Spiel nicht geprüft. <Status kind="hypothesis" />
+Das sind die Spenden deiner Gruppe: kein Einkommen, kein Besitz, und sie zählen nicht zu den 512 Filialen. Sie heben den Standard des Stadtteils, erlauben Luxuswohnungen und höhere Mieten und regen das Wachstum an. <Status kind="hypothesis" /> Der Code kennt keinen eigenen Standard-Wert, das ist also nicht bestätigt. Die genauen Größen- und Variantenknöpfe haben wir im laufenden Spiel nicht geprüft. <Status kind="hypothesis" />
 
 ## Großprojekte
 
-Zwei Bauwerke sind keine Filialen und bringen keine Miete. Sie entstehen über das Projekt-Menü. Laut Handbuch bringen beide einer Stadt viel. Die Preise sind aus dem Programm gelesen und gegen das Baufenster des Spiels geprüft; beide brauchen auch Baumaterial in der Nähe (Flughafen 64 Einheiten, Hafen 16). <Status kind="verified" />
+Zwei Bauwerke sind keine Filialen und bringen keine Miete. Sie entstehen über das Projekt-Menü. Laut Handbuch bringen beide einer Stadt viel <Status kind="hypothesis" />. Die Preise sind aus dem Programm gelesen und gegen das Baufenster des Spiels geprüft; beide brauchen auch Baumaterial in der Nähe (Flughafen 64 Einheiten, Hafen 16). <Status kind="verified" />

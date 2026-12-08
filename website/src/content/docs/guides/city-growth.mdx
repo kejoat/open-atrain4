@@ -145,7 +145,7 @@ there are bricks lying around.
 ## Myths and quirks
 
 - **"Large stations stimulate more growth than small ones"** (manual): we found no size bonus for stations in the
-  growth code. A large station seems to help only through the extra passengers it can handle. <Status kind="hypothesis" />
+  growth code. The growth routine has no station-size term; a large station helps only through the extra passengers it can handle and the land class around it. <Status kind="code" />
 - **"Residences and donations make the city grow"** (manual): the growth engine is only stations, passengers and
   material. Buildings act through the district scores (demand, turnover); we found no other path.
 - **Growth depends on the view mode** (see the tips): a real quirk of the original, kept in our remake unless the
