@@ -198,6 +198,13 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"FAHRZEUGLISTE", "VEHICLE LIST"},
     {"STATIONSLISTE", "STATION LIST"},
     {"VERLAUF", "HISTORY"},
+    {"WIEDERGABE", "REPLAYS"},
+    {"KEINE AUFZEICHNUNG", "NO RECORDED GAME YET"},
+    {"WIEDERGABE", "REPLAY"},
+    {"ABWEICHUNG - AUFZEICHNUNG STIMMT NICHT MEHR", "DESYNC - THE REPLAY NO LONGER MATCHES"},
+    {"ENDE DER AUFZEICHNUNG", "END OF THE RECORDING"},
+    {"LEER PAUSE  +/- TEMPO  . TAG  [ ] MONAT  PG JAHR  POS1 ANFANG  ESC ENDE",
+     "SPACE PAUSE  +/- SPEED  . DAY  [ ] MONTH  PGUP/DN YEAR  HOME START  ESC EXIT"},
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -358,6 +365,12 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "vehicle_list",
     "station_list",
     "history_graph",
+    "replay_view",
+    "replay_none",
+    "replay_hud",
+    "replay_desync",
+    "replay_end",
+    "replay_keys",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.

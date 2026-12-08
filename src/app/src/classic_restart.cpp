@@ -8,8 +8,9 @@ namespace oa4::app {
 
 std::vector<std::string> classic_restart_arguments(std::span<const std::string> args) {
     // Options that start, press or end something once: the restarted run begins on the title screen.
-    constexpr std::array<std::string_view, 7> kOneShot{"--new-game", "--load",   "--save-slot",   "--press",
-                                                       "--shot",     "--frames", "--bench-frames"};
+    constexpr std::array<std::string_view, 9> kOneShot{"--new-game", "--load",      "--save-slot",
+                                                       "--press",    "--shot",      "--frames",
+                                                       "--replay",   "--replay-at", "--bench-frames"};
     constexpr std::array<std::string_view, 2> kAdded{"--classic", "--no-intro"};
     std::vector<std::string> out;
     out.reserve(args.size() + kAdded.size());

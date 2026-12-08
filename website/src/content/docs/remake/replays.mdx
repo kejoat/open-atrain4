@@ -1,0 +1,60 @@
+---
+title: Replays - watching a recorded game
+description: The remake records every Modern game and lets you watch it again - with pause, speed steps, single days, jumps to a date and a check that the playback still matches the recording.
+sidebar:
+  order: 5
+---
+
+import Status from '../../../components/Status.astro';
+
+Replays exist only in the remake's **Modern** mode; Classic neither records nor plays them. A replay is not a video: it
+is the **start of your game plus every command you gave** (building, buying, loans, rule changes, game speed ...). The
+simulation is deterministic, so playing those commands again on the same start gives the same game, tick for tick.
+That makes a replay small, lets you **jump to any date**, and lets you send it with a bug report.
+
+## Recording
+
+You do nothing: the Modern run keeps the journal of every game and writes the replay folder next to your saves, in
+`replays/<map name>-<start time>/` of the user data folder - after every save and autosave, when the game ends and when
+you leave for the main menu or quit. A replay holds your original start (map or save) and the command list, so it is
+written from the data you own; it never contains anything but your own game.
+
+## Watching
+
+- **Title screen:** once a replay exists, the System menu has a **REPLAY** row. It lists the newest eight games; click
+  one to watch it.
+- **Command line:** `openA4 --replay <folder>` opens a replay at once; `--replay-at 0003-07-01` jumps to a game date
+  first.
+
+The recording plays on the ordinary map screen with a small overlay at the top left: the **date**, the speed step, how
+much of the recording has played, the **last command that ran** (its number, tick and what it was) and the keys.
+
+| Key | What it does |
+| --- | --- |
+| **Space** | pause / go on |
+| **+** / **-** | one speed step faster / slower (8 steps; the fastest are the game's turbo) |
+| **.** | pause and play on to the next day |
+| **[** / **]** | jump to the start of the previous / next month |
+| **Page up / down** | jump one year back / forward |
+| **Home** / **End** | back to the start / on to the end of the recording |
+| **Esc** | stop watching and return to the title screen |
+
+Jumping forward just plays faster. **Jumping back starts the game again and plays up to the date** - the game cannot
+step backwards - so a jump far back takes a moment (the overlay shows "..." meanwhile).
+
+## What you can and cannot do
+
+You can scroll and zoom the map, change the map levels, switch the overlays, open the lists and graphs and the
+information windows: looking is free. **Nothing you click changes the game**: building tools, the bank, the stock market,
+speed and rule changes are refused while a replay plays, because the replay would no longer be the recorded game. You can
+still save the game to look at a position later.
+
+## When the replay no longer matches
+
+Every game week the playback compares a fingerprint (a hash of the whole game state) with the one recorded, and the end
+of the recording is checked too. If they differ - a different version of the game rules, changed mods or data, or a file
+that was edited - the playback **stops** and the overlay says so in yellow with the tick and both fingerprints. It never
+carries on silently with a game that is no longer the recorded one. Keep the same mods and data when you want to watch
+an old replay.
+
+<Status kind="code" />

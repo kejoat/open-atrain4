@@ -14,6 +14,7 @@
 
 #include "oa4/app/news_notices.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/core/sha256.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/new_game.hpp"
@@ -448,6 +449,14 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
     sim::RuleOptions rules = rules_in;
     const std::string& folder = origin;
     std::unique_ptr<GameSession> s(new GameSession());
+    s->origin_ = {.from_save = false,
+                  .files = files,
+                  .origin = origin,
+                  .scenario = scenario,
+                  .rules = rules_in,
+                  .first_of_run = first_of_run,
+                  .day_night = bases != nullptr && bases->day_night,
+                  .new_game_setup = std::nullopt};
     s->set_ = std::move(files);
     if (mods != nullptr) {
         s->mods_ = SessionMods::for_new_game(*mods);
@@ -530,19 +539,34 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
 std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const world::GameTables* tables,
                                                const sim::RuleOptions& rules, const RulePatchHook& patch,
                                                const GameMods* mods, const sim::city::BasePriceSource* bases) {
-    OA4_LOG_SCOPE("GameSession::load", "folder={} transport={}", folder.string(), tables != nullptr);
+    return load(read_set(folder, save::SetKind::save), folder.string(), tables, rules, patch, mods, bases);
+}
+
+std::unique_ptr<GameSession> GameSession::load(save::SaveSet files, const std::string& origin,
+                                               const world::GameTables* tables, const sim::RuleOptions& rules,
+                                               const RulePatchHook& patch, const GameMods* mods,
+                                               const sim::city::BasePriceSource* bases) {
+    OA4_LOG_SCOPE("GameSession::load", "folder={} transport={}", origin, tables != nullptr);
     std::unique_ptr<GameSession> s(new GameSession());
-    s->set_ = read_set(folder, save::SetKind::save);
+    s->origin_ = {.from_save = true,
+                  .files = files,
+                  .origin = origin,
+                  .scenario = 0,
+                  .rules = rules,
+                  .first_of_run = false,
+                  .day_night = bases != nullptr && bases->day_night,
+                  .new_game_setup = std::nullopt};
+    s->set_ = std::move(files);
     const save::Sidecar* saved = s->set_.sidecar_opt() ? &*s->set_.sidecar_opt() : nullptr;
     if (mods != nullptr) {
         s->mods_ = SessionMods::for_load(*mods, saved);
     } else if (saved != nullptr && !saved->mods.empty()) {
         OA4_LOG_WARN("app", "{}: the game uses {} mod(s), but this session runs without mods; their records are kept",
-                     folder.string(), saved->mods.size());
+                     origin, saved->mods.size());
     }
     if (const auto& sc = s->set_.sidecar_opt(); sc && sc->newer_than_supported()) {
-        OA4_LOG_WARN("app", "{} was saved by a newer release ({}, save version {}); it may not work correctly",
-                     folder.string(), sc->release, sc->version);
+        OA4_LOG_WARN("app", "{} was saved by a newer release ({}, save version {}); it may not work correctly", origin,
+                     sc->release, sc->version);
     }
     sim::RuleOptions game_rules = rules;
     if (const auto& sc = s->set_.sidecar_opt()) {
@@ -552,7 +576,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
             for (const std::string& o : sim::active_options(game_rules)) {
                 list += (list.empty() ? "" : ", ") + o;
             }
-            OA4_LOG_INFO("app", "{}: using the rule options stored with the game: {}", folder.string(),
+            OA4_LOG_INFO("app", "{}: using the rule options stored with the game: {}", origin,
                          list.empty() ? std::string("none (vanilla)") : list);
         }
         if (save::options_had_retired_cash_cap(sc->options)) {
@@ -568,14 +592,14 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
                 OA4_LOG_INFO("app",
                              "{}: the retired option tweak.higher_cash_cap was on and the cash exceeds the "
                              "original cap; tweak.cash_64bit is turned on instead",
-                             folder.string());
+                             origin);
             } else {
-                OA4_LOG_DEBUG("app", "{}: the retired option tweak.higher_cash_cap is ignored", folder.string());
+                OA4_LOG_DEBUG("app", "{}: the retired option tweak.higher_cash_cap is ignored", origin);
             }
         }
     }
     if (tables != nullptr) {
-        s->setup_transport(*tables, folder.string(), game_rules.tweak.unlimited_catalogue);
+        s->setup_transport(*tables, origin, game_rules.tweak.unlimited_catalogue);
     }
     s->rules_hash_ = apply_effective_rules(tables, patch, s->mods_.get(), s->net_.get(), game_rules, s->rule_set_);
     if (s->net_) {
@@ -603,7 +627,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     if (!have_ticks) {
         // A vanilla save or one from an older release: the nominal clock starts at 0, like the original's BIOS term
         // after a program start (rng.md "Nominal clock").
-        OA4_LOG_INFO("app", "{}: no random clock in the save; the nominal clock starts at 0", folder.string());
+        OA4_LOG_INFO("app", "{}: no random clock in the save; the nominal clock starts at 0", origin);
     }
     if (const auto& sc = s->set_.sidecar_opt()) {
         if (const save::Json* h = sc->unknown.find(kInsightsKey); h != nullptr) {
@@ -627,10 +651,10 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     } catch (const SessionError&) {
         throw;
     } catch (const std::exception& e) {
-        throw SessionError(std::format("{} cannot be loaded: {}", folder.string(), e.what()));
+        throw SessionError(std::format("{} cannot be loaded: {}", origin, e.what()));
     }
     if (const auto problem = s->av_.state.validate()) {
-        throw SessionError(std::format("{} holds an invalid game state: {}", folder.string(), *problem));
+        throw SessionError(std::format("{} holds an invalid game state: {}", origin, *problem));
     }
     if (s->net_) {
         if (!s->city_) {
@@ -648,14 +672,14 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
         s->mods_->game_load(s->state(), saved, s->mod_seed());
     }
     if (const auto& sc = s->set_.sidecar_opt(); sc && !sc->rules_hash.empty() && sc->rules_hash != s->rules_hash_) {
-        OA4_LOG_WARN("app", "{}: the rules differ from those the game was saved with (hash {} now, {} then)",
-                     folder.string(), s->rules_hash_, sc->rules_hash);
+        OA4_LOG_WARN("app", "{}: the rules differ from those the game was saved with (hash {} now, {} then)", origin,
+                     s->rules_hash_, sc->rules_hash);
     }
     s->name_ = s->av_.name();
     s->scenario_ = s->av_.scenario();
     const sim::GameState& st = s->state();
     OA4_LOG_INFO("app", "loaded '{}' (scenario {}) from {}: {:03}-{:02}-{:02} {:02}:00, cash {} units", s->name_,
-                 s->scenario_, folder.string(), st.year, st.month, st.day, st.hour, st.cash);
+                 s->scenario_, origin, st.year, st.month, st.day, st.hour, st.cash);
     return s;
 }
 
@@ -901,8 +925,39 @@ sim::Outcome GameSession::tick() {
     const sim::Outcome outcome = sim_->tick();
     if (sim_->rules().modern_construction) {           // the Modern run only; Classic keeps no extra bookkeeping
         insights_.observe(sim_->state(), net_.get());  // read-only: lists and history (#264)
+        if (ticks_ % kReplayCheckpointTicks == 0) {
+            checkpoints_.push_back({.tick = ticks_, .hash = state_hash().substr(0, 16)});  // replay recording (#266)
+        }
     }
     return outcome;
+}
+
+std::string GameSession::state_hash() {
+    sync_set();
+    Sha256 h;
+    // AV.DAT without the words the UI keeps there (cameras, zoom, tool variants, diagram vehicle): they change with
+    // the player's view, not with the game, and a replay has another view.
+    save::AvImage av = av_;
+    for (const auto& [from, to] :
+         {std::pair<std::size_t, std::size_t>{0x3E, 0x84}, {0xC8, 0xCA}, {0x106, 0x11A}, {0x131E, 0x1320}}) {
+        std::fill(av.raw.begin() + static_cast<std::ptrdiff_t>(from), av.raw.begin() + static_cast<std::ptrdiff_t>(to),
+                  std::uint8_t{0});
+    }
+    h.update(save::encode_av(av, save::AvWriteMode::canonical));
+    for (const save::FileSpec& f : save::file_specs()) {
+        if (f.id != SaveFile::av) {
+            h.update(set_.file(f.id));
+        }
+    }
+    const std::string rng = std::format("rng {} {} {} ticks {}", sim_->rng().state(), sim_->rng().action_counter(),
+                                        sim_->rng().session_ticks(), sim_->ticks());
+    h.update(rng);
+    return to_hex(h.finish());
+}
+
+void GameSession::mark_loaded_before_first_game(bool on) {
+    sim_->state().new_game_setup = on;
+    origin_.new_game_setup = on;
 }
 
 void GameSession::message_text(std::string_view text) {

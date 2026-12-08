@@ -49,6 +49,8 @@ struct UserDirs {
     // AUTO01..AUTO03 (n = 1..kAutosaveSlots) and QUICK: the Modern saves outside the player's slots.
     [[nodiscard]] std::filesystem::path autosave_folder(unsigned n) const;
     [[nodiscard]] std::filesystem::path quick_folder() const;
+    // Recorded games to watch (#266): one folder per game, written by the Modern run (app/replay.hpp).
+    [[nodiscard]] std::filesystem::path replays_folder() const { return root / "replays"; }
 };
 
 // `override_dir` (command line) wins; then portable mode; then the per-user folder of the platform. Nothing is created.

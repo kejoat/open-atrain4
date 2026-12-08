@@ -40,6 +40,7 @@
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/pointer_input.hpp"
+#include "oa4/app/replay.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/texts.hpp"
@@ -5715,9 +5716,11 @@ TEST_CASE("Beenden in a game: <HAUPTMENUE> ends it to the title screen, an unsav
     a.frame(0);
     CHECK(a.on_title_screen());
     CHECK(a.session() == nullptr);
-    click(a, menu_item(kTitleQuitRow));
+    // The games just left were recorded (#266): the title menu has its WIEDERGABE row now, one above Beenden.
+    constexpr int kQuitRowWithReplays = kTitleQuitRow + 1;
+    click(a, menu_item(kQuitRowWithReplays));
     REQUIRE(a.window_name() == "quit");
-    const render::Point title_quit = ui::system_menu_slot_position(kTitleQuitRow);
+    const render::Point title_quit = ui::system_menu_slot_position(kQuitRowWithReplays);
     click(a, {title_quit.x + 100, title_quit.y + 46 + 9});
     CHECK(a.window_name() == "quit");
     CHECK_FALSE(a.quit_requested());
@@ -9527,4 +9530,121 @@ TEST_CASE("insight windows (#264): the keys are rebindable, Classic has none", "
     c.press(ui::system_menu::vehicle_list);
     CHECK_FALSE(c.insight().is_open());
     CHECK(c.session()->insights().empty());
+}
+
+TEST_CASE("replay viewer (#266): a recorded game plays with the input locked and the keys steer it", "[app][replay]") {
+    Fixture fx("replay-viewer");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map(a);
+    a.set_speed(80);
+    for (int i = 0; i < 12; ++i) {
+        a.frame(1'000'000);  // 2,000 ticks a frame
+    }
+    CHECK(a.session()->simulation().execute_now(sim::cmd::SetSpeed{.speed = 60}).ok());
+    a.frame(1'000'000);
+    const std::uint64_t recorded_ticks = a.session()->ticks();
+    const std::string recorded_hash = a.session()->state_hash();
+    REQUIRE(a.record_replay());
+    const auto replays = app::list_replays(fx.root / "user" / "replays");
+    REQUIRE(replays.size() == 1);
+    CHECK(replays[0].ticks == recorded_ticks);
+    CHECK(app::has_replays(fx.root / "user" / "replays"));
+
+    REQUIRE(a.open_replay(replays[0].folder));
+    REQUIRE(a.replaying());
+    CHECK(a.screen() == app::Screen::map);
+    CHECK(a.session()->ticks() == 0);
+    CHECK(a.session()->simulation().input_locked());
+    a.frame(1'000'000);
+    CHECK(a.session()->ticks() == a.replay()->tick());
+    CHECK(a.replay()->tick() > 0);
+
+    // Input: a command through the game's own path is refused, nothing changes.
+    const std::size_t journal = a.session()->simulation().journal().size();
+    CHECK(a.session()->simulation().execute_now(sim::cmd::SetSpeed{.speed = 10}).reason ==
+          sim::cmd::Reason::replay_locked);
+    CHECK(a.session()->simulation().journal().size() == journal);
+    CHECK_FALSE(a.record_replay());  // a shown replay is never recorded again
+
+    // Space pauses, + / - step the speed, a full day with '.'.
+    press_key(a, {.key = ui::Key::character, .ch = ' '});
+    CHECK(a.replay_paused());
+    const std::uint64_t paused_at = a.replay()->tick();
+    a.frame(1'000'000);
+    CHECK(a.replay()->tick() == paused_at);
+    const int level = a.replay_level();
+    press_key(a, {.key = ui::Key::character, .ch = '+'});
+    CHECK(a.replay_level() == level + 1);
+    press_key(a, {.key = ui::Key::character, .ch = '-'});
+    press_key(a, {.key = ui::Key::character, .ch = '-'});
+    CHECK(a.replay_level() == level - 1);
+    const std::uint16_t day = a.session()->state().day;
+    press_key(a, {.key = ui::Key::character, .ch = '.'});
+    CHECK(a.session()->state().day != day);
+    CHECK(a.replay_paused());
+
+    // End runs to the end of the recording (over several frames) and the hash of the recording matches.
+    press_key(a, {.key = ui::Key::end});
+    for (int i = 0; i < 40 && !a.replay()->finished(); ++i) {
+        a.frame(16'000);
+    }
+    CHECK(a.replay()->finished());
+    CHECK_FALSE(a.replay()->desync().has_value());
+    CHECK(a.session()->ticks() == recorded_ticks);
+    CHECK(a.session()->state_hash() == recorded_hash);
+
+    // Home starts again, Esc leaves for the title screen.
+    press_key(a, {.key = ui::Key::home});
+    CHECK(a.session()->ticks() == 0);
+    press_key(a, {.key = ui::Key::escape});
+    a.frame(0);
+    CHECK(a.screen() == app::Screen::title);
+    CHECK_FALSE(a.replaying());
+}
+
+TEST_CASE("replay viewer (#266): a replay that does not match is reported, Classic has no viewer", "[app][replay]") {
+    Fixture fx("replay-desync");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map(a);
+    a.set_speed(80);
+    for (int i = 0; i < 6; ++i) {
+        a.frame(1'000'000);
+    }
+    REQUIRE(a.record_replay());
+    const fs::path folder = app::list_replays(fx.root / "user" / "replays").at(0).folder;
+    // Damage the recorded end state: the playback must stop with a desync, not end quietly.
+    std::string text;
+    {
+        std::ifstream in(folder / "REPLAY.JSON", std::ios::binary);
+        text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    const auto at = text.find("\"final_hash\":\"");
+    REQUIRE(at != std::string::npos);
+    text.replace(at + 14, 8, "deadbeef");
+    {
+        std::ofstream out(folder / "REPLAY.JSON", std::ios::binary | std::ios::trunc);
+        out << text;
+    }
+    REQUIRE(a.open_replay(folder));
+    press_key(a, {.key = ui::Key::end});
+    for (int i = 0; i < 40 && !a.replay()->finished(); ++i) {
+        a.frame(16'000);
+    }
+    REQUIRE(a.replay()->desync().has_value());
+    CHECK(a.replay()->desync()->at_end);
+    CHECK(a.replay()->desync()->expected.starts_with("deadbeef"));
+
+    Fixture fc("replay-classic");
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fc.resources(), fc.config(), classic);
+    c.set_canvas({640, 480});
+    CHECK_FALSE(c.open_replay(folder));
+    CHECK_FALSE(c.replaying());
+    click(c, menu_item(0));
+    click(c, {240 + 70, 32 + 30});
+    REQUIRE(c.screen() == app::Screen::map);
+    c.frame(1'000'000);
+    CHECK_FALSE(c.record_replay());  // Classic records nothing
+    CHECK_FALSE(app::has_replays(fc.root / "user" / "replays"));
 }

@@ -94,6 +94,7 @@ enum class Reason : std::uint8_t {
     option_value,    // a switch's value is not 0 / 1, a number's is outside its range
     rule_locked,     // the option cannot change now; Result::code = the RuleLock
     no_track,        // message 0x3F: train tool, no track piece at all on the cell (issue #275)
+    replay_locked,   // the simulation plays a replay (Simulation::set_input_locked): no player input changes it (#266)
 };
 [[nodiscard]] std::string_view reason_name(Reason r) noexcept;
 

@@ -1,0 +1,63 @@
+---
+title: Wiedergabe - ein aufgezeichnetes Spiel ansehen
+description: Das Remake zeichnet jedes Modern-Spiel auf und zeigt es dir noch einmal - mit Pause, Tempostufen, einzelnen Tagen, Sprung zu einem Datum und einer Prüfung, dass die Wiedergabe noch zur Aufzeichnung passt.
+sidebar:
+  order: 5
+---
+
+import Status from '../../../../components/Status.astro';
+
+Die Wiedergabe gibt es nur im **Modern**-Modus des Remakes; Classic zeichnet weder auf noch spielt es ab. Eine
+Aufzeichnung ist kein Video: Sie besteht aus dem **Start deines Spiels und jedem Befehl, den du gegeben hast** (Bauen,
+Kaufen, Kredite, Regeländerungen, Spieltempo ...). Die Simulation ist deterministisch, also ergeben dieselben Befehle auf
+demselben Start dasselbe Spiel, Tick für Tick. Darum ist eine Aufzeichnung klein, du kannst **zu jedem Datum springen**,
+und du kannst sie einem Fehlerbericht beilegen.
+
+## Aufzeichnen
+
+Du musst nichts tun: Der Modern-Lauf führt über jedes Spiel ein Befehlsprotokoll und schreibt den Aufzeichnungsordner
+neben deine Spielstände, in `replays/<Kartenname>-<Startzeit>/` des Benutzerdatenordners - nach jedem Speichern und
+Autosave, beim Spielende und wenn du ins Hauptmenü gehst oder beendest. Die Aufzeichnung enthält deinen ursprünglichen
+Start (Karte oder Spielstand) und die Befehlsliste, also nur dein eigenes Spiel.
+
+## Ansehen
+
+- **Titelbild:** sobald eine Aufzeichnung existiert, hat das Systemmenü die Zeile **WIEDERGABE**. Sie listet die
+  neuesten acht Spiele; ein Klick startet die Wiedergabe.
+- **Kommandozeile:** `openA4 --replay <Ordner>` öffnet eine Aufzeichnung sofort; `--replay-at 0003-07-01` springt vorher
+  zu einem Spieldatum.
+
+Die Aufzeichnung läuft auf dem normalen Kartenbild mit einer kleinen Einblendung oben links: das **Datum**, die
+Tempostufe, wie viel der Aufzeichnung gelaufen ist, der **zuletzt ausgeführte Befehl** (Nummer, Tick und was es war) und
+die Tasten.
+
+| Taste | Wirkung |
+| --- | --- |
+| **Leertaste** | Pause / weiter |
+| **+** / **-** | eine Tempostufe schneller / langsamer (8 Stufen; die schnellsten sind der Turbo des Spiels) |
+| **.** | Pause und bis zum nächsten Tag spielen |
+| **[** / **]** | zum Beginn des vorigen / nächsten Monats springen |
+| **Bild auf / ab** | ein Jahr zurück / vor springen |
+| **Pos1** / **Ende** | zurück zum Anfang / bis zum Ende der Aufzeichnung |
+| **Esc** | Ansehen beenden, zurück zum Titelbild |
+
+Vorwärts springen heißt nur schneller spielen. **Rückwärts springen startet das Spiel neu und spielt bis zum
+Datum** - das Spiel kann nicht rückwärts laufen -, ein weiter Sprung zurück dauert also einen Moment (die Einblendung
+zeigt dabei "...").
+
+## Was du kannst und was nicht
+
+Du kannst die Karte verschieben und zoomen, die Kartenebenen wechseln, die Overlays einschalten, Listen, Grafiken und
+Infofenster öffnen: Anschauen ist frei. **Nichts, was du anklickst, ändert das Spiel**: Bauwerkzeuge, Bank, Börse,
+Tempo- und Regeländerungen werden während der Wiedergabe abgelehnt, sonst wäre es nicht mehr das aufgezeichnete Spiel.
+Speichern kannst du weiterhin, um eine Stelle später wieder anzusehen.
+
+## Wenn die Wiedergabe nicht mehr passt
+
+Jede Spielwoche vergleicht die Wiedergabe einen Fingerabdruck (einen Hash des ganzen Spielzustands) mit dem
+aufgezeichneten, ebenso das Ende der Aufzeichnung. Weichen sie ab - andere Spielregeln, geänderte Mods oder Daten, eine
+bearbeitete Datei -, **bleibt die Wiedergabe stehen**, und die Einblendung meldet es gelb mit Tick und beiden
+Fingerabdrücken. Sie läuft nie stillschweigend mit einem Spiel weiter, das nicht mehr das aufgezeichnete ist. Behalte
+dieselben Mods und Daten, wenn du eine alte Aufzeichnung ansehen willst.
+
+<Status kind="code" />

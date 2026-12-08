@@ -3235,3 +3235,48 @@ the map picture is the original's pixel for pixel).
 - **Code:** `render/overlay.hpp` (colours, bands, `OverlayTinter`), `app/map_overlay.hpp` (levels, legend, cycle,
   `MapOverlay`), `app/game_app_overlay.cpp` (key, button, legend, refresh); tests `tests/app/map_overlay_test.cpp` and
   the last cases of `tests/app/app_test.cpp`.
+
+## 21. Remake: the replay viewer (issue #266, Modern only) *(remake; decided by Claude for the owner's request 2026-12-08)*
+
+A recorded game is played back deterministically with the player's input locked. **Classic neither records nor shows
+it** (no menu row, no `--replay`, no keys; `GameApp::open_replay` and `record_replay` return false).
+
+- **Recording:** every Modern game keeps how it started (`ReplayOrigin`: the map or save files exactly as read, the
+  arguments of `new_game()` / `load()`, the "loaded before the first new game" flag) and the simulation's command journal
+  (`Simulation::journal()`: every player command with its tick, `set_rule` included; docs/building.md). The
+  replay folder `<user dir>/replays/<MAP>-<yyyymmddhhmmss>/` (`REPLAY.JSON` + `START/`, `app/replay.hpp`) is rewritten
+  after every save, autosave and quick save, at the game end, when leaving for the main menu and on Beenden. Not
+  written while a replay is shown.
+- **State hash:** `GameSession::state_hash()` = SHA-256 of the save set after `sync_set()` (AV.DAT without the words the
+  UI keeps there: cameras / zoom / levels / satellite 0x3E..0x83, tower group 0xC8, tool variants 0x106..0x119,
+  diagram vehicle 0x131E), the map and vehicle files, the random generator (state, action counter, ticks) and the tick
+  count. Every 52,416 ticks (one game week; 312 ticks an hour) the first 16 digits are stored as a checkpoint; the full hash
+  of the final state (after the commands due at the end tick, `Simulation::run_due_commands()`) is stored too.
+- **Playing:** `ReplayPlayer` starts the game from `START/` (`start_replay_session`), schedules the journal
+  (`Simulation::schedule`) and locks the input (`Simulation::set_input_locked`: `submit()` is ignored, `execute_now()`
+  answers `Reason::replay_locked` and journals nothing; the ghost preview `check()` still works). The app's tick loop is
+  replaced by the replay's pace: eight steps, the game speeds 20 / 40 / 60 / 70 / 80 and the turbo x2 / x3 / x5 at 80 (default
+  step 2 = speed 40); the work per frame is capped like the turbo's. Events of the replayed game run through
+  `handle_events` (so the message-buffer quirk of the original behaves as recorded) and the boxes are dropped; no picture
+  show, message box or programmed pause appears. The map screen, camera, windows for looking and the lists work as always;
+  Spiel sichern is allowed.
+- **Keys** (`GameApp::replay_key`, only while nothing modal is open): Space pause, `+` / `-` speed step, `.` one day (pauses),
+  `[` / `]` previous / next month start, Page up / down one year, Home start, End end, Esc back to the title. A jump
+  forward plays on; a jump back **re-simulates from the start** (a save cannot stand in for a checkpoint: loading moves the
+  clock to the next full hour). Jumps run over several frames (40 ms of work each); the overlay shows "...".
+- **Overlay** (`draw_replay_hud`, top left of the map view, ASC08S on a black box, redrawn with every map repaint): date and
+  hour, speed step / 8, percent played, "PAUSE"; the last executed command as `n/total T <tick>: <command text>`; on a
+  hash mismatch two yellow lines (the tick and both hashes); at the end "END OF THE RECORDING"; the key hint.
+- **Desync:** a checkpoint or final hash that differs stops the playback (`ReplayPlayer::desync()`), logs an ERROR with the
+  tick, date and both hashes and shows the yellow overlay lines; so does a game that ends before the recording does. Home
+  starts again.
+- **Entry:** the title System menu has the row **WIEDERGABE / REPLAY** (`ui::system_menu::replay_view`, 0xB0, above Beenden)
+  only while a replay folder exists; it opens a window with the newest eight replays (`Text::replay_view`, map name and end
+  date), a click opens one at the start of the next frame. `--replay <folder>`, `--replay-at YYYY-MM-DD`, `--press replays`.
+- **Limits:** the replay holds what the commands carry. Things the UI does to the game outside a command (the day/night
+  option's base prices, text a window writes into the message buffer, mods whose scripts differ) are not recorded: the
+  hash then reports the difference. `tweak.real_time_rng` games are not reproducible. The mods of the recording are not
+  stored: watch with the same mods.
+- **Code:** `app/replay.hpp` / `replay.cpp` (file, player), `app/game_app_replay.cpp` (viewer, overlay, list),
+  `Simulation::set_input_locked`, `GameSession::state_hash`; tests `tests/app/replay_test.cpp` (record = replay, jump =
+  straight, lock, desync, damaged folders) and the last cases of `tests/app/app_test.cpp`.

@@ -141,6 +141,9 @@ void print_usage(std::FILE* stream) {
         "                      ~/.local/share/OpenA4, or <exe dir>/userdata with a portable.txt next to the exe)\n"
         "  --new-game <map>    start a new game at once: map number 1..10 or a part of its name\n"
         "  --load <slot>       load save slot 1..10 at once\n"
+        "  --replay <folder>   watch a recorded game at once (Modern; a folder below <user dir>/replays, written\n"
+        "                      by the game itself); the player's input is locked while it plays\n"
+        "  --replay-at <date>  with --replay: jump to the game date first, YYYY-MM-DD (e.g. 0003-07-01)\n"
         "  --speed <0..80>     game speed (Spieltakt) for this run\n"
         "  --save-slot <slot>  after --frames: save into slot 1..10 (smoke tests)\n"
         "  --shot <file.png>   write the last frame's canvas to a PNG (game data: keep it out of git); with\n"
@@ -156,7 +159,8 @@ void print_usage(std::FILE* stream) {
         "                      triple (Modern: three map views where they fit, #187), overlay / overlay2 .. overlay5\n"
         "                      (Modern: the map overlay button pressed 1..5 times, #261), help (the key help of\n"
         "                      Modern), keys (its keybindings window), log (the message log of Modern, #262),\n"
-        "                      vehicles / stations / history (the lists and graphs of Modern, #264), or a window\n"
+        "                      vehicles / stations / history (the lists and graphs of Modern, #264), replays (the\n"
+        "                      list of recorded games, #266), or a window\n"
         "                      of the window registry by name\n"
         "                      (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
         "  --frames <n>        exit after n frames\n"
@@ -210,6 +214,8 @@ struct Options {
     std::string new_game;
     unsigned load_slot = 0;
     unsigned save_slot = 0;
+    fs::path replay;                                        // --replay: a recorded game to watch (#266)
+    std::optional<std::array<std::uint16_t, 3>> replay_at;  // --replay-at: year, month, day
     std::optional<int> speed;
     fs::path shot;
     fs::path window_shot;
@@ -326,6 +332,20 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             if (error.empty() && (!parse_number(v, o.load_slot) || o.load_slot < 1 || o.load_slot > 10)) {
                 error = "--load needs a slot 1..10, got '" + v + "'";
             }
+        } else if (take_option("--replay", args, i, v, error)) {
+            o.replay = fs::path{v};
+        } else if (take_option("--replay-at", args, i, v, error)) {
+            std::array<std::uint16_t, 3> date{};
+            const auto first = v.find('-');
+            const auto second = first == std::string::npos ? first : v.find('-', first + 1);
+            if (error.empty() &&
+                (second == std::string::npos || !parse_number(std::string_view{v}.substr(0, first), date[0]) ||
+                 !parse_number(std::string_view{v}.substr(first + 1, second - first - 1), date[1]) ||
+                 !parse_number(std::string_view{v}.substr(second + 1), date[2]) || date[1] < 1 || date[1] > 12 ||
+                 date[2] < 1 || date[2] > 31)) {
+                error = "--replay-at needs a date like 0003-07-01, got '" + v + "'";
+            }
+            o.replay_at = date;
         } else if (take_option("--save-slot", args, i, v, error)) {
             if (error.empty() && (!parse_number(v, o.save_slot) || o.save_slot < 1 || o.save_slot > 10)) {
                 error = "--save-slot needs a slot 1..10, got '" + v + "'";
@@ -345,7 +365,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
-            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 28> kNames{
+            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 29> kNames{
                 {{"system", c::system},
                  {"sales", c::sales},
                  {"report", c::report},
@@ -373,7 +393,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"log", c::message_log},
                  {"vehicles", c::vehicle_list},
                  {"stations", c::station_list},
-                 {"history", c::history_graph}}};
+                 {"history", c::history_graph},
+                 {"replays", c::replay_list}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
             // overlay, overlay2 .. overlay5 (Modern, #261): the map overlay button pressed 1..5 times in a row
@@ -724,7 +745,7 @@ public:
                 .videos = !o.headless && !o.no_videos,
                 // The intro only on a plain start: not with a direct start, screenshot or benchmark run.
                 .intro_videos = !o.headless && !o.no_videos && !o.no_intro && o.new_game.empty() && o.load_slot == 0 &&
-                                o.frames == 0 && o.bench_frames == 0,
+                                o.replay.empty() && o.frames == 0 && o.bench_frames == 0,
                 .skip_registration = o.skip_registration,
                 .mods = std::move(mods),
                 .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); },
@@ -1005,6 +1026,15 @@ private:
         }
         if (opts_.load_slot != 0) {
             return app_.load_slot(opts_.load_slot);
+        }
+        if (!opts_.replay.empty()) {
+            if (!app_.open_replay(opts_.replay)) {
+                return false;
+            }
+            if (opts_.replay_at) {
+                const auto& at = *opts_.replay_at;
+                static_cast<void>(app_.replay_seek_date(at[0], at[1], at[2]));
+            }
         }
         return true;
     }

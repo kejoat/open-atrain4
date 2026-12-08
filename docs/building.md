@@ -791,7 +791,9 @@ land, shares, subsidiaries, Super Projects, names, speed / pause / fast forward 
 a simulation effect; `cmd::command_names()`) plus `set_rule`, a rule option changed in a running Modern game (issue
 #148; `{"cmd": "set_rule", "option": "tweak.no_tax", "value": 1}`, refusals in
 [`modding/rules.md`](modding/rules.md#changing-rules-in-a-running-game)); `--modern` runs with the Modern game's rules,
-which `set_rule` needs (a Classic run refuses it). CTest runs `cli.sim-commands` on `tests/cli/sim_commands.json`
+which `set_rule` needs (a Classic run refuses it). The game itself records the same journal in Modern mode and writes it
+as a replay folder (`openA4 --replay <folder>` plays it back with the input locked and checks state hashes;
+[`spec/ui.md`](spec/ui.md) section 21, [`remake/replays`](../website/src/content/docs/remake/replays.mdx)). CTest runs `cli.sim-commands` on `tests/cli/sim_commands.json`
 (synthetic economy, no game data; with `--modern` and two `set_rule` lines, one accepted, one locked).
 
 The construction commands (track drag, slope, station / bus-stop tool, station stage; `docs/spec/transport.md` 3.8)
