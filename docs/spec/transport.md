@@ -1029,6 +1029,13 @@ ROUTES next to the station rails (GEBÄUDE is full); Classic plays with vanilla 
   lock-step and Classic (rule off) are untouched, and the HD art path follows by the sprite id. Checked on screen in all
   four orientations (Como, flat site, headless; #329) and per orientation by `country_station_test.cpp`: each places the
   mirrored building on the far platform with the opposite orientation's sprite.
+- **No footbridge (#374, render-only):** the original's entrance column (cell `DS:0x485A[T] - 1` of rows 0..3: track
+  pieces 0x81 / 0x83 on both tracks, platform sprite 0xD0 / 0xD1, building cell s - 2) is the long footbridge across
+  all tracks. With the rule on, `country_station_mirror` also lists these cells with the plain pieces a small station
+  draws (0x80 / 0x82, 0xD2 / 0xD3, building s), so the station looks like two country stations built opposite each
+  other; the same copy-of-the-layers path as #312, so sim, saves, lock-step, Classic and the large stations are
+  unchanged, and the HD art and day / night palettes follow by piece id. `MirroredStationCell` has an optional track
+  `piece` next to the DB `sprite`.
 
 **What the original makes of 0x0035** *(code)*: every reader handles the word, so saves stay readable by DOSBox and are
 **not remake-only**: the stop test (4.6) counts the centres of rows 1 and 2 (both tracks; the timetable's platform mask
