@@ -1,6 +1,6 @@
 ---
-title: OpenA4, the remake
-description: What OpenA4 is, what the playable preview can do today - widescreen, the original's rules and look, optional fixes and mods - and where it is going.
+title: The OpenA4 remake
+description: What is new in OpenA4 compared with the 1995 original - controls, rules and options, saves and replays, lists and overlays, more editions, a map editor, accessibility - and a Classic mode that plays the original exactly.
 sidebar:
   order: 1
   label: Overview and features
@@ -8,84 +8,145 @@ sidebar:
 
 import { LinkCard, CardGrid } from '@astrojs/starlight/components';
 import AtAGlance from '../../../components/AtAGlance.astro';
+import Screenshot from '../../../components/Screenshot.astro';
 
-**OpenA4** is the remake this project is building: a new program that plays *A IV Network$* exactly like the
-original, on current systems, with your own copy of the game.
+**OpenA4** is a new program that plays *A IV Network$* on current Windows and Linux PCs, with your own copy of the
+game. It keeps the original's rules and look and adds what the 1995 game never had: widescreen, more information on the
+screen, better saving, optional fixes and a map editor. Everything new can be switched off, and **Classic** mode plays
+the original as it was.
 
 <AtAGlance>
-- **State:** a playable preview. The map screen, the simulation, saving and loading and many windows work; the rest
-  of the windows and tools are being added one by one.
-- **No download yet:** you build it from source on Windows or Linux and import your own copy of the game
+- **State:** a playable preview toward version 1.0. No download yet: you build it from source and import your own copy
   ([install and import](/open-atrain4/remake/install/)).
-- **Faithful:** every part is compared with the original, pixel by pixel and tick by tick
-  ([how it is checked](/open-atrain4/remake/verification/)).
-- **Extras are opt-in:** fixes, gameplay tweaks and mods are all off by default, so a plain game is the original.
+- **Your data:** OpenA4 ships no game data. It imports your German or US CD, your English or German floppy release or
+  their disk images once.
+- **Two modes:** *Modern* is the normal start; *Classic* is the original's 640 × 480 picture and rules
+  ([Classic or Modern?](/open-atrain4/start/classic-vs-modern/)).
+- **Extras are opt-in:** fixes, gameplay tweaks and mods are off by default, so a plain game is the original.
 </AtAGlance>
 
-## What the preview can do
+## What is new
 
-- **The original's screens and rules.** Title screen and *System* menu as in the original: new game on the maps of
-  your copy, ten save slots (40 in Modern), options, game speed, the programmed pause, quit. The map is drawn by a renderer that
-  produces the same pixels as the original, and the economy and transport simulation runs in lock-step with it.
-- **Saves in the original format.** Saves of the remake load in the original game too, and the other way round. Modern
-  adds quick save (F5 / F9), autosave, 40 named slots and a message log
-  ([saving and loading](/open-atrain4/reference/maps-and-saves/#more-slots-names-thumbnails-and-autosave-modern)).
-- **Overview tools (Modern):** [map overlays](/open-atrain4/guides/map-overlays/) (land value, density, demand,
-  catchment, material), the [vehicle and station lists and history graphs](/open-atrain4/remake/lists-and-history/),
-  and the key help on F1.
-- **Four editions:** the German CD, the US CD and the English floppy each play alone, with their own currency and
-  rules ([editions](/open-atrain4/reference/editions/)).
-- **Widescreen without blur.** On first start the game fills your monitor with a sharp, whole-number zoom that keeps
-  menus and windows at about their original size (for example 2× on a 1080p screen, 4× on 4K); on a wide screen the
-  map shows more. *CLASSIC* on the title menu or the *OpenA4 Classic* shortcut brings back the original picture; F11 switches between fullscreen and a
-  window.
-- **Small comforts, all optional:** mouse-wheel zoom on the map (half size, full size, 2× and 3×), smooth scrolling,
-  edge scrolling and dragging the map with the middle button. Mouse and keys otherwise work as in the original.
-- **Patches and gameplay tweaks.** Two pages in the *System* menu: *Patches* lists 44 fixes for bugs and quirks of
-  the original, each with its own switch; *Gameplay tweaks* changes numbers of the rules. They apply to the next new
-  game; in a running Modern game most of them can be switched too, and every switch is recorded with the game's
-  commands, so a replay of the game stays exact. A few are dimmed there, and the legend says why: those that only
-  work for a new game, and a few while the game's state forbids the switch (for example 64-bit cash off while the cash
-  needs it). In Classic the rules stay as they were at the start, like in the original. The game info marks a game
-  with **modified rules**. *Gameplay tweaks* also holds the building extras that
-  change the rules (auto-connect ramps, station with rails, build over with Shift, Super Projects that build over or are picked on the map);
-  these can be switched at any time. Both pages look like the game's own Options window, and a legend below the list
-  explains the rule under the mouse. Every switch is described on the [gameplay tweaks](/open-atrain4/remake/rules/) page.
-- **Mods.** A mod manager in the *System* menu turns installed mods on and off, shows what each one changes and keeps
-  the mods of a game with its save ([mods in the remake](/open-atrain4/modding/remake-mods/)).
-- **German and English** menus, switchable in the options; a [language pack](/open-atrain4/modding/translations/)
-  adds another language for the remake's own texts.
-- **Replays (Modern):** every game is recorded and can be watched again from the title menu, with pause, speeds
-  and jumps to a date ([replays](/open-atrain4/remake/replays/)).
-- **Accessibility (Modern, all off by default):** *Pause after message* keeps the game paused after a message until
-  you click, *Colour-blind mode* gives the map overlays colours without a red / green pair, and *Larger text* shows
-  open windows twice as big (see the goals below).
+### Playing comfort and controls
+
+- **Widescreen without blur:** the game fills your monitor with a sharp whole-number zoom; the map shows more on a wide
+  screen. F11 switches between fullscreen and a window ([controls](/open-atrain4/start/controls/)).
+- **Mouse and keys:** wheel zoom, smooth and edge scrolling, dragging the map with the middle button, arrow keys that
+  scroll the map, a key help on F1 and rebindable keys.
+- **Up to three map views** side by side where they fit, for example the city, the station and a track under construction.
+- **Building aids:** a semi-transparent build preview that turns red with the reason where the game would refuse,
+  right-click or Ctrl removal, rotating buildings with R, level keys, a station that adds its own track, faster
+  hourglass steps and map-wide picture export.
+
+<div class="a4-shots">
+	<Screenshot shot="r-triple-view" alt="Three map views next to each other in the remake, each showing a different part of the same city." caption="Three map views at once" />
+	<Screenshot shot="ro-help" alt="The key help window of the remake, listing the keys and what they do." caption="Key help on F1" />
+</div>
+
+### Modern options and gameplay tweaks
+
+- **Patches:** dozens of fixes for bugs and quirks of the original, each with its own switch.
+- **Gameplay tweaks (German: Spielregeln):** a few rule numbers you may change, such as the start capital or endless
+  play without bankruptcy. A game with changed rules is marked in the game info
+  ([gameplay tweaks](/open-atrain4/remake/rules/)).
+- **Options in plain words:** a legend below each list explains the rule under the mouse and what the original does.
+- **Mods:** a mod manager switches data mods and Lua scripts on and off and keeps them with the save
+  ([mods in the remake](/open-atrain4/modding/remake-mods/)).
+
+<div class="a4-shots">
+	<Screenshot shot="ro-tweaks" alt="The Gameplay tweaks page of the remake with ON and OFF buttons for every rule and a legend below." caption="Gameplay tweaks" />
+	<Screenshot shot="ro-options" alt="The Options page of the remake." caption="Options" />
+</div>
+
+### Saving, autosave and replays
+
+- **Quick save and autosave:** F5 saves, F9 loads, and the game saves by itself.
+- **40 named slots with a picture** instead of ten; the saves stay in the original's format, so the original can load
+  them ([saving and loading](/open-atrain4/reference/maps-and-saves/#more-slots-names-thumbnails-and-autosave-modern)).
+- **Replays:** every Modern game is recorded and can be watched again with pause, speeds and jumps to a date
+  ([replays](/open-atrain4/remake/replays/)).
+
+<div class="a4-shots">
+	<Screenshot shot="ro-saves" alt="The save list of the remake with named slots (each with its small picture)." caption="Save list with pictures" />
+	<Screenshot shot="ro-replays" alt="The list of recorded games in the remake." caption="Recorded games to watch again" />
+</div>
+
+### Information: log, lists, history and overlays
+
+- **Message log:** every message of the game stays readable afterwards (key L).
+- **Vehicle and station lists:** each train and bus with age, profit and load, each station with its figures
+  ([lists and history](/open-atrain4/remake/lists-and-history/)).
+- **History graphs:** cash, profit, population and share price over the years, beyond the original's short histories.
+- **Map overlays:** five tints for land value, density, demand, catchment and material, switched with key O or an icon
+  menu ([map overlays](/open-atrain4/guides/map-overlays/)).
+- **INFORMATION menu:** one place for plans, lines, timetables, the log, the lists and the history.
+
+<div class="a4-shots">
+	<Screenshot shot="ro-info" alt="The INFORMATION menu of the remake with buttons for the message log, vehicle list, station list and history." caption="The INFORMATION menu" />
+	<Screenshot shot="ro-log" alt="The message log of the remake listing past messages." caption="Message log" />
+	<Screenshot shot="ro-history" alt="A history graph window of the remake." caption="History graphs" />
+	<Screenshot shot="ro-overlay" alt="A map overlay tinting the ground and the overlay icon menu." caption="Map overlay and icon menu" />
+</div>
+
+### Editions and import
+
+- **Four editions play alone:** the German CD, the US CD (*C.E.O.*), the English floppy release and the German floppy
+  release, each with its own currency, rules and maps ([editions](/open-atrain4/reference/editions/)).
+- **Many source types:** installed folders, CD images (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`),
+  floppy disk images (`.ima`, `.img`, `.vfd`), or a CD in a drive. Several sources can be combined, and nothing is
+  copied if a file is missing or changed.
+- **Music:** CD music is converted to FLAC during the import, and the floppy editions play their AdLib music; the
+  options let you choose the music source.
+- **Setup wizard** for Windows with English and German pages and an unattended mode
+  ([install and import](/open-atrain4/remake/install/)).
+
+### Map editor
+
+- **Make your own maps:** a simple mode by default and an expert mode for technical tools, with named choices instead
+  of raw numbers.
+- **Check and export:** the editor checks a map against the original's rules; maps also run in the original game
+  ([map editor](/open-atrain4/modding/map-editor/)).
+
+<Screenshot shot="ro-editor" alt="The map editor of the remake with its tool panels around a map." caption="The map editor" />
+
+### Accessibility and languages
+
+- **Pause after message** keeps the game paused until you click.
+- **Colour-blind mode** gives the map overlays colours without a red and green pair.
+- **Larger text** shows an open window twice as big where it fits.
+- **German and English** menus, and [language packs](/open-atrain4/modding/translations/) for more languages.
+
+### Faithful Classic mode
+
+- **The original as it was:** *CLASSIC* on the title menu, the *OpenA4 Classic* shortcut or `--classic` start the
+  original's 640 × 480 picture with the original's rules, no remake extras and only the original's menu rows.
+- **No way to change it by accident:** Classic is chosen per start and never stored.
+
+### Quality: how closely it follows the original
+
+Every part is compared with the original program, not just judged by eye
+([how the remake is checked](/open-atrain4/remake/verification/)). Examples from the current parity list:
+
+- **Map drawing:** 3,054,225 of 3,054,225 pixels identical on 3 maps at 5 positions.
+- **Whole games:** all 12 maps ran identical to the original's code day by day for 5 years or to the game end.
+- **Transport:** 30 days on 7 maps identical; tax, bank, land and building routines identical on thousands of random cases.
+- **Interface:** 232 captures of the original compared with Classic: 40 exact, 190 minor, none major.
+- **Saves:** every map and save round-trips byte for byte, and remake saves run in the original.
 
 ## Goals
 
-- **Identical to the original** in look, interface, rules and behaviour. In "vanilla" mode (no options, no mods) the
-  simulation is meant to be bit-exact; every deliberate deviation is listed and only active behind an option.
-- **Runs on your own copy.** An importer reads your CD, CD image or installed game once and checks every file; no
-  game data is ever shipped with OpenA4.
-- **A map editor** that saves maps which also run in the original game.
+- **Identical to the original** in look, interface, rules and behaviour in Classic mode. Every deliberate deviation is
+  listed and only active behind an option.
+- **Runs on your own copy.** No game data is ever shipped with OpenA4.
 - **Windows** (10/11) and **Linux**; macOS is kept compiling if it costs little.
-- **Optional comforts** that never change the rules, for example the **build preview**: while you place a track,
-  station or building, it appears semi-transparent under the cursor (red, with the reason, where the game would refuse
-  it), and in remove mode the object you are about to remove is highlighted. Options → *Build preview*; off in the
-  classic 640 × 480 mode.
-- **Larger text.** Options → *Larger text* (off by default, Modern only) shows a window that is open in front of you
-  twice as big, so its small lettering is easier to read. Only windows that fit twice as big on the screen are
-  enlarged (message boxes, questions and most lists on a large or high-resolution window); a bigger one such as the
-  Options page itself stays as it is. The mouse works on the enlarged picture as usual. The map screen is not
-  enlarged; to see everything bigger lower the resolution or the zoom. The classic 640 × 480 mode never changes.
 
 The remake is C++20 with SDL3 and no game engine: like the original it draws into an 8-bit picture with a 256-colour
 palette, and only the final scaling uses the graphics card. Mod scripts use Lua 5.5.
 
 <CardGrid>
 	<LinkCard title="Classic or Modern?" href="/open-atrain4/start/classic-vs-modern/" description="What changes between the two modes, at a glance." />
-	<LinkCard title="FAQ and troubleshooting" href="/open-atrain4/start/faq/" description="Quick answers when something does not work or does not look right." />
 	<LinkCard title="Install and import" href="/open-atrain4/remake/install/" description="Build OpenA4, import your copy of the game and start playing." />
+	<LinkCard title="FAQ and troubleshooting" href="/open-atrain4/start/faq/" description="Quick answers when something does not work or does not look right." />
 	<LinkCard title="Roadmap" href="/open-atrain4/remake/roadmap/" description="The milestones, what is done and what comes next." />
 </CardGrid>
 
