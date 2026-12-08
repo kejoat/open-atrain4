@@ -1023,8 +1023,8 @@ the label stays the picture's "BMP"):
    there; the remake leaves them out of the picture and the hit table (`TitleFlow::hidden_items`,
    `ui::menu_item_bit`) and the rows below move up. Top to bottom: Neues Spiel, Spiel laden, Optionen, Patches,
    Spielregeln, Mods, Karteneditor, Spieltakt, **KLASSISCH / CLASSIC** (0xAC, directly above Beenden:
-   `MenuItem::before`), Beenden. A running Modern game's menu has FAHRZEUGLISTE, STATIONSLISTE and VERLAUF (0xAD..0xAF, 17.9)
-   directly above Beenden. Classic and the System menu of a running game keep all original rows. **Wheel**
+   `MenuItem::before`), Beenden. The log, the vehicle list, the station list and the history (17.8, 17.9) are buttons of Spielinfo
+   in Modern (17.10), not rows of this menu (since #314; the ids 0xAD..0xAF stay for `--press`). Classic and the System menu of a running game keep all original rows. **Wheel**
    (remake only, not in Classic): the mouse wheel over the Spieltakt row steps the game speed by 2 per notch (up =
    faster), like the arrows of window 10; so does the wheel anywhere over window 10 itself (the slider, #183).
    **Classic System menu** *(owner decisions 2026-12-06 and #87)*: with the Classic canvas the System menu, on the title
@@ -1231,7 +1231,7 @@ out).
 | Index | Size | Title / content | Opened by | Remake (2026-12-05) |
 |---|---|---|---|---|
 | 0, 1, 2 | 272×230, 272×225 | NEUES SPIEL, SPIEL LADEN, SPIEL SICHERN (drive box + 10 rows) | System menu (`4917:000c`, `4917:0890`), section 5 | drawn from `A4.FMT` |
-| 5 | 144×96 | INFORMATION: GESAMTPLAN, LINIEN, FAHRPLÄNE | System > Spielinfo (`4a2b:0002`) | own window (rule options) |
+| 5 | 144×96 (Modern: 144×172 and wider, 17.10) | INFORMATION: GESAMTPLAN, LINIEN, FAHRPLÄNE (Modern: + NACHRICHTEN-LOG, FAHRZEUGLISTE, STATIONSLISTE, VERLAUF) | System > Spielinfo (`4a2b:0002`) | own window (rule options) |
 | 6, 7, 8, 9 | 560×316, 560×316, 560×352, 560×36 | overview map (scale 1/8, 1/4); line map (ZÜGE, BUSSE, BMP-ABZUG); schedule diagram (ZUGTYP, KURSBUCH, widget 83); name bar (STADT, BAHN-NAME) | the buttons of window 5 (`4a2b:0c56`, window ids from `DS:0x4B2E` / `0x4B32`) | **done (G11, 17.1–17.4)**: `windows/game_info.cpp` |
 | 10 | 240×64 | GESCHWINDIGKEIT (slider LANGSAM … SCHNELL) | System > Spieltakt (`586a:000a`) | **done (G10)**: `windows/speed.cpp` |
 | 11 | 200×120 | PROGRAMMIERUNG PAUSE (AUS/EIN, T/M/J, + / −) | System > Pause Prog. (`586a:023e`) | **done (G10)**: `windows/pause_program.cpp` |
@@ -2668,12 +2668,12 @@ pictures row has four buttons, ids + 2 k + mode, so it must stay the last sectio
 (`kOptionsFullscreen` .. `kOptionsResolution`), TASTENBELEGUNG 1051 (`kOptionsKeys`, #212) and AUTOSAVE 1052
 (`kOptionsAutosave`, #260): the row below FORMAT / AUFLÖSUNG, left column, bar AUTOSAVE and one button that shows the
 mode (AUS / OFF, MONATLICH / MONTHLY, QUARTAL / QUARTERLY) and steps to the next one per click; stored as
-`"autosave": "off" | "monthly" | "quarterly"` in openA4.json (Modern only, saves.md 16). NACHRICHTEN-LOG / MESSAGE LOG 1053
-(`kOptionsLog`, #262) is the right cell of the same row (below AUFLÖSUNG), so both share one row. Below them, **accessibility and translation rows** *(issues #267, #269; Modern only, off
-in a Classic run, which only has the original's window)*: AUTO-PAUSE / PAUSE AFTER MESSAGE (`kOptionsAutoPause` 1054,
-left) and FARBENBLIND-MODUS / COLOUR-BLIND MODE (`kOptionsColourBlind` 1055, right) in one row, each a single
-button that shows EIN / AUS and flips per click, then GRÖSSERER TEXT / LARGER TEXT (`kOptionsLargerText` 1056, left, EIN / AUS) and SPRACHPAKET / LANGUAGE PACK
-(`kOptionsLanguagePack` 1057, right) in the row below: the pack's button shows the pack's name (AUS without one) and steps none ->
+`"autosave": "off" | "monthly" | "quarterly"` in openA4.json (Modern only, saves.md 16). AUTO-PAUSE shares its row (right
+cell, below AUFLÖSUNG; the message log button #262 moved to Spielinfo, 17.10). Below them, **accessibility and translation rows** *(issues #267, #269; Modern only, off
+in a Classic run, which only has the original's window)*: AUTO-PAUSE / PAUSE AFTER MESSAGE (`kOptionsAutoPause` 1053,
+right of AUTOSAVE) and FARBENBLIND-MODUS / COLOUR-BLIND MODE (`kOptionsColourBlind` 1054, left of the next row) with GRÖSSERER TEXT / LARGER TEXT (`kOptionsLargerText` 1055, right, EIN / AUS), each a single
+button that shows EIN / AUS and flips per click, then SPRACHPAKET / LANGUAGE PACK
+(`kOptionsLanguagePack` 1056, left) in the row below, with AUFZEICHNEN (1057) right of it and MUSIKQUELLE (1058) alone in the last row: the pack's button shows the pack's name (AUS without one) and steps none ->
 first pack -> ... -> last -> none through the files of `languages/*.txt` (`SystemServices::language_packs`). Stored as
 `extras.auto_pause_messages`, `extras.colour_blind` and `"language_pack": "<code>"` in openA4.json. **AUTO-PAUSE**: when a
 message or news item has been shown (the entries of the message log, so only Modern with messages on) and closed, the
@@ -3054,8 +3054,7 @@ does not repeat it.
 
 A window **NACHRICHTEN-LOG / MESSAGE LOG** (`app/log_window.hpp`) lists the messages and news items of the running game,
 newest first, so a message that was clicked away can be read again. It opens with **L** (key table row `message_log`,
-rebindable like the help; not while a name is being typed), from Optionen (cell LOG, button NACHRICHTEN-LOG / MESSAGE LOG
-the right cell of the last row, below AUFLÖSUNG and beside AUTOSAVE, hit id 1053 `kOptionsLog`) and with `--press log` (`code::message_log` 0x1F5). It is
+rebindable like the help; not while a name is being typed), from the INFORMATION menu (button NACHRICHTEN-LOG / MESSAGE LOG, 17.10; it was an Optionen button before #314) and with `--press log` (`code::message_log` 0x1F5). It is
 the look and the rules of the help (616 wide, frame, background id 2262, the game stands still, one line per row,
 wheel, arrows, Page Up / Down, Home / End and the scroll column; Esc, Delete, a right click, L or OK close it).
 
@@ -3093,8 +3092,8 @@ and the footer of the help (rule, two small-font hint lines, OK). It shows a **s
 stands still while it is open (like the help). Esc, Delete, a right click, OK or the opening key close it and restore the
 pixels. Data and sorting are `app/insights.hpp` (no UI), tested in `tests/app/insights_test.cpp`.
 
-- **Opening:** the System menu rows FAHRZEUGLISTE / STATIONSLISTE / VERLAUF (ids 0xAD..0xAF, only in a running Modern game,
-  directly above BEENDEN so the original's rows keep their places) or the keys **V**, **T**, **G** (key table rows
+- **Opening:** the buttons FAHRZEUGLISTE / STATIONSLISTE / VERLAUF of the INFORMATION menu (17.10; they were System menu rows
+  0xAD..0xAF before #314, the ids stay for `--press`) or the keys **V**, **T**, **G** (key table rows
   `vehicle_list`, `station_list`, `history_graph`, context map screen, rebindable under Optionen > Tastenbelegung; they
   do not act while a name is typed or anything modal is open). `--press vehicles | stations | history`. Classic has
   neither the rows nor the keys (`open_insight` is false).
@@ -3354,3 +3353,24 @@ it** (no menu row, no `--replay`, no keys; `GameApp::open_replay` and `record_re
 - **Code:** `app/replay.hpp` / `replay.cpp` (file, player), `app/game_app_replay.cpp` (viewer, overlay, list),
   `Simulation::set_input_locked`, `GameSession::state_hash`; tests `tests/app/replay_test.cpp` (record = replay, jump =
   straight, lock, desync, damaged folders) and the last cases of `tests/app/app_test.cpp`.
+
+### 17.10 Remake: the INFORMATION menu in Modern (issues #314, #315) *(remake; owner request 2026-12-08)*
+
+Window 5 (INFORMATION) keeps its three original buttons GESAMTPLAN, LINIEN and FAHRPLÄNE (hit ids 1000..1002) and gets four
+more below them in exactly the same style, height (18) and pitch (19): **NACHRICHTEN-LOG / MESSAGE LOG** (1003),
+**FAHRZEUGLISTE / VEHICLE LIST** (1004), **STATIONSLISTE / STATION LIST** (1005) and **VERLAUF / HISTORY** (1006). The window
+is 144 x 172 (96 + 4 x 19). If a label is longer than the buttons allow (8 pixels a letter plus 8 slack), the window grows by
+the difference and **all** buttons and the heading bar get the same new width (`app/src/windows/info_menu.hpp`,
+`info_menu::build`); it stays centred on the original's place and is moved to lie on the canvas. A click on one of the new
+buttons closes the menu (and, when it was opened from the System menu, the System menu) and opens the window
+(`SystemServices::open_info_tool`, executed by the app after the menu has closed, so the redraw does not paint over it).
+The keys L, V, T and G stay. Classic and an A4.FMT whose window 5 has another shape keep the original three-button window.
+The System menu lost the rows FAHRZEUGLISTE / STATIONSLISTE / VERLAUF and Optionen the NACHRICHTEN-LOG button (the last Optionen row,
+MUSIKQUELLE, is now alone in its row at the full page width; the content height 737 is unchanged).
+
+**Key I (#315, Modern only)** (key table row `info_menu`, group windows, context map screen, rebindable under Optionen >
+Tastenbelegung, setting id `info_menu`): opens the INFORMATION menu on the map screen of a running game; while the menu (or one of
+its pages) is open, I closes it. Not while a name is typed, a video plays or anything else modal (help, log, lists, a
+window) is open. The original has no key for it, so Classic has none. `I` was free on the map screen and in the editor; the
+rule pages use it for pinning an info box (their own context). Tests: `tests/app/windows/game_info_test.cpp`,
+`tests/app/app_test.cpp` ("INFORMATION menu (#314, #315)").

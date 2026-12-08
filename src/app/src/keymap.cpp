@@ -494,6 +494,16 @@ constexpr std::array kBindings{
                "VERLAUF VON KASSE, GEWINN, EINWOHNERN UND KURS ÖFFNEN UND SCHLIESSEN",
                "OPEN AND CLOSE THE GRAPHS OF CASH, PROFIT, POPULATION AND SHARE PRICE",
                {chars('g')}},
+    // The INFORMATION menu (#315): GESAMTPLAN, LINIEN, FAHRPLÄNE and the log and the lists.
+    KeyBinding{KeyAction::info_menu,
+               G::windows,
+               C::map_screen,
+               true,
+               "I",
+               "I",
+               "INFORMATION-MENÜ ÖFFNEN UND SCHLIESSEN (GESAMTPLAN, LINIEN, FAHRPLÄNE, LOG, LISTEN)",
+               "OPEN AND CLOSE THE INFORMATION MENU (OVERVIEW, LINE MAP, TIMETABLES, LOG, LISTS)",
+               {chars('i')}},
 
     // Game speed.
     KeyBinding{KeyAction::fast_forward,
@@ -1220,7 +1230,8 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "map_overlay",
                                                                    "vehicle_list",
                                                                    "station_list",
-                                                                   "history_graph"};
+                                                                   "history_graph",
+                                                                   "info_menu"};
 
 // The active overrides (the app sets them from the settings; empty = the table). One per action.
 std::array<std::optional<KeyChord>, kKeyActionCount> g_override{};
@@ -1330,6 +1341,7 @@ bool key_rebindable(KeyAction action) noexcept {
         case KeyAction::vehicle_list:
         case KeyAction::station_list:
         case KeyAction::history_graph:
+        case KeyAction::info_menu:
             return true;
         default:
             // The map editor's keys (its handlers ask the table); the held modifier and the mouse rows are listed only.

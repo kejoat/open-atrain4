@@ -153,15 +153,16 @@ Place rest_cell(int cell) {
 }
 
 // GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK;
-// AUTOSAVE (4, #260) and NACHRICHTEN-LOG (5, #262) side by side in the row below FORMAT and AUFLÖSUNG; AUTO-PAUSE (6,
-// #267) and COLOUR-BLIND MODE (7) in the next row, LARGER TEXT (8, #286) and LANGUAGE PACK (9, #269) below them,
-// AUFZEICHNEN (10, #288) and MUSIKQUELLE (11, #289) in the last row.
+// AUTOSAVE (4, #260) and AUTO-PAUSE (5, #267) side by side in the row below FORMAT and AUFLÖSUNG; COLOUR-BLIND MODE (6)
+// and LARGER TEXT (7, #286) in the next row, LANGUAGE PACK (8, #269) and AUFZEICHNEN (9, #288) below them, MUSIKQUELLE
+// (10, #289) alone in the last row, as wide as the page (the message log moved to INFORMATION, #314).
 Place graphics_place(int i) {
     const int slot = i == 0   ? 2 * kGraphicsRow
                      : i == 3 ? 2 * kGraphicsRow + 1
                      : i >= 4 ? 2 * (kGraphicsRow + 2) + i - 4  // from AUTOSAVE (#260) on: two per row, left first
                               : 2 * (kGraphicsRow + 1) + i - 1;
-    return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
+    return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), i == 10 ? kRowW : kColumnW,
+            kBarH + 2};
 }
 
 Place section_place(Section k) {
@@ -380,14 +381,6 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
     records.push_back(rec('D', {as.x, as.y, as.w, kBarH}));
     records.push_back(rec('6', {as.x + std::max(4, (as.w - caption_width(as_caption)) / 2), as.y + 3}, as_caption));
     records.push_back(rec('B', {as.x, as.y + as.buttons, as.w, kButtonH}, text(as_value, lang)));
-    // NACHRICHTEN-LOG (#262): the right cell of the last row (kOptionsLog).
-    const Place logp = graphics_place(5);
-    const std::string log_caption = to_small_text(to_game_text("LOG"));
-    records.push_back(rec('D', {logp.x, logp.y, logp.w, kBarH}));
-    records.push_back(
-        rec('6', {logp.x + std::max(4, (logp.w - caption_width(log_caption)) / 2), logp.y + 3}, log_caption));
-    records.push_back(rec('B', {logp.x, logp.y + logp.buttons, logp.w, kButtonH},
-                          to_game_text(lang == Language::de ? "NACHRICHTEN-LOG" : "MESSAGE LOG")));
     // AUTO-PAUSE and COLOUR-BLIND MODE (#267): one button each that shows EIN / AUS (kOptionsAutoPause, ...Blind).
     const auto toggle = [&](int cell, Text caption, bool on) {
         const Place p = graphics_place(cell);
@@ -396,12 +389,12 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
         records.push_back(rec('6', {p.x + std::max(4, (p.w - caption_width(cap)) / 2), p.y + 3}, cap));
         records.push_back(rec('B', {p.x, p.y + p.buttons, p.w, kButtonH}, text(on ? Text::on : Text::off, lang)));
     };
-    toggle(6, Text::auto_pause, view.auto_pause);
-    toggle(7, Text::colour_blind, view.colour_blind);
+    toggle(5, Text::auto_pause, view.auto_pause);
+    toggle(6, Text::colour_blind, view.colour_blind);
     // LARGER TEXT (#286): the left cell of the row below them, EIN / AUS.
-    toggle(8, Text::larger_text, view.larger_text);
+    toggle(7, Text::larger_text, view.larger_text);
     // LANGUAGE PACK (#269): its right cell; the button shows the pack's name.
-    const Place lp = graphics_place(9);
+    const Place lp = graphics_place(8);
     const std::string lp_caption = to_small_text(text(Text::language_pack, lang));
     records.push_back(rec('D', {lp.x, lp.y, lp.w, kBarH}));
     records.push_back(rec('6', {lp.x + std::max(4, (lp.w - caption_width(lp_caption)) / 2), lp.y + 3}, lp_caption));
@@ -409,12 +402,12 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
                           view.language_pack_name.empty() ? text(Text::off, lang) : view.language_pack_name));
     // AUFZEICHNEN (#288) and MUSIKQUELLE (#289): the last row, one button each showing the value (kOptionsReplays,
     // kOptionsMusicSource).
-    toggle(10, Text::record_replays, view.record_replays);
+    toggle(9, Text::record_replays, view.record_replays);
     const Text source_text = view.music_source == audio::MusicSource::cd      ? Text::music_cd
                              : view.music_source == audio::MusicSource::adlib ? Text::music_adlib
                              : view.music_source == audio::MusicSource::mod   ? Text::music_mod
                                                                               : Text::music_auto;
-    const Place mp = graphics_place(11);
+    const Place mp = graphics_place(10);
     const std::string mp_caption = to_small_text(text(Text::music_source, lang));
     records.push_back(rec('D', {mp.x, mp.y, mp.w, kBarH}));
     records.push_back(rec('6', {mp.x + std::max(4, (mp.w - caption_width(mp_caption)) / 2), mp.y + 3}, mp_caption));
@@ -643,10 +636,6 @@ public:
                              audio::music_source_name(s.music_source), ring.size());
                 break;
             }
-            case kOptionsLog:
-                OA4_LOG_INFO("app", "option NACHRICHTEN-LOG pressed");
-                sys_->open_message_log();
-                return Step::keep;
             default:
                 if (code >= kMusicFirst && code <= kMusicLast) {
                     u.music_mode = code - kMusicFirst;

@@ -50,24 +50,21 @@ inline constexpr std::uint16_t kOptionsResolution = 1050;
 inline constexpr std::uint16_t kOptionsKeys = 1051;
 // AUTOSAVE (#260): the left cell of the row below FORMAT; a click steps AUS -> MONATLICH -> QUARTAL -> AUS.
 inline constexpr std::uint16_t kOptionsAutosave = 1052;
-// NACHRICHTEN-LOG / MESSAGE LOG (#262): the right cell of the row below AUFLÖSUNG.
-inline constexpr std::uint16_t kOptionsLog = 1053;
-
-// Accessibility and translations (#267, #269): AUTO-PAUSE and COLOUR-BLIND MODE side by side in the row below
-// AUTOSAVE / LOG (each button shows EIN / AUS and a click flips it), LARGER TEXT (#286, EIN / AUS) and LANGUAGE PACK
+// Accessibility and translations (#267, #269): AUTO-PAUSE beside AUTOSAVE and COLOUR-BLIND MODE (each button shows
+// EIN / AUS and a click flips it), LARGER TEXT (#286, EIN / AUS) and LANGUAGE PACK
 // side by side in the row below them (the pack's button shows its name, AUS without one; a click steps through the
 // packs found in the languages folder).
-inline constexpr std::uint16_t kOptionsAutoPause = 1054;
-inline constexpr std::uint16_t kOptionsColourBlind = 1055;
-inline constexpr std::uint16_t kOptionsLargerText = 1056;
-inline constexpr std::uint16_t kOptionsLanguagePack = 1057;
-// AUFZEICHNEN / RECORD REPLAYS (#288, Modern): the left cell of the last row, below LARGER TEXT; one button showing
-// EIN / AUS, a click toggles. MUSIKQUELLE / MUSIC SOURCE (#289): its right cell, the last button of the page; a click
+inline constexpr std::uint16_t kOptionsAutoPause = 1053;
+inline constexpr std::uint16_t kOptionsColourBlind = 1054;
+inline constexpr std::uint16_t kOptionsLargerText = 1055;
+inline constexpr std::uint16_t kOptionsLanguagePack = 1056;
+// AUFZEICHNEN / RECORD REPLAYS (#288, Modern): the right cell of the row of LANGUAGE PACK; one button showing EIN /
+// AUS, a click toggles. MUSIKQUELLE / MUSIC SOURCE (#289): the whole last row, the last button of the page; a click
 // steps through AUTOMATISCH and the sources that are available (CD, ADLIB, MOD).
-inline constexpr std::uint16_t kOptionsReplays = 1058;
-inline constexpr std::uint16_t kOptionsMusicSource = 1059;
+inline constexpr std::uint16_t kOptionsReplays = 1057;
+inline constexpr std::uint16_t kOptionsMusicSource = 1058;
 
-// What the rows after NACHRICHTEN-LOG show.
+// What the rows after AUTOSAVE show.
 struct OptionsView {
     bool auto_pause = false;
     bool colour_blind = false;

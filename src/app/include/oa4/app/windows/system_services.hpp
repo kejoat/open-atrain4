@@ -65,6 +65,9 @@ public:
     virtual void open_keybindings() {}
     // Optionen > NACHRICHTEN-LOG (#262): opens the message log window over everything. Default: nothing.
     virtual void open_message_log() {}
+    // INFORMATION (#314): the log (0) or the vehicle list (1), station list (2) or history graph (3) was chosen; the
+    // app opens it once the INFORMATION window has closed. Default: nothing.
+    virtual void open_info_tool(int /*tool*/) {}
     // Optionen > LANGUAGE PACK (#269): the translation files found in the languages folder, sorted by code. Default:
     // none.
     [[nodiscard]] virtual std::vector<LanguagePackInfo> language_packs() const { return {}; }

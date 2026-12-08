@@ -186,8 +186,9 @@ enum class KeyAction : std::uint8_t {
     vehicle_list,
     station_list,
     history_graph,
+    info_menu,  // #315: the INFORMATION menu
 };
-inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::history_graph) + 1;
+inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::info_menu) + 1;
 
 struct KeyBinding {
     KeyAction action = KeyAction::help;

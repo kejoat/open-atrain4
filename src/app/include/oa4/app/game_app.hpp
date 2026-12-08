@@ -244,6 +244,10 @@ public:
     // of the running game. False in Classic, without a game, while a video, the form or a picture show is up, or when
     // it could not open.
     bool open_message_log();
+    // The INFORMATION menu (#315; the key I, Modern only, a running game): GESAMTPLAN, LINIEN, FAHRPLAENE and the log
+    // and the lists (#314). False in Classic, without a game or while something modal is open.
+    bool open_info_menu();
+    void open_info_tool(int tool);  // log 0, vehicles 1, stations 2, history 3 (#314)
     [[nodiscard]] const LogWindow& message_log_window() const noexcept { return log_window_; }
     // The keybindings window waits for a key: the executable's own keys (F11, Ctrl+F1) must reach it, not act.
     [[nodiscard]] bool key_capture_active() const noexcept { return keybind_.capturing(); }
@@ -989,6 +993,7 @@ private:
     std::unique_ptr<RuleWindow> rules_window_;  // the open rule page's layout, scroll and legend
     Pending pending_ = Pending::none;           // a window opened from a button handler, after it closed itself
     RuleMode pending_mode_ = RuleMode::fixes;   // which rule page the pending window opens
+    int pending_info_tool_ = -1;                // INFORMATION (#314): log 0 / lists 1..3 to open after it closed
     Reopen reopen_ = Reopen::none;              // settings page to open again after a canvas change (#158)
 
     // Graphics (issue #180): the change waiting for BEHALTEN? and the settings to go back to without an answer.

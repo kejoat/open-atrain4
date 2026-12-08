@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../../../src/app/src/windows/diagram_text.hpp"
+#include "../../../src/app/src/windows/info_menu.hpp"
 #include "../../test_tmp.hpp"
 #include "../../ui/ui_test_support.hpp"
 #include "oa4/app/audio/sound_board.hpp"
@@ -78,10 +79,12 @@ public:
     }
     void cover_system_menu() override { ++menu_closed; }
     void request_quit() override {}
+    void open_info_tool(int tool) override { tools.push_back(tool); }
 
     app::Settings settings_{};
     app::SystemUiState state{};
     int menu_closed = 0;
+    std::vector<int> tools;
 };
 
 class FakeAudio final : public app::audio::AudioService {
@@ -136,6 +139,7 @@ public:
     }
 
     ui::Desktop& desktop() override { return *desk; }
+    [[nodiscard]] bool modern_ui() override { return modern; }
     app::GameSession* session() override { return game; }
     [[nodiscard]] app::Language language() const override { return app::Language::de; }
     [[nodiscard]] int satellite_stage() const override { return 3; }
@@ -193,6 +197,7 @@ public:
     FakeAudio sound;
     world::GameTables tables;
     bool with_tables = true;
+    bool modern = false;
     bool with_palette = false;
     formats::Palette palette{};
     std::vector<render::MapViewport> views;
@@ -548,4 +553,62 @@ TEST_CASE("Spielinfo: timetable texts (4a2b:0860, 0f94, 28ad:08a2)", "[app][ui][
     CHECK(dt::arrow_kind(sim::transport::kDiagramOneHour | sim::transport::kDiagramTurn) == 3);
     CHECK(dt::arrow_kind(sim::transport::kDiagramFirst | sim::transport::kDiagramOneHour) == 4);
     CHECK(dt::name_x(7) == 194 + 23 * 4);  // "TRAIN 1" centred over the 238-pixel box
+}
+
+TEST_CASE("INFORMATION menu layout (#314): further buttons in the same style, equal widths when it must grow",
+          "[app][ui][i314]") {
+    const formats::FmtWindow original = win(5, 144, 96,
+                                            {rec('D', {8, 9, 128, 13}, "INFO"), rec('B', {8, 28, 128, 18}, "A"),
+                                             rec('B', {8, 47, 128, 18}, "B"), rec('B', {8, 66, 128, 18}, "C")});
+    const std::vector<std::string> short_labels{"NACHRICHTEN-LOG", "FAHRZEUGLISTE", "STATIONSLISTE", "VERLAUF"};
+    const auto fits = app::info_menu::build(original, short_labels);
+    REQUIRE(fits.has_value());
+    CHECK(fits->width == 144);  // 15 letters of 8 pixels fit the 128-wide button
+    CHECK(fits->height == 96 + 4 * 19);
+    std::vector<std::int32_t> ys;
+    for (const formats::FmtRecord& r : fits->records) {
+        if (r.type == 'B') {
+            CHECK(r.numbers[0] == 8);
+            CHECK(r.numbers[2] == 128);
+            CHECK(r.numbers[3] == 18);
+            ys.push_back(r.numbers[1]);
+        }
+    }
+    CHECK(ys == std::vector<std::int32_t>{28, 47, 66, 85, 104, 123, 142});
+    // A longer label widens the window and every button, the heading bar too; the pitch stays.
+    const auto wide = app::info_menu::build(original, {"A VERY LONG LABEL OF 21", "X", "Y", "Z"});
+    REQUIRE(wide.has_value());
+    CHECK(wide->width == 144 + (8 * 23 + 8 - 128));
+    for (const formats::FmtRecord& r : wide->records) {
+        if (r.type == 'B' || r.type == 'D') {
+            CHECK(r.numbers[2] == 8 * 23 + 8);
+        }
+    }
+    // Not window 5's shape: nothing built.
+    CHECK_FALSE(app::info_menu::build(win(5, 144, 100, {}), short_labels).has_value());
+}
+
+TEST_CASE("Spielinfo: Modern window 5 has the log and the lists as further buttons (#314)", "[app][ui][i314]") {
+    Rig rig("modern-menu");
+    Context& ctx = *rig.ctx;
+    ctx.modern = true;
+    REQUIRE(rig.open_info());
+    // Seven buttons from y 128 on, 19 apart, in the style of the original three.
+    for (int row = 0; row < 7; ++row) {
+        CHECK(ctx.at(248 + 2, 100 + 28 + 19 * row + 2) == kLine);
+    }
+    CHECK(ctx.at(248 + 2, 100 + 172 + 2) == kBackground);  // the window ends 172 rows tall
+    for (int row = 3; row < 7; ++row) {
+        Rig again((std::string("modern-menu-") + std::to_string(row)).c_str());
+        again.ctx->modern = true;
+        REQUIRE(again.open_info());
+        again.choose(row);
+        CHECK(again.ctx->services.tools == std::vector<int>{row - 3});
+        CHECK_FALSE(again.wm.modal_open());
+    }
+    // Classic: no fourth button.
+    Rig classic("classic-menu");
+    REQUIRE(classic.open_info());
+    CHECK(classic.ctx->at(248 + 2, 100 + 28 + 19 * 3 + 2) == kBody);  // no button, the window ends at 96
+    CHECK(classic.ctx->at(248 + 2, 100 + 96 + 2) == kBackground);
 }

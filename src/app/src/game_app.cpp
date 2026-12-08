@@ -90,6 +90,7 @@ public:
     void set_speed(int speed) override { app_.set_speed(speed); }
     void open_keybindings() override { static_cast<void>(app_.open_keybindings()); }
     void open_message_log() override { static_cast<void>(app_.open_message_log()); }
+    void open_info_tool(int tool) override { app_.pending_info_tool_ = tool; }
     [[nodiscard]] std::vector<LanguagePackInfo> language_packs() const override {
         return list_language_packs(app_.config_.dirs.languages);
     }
@@ -653,13 +654,7 @@ void GameApp::update_menu_items() {
     flow_.extras = {{sm::bug_fixes, t(Text::bug_fixes)},
                     {sm::gameplay_tweaks, t(Text::gameplay_tweaks)},
                     {sm::mods, t(Text::mods)}};
-    if (screen_ == Screen::map) {
-        // Lists and history of the running game (#264): directly above Beenden, so the original's rows keep their
-        // place.
-        flow_.extras.push_back({sm::vehicle_list, t(Text::vehicle_list), sm::quit});
-        flow_.extras.push_back({sm::station_list, t(Text::station_list), sm::quit});
-        flow_.extras.push_back({sm::history_graph, t(Text::history_graph), sm::quit});
-    }
+    // The log and the lists of the running game are buttons of the INFORMATION window since #314.
     if (screen_ == Screen::title) {
         // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
         // The recorded games (#266): only while some exist, so a fresh install keeps its short menu.
@@ -1467,6 +1462,18 @@ void GameApp::key(const ui::KeyInput& key) {
         cycle_overlay();  // #261: O steps to the next map overlay (Modern only; overlay_allowed is false in Classic)
         return;
     }
+    // I opens the INFORMATION menu (#315), and closes it again while it is open on its menu page.
+    if (screen_ == Screen::map && !settings_.extras.classic_canvas && !typing && !video_ && !form_ &&
+        !help_.is_open() && !keybind_.is_open() && !log_window_.is_open() && !insight_.is_open() &&
+        key_matches(KeyAction::info_menu, key)) {
+        if (game_windows_.top_name() == "info") {
+            static_cast<void>(game_windows_.close_one(*window_ctx_, "info"));
+            return;
+        }
+        if (!modal_open() && open_info_menu()) {
+            return;
+        }
+    }
     // The lists and the history (#264): plain keys of the map screen with nothing modal open (rebindable).
     if (screen_ == Screen::map && !modal_open() && !typing && !settings_.extras.classic_canvas && !video_ && !form_) {
         for (const InsightKind kind : {InsightKind::vehicles, InsightKind::stations, InsightKind::history}) {
@@ -1476,6 +1483,21 @@ void GameApp::key(const ui::KeyInput& key) {
         }
     }
     input().key(key);
+}
+
+bool GameApp::open_info_menu() {
+    if (!desk_ || settings_.extras.classic_canvas || screen_ != Screen::map || !session_ || video_ || form_ ||
+        picture_show_.is_open() || modal_open()) {
+        OA4_LOG_DEBUG("app", "INFORMATION menu not opened (classic {}, map screen {}, game {}, modal {})",
+                      settings_.extras.classic_canvas, screen_ == Screen::map, session_ != nullptr, modal_open());
+        return false;
+    }
+    if (full_redraw_) {
+        draw_full_map_screen();
+    }
+    armed_tool_ = 0;
+    const WindowEntry* entry = find_window("info");
+    return entry != nullptr && open_registered(*entry);
 }
 
 bool GameApp::open_insight(InsightKind kind) {
@@ -1497,6 +1519,30 @@ bool GameApp::open_insight(InsightKind kind) {
     }
     armed_tool_ = 0;
     return insight_.open(*desk_, language(), kind, session_->state(), session_->network(), session_->insights());
+}
+
+void GameApp::open_info_tool(int tool) {
+    if (!desk_) {
+        return;
+    }
+    if (flow_.menu_open()) {
+        flow_.close(*desk_);  // chosen from the System menu: it makes room for the window like its old rows did
+    }
+    switch (tool) {
+        case 0:
+            static_cast<void>(open_message_log());
+            break;
+        case 1:
+        case 2:
+        case 3:
+            static_cast<void>(open_insight(tool == 1   ? InsightKind::vehicles
+                                           : tool == 2 ? InsightKind::stations
+                                                       : InsightKind::history));
+            break;
+        default:
+            OA4_LOG_WARN("app", "INFORMATION: unknown tool {}", tool);
+            break;
+    }
 }
 
 bool GameApp::open_help() {
@@ -2161,6 +2207,9 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         }
         if (!game_windows_.modal_open() && map_dirty_ && !modal_open()) {
             redraw_map_view();
+        }
+        if (const int tool = std::exchange(pending_info_tool_, -1); tool >= 0 && !game_windows_.modal_open()) {
+            open_info_tool(tool);
         }
         return;
     }
