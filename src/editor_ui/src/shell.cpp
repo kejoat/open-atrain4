@@ -176,8 +176,8 @@ bool EditorShell::open(const fs::path& folder) {
             }
             auto doc = editor::import_package_map(folder, maps.front().folder, res_.tables, originals());
             replace_document(std::move(doc), {}, true);
-            OA4_LOG_INFO("editor.io", "opened '{}' from the package {} (maps/{}; {} map(s) in it)", doc_->name(),
-                         log::path_str(folder), maps.front().folder, maps.size());
+            OA4_LOG_INFO("editor.io", "opened '{}' from the package {} (maps/{}; {} map(s) in it)",
+                         doc_->display_name(), log::path_str(folder), maps.front().folder, maps.size());
             set_status(Str::status_opened, std::format("{} (maps/{})", doc_->display_name(), maps.front().folder));
             return true;
         }
@@ -185,7 +185,7 @@ bool EditorShell::open(const fs::path& folder) {
         auto doc = editor::Document::open(folder, res_.tables, report);
         const bool original = is_original_folder(folder);
         replace_document(std::move(doc), folder, original);
-        OA4_LOG_INFO("editor.io", "opened '{}' from {}{}", doc_->name(), log::path_str(folder),
+        OA4_LOG_INFO("editor.io", "opened '{}' from {}{}", doc_->display_name(), log::path_str(folder),
                      original ? " (original map: read-only, E8)" : "");
         set_status(Str::status_opened, doc_->display_name());
         return true;
@@ -932,14 +932,14 @@ void EditorShell::run_action(Action action) {
         case Action::toggle_grid:
             overlays_.grid = !overlays_.grid;
             break;
-        case Action::level_up:
-            set_working_level(working_level_ ? (*working_level_ >= render::kMaxPickLevel
-                                                    ? std::nullopt
-                                                    : std::optional<std::int32_t>{*working_level_ + 1})
-                                             : std::nullopt);
+        case Action::level_up:  // #341: surface < 0 .. 15, no wrap (the surface is the lowest step)
+            set_working_level(working_level_
+                                  ? std::optional<std::int32_t>{std::min(*working_level_ + 1, render::kMaxPickLevel)}
+                                  : std::optional<std::int32_t>{0});
             break;
         case Action::level_down:
-            set_working_level(working_level_ ? std::max(0, *working_level_ - 1) : render::kMaxPickLevel);
+            set_working_level(working_level_ && *working_level_ > 0 ? std::optional<std::int32_t>{*working_level_ - 1}
+                                                                    : std::nullopt);
             break;
         case Action::brush_smaller:
             set_brush(brush_ - 1);
@@ -2138,11 +2138,15 @@ void EditorShell::ui_dialogs() {
         ImGui::OpenPopup("###open");
     }
     if (begin_modal(t(Str::open_title), "###open")) {
-        ImGui::SetNextItemWidth(480.0F);
+        ImGui::SetNextItemWidth(std::min(480.0F, ImGui::GetMainViewport()->WorkSize.x * 0.6F));
         ImGui::InputText(t(Str::open_folder), path.data(), path.size());
         std::optional<fs::path> chosen;
         if (!res_.maps.empty() || !config_.user_root.empty()) {
             ImGui::TextDisabled("%s", t(Str::open_known));
+            // #342: the list scrolls in its own child sized to the window; OK/Cancel stay below it at any UI scale.
+            const float line = ImGui::GetFrameHeightWithSpacing();
+            const float room = ImGui::GetMainViewport()->WorkSize.y * 0.8F - 6.0F * line;
+            ImGui::BeginChild("###knownlist", ImVec2(0.0F, std::clamp(room, 3.0F * line, 14.0F * line)), true);
             // #307: "NAME - edition" in the game's own spelling (decoded to UTF-8); the folder is the tooltip.
             int row = 0;
             for (const KnownMap* m : grouped_maps(res_.maps)) {
@@ -2162,6 +2166,7 @@ void EditorShell::ui_dialogs() {
                     }
                 }
             }
+            ImGui::EndChild();
         }
         if (ImGui::Button(t(Str::ok)) && path[0] != '\0') {
             chosen = fs::path{std::string{path.data()}};

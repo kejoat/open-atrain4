@@ -287,9 +287,20 @@ TEST_CASE("shell shortcuts change the view and the working level", "[editor_ui]"
     shell.apply({.action = Action::cut_down});
     CHECK(shell.view().deepest_level() == 14);
     CHECK_FALSE(shell.working_level());
+    // #341: the surface is the lowest step; E climbs 0..15 and stops, Q goes back down to the surface (no wrap).
     shell.apply({.action = Action::level_down});
-    CHECK(shell.working_level() == 15);
+    CHECK_FALSE(shell.working_level());
     shell.apply({.action = Action::level_up});
+    CHECK(shell.working_level() == 0);
+    for (int i = 0; i < 20; ++i) {
+        shell.apply({.action = Action::level_up});
+    }
+    CHECK(shell.working_level() == 15);
+    shell.apply({.action = Action::level_down});
+    CHECK(shell.working_level() == 14);
+    for (int i = 0; i < 20; ++i) {
+        shell.apply({.action = Action::level_down});
+    }
     CHECK_FALSE(shell.working_level());
     shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::height});
     CHECK(shell.tool() == editor_ui::Tool::height);

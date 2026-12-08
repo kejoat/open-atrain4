@@ -116,6 +116,10 @@ Thumbnail ThumbnailCache::make(std::span<const editor::Command> build) {
                 break;
             }
         }
+        const bool terrain_raised = std::ranges::any_of(build, [](const editor::Command& c) {
+            const auto* t = std::get_if<editor::TerrainEdit>(&c);
+            return t != nullptr && t->tool == "set";
+        });
         std::optional<render::Framebuffer8> after;
         if (ok) {
             after = draw(*renderer_, map_data(*scratch_));
@@ -148,7 +152,9 @@ Thumbnail ThumbnailCache::make(std::span<const editor::Command> build) {
         for (std::int32_t y = 0; y < out.h; ++y) {
             for (std::int32_t x = 0; x < out.w; ++x) {
                 const render::Point p{x0 + x, y0 + y};
-                if (after->at(p) != before_->at(p)) {
+                // #340: raised ground (ski slope) leaves its black cliff base as a solid diamond: not part of the
+                // picture.
+                if (after->at(p) != before_->at(p) && !(terrain_raised && after->at(p) == 0)) {
                     out.pixels[static_cast<std::size_t>(y * out.w + x)] = after->at(p);
                 }
             }
@@ -245,8 +251,10 @@ int picture_list(const char* id, std::span<const Choice> choices, int selected, 
     int clicked = -1;
     ImGui::PushID(id);
     const float unit = ImGui::GetFontSize();
-    const ImVec2 tile(unit * 6.5F, unit * 5.5F);
-    const float picture_h = tile.y - unit * 1.4F;
+    // #339: three text lines (two for the name) under the picture, so a long name wraps and keeps its variant number
+    // "(2)".
+    const ImVec2 tile(unit * 6.5F, unit * 7.0F);
+    const float picture_h = tile.y - unit * 3.0F;
     const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for (std::size_t i = 0; i < choices.size(); ++i) {
         const Choice& c = choices[i];
@@ -287,8 +295,22 @@ int picture_list(const char* id, std::span<const Choice> choices, int selected, 
         const ImU32 dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
         const ImVec4 clip(at.x + 2.0F, at.y, at.x + tile.x - 2.0F, at.y + tile.y);
         const float text_y = at.y + picture_h;
-        dl->AddText(ImGui::GetFont(), unit, ImVec2(at.x + 3.0F, text_y), ink, c.name.c_str(), nullptr, tile.x - 6.0F,
-                    &clip);
+        // #339: a long name wraps in two lines; its variant number "(n)" always gets the line below.
+        std::string base = c.name;
+        std::string suffix;
+        if (const auto cut = base.rfind(" ("); cut != std::string::npos && base.back() == ')') {
+            suffix = base.substr(cut + 1);
+            base.resize(cut);
+        }
+        const ImVec4 name_clip(at.x + 2.0F, at.y, at.x + tile.x - 2.0F, text_y + 2.0F * unit);
+        dl->AddText(ImGui::GetFont(), unit, ImVec2(at.x + 3.0F, text_y), ink, base.c_str(), nullptr, tile.x - 6.0F,
+                    &name_clip);
+        if (!suffix.empty()) {
+            const float lines = std::min(
+                2.0F, std::ceil(ImGui::CalcTextSize(base.c_str(), nullptr, false, tile.x - 6.0F).y / unit - 0.01F));
+            dl->AddText(ImGui::GetFont(), unit, ImVec2(at.x + 3.0F, text_y + lines * unit), ink, suffix.c_str(),
+                        nullptr, 0.0F, &clip);
+        }
         dl->AddText(ImGui::GetFont(), unit * 0.8F, ImVec2(at.x + 3.0F, at.y + 1.0F), dim, c.hint.c_str(), nullptr, 0.0F,
                     &clip);
         ImGui::EndDisabled();

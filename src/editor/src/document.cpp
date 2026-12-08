@@ -223,8 +223,8 @@ std::unique_ptr<Document> Document::open(const std::filesystem::path& folder, co
     doc->opened_hash_ = doc->hash_;
     doc->source_ = folder;
     doc->journal_.set_base(doc->hash_);
-    OA4_LOG_INFO("editor.io", "opened {} '{}' from {} ({}, {}): hash {}", doc->is_save() ? "save" : "map", doc->name(),
-                 log::path_str(folder), origin_name(doc->provenance_.origin),
+    OA4_LOG_INFO("editor.io", "opened {} '{}' from {} ({}, {}): hash {}", doc->is_save() ? "save" : "map",
+                 doc->display_name(), log::path_str(folder), origin_name(doc->provenance_.origin),
                  doc->provenance_.derived_from_original() ? "local only" : "shareable", doc->hash_);
     return doc;
 }
@@ -248,7 +248,7 @@ std::unique_ptr<Document> Document::open_set(save::SaveSet set, const Tables& ta
     doc->saved_hash_ = doc->hash_;
     doc->opened_hash_ = doc->hash_;
     doc->journal_.set_base(doc->hash_);
-    OA4_LOG_INFO("editor.io", "opened '{}' from {}: hash {}", doc->name(), label, doc->hash_);
+    OA4_LOG_INFO("editor.io", "opened '{}' from {}: hash {}", doc->display_name(), label, doc->hash_);
     return doc;
 }
 

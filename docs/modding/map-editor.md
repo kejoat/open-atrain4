@@ -96,6 +96,7 @@ Disabled controls (tools that come later, buttons without anything to do) are dr
 
 The **working level** is the height at which tracks, bridges and vehicles are placed. Normal ground is level 3.
 Tracks use levels 0 to 11; bridges and monorail need level 4 or higher; tunnels a level inside the terrain.
+The level keys step through "surface", 0, 1 ... 15 without wrapping: E from the surface goes to level 0, Q from level 0 back to the surface.
 Language (German/English): View > Language.
 
 ## 4. The tools
