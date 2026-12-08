@@ -2339,8 +2339,30 @@ C = c2 + c3 (offices + industry) *(static-read)*. Hourly profiles *(static-read,
 | H1 `395E` | 12 | 4 | 1 | 2 | 8 | 27 | 44 | **114** | 88 | 48 | 27 | 25 | 22 | 26 | 21 | 17 | 19 | 22 | 27 | 32 | 26 | 21 | 17 | 14 |
 | H2 `3976` | 14 | 4 | 2 | 1 | 5 | 9 | 15 | 40 | 23 | 22 | 18 | 27 | 23 | 35 | 29 | 24 | 41 | 49 | 99 | **102** | 74 | 55 | 36 | 23 |
 
-- **Night (01:00–04:59):** both profiles are 1…8, about 1/30 of the peak: practically no boarding (00:00 and 23:00
-  are still 12–23).
+- **Night (01:00-04:59):** both profiles are 1...8 (never zero or negative; read from the EXE and from the running game's
+  memory, identical), so the formula gives 2-8 % of the day's peak there: very little boarding, and in small blocks it rounds down to
+  none (see the rounding note below). 23:00 and
+  00:00 are 11-24 %. Check (integer formula, economy 100, typical blocks): a block with A = 2, B = 1, C = 2 still gives
+  demand 6 at 01:00, 2 at 03:00 and 16 at 00:00 on a working day; only blocks with s < 4 (about A + C <= 1) round to 0 at
+  02:00-03:00. **The boarded number rounds further** (`demand()` is integer; `load = p / 10`, so a train takes on passengers in
+  tens): measured headless on the start maps (#335, `sim run` with the boarding trace, working day, 3 days each): in
+  Berlin and London `demand()` is > 0 in 248-256 of the 256 blocks at every hour (busiest block 15-18 at
+  02:00-03:00, 75-80 at 04:00, 131-156 at 00:00, 942-995 at 07:00); the stations' blocks give demand 2-14 at
+  02:00-03:00, so a train takes 0 to 10 passengers there, but 30-100 at 23:00-01:00 and 04:00-06:00 (demand
+  30-290). In Goeteborg's start map (city size 0, 12 populated blocks) only 2-3 blocks are > 0 at 02:00-03:00
+  (peak 2-3): in a small city those hours really board nobody. The overlay is scaled to the busiest block (ui.md 20)
+  and uses `demand_fine` (before the divisions), so it is never blank; it shows relative potential, which in small
+  blocks is below one passenger.
+
+Relative demand per hour in % of the block's own daily peak (linear, without the integer rounding; working day for
+office/housing, a mixed block A = B = C is identical on every day type):
+
+| hour | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| office (C only, working day) | 11 | 4 | 1 | 2 | 7 | 24 | 39 | **100** | 77 | 42 | 24 | 22 | 19 | 23 | 18 | 15 | 17 | 19 | 24 | 28 | 23 | 18 | 15 | 12 |
+| housing (A only, working day) | 14 | 4 | 2 | 1 | 5 | 9 | 15 | 39 | 23 | 22 | 18 | 26 | 23 | 34 | 28 | 24 | 40 | 48 | 97 | **100** | 73 | 54 | 35 | 23 |
+| mixed (A = B = C) | 17 | 5 | 2 | 2 | 8 | 23 | 38 | **100** | 72 | 45 | 29 | 34 | 29 | 40 | 32 | 27 | 39 | 46 | 82 | 87 | 65 | 49 | 34 | 24 |
+
 - The morning peak 07–08 h is driven by H1 x workplaces (C); the evening peak 18–20 h by H2 x housing (A); shops and
   tourism (B) count 1/5 on working days but fully on Saturdays, Sundays, holidays and New Year.
 - Boarding multiplies by f/12 (f = hours since the station's last boarding, 2…12, 12 for the first train of the day)

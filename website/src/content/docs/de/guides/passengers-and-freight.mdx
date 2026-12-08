@@ -14,7 +14,7 @@ import Screenshot from '../../../../components/Screenshot.astro';
   Entfernungsfaktor × Fahrgäste.
 - Der **Entfernungsfaktor** ist ×1 bis 11 Kartenfelder zwischen zwei Halten und steigt dann stufenweise bis **×12 ab
   88 Feldern**.
-- **Spitzen um 7:00 und 18–20 Uhr**; nachts (1:00–4:59) fahren nur etwa 3 % der Spitze.
+- **Spitzen um 7:00 und 18–20 Uhr**; nachts (1:00–4:59) fahren nur etwa 2–8 % der Spitze; um Mitternacht und 23:00 sind es noch 11–24 %.
 - Güterzüge bewegen **Baumaterial**: *n* − 1 Einheiten je Zug, für Strecken unter 4 Feldern gibt es nichts.
 - Fahrgäste, die **in ein Portal am Kartenrand** fahren, gehen unbezahlt verloren; wer herauskommt, zahlt nach der
   Entfernung vom Rand.
@@ -30,8 +30,9 @@ Baumaterial.
 
 - dem **Stadtblock** (8 × 8 Blöcke), in dem die Front des Fahrzeugs steht, und was in ihm und um ihn herum gebaut ist,
 - der **Uhrzeit**: ein Morgenprofil hat seine Spitze um **7:00** und gewichtet **Arbeitsplätze** (Büros und Industrie);
-  ein Abendprofil hat seine Spitze um **18–20 Uhr** und gewichtet **Wohnungen**. Von 1:00 bis 4:59 liegen beide bei etwa
-  1/30 ihrer Spitze: nachts steigt praktisch niemand ein, 23:00 und 0:00 sind noch schwach belebt,
+  ein Abendprofil hat seine Spitze um **18–20 Uhr** und gewichtet **Wohnungen**. Von 1:00 bis 4:59 liegen beide bei 1 bis 8 % der
+  Tagesspitze: nachts steigt praktisch niemand ein, 23:00 und 0:00 liegen noch bei etwa einem Zehntel bis einem Viertel
+  davon (die kleinen Werte des Spiels werden auf 0 abgerundet, Züge nehmen Fahrgäste in Zehnern auf),
 - dem **Tag**: an Werktagen zählen Läden, Hotels und Freizeit nur ein Fünftel; samstags, sonntags und an Feiertagen
   zählen sie voll,
 - dem **Konjunkturindex**: Nachfrage × (Index ÷ 10 + 13) ÷ 20, also von etwa 0,65 in der tiefen Flaute bis 1,75 im Boom.
