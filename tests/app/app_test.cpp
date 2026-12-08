@@ -8758,6 +8758,69 @@ TEST_CASE("game script (#255): camera, cell pixel and cell data queries, ranged 
               .find("unknown field") != std::string::npos);
 }
 
+TEST_CASE("game script (#278): vehicle and piece queries, drag end outside the view", "[app][script][tools]") {
+    ToolGame g;
+    ScriptTestHost host(*g.a, {640, 480});
+    auto* net = const_cast<sim::transport::Network*>(g.a->session()->network());  // NOLINT: a test sets up a vehicle
+    namespace tr = sim::transport;
+    // An empty slot, then a train on the map at (10, 20, level 3) and one waiting outside the map.
+    CHECK(run_game_script(*g.a, host, R"({"do":"query","of":"vehicle","slot":0}
+{"do":"expect","vehicle":0,"model":0})") == "");
+    tr::Vehicle& v = net->vehicles[0];
+    v.model = 7;
+    v.flags = tr::kFlagOnMap;
+    v.cars_n = 2;
+    v.cars[0] = {10, 20, 3};
+    v.load = 12;
+    v.countdown = 5;
+    v.last_x = 8;
+    v.last_y = 9;
+    v.state = 2;
+    CHECK(run_game_script(*g.a, host, R"({"do":"query","of":"vehicle","slot":0}
+{"do":"expect","vehicle":0,"model":7,"on_map":true,"outside":false,"head_x":10,"head_y":20,"head_level":3,"cars":2,"load":12,"countdown":5,"last_x":8,"last_y":9,"vehicle_state":2}
+)") == "");
+    v.flags = tr::kFlagOutside;
+    CHECK(run_game_script(*g.a, host, R"({"do":"expect","vehicle":0,"on_map":false,"outside":true})") == "");
+    const std::string wrong = run_game_script(*g.a, host, R"({"do":"expect","vehicle":0,"head_x":11})");
+    CHECK(wrong.find("expected vehicle 0 head_x 11, it is 10") != std::string::npos);
+    CHECK(wrong.find("vehicle 0: model 7") != std::string::npos);  // the failure carries the whole record
+    CHECK(run_game_script(*g.a, host, R"({"do":"expect","head_x":1})").find("needs \"vehicle\"") != std::string::npos);
+    CHECK(run_game_script(*g.a, host, R"({"do":"query","of":"vehicle","slot":52})").find("slot") != std::string::npos);
+    CHECK(run_game_script(*g.a, host, R"({"do":"expect","vehicle":0,"stops":[3]})").find("stops differ") !=
+          std::string::npos);
+
+    // Pieces: count and list the track pieces of an area, over every level or one.
+    CHECK(run_game_script(*g.a, host, R"({"do":"expect","x":5,"y":28,"w":6,"h":4,"pieces":0}
+{"do":"query","of":"pieces","cell_x":5,"cell_y":28,"w":6,"h":4})") == "");
+    CHECK(run_game_script(*g.a, host, R"({"do":"press","code":256}
+{"do":"drag_cells","cell_x":6,"cell_y":30,"to_cell_x":9,"to_cell_y":30,"level":3,"steps":3}
+{"do":"frames","n":2}
+{"do":"expect","x":5,"y":28,"w":6,"h":4,"pieces_min":2}
+{"do":"expect","x":5,"y":28,"w":6,"h":4,"level":3,"pieces_min":2}
+{"do":"expect","x":5,"y":28,"w":6,"h":4,"level":4,"pieces":0}
+)") == "");
+    const std::string few = run_game_script(*g.a, host, R"({"do":"expect","x":5,"y":28,"w":6,"h":4,"pieces":1})");
+    CHECK(few.find("expected pieces in 6x4 cells from (5, 28) 1, there are") != std::string::npos);
+    CHECK(few.find("level 3 piece") != std::string::npos);  // lists them, so a script finds where a piece sits
+    CHECK(run_game_script(*g.a, host, R"({"do":"expect","pieces":1})").find("needs \"x\" and \"y\"") !=
+          std::string::npos);
+
+    // A drag may end on a cell outside the view (only the canvas has to hold its pixel); a click may not.
+    const render::MapViewport vp = g.a->map_window_viewport(0);
+    CHECK(run_game_script(*g.a, host, R"({"do":"click_cell","cell_x":127,"cell_y":127})").find("is not in view") !=
+          std::string::npos);
+    const render::Diamond far_end = render::cell_diamond(vp, g.a->session()->map_data().files().mh, {127, 127});
+    const bool far_in_canvas =
+        far_end.corner[0].x >= 0 && far_end.corner[0].x < 640 && far_end.corner[0].y >= 0 && far_end.corner[0].y < 480;
+    const std::string far = run_game_script(
+        *g.a, host, R"({"do":"drag_cells","cell_x":6,"cell_y":30,"to_cell_x":127,"to_cell_y":127,"steps":2})");
+    if (far_in_canvas) {
+        CHECK(far == "");
+    } else {
+        CHECK(far.find("outside the 640x480 canvas") != std::string::npos);  // not "not in view"
+    }
+}
+
 TEST_CASE("game script (#252): the hourglass clicks raise the turbo, Esc ends it", "[app][script][turbo]") {
     Fixture fx;
     add_panel_pictures(fx);
