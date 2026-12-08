@@ -1353,15 +1353,13 @@ TEST_CASE("tool window: Modern picks the map wherever the window does not cover 
     }
 }
 
-TEST_CASE("tool window: in Modern the hint strip under the window takes no map clicks (#222)",
+TEST_CASE("tool window: in Modern nothing hangs under the window, the map is clickable right below it (#316)",
           "[app][tools][g2c][pick][222]") {
     ToolContext ctx;
     ctx.modern = true;
-    ctx.hover = true;  // the Ctrl / Shift hint strip under the window (#196)
+    ctx.hover = true;  // the Ctrl / Shift extras on: still no hint strip (#316)
     open_hotel(ctx);
-    ctx.click({40, 300});  // in the strip (y 292 ..)
-    CHECK(ctx.issued.empty());
-    ctx.click({40, 400});  // below it
+    ctx.click({40, 300});  // where the strip used to be (y 292 ..)
     CHECK(ctx.issued.size() == 1);
 }
 
@@ -1847,7 +1845,7 @@ std::int32_t lowest_ink_row(const ToolContext& ctx) {
     return -1;
 }
 
-// Height of the hint strip under the hotel window (#250): lines of 16 px + 6.
+// Extra height the Modern extras add under the hotel window (0 since #316: no hint strip).
 std::int32_t hint_height(bool hover, bool extra) {
     ToolContext plain;
     REQUIRE(plain.open("tool_hotel"));
@@ -1941,10 +1939,9 @@ TEST_CASE("right panel during a tool (#246): zoom and the stage arrows run, the 
     CHECK(ctx.manager.empty());
 }
 
-TEST_CASE("building tools: the hint box shows SHIFT: BUILD OVER only with the extra on (#250)",
-          "[app][tools][g2c][hint]") {
-    CHECK(hint_height(true, true) == 2 * 16 + 6);  // Ctrl and Shift line
-    CHECK(hint_height(true, false) == 16 + 6);     // the rule off: only the Ctrl line
-    CHECK(hint_height(false, true) == 16 + 6);     // no removal: only the Shift line
+TEST_CASE("building tools: no hint box under the window, whatever the extras (#316)", "[app][tools][g2c][hint]") {
+    CHECK(hint_height(true, true) == 0);
+    CHECK(hint_height(true, false) == 0);
+    CHECK(hint_height(false, true) == 0);
     CHECK(hint_height(false, false) == 0);
 }
