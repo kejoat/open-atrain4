@@ -711,6 +711,8 @@ public:
                 drop_cursor_ = std::clamp(drop_cursor_, drop_top_, drop_top_ + drop_rows_ - 1);
                 draw(ctx);
             }
+            drop_drag_.refresh(ctx.desktop(), origin, drop_column_, static_cast<std::size_t>(drop_top_),
+                               static_cast<std::size_t>(drop_rows_), static_cast<std::size_t>(drop_count()));
             return;
         }
         if (!scrolls_) {
@@ -721,6 +723,8 @@ public:
                                     static_cast<std::size_t>(size_.h), static_cast<std::size_t>(kContentHeight))) {
             scroll_to(ctx, static_cast<std::int32_t>(*to));
         }
+        drag_scroll_.refresh(ctx.desktop(), at_, scroll_column(), static_cast<std::size_t>(offset_),
+                             static_cast<std::size_t>(size_.h), static_cast<std::size_t>(kContentHeight));
     }
 
     // Modern (#319): the marker of the slider under the pointer (or being dragged) is yellow.
@@ -1307,7 +1311,8 @@ private:
         set_hit_table(std::move(hits));
         if (scrolls_) {
             ui::draw_scroll_column(desk, at_, scroll_column(), static_cast<std::size_t>(offset_),
-                                   static_cast<std::size_t>(size_.h), static_cast<std::size_t>(kContentHeight));
+                                   static_cast<std::size_t>(size_.h), static_cast<std::size_t>(kContentHeight),
+                                   drag_scroll_.thumb_held());
         }
         // Over the content and alone in the hit table: BEHALTEN? (modal), else an open drop-down list.
         const std::optional<int> seconds = sys_->display_confirm_seconds();
@@ -1418,7 +1423,7 @@ private:
             ui::add_scroll_column_hits(hits, moved, kDropUp, kDropDown);
             ui::draw_scroll_column(ctx.desktop(), {at_.x + drop_at_.x, at_.y + drop_at_.y}, column,
                                    static_cast<std::size_t>(drop_top_), static_cast<std::size_t>(drop_rows_),
-                                   static_cast<std::size_t>(count));
+                                   static_cast<std::size_t>(count), drop_drag_.thumb_held());
         }
         set_hit_table(std::move(hits));
     }

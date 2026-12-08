@@ -8,6 +8,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "oa4/ui/desktop.hpp"
@@ -89,23 +90,34 @@ public:
                                                     const ScrollColumn& column, std::size_t top, std::size_t visible,
                                                     std::size_t count);
     [[nodiscard]] bool dragging() const noexcept { return mode_ == Mode::thumb; }
+    // True while the thumb is pressed and held (#361): the thumb's frame is drawn yellow then; pass it to
+    // draw_scroll_column.
+    [[nodiscard]] bool thumb_held() const noexcept { return mode_ == Mode::thumb; }
     void cancel() noexcept { mode_ = Mode::none; }
+    // For owners that redraw the whole window instead: true once when the pressed state changed since the last call.
+    [[nodiscard]] bool take_held_change() noexcept { return std::exchange(shown_held_, thumb_held()) != thumb_held(); }
+    // Call right after follow() (and after the caller applied a new top): redraws only the thumb when the pressed
+    // state changed since the last refresh without the top entry changing (the window's own redraw covers that).
+    void refresh(Desktop& desktop, render::Point origin, const ScrollColumn& column, std::size_t top,
+                 std::size_t visible, std::size_t count);
 
 private:
     enum class Mode : std::uint8_t { none, thumb, page };
     Mode mode_ = Mode::none;
-    std::int32_t grab_ = 0;  // pointer row minus the thumb's top when grabbed
-    int held_ = 0;           // frames since the page press
+    std::int32_t grab_ = 0;    // pointer row minus the thumb's top when grabbed
+    int held_ = 0;             // frames since the page press
+    bool shown_held_ = false;  // thumb state last drawn by refresh()
 };
 
-// Draws `column` for entries top..top + visible - 1 of `count` (window drawn at `at`).
+// Draws `column` for entries top..top + visible - 1 of `count` (window drawn at `at`). `held`: the thumb is pressed,
+// its frame is the yellow of hovered controls (#361, Modern).
 void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& column, std::size_t top,
-                        std::size_t visible, std::size_t count);
+                        std::size_t visible, std::size_t count, bool held = false);
 // Adds the hit boxes `up_id` / `down_id` of `column` (hover style 2, like `C` boxes) before the table's end entry.
 void add_scroll_column_hits(HitTable& hits, const ScrollColumn& column, std::uint16_t up_id, std::uint16_t down_id);
 // Draws the column for rows top..top + rows - 1 of `count` entries (window drawn at `at`).
 void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count,
-                      std::size_t rows = system_menu::list_rows);
+                      std::size_t rows = system_menu::list_rows, bool held = false);
 // Adds the hit boxes list_up / list_down (hover style 2, like `C` boxes) before the table's end entry.
 void add_list_scroll_hits(HitTable& hits, std::size_t rows = system_menu::list_rows);
 

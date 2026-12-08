@@ -1269,6 +1269,36 @@ TEST_CASE("title flow: the shrinking list (#334) has as many rows as entries, sc
     }
 }
 
+TEST_CASE("scroll track (#361): the thumb's frame is yellow while pressed and normal after the release",
+          "[ui][scroll]") {
+    const auto l16 = make_font(16, "vwxy");
+    const auto s16 = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const oa4::formats::MessageTable none(36, std::vector<oa4::formats::MessageRecord>{});
+    FakePictures pics;
+    const UiResources res{
+        .fmt = nullptr, .fonts = fonts_of(l16, s16, f8, f8), .dial = &none, .pname = &none, .pictures = &pics};
+    Framebuffer8 fb({200, 300}, 0);
+    Desktop d(fb, res, test_cursor());
+    const ScrollColumn column{.up = {0, 0, 13, 21}, .down = {0, 142, 13, 21}, .track = {0, 21, 13, 100}};
+    const Point origin{10, 20};
+    const std::int32_t track_y = origin.y + 21;
+    ScrollTrackDrag drag;
+    draw_scroll_column(d, origin, column, 0, 10, 100, drag.thumb_held());
+    CHECK(fb.at({10, track_y}) == oa4::ui::colour::dark);  // the thumb's top-left frame pixel
+    d.input().mouse_move({16, track_y + 3});
+    d.input().mouse_button(Button::left, true);
+    CHECK_FALSE(drag.follow(d.input(), origin, column, 0, 10, 100).has_value());
+    d.input().clear_presses();
+    drag.refresh(d, origin, column, 0, 10, 100);
+    CHECK(fb.at({10, track_y}) == oa4::ui::colour::hover_yellow);
+    CHECK(fb.at({22, track_y + 9}) == oa4::ui::colour::hover_yellow);
+    d.input().mouse_button(Button::left, false);
+    CHECK_FALSE(drag.follow(d.input(), origin, column, 0, 10, 100).has_value());
+    drag.refresh(d, origin, column, 0, 10, 100);
+    CHECK(fb.at({10, track_y}) == oa4::ui::colour::dark);
+}
+
 TEST_CASE("scroll track (#345): the thumb drags in proportion, the track pages and repeats, a release ends it",
           "[ui][scroll]") {
     // 100 entries, 10 visible: a 100 px track at (10, 20) gives a 10 px thumb; the top entry is the pointer's row.

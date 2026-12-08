@@ -646,7 +646,7 @@ ui::HitTable RuleWindow::draw(ui::Desktop& desk, const ui::FmtDrawOptions& optio
         ui::add_scroll_column_hits(hits, column, static_cast<std::uint16_t>(kScrollUp),
                                    static_cast<std::uint16_t>(kScrollDown));
         ui::draw_scroll_column(desk, at, column, static_cast<std::size_t>(offset_), static_cast<std::size_t>(view_h_),
-                               static_cast<std::size_t>(content_h_ - 2 * kSkip));
+                               static_cast<std::size_t>(content_h_ - 2 * kSkip), drag_.thumb_held());
     }
     return hits;
 }
@@ -718,12 +718,13 @@ RuleWindow::Action RuleWindow::track(const ui::InputRouter& in, render::Point or
     }
     const auto to = drag_.follow(in, origin, column_, static_cast<std::size_t>(offset_),
                                  static_cast<std::size_t>(view_h_), static_cast<std::size_t>(content_h_ - 2 * kSkip));
+    const bool held_changed = drag_.take_held_change();  // the thumb's frame turns yellow while pressed (#361)
     if (!to) {
-        return Action::keep;
+        return held_changed ? Action::redraw : Action::keep;
     }
     const std::int32_t before = offset_;
     scroll_to(static_cast<std::int32_t>(*to));
-    return offset_ == before ? Action::keep : Action::redraw;
+    return offset_ == before && !held_changed ? Action::keep : Action::redraw;
 }
 
 RuleWindow::Action RuleWindow::key(std::uint16_t code) {
