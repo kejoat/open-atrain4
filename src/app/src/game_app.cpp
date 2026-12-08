@@ -136,6 +136,7 @@ public:
     [[nodiscard]] Language language() const override { return app_.language(); }
     [[nodiscard]] Language window_language(std::int64_t fmt_id) const override { return app_.window_language(fmt_id); }
     [[nodiscard]] int satellite_stage() const override { return app_.views_[0].stage; }
+    [[nodiscard]] unsigned scenario() const override { return app_.session_ ? app_.session_->scenario() : 0; }
     [[nodiscard]] int panel_window() const override { return app_.panel_window_; }
     [[nodiscard]] int pick_window() const override { return app_.dual_ ? 1 : 0; }
     [[nodiscard]] std::int32_t panel_right_edge(int window) const override {
