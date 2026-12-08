@@ -8665,6 +8665,68 @@ TEST_CASE("game script (#252): a rail tool drag builds a track, Ctrl+drag remove
     CHECK(removed->remove == 1);
 }
 
+TEST_CASE("game script (#255): camera, cell pixel and cell data queries, ranged cash deltas, cell steps",
+          "[app][script][tools]") {
+    ToolGame g;
+    ScriptTestHost host(*g.a, {640, 480});
+    const render::MapViewport vp = g.a->map_window_viewport(0);
+    // The camera and zoom the game reports.
+    CHECK(run_game_script(*g.a, host,
+                          std::format(R"({{"do":"query","of":"camera"}}
+{{"do":"expect","camera_x":{},"camera_y":{},"zoom":{},"magnify":{},"picked_view":0,"views":1}})",
+                                      vp.cell_x, vp.cell_y, g.a->map_zoom(), g.a->map_magnify())) == "");
+    CHECK(run_game_script(*g.a, host, std::format(R"({{"do":"expect","camera_x":{}}})", vp.cell_x + 1)) ==
+          std::format("test.jsonl:1: expected camera_x {}, it is {}", vp.cell_x + 1, vp.cell_x));
+    CHECK(run_game_script(*g.a, host, R"({"do":"expect","views":1,"view":2})").find("view 2: only 1") !=
+          std::string::npos);
+    // Cell -> pixel: the same point the cell steps aim at.
+    const render::Diamond d = render::cell_diamond(vp, g.a->session()->map_data().files().mh, {6, 30}, 3);
+    const render::Point p{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+    CHECK(run_game_script(*g.a, host,
+                          std::format(R"({{"do":"query","of":"cell","cell_x":6,"cell_y":30,"level":3}}
+{{"do":"expect","cell_x":6,"cell_y":30,"level":3,"pixel_x":{},"pixel_y":{},"visible":true}})",
+                                      p.x, p.y)) == "");
+    CHECK(run_game_script(*g.a, host,
+                          std::format(R"({{"do":"expect","cell_x":6,"cell_y":30,"level":3,"pixel_x":{}}})", p.x + 1))
+              .find("pixel_x") != std::string::npos);
+    CHECK(run_game_script(*g.a, host, R"({"do":"expect","cell_x":127,"cell_y":127,"visible":true})").find("visible") !=
+          std::string::npos);
+    // Cell data: flat ground without water.
+    const sim::transport::MapLayers& map = g.a->session()->network()->map;
+    CHECK(run_game_script(*g.a, host,
+                          std::format(R"({{"do":"expect","x":6,"y":30,"water":false,"height":{},"ground_level":{}}})",
+                                      map.max_corner(6, 30), map.ground_level(6, 30))) == "");
+    CHECK(run_game_script(*g.a, host, R"({"do":"expect","x":6,"y":30,"water":true})").find("expected water true") !=
+          std::string::npos);
+    // The cell steps take cells only; a build costs money, exactly and within a range.
+    CHECK(run_game_script(*g.a, host, R"({"do":"click_cell","x":3,"y":3})").find("takes map cells") !=
+          std::string::npos);
+    const std::int64_t before = g.a->session()->state().cash;
+    CHECK(run_game_script(*g.a, host, R"({"do":"press","code":256}
+{"do":"mark"}
+{"do":"drag_cells","cell_x":6,"cell_y":30,"to_cell_x":9,"to_cell_y":30,"level":3,"steps":3}
+{"do":"frames","n":2}
+{"do":"expect","cash_delta":{"max":-1}}
+{"do":"expect","cash_delta":{"min":-1000000000,"max":-1}}
+)") == "");
+    CHECK(g.a->session()->state().cash < before);
+    // Exact and ranged deltas since the mark (a runner remembers its own mark, so each check follows a mark).
+    CHECK(run_game_script(*g.a, host, R"({"do":"mark"}
+{"do":"expect","cash_delta":0}
+{"do":"expect","cash_delta":{"min":-5,"max":5}}
+{"do":"expect","cash_delta":{"max":0}}
+)") == "");
+    CHECK(run_game_script(*g.a, host, R"({"do":"mark"}
+{"do":"expect","cash_delta":1})")
+              .find("expected a cash change of 1..1, it was 0") != std::string::npos);
+    CHECK(run_game_script(*g.a, host, R"({"do":"mark"}
+{"do":"expect","cash_delta":{"min":1}})")
+              .find("expected a cash change of 1..-") != std::string::npos);
+    CHECK(run_game_script(*g.a, host, R"({"do":"mark"}
+{"do":"expect","cash_delta":{"mn":1}})")
+              .find("unknown field") != std::string::npos);
+}
+
 TEST_CASE("game script (#252): the hourglass clicks raise the turbo, Esc ends it", "[app][script][turbo]") {
     Fixture fx;
     add_panel_pictures(fx);

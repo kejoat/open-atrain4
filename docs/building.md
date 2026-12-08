@@ -328,8 +328,10 @@ one JSON object per line (`#` lines and empty lines are skipped), like the edito
 | `speed`, `press`, `open_window` | `value` 0..99; `code` = a button's event code (`GameApp::press`); `name` of a window registry entry |
 | `shot` | `file`, `window` (true = the window as shown, else the canvas); the PNG is game data: keep it out of git |
 | `save`, `load` | `slot` 1..10 |
-| `mark` | remembers the cash for `cash_change` |
-| `expect` | every given check must hold: `cash`, `cash_change` (`decrease` / `increase` / `none` since `mark`), `x` `y` `level` with `piece` / `piece_not` (track sprite) and `sprite` / `sprite_not` (cell sprite), `window` (name of the open window, `""` = none), `rule` + `value` (switch or number), `speed`, `views`, `fast_forward`, `turbo`, `screen` (`title` / `map`), `year`, `month`, `day`, `message_open` |
+| `click_cell`, `drag_cells`, `move_cell` | like `click` / `drag` / `move`, but the position must be a map cell (`cell_x`, `cell_y`, `to_cell_x`, `to_cell_y`, `level`, `view`); pixels are refused |
+| `mark` | remembers the cash for `cash_change` / `cash_delta` |
+| `query` | `of` = `camera` (log: camera cell and offset of `view`, zoom, magnify, views, picked view) or `cell` (`cell_x`, `cell_y`, `view`, `level`: the cell's canvas pixel, whether it is inside the view, and with a game water, height in quarter levels, ground_level, ground (cell type), flags); the answer goes to the log (`game_script`, INFO) |
+| `expect` | every given check must hold: `cash`, `cash_change` (`decrease` / `increase` / `none` since `mark`), `cash_delta` (a number = exactly that change since `mark`, or `{"min":..,"max":..}`), `camera_x` `camera_y` `zoom` (1 full, 2 half) `magnify` `picked_view` (+ `view` = map window, default 0), `cell_x` `cell_y` with `pixel_x` `pixel_y` `visible` (+ `level`, `view`: where a cell step would aim), `x` `y` with `water` `height` `ground_level` `ground`, `x` `y` `level` with `piece` / `piece_not` (track sprite) and `sprite` / `sprite_not` (cell sprite), `window` (name of the open window, `""` = none), `rule` + `value` (switch or number), `speed`, `views`, `fast_forward`, `turbo`, `screen` (`title` / `map`), `year`, `month`, `day`, `message_open` |
 
 Unknown steps and fields are errors, so a typo cannot pass silently. The sources are `src/app/include/oa4/app/game_script.hpp`
 (the format in full) and `game_input.hpp`; the tests in `tests/app/app_test.cpp` ("game script (#252)") drive a track

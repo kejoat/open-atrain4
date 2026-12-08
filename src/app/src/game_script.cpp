@@ -205,8 +205,10 @@ std::string to_window(const PointerMapping& m, Point p, Point& out) {
 
 // The canvas pixel of map cell (x, y) in split view `view`: the middle of its diamond (on the working plane `level`
 // when given, else on the ground), where the tools pick it.
+// `visible` (when given) receives whether the point lies inside the view; the point is computed either way, and
+// without `visible` a cell outside the view is an error.
 std::string cell_to_canvas(GameApp& app, std::int64_t x, std::int64_t y, std::optional<std::int64_t> level,
-                           std::int64_t view, Point& out) {
+                           std::int64_t view, Point& out, bool* visible = nullptr) {
     if (app.session() == nullptr) {
         return "no game is running";
     }
@@ -228,7 +230,12 @@ std::string cell_to_canvas(GameApp& app, std::int64_t x, std::int64_t y, std::op
         render::cell_diamond(viewport, map.files().mh, {static_cast<std::int32_t>(x), static_cast<std::int32_t>(y)},
                              level ? std::optional<std::int32_t>{static_cast<std::int32_t>(*level)} : std::nullopt);
     out = {d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
-    if (!app.map_window_rect(static_cast<int>(view)).contains(out)) {
+    const bool inside = app.map_window_rect(static_cast<int>(view)).contains(out);
+    if (visible != nullptr) {
+        *visible = inside;
+        return {};
+    }
+    if (!inside) {
         return std::format("cell ({}, {}) is not in view {} (camera {}, {})", x, y, view, viewport.cell_x,
                            viewport.cell_y);
     }
@@ -271,6 +278,17 @@ bool position(Fields& f, GameApp& app, std::string_view prefix, std::optional<Po
 
 std::uint32_t date_key(const sim::GameState& s) {
     return (static_cast<std::uint32_t>(s.year) << 16U) | (static_cast<std::uint32_t>(s.month) << 8U) | s.day;
+}
+
+// Open water: the water sprite (0x34 / 0x35) on any level of the cell (the map editor's analysis, #71).
+bool cell_is_water(const sim::transport::MapLayers& map, int x, int y) {
+    for (int lv = 0; lv < 16; ++lv) {
+        const std::uint8_t s = map.cell_sprite(x, y, lv);
+        if (s == 0x34 || s == 0x35) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::string check_int(std::string_view what, std::int64_t want, std::int64_t have) {
@@ -380,7 +398,16 @@ void GameScriptRunner::frame_done() {
 
 std::string GameScriptRunner::run_step(const GameScriptStep& step) {
     Fields f{step.json};
-    const std::string what = f.text("do", {}, true);
+    std::string what = f.text("do", {}, true);
+    // click_cell / drag_cells / move_cell: the same steps, the position must be a map cell.
+    bool cells_only = false;
+    if (what == "click_cell" || what == "drag_cells" || what == "move_cell") {
+        cells_only = true;
+        what = what == "click_cell" ? "click" : (what == "drag_cells" ? "drag" : "move");
+        if (step.json.find("x") != nullptr || step.json.find("y") != nullptr) {
+            return "this step takes map cells (\"cell_x\", \"cell_y\"), not canvas pixels";
+        }
+    }
     const auto push = [this](std::optional<platform::Event> e, std::uint32_t frames) {
         actions_.push_back({std::move(e), frames});
     };
@@ -449,6 +476,9 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
         }
         if (what == "drag" && !position(f, app_, "to_", to, error)) {
             return error;
+        }
+        if (cells_only && (step.json.find("to_x") != nullptr || step.json.find("to_y") != nullptr)) {
+            return "this step takes map cells (\"to_cell_x\", \"to_cell_y\"), not canvas pixels";
         }
         const std::string button_name = f.text("button", "left");
         const std::int64_t steps = f.integer("steps", 4);
@@ -622,10 +652,72 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
         marked_cash_ = app_.session()->state().cash;
         return {};
     }
+    if (what == "query") {
+        // Writes what a script would otherwise probe for into the log (category game_script, level INFO).
+        const std::string of = f.text("of", {}, true);
+        const std::int64_t view = f.integer("view", 0);
+        const auto cx = f.opt_int("cell_x");
+        const auto cy = f.opt_int("cell_y");
+        const auto level = f.opt_int("level");
+        if (const std::string e = f.finish(); !e.empty()) {
+            return e;
+        }
+        if (view < 0 || view >= app_.map_views()) {
+            return std::format("view {}: only {} map view(s) are shown", view, app_.map_views());
+        }
+        const render::MapViewport vp = app_.map_window_viewport(static_cast<int>(view));
+        if (of == "camera") {
+            OA4_LOG_INFO("game_script",
+                         "camera view {}: cell ({}, {}) offset ({}, {}) zoom {} magnify {} views {} picked {}", view,
+                         vp.cell_x, vp.cell_y, vp.scroll.x, vp.scroll.y, app_.map_zoom(), app_.map_magnify(),
+                         app_.map_views(), app_.picked_view());
+            return {};
+        }
+        if (of != "cell") {
+            return std::format("\"of\" is camera or cell, not \"{}\"", of);
+        }
+        if (!cx || !cy) {
+            return "a cell query needs \"cell_x\" and \"cell_y\"";
+        }
+        Point p;
+        bool visible = false;
+        if (const std::string e = cell_to_canvas(app_, *cx, *cy, level, view, p, &visible); !e.empty()) {
+            return e;
+        }
+        std::string data;
+        if (const GameSession* s = app_.session(); s != nullptr && s->network() != nullptr) {
+            const sim::transport::MapLayers& map = s->network()->map;
+            const int x = static_cast<int>(*cx);
+            const int y = static_cast<int>(*cy);
+            data =
+                std::format(" water {} height {} ground_level {} ground {} flags {}", cell_is_water(map, x, y),
+                            map.max_corner(x, y), map.ground_level(x, y), map.cell_type(x, y), map.height_flags(x, y));
+        }
+        OA4_LOG_INFO("game_script", "cell ({}, {}) in view {}: canvas pixel ({}, {}) {}{}", *cx, *cy, view, p.x, p.y,
+                     visible ? "visible" : "outside the view", data);
+        return {};
+    }
     if (what == "expect") {
         const GameSession* s = app_.session();
         const auto cash = f.opt_int("cash");
         const std::string change = f.text("cash_change");
+        const Json* delta = f.j.find("cash_delta");
+        f.used.emplace_back("cash_delta");
+        const auto camera_x = f.opt_int("camera_x");
+        const auto camera_y = f.opt_int("camera_y");
+        const auto zoom = f.opt_int("zoom");
+        const auto magnify = f.opt_int("magnify");
+        const auto picked = f.opt_int("picked_view");
+        const std::int64_t view = f.integer("view", 0);
+        const auto cell_x = f.opt_int("cell_x");
+        const auto cell_y = f.opt_int("cell_y");
+        const auto pixel_x = f.opt_int("pixel_x");
+        const auto pixel_y = f.opt_int("pixel_y");
+        const auto visible = f.opt_flag("visible");
+        const auto water = f.opt_flag("water");
+        const auto height = f.opt_int("height");
+        const auto ground_level = f.opt_int("ground_level");
+        const auto ground = f.opt_int("ground");
         const auto x = f.opt_int("x");
         const auto y = f.opt_int("y");
         const auto level = f.opt_int("level");
@@ -649,10 +741,108 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
         if (const std::string e = f.finish(); !e.empty()) {
             return e;
         }
-        const bool needs_game = cash || !change.empty() || piece || piece_not || sprite || sprite_not ||
-                                !rule.empty() || year || month || day;
+        const bool cell_data = water || height || ground_level || ground;
+        const bool needs_game = cash || !change.empty() || delta != nullptr || piece || piece_not || sprite ||
+                                sprite_not || cell_data || pixel_x || pixel_y || visible || !rule.empty() || year ||
+                                month || day;
         if (needs_game && s == nullptr) {
             return "no game is running";
+        }
+        if (view < 0 || view >= app_.map_views()) {
+            return std::format("view {}: only {} map view(s) are shown", view, app_.map_views());
+        }
+        if (camera_x || camera_y) {
+            const render::MapViewport vp = app_.map_window_viewport(static_cast<int>(view));
+            if (camera_x) {
+                if (const std::string e = check_int("camera_x", *camera_x, vp.cell_x); !e.empty()) {
+                    return e;
+                }
+            }
+            if (camera_y) {
+                if (const std::string e = check_int("camera_y", *camera_y, vp.cell_y); !e.empty()) {
+                    return e;
+                }
+            }
+        }
+        if (zoom) {
+            if (const std::string e = check_int("zoom", *zoom, app_.map_zoom()); !e.empty()) {
+                return e;
+            }
+        }
+        if (magnify) {
+            if (const std::string e = check_int("magnify", *magnify, app_.map_magnify()); !e.empty()) {
+                return e;
+            }
+        }
+        if (picked) {
+            if (const std::string e = check_int("picked_view", *picked, app_.picked_view()); !e.empty()) {
+                return e;
+            }
+        }
+        if (pixel_x || pixel_y || visible) {
+            // The cell's canvas pixel in `view`, as click / drag with "cell_x" / "cell_y" would aim at it.
+            if (!cell_x || !cell_y) {
+                return "a pixel check needs \"cell_x\" and \"cell_y\" (and optional \"level\", \"view\")";
+            }
+            Point p;
+            bool inside = false;
+            if (const std::string e = cell_to_canvas(app_, *cell_x, *cell_y, level, view, p, &inside); !e.empty()) {
+                return e;
+            }
+            const std::string where = std::format("cell ({}, {}) in view {}", *cell_x, *cell_y, view);
+            if (pixel_x) {
+                if (const std::string e = check_int(where + " pixel_x", *pixel_x, p.x); !e.empty()) {
+                    return e;
+                }
+            }
+            if (pixel_y) {
+                if (const std::string e = check_int(where + " pixel_y", *pixel_y, p.y); !e.empty()) {
+                    return e;
+                }
+            }
+            if (visible && *visible != inside) {
+                return std::format("expected {} visible {}, it is {} (pixel {}, {})", where, *visible, inside, p.x,
+                                   p.y);
+            }
+        }
+        if (delta != nullptr) {
+            if (!marked_cash_) {
+                return "\"cash_delta\" needs a {\"do\":\"mark\"} step before";
+            }
+            const std::int64_t change_now = s->state().cash - *marked_cash_;
+            std::optional<std::int64_t> lo;
+            std::optional<std::int64_t> hi;
+            if (delta->kind() == Json::Kind::number) {
+                lo = hi = delta->as_int();  // an exact change
+            } else if (delta->is_object()) {
+                for (const std::string& k : delta->keys()) {
+                    if (k != "min" && k != "max") {
+                        return std::format("\"cash_delta\": unknown field \"{}\" (min, max)", k);
+                    }
+                }
+                const Json* mn = delta->find("min");
+                const Json* mx = delta->find("max");
+                if ((mn != nullptr && mn->kind() != Json::Kind::number) ||
+                    (mx != nullptr && mx->kind() != Json::Kind::number)) {
+                    return "\"cash_delta\": min and max are numbers";
+                }
+                if (mn != nullptr) {
+                    lo = mn->as_int();
+                }
+                if (mx != nullptr) {
+                    hi = mx->as_int();
+                }
+                if (!lo && !hi) {
+                    return "\"cash_delta\" needs \"min\" and/or \"max\"";
+                }
+            } else {
+                return "\"cash_delta\" is a number (exact) or {\"min\":..,\"max\":..}";
+            }
+            if ((lo && change_now < *lo) || (hi && change_now > *hi)) {
+                return std::format("expected a cash change of {}..{}, it was {} ({} -> {})",
+                                   lo ? std::to_string(*lo) : "-", hi ? std::to_string(*hi) : "-", change_now,
+                                   *marked_cash_, s->state().cash);
+            }
         }
         if (cash) {
             if (const std::string e = check_int("cash", *cash, s->state().cash); !e.empty()) {
@@ -671,6 +861,44 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
             const char* actual = now < before ? "decrease" : (now > before ? "increase" : "none");
             if (change != actual) {
                 return std::format("expected cash to {}, it went {} -> {} ({})", change, before, now, actual);
+            }
+        }
+        if (cell_data) {
+            if (!x || !y) {
+                return "a cell check needs \"x\" and \"y\"";
+            }
+            const sim::transport::Network* net = s->network();
+            if (net == nullptr) {
+                return "the game has no transport model (no executable tables)";
+            }
+            if (*x < 0 || *y < 0 || *x >= 128 || *y >= 128) {
+                return std::format("cell ({}, {}) is outside the map", *x, *y);
+            }
+            const int cx = static_cast<int>(*x);
+            const int cy = static_cast<int>(*y);
+            const std::string where = std::format("cell ({}, {})", cx, cy);
+            if (water && *water != cell_is_water(net->map, cx, cy)) {
+                return std::format("{}: expected water {}, it is {}", where, *water, !*water);
+            }
+            // Heights in quarter levels (the highest corner); ground_level is the whole level L of the cell.
+            if (height) {
+                if (const std::string e = check_int(where + " height", *height, net->map.max_corner(cx, cy));
+                    !e.empty()) {
+                    return e;
+                }
+            }
+            if (ground_level) {
+                if (const std::string e =
+                        check_int(where + " ground_level", *ground_level, net->map.ground_level(cx, cy));
+                    !e.empty()) {
+                    return e;
+                }
+            }
+            if (ground) {
+                if (const std::string e = check_int(where + " ground", *ground, net->map.cell_type(cx, cy));
+                    !e.empty()) {
+                    return e;
+                }
             }
         }
         if (piece || piece_not || sprite || sprite_not) {
@@ -771,8 +999,8 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
         return {};
     }
     return std::format(
-        "unknown step \"{}\" (key, click, drag, move, wheel, frames, wait_days, speed, press, open_window, shot, "
-        "save, load, mark, expect)",
+        "unknown step \"{}\" (key, click, drag, move, click_cell, drag_cells, move_cell, wheel, frames, wait_days, "
+        "speed, press, open_window, shot, save, load, mark, query, expect)",
         what);
 }
 
