@@ -687,3 +687,29 @@ TEST_CASE("banner 15 closes on any click", "[app][windows][system]") {
     r.ctx.click({5, 5});
     CHECK(r.wm.empty());
 }
+
+TEST_CASE("speed window: Classic draws the arrow plain after a click until the pointer moves (#258)",
+          "[app][windows][system][258]") {
+    const render::Point arrow{240 + 20, 100 + 36};  // left arrow button, face colour 0x0B
+    const auto hovered = [](Rig& r) { return r.ctx.fb.at({240 + 20, 100 + 36}) == ui::colour::hover_yellow; };
+    Rig c;
+    c.ctx.services.settings_.extras.classic_canvas = true;
+    REQUIRE(c.ctx.open("speed"));
+    c.ctx.desk->show_cursor();  // hover needs a visible pointer
+    c.ctx.click(arrow);
+    c.wm.update(c.ctx);
+    CHECK_FALSE(hovered(c));  // the original capture: the arrow stays plain under the resting pointer
+    c.ctx.desk->input().mouse_move({arrow.x + 3, arrow.y});
+    c.wm.update(c.ctx);
+    CHECK(hovered(c));  // the pointer moved: the hover comes back
+
+    Rig m;  // Modern keeps the hover under the pointer (the remake's own style, #216); its button look differs
+    REQUIRE(m.ctx.open("speed"));
+    m.ctx.desk->show_cursor();
+    m.ctx.desk->input().mouse_move({630, 470});
+    m.wm.update(m.ctx);
+    const std::uint8_t plain = m.ctx.fb.at(arrow);
+    m.ctx.click(arrow);
+    m.wm.update(m.ctx);
+    CHECK(m.ctx.fb.at(arrow) != plain);
+}

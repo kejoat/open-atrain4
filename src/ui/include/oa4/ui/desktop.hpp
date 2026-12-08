@@ -82,6 +82,10 @@ public:
     // Polls the input router, moves the software cursor to the mouse position and updates the hover highlight.
     PollResult poll(const PollArgs& args);
 
+    // Classic (#258): after a click redraws a window under the resting pointer, the original shows no hover highlight
+    // until the pointer moves; the poll leaves it off while the pointer stays where it is.
+    void hold_hover_until_move() { hover_hold_ = input_.position(); }
+
     void show_cursor() { cursor_.show(canvas_.framebuffer()); }
     void hide_cursor() { cursor_.hide(canvas_.framebuffer()); }
 
@@ -94,6 +98,7 @@ private:
     UiResources res_;
     FmtRenderer fmt_;
     std::optional<render::Rect> screen_area_;
+    std::optional<render::Point> hover_hold_;
 };
 
 // Hides the cursor for the scope and puts it back as it was.
