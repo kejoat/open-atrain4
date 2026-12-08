@@ -1026,7 +1026,9 @@ ROUTES next to the station rails (GEBÄUDE is full); Classic plays with vanilla 
   the opposite orientation (type T' = (T & 4) | (3 - o): same row direction, opposite track direction), so the light
   direction stays right and no pixel is flipped. `sim::transport::country_station_mirror` lists the cells and
   `app::network_map_data` applies them to the *copy* of the map layers that is drawn; the simulation's layers, saves,
-  lock-step and Classic (rule off) are untouched, and the HD art path follows by the sprite id.
+  lock-step and Classic (rule off) are untouched, and the HD art path follows by the sprite id. Checked on screen in all
+  four orientations (Como, flat site, headless; #329) and per orientation by `country_station_test.cpp`: each places the
+  mirrored building on the far platform with the opposite orientation's sprite.
 
 **What the original makes of 0x0035** *(code)*: every reader handles the word, so saves stay readable by DOSBox and are
 **not remake-only**: the stop test (4.6) counts the centres of rows 1 and 2 (both tracks; the timetable's platform mask
