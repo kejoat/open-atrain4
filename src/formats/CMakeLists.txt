@@ -9,6 +9,7 @@ openA4_add_module(formats
         src/hd_image.cpp
         src/disc_readers.cpp
         src/exe_layout.cpp
+        src/fat12.cpp
         src/flic.cpp
         src/iso9660.cpp
         src/indexed_image.cpp

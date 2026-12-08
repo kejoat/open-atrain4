@@ -22,8 +22,8 @@ Das Windows-Setup ist ein normaler Installationsassistent auf Deutsch oder Engli
 umschaltbar). Es importiert deine Kopie gleich beim Installieren:
 
 1. **Spielquellen:** das installierte Spiel oder die Dateien der Diskettenversion (*Ordner*), ein CD-Abbild
-   (*Abbild-Datei*: `.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`) oder die CD im Laufwerk (*Laufwerk*)
-   hinzufügen. Mehrere Quellen lassen sich kombinieren.
+   (*Abbild-Datei*: `.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), Disketten-Abbilder (*Abbild-Datei*: `.ima`, `.img`, `.vfd`, eines pro Diskette) oder die CD im
+   Laufwerk (*Laufwerk*) hinzufügen. Mehrere Quellen lassen sich kombinieren.
 2. **Prüfung:** das Setup prüft jede Quelle und zeigt, was es gefunden hat: deutsch oder englisch, CD oder Disketten,
    welche Ausgabe. Unbrauchbare Quellen werden übersprungen.
 3. **Zusammenfassung:** was importiert wird (Dateien, Karten, CD-Musik als FLAC), der Ordner, normal oder portabel.
@@ -53,7 +53,7 @@ openA4-cli import --source cd.cue --source C:\FLOPPY\A4 --target data      # meh
 openA4-cli identify <quelle>                                               # nur prüfen, was eine Quelle ist
 ```
 
-Eine Quelle kann ein CD-Abbild sein (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), die CD in einem
+Eine Quelle kann ein CD-Abbild sein (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), Disketten-Abbilder (`.ima`, `.img`, `.vfd`; jede Diskette hinzufügen), die CD in einem
 Laufwerk oder ein Ordner mit einem installierten Spiel. Jede Datei wird zuerst geprüft; fehlt etwas oder ist es
 verändert, wird **nichts kopiert**, und die Meldung nennt die Dateien. Quellen werden nur gelesen, nie verändert, und
 alles läuft offline.

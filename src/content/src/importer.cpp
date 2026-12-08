@@ -277,6 +277,34 @@ std::string list_paths(const std::vector<std::string>& paths) {
     return list;
 }
 
+// ---- floppy sets ---------------------------------------------------------------------------------------------------
+
+// The disks of a floppy edition arrive as several paths but form one source: the first floppy image path "leads"
+// (it opens all disks together), the others are followers. Slot indices stay those of the caller's list.
+constexpr std::size_t kNoLeader = static_cast<std::size_t>(-1);
+
+std::size_t floppy_leader(const std::vector<fs::path>& sources) {
+    const auto it = std::ranges::find_if(sources, [](const fs::path& p) { return is_floppy_image_path(p); });
+    return it == sources.end() ? kNoLeader : static_cast<std::size_t>(it - sources.begin());
+}
+
+bool is_floppy_follower(const std::vector<fs::path>& sources, std::size_t leader, std::size_t index) {
+    return index != leader && leader != kNoLeader && is_floppy_image_path(sources[index]);
+}
+
+std::unique_ptr<Source> open_slot(const std::vector<fs::path>& sources, std::size_t leader, std::size_t index) {
+    if (index != leader) {
+        return open_source(sources[index]);
+    }
+    std::vector<fs::path> disks;
+    for (const fs::path& p : sources) {
+        if (is_floppy_image_path(p)) {
+            disks.push_back(p);
+        }
+    }
+    return open_floppy_source(disks);
+}
+
 // ---- per-run state -----------------------------------------------------------------------------------------------
 
 struct Opened {
@@ -379,11 +407,16 @@ private:
 
     bool open_and_identify() {
         bool ok = true;
-        for (const fs::path& path : opt_.sources) {
+        const std::size_t leader = floppy_leader(opt_.sources);
+        for (std::size_t index = 0; index < opt_.sources.size(); ++index) {
+            const fs::path& path = opt_.sources[index];
+            if (is_floppy_follower(opt_.sources, leader, index)) {
+                continue;  // opened together with the first floppy image
+            }
             auto opened = std::make_unique<Opened>();
             SourceReport rep{.source = log::path_str(path)};
             try {
-                opened->source = open_source(path);
+                opened->source = open_slot(opt_.sources, leader, index);
                 rep.type = opened->source->type();
                 const IdentifyOptions idopt{.check_audio = false, .progress = opt_.progress};
                 opened->id = identify(*opened->source, db_, idopt);
@@ -828,10 +861,12 @@ public:
             res_.status = ImportStatus::invalid_arguments;
             res_.message = "no source given";
         } else {
+            const std::size_t leader = floppy_leader(opt_.sources);
             for (std::size_t i = 0; i < opt_.sources.size(); ++i) {
-                identify_one(i);
+                identify_one(i, leader);
             }
             group();
+            copy_to_followers(leader);
             conclude();
         }
         res_.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
@@ -856,15 +891,39 @@ private:
         opt_.event(w.str());
     }
 
-    void identify_one(std::size_t index) {
+    // The other disks of a floppy set report like the set (same edition and verdict), under their own path.
+    void copy_to_followers(std::size_t leader) {
+        for (std::size_t i = 0; i < res_.sources.size(); ++i) {
+            if (is_floppy_follower(opt_.sources, leader, i)) {
+                const std::string own = res_.sources[i].source;
+                res_.sources[i] = res_.sources[leader];
+                res_.sources[i].source = own;
+            }
+        }
+    }
+
+    void identify_one(std::size_t index, std::size_t leader) {
         const fs::path& path = opt_.sources[index];
         ProbeSource rep{.source = log::path_str(path)};
+        if (is_floppy_follower(opt_.sources, leader, index)) {
+            event([&](JsonWriter& w) {
+                w.key("type")
+                    .value("probe_start")
+                    .key("index")
+                    .value(std::uint64_t{index})
+                    .key("source")
+                    .value(rep.source);
+            });
+            res_.sources.push_back(std::move(rep));  // filled in by copy_to_followers()
+            opened_.push_back(nullptr);
+            return;
+        }
         event([&](JsonWriter& w) {
             w.key("type").value("probe_start").key("index").value(std::uint64_t{index}).key("source").value(rep.source);
         });
         auto opened = std::make_unique<Opened>();
         try {
-            opened->source = open_source(path);
+            opened->source = open_slot(opt_.sources, leader, index);
             rep.type = opened->source->type();
             const IdentifyOptions idopt{.check_audio = false, .progress = opt_.progress};
             opened->id = identify(*opened->source, db_, idopt);

@@ -1,6 +1,7 @@
 #pragma once
-// Import sources (ADR 0004): a CD image file (ISO, BIN/CUE, MDF/MDS, CCD/IMG) or a folder (CD drive, mounted image,
-// installed game, copied files). Read-only: a source is never modified.
+// Import sources (ADR 0004): a CD image file (ISO, BIN/CUE, MDF/MDS, CCD/IMG), one or several floppy disk images
+// (.ima/.img/.vfd, FAT12; one image per disk, merged into one tree like the copied files of a folder) or a folder (CD
+// drive, mounted image, installed game, copied files). Read-only: a source is never modified.
 
 #include <cstdint>
 #include <filesystem>
@@ -11,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/disc_image.hpp"
 
 namespace oa4::content {
@@ -35,7 +37,7 @@ public:
 
     // What the user passed (path), for messages.
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
-    // "image" or "folder".
+    // "image", "floppy" or "folder".
     [[nodiscard]] virtual std::string_view type() const noexcept = 0;
     // All regular files, sorted by path.
     [[nodiscard]] const std::vector<SourceFile>& files() const noexcept { return files_; }
@@ -59,6 +61,13 @@ protected:
 // Opens a path: an existing directory becomes a folder source, a file a disc image (by extension, see
 // formats::open_disc_image). Throws ContentError with the reason.
 [[nodiscard]] std::unique_ptr<Source> open_source(const std::filesystem::path& path);
+// True if `path` is meant as a floppy disk image: .ima or .vfd, or .img without a sibling .ccd (that is a CloneCD CD).
+[[nodiscard]] bool is_floppy_image_path(const std::filesystem::path& path);
+// Floppy source over one or more FAT12 disk images (the disks of one edition, any order: they are sorted by volume
+// label, then file name). Throws ContentError naming the damaged image.
+[[nodiscard]] std::unique_ptr<Source> open_floppy_source(const std::vector<std::filesystem::path>& images);
+// The same over already opened images (tests use synthetic ones).
+[[nodiscard]] std::unique_ptr<Source> make_floppy_source(std::vector<std::shared_ptr<const formats::ByteSource>> disks);
 [[nodiscard]] std::unique_ptr<Source> open_folder_source(const std::filesystem::path& dir);
 // Image source over an already opened disc (tests use synthetic images).
 [[nodiscard]] std::unique_ptr<Source> make_image_source(formats::DiscImage image);
