@@ -2466,6 +2466,13 @@ switches to selling land (#324, below). The stored mode byte (`DS:0x1002 + k`, `
   the object's own tool rules, prices and refusals apply); other menus' objects, town buildings and empty ground keep
   the selected variant's command and its refusal. Classic is unchanged: the original's remove click only matches the
   selected variant's footprint and orientation.
+- **Tunnel, bridge and ramp tools** *(issue #328)*: in the same remove mode the tunnel, bridge and slope (ramp) tools
+  (rail and road variants alike) take the player's tunnel, bridge or ramp under a single click, whichever variant is
+  selected: a tunnel piece goes with the tunnel tool of its family (rail 5 / road 7), a rail or road piece of an
+  elevated line (level >= 4) with the bridge tool of its family, a slope with `track_slope`
+  (`TrackToolWindow::object_removal`, `sim::cmd::plan_object_removal`). The price, bookings and refusals are the
+  object's own tool's; there is no line to draw (a plain straight rail or road tool keeps its drag). Classic is
+  unchanged. Test: `track_tools_test.cpp` `[i328]`.
 - **Land tool** *(issue #324)*: a held Ctrl switches the land tool (window 49) from KAUF to VERK
   (`ctrl_switches_mode`): the green button moves to VERK, a drag or click then issues `land_sell` like the stored VERK
   mode, a rectangle in progress is dropped; releasing returns to KAUF. The stored mode byte stays; Classic ignores

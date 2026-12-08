@@ -143,8 +143,9 @@ bool drag_changes(const tr::Network& net, const GameState& state, const TrackDra
            copy.map.track_sprite(f.cell.x, f.cell.y, f.level) != net.map.track_sprite(f.cell.x, f.cell.y, f.level);
 }
 
+// `only_tools`: the track tools the removal may use (the object-specific plans of the track tools); null = by kind.
 void plan_transport(const tr::Network& net, const GameState& state, const Found& f, const CommandCheck& check,
-                    DemolishPlan& out) {
+                    DemolishPlan& out, const std::vector<TT>* only_tools = nullptr) {
     out.kind = f.kind;
     out.level = f.level;
     out.cells = {f.cell};
@@ -186,7 +187,7 @@ void plan_transport(const tr::Network& net, const GameState& state, const Found&
         }
         case DemolishKind::track: {
             const std::uint8_t piece = net.map.track_sprite(f.cell.x, f.cell.y, f.level);
-            for (const TT tool : tools_for(net.tables.track_kind(piece), piece)) {
+            for (const TT tool : only_tools != nullptr ? *only_tools : tools_for(net.tables.track_kind(piece), piece)) {
                 const bool tunnel = tool == TT::tunnel_rail || tool == TT::tunnel_road;
                 // A one-cell drag (steps 0) in direction d takes away the cell's connection d (the start rule of
                 // 3.8.2: a = d, b = none): a straight piece goes without touching its neighbours, a switch loses one
@@ -234,7 +235,51 @@ void plan_transport(const tr::Network& net, const GameState& state, const Found&
                   f.cell.x, f.cell.y, f.level, candidates.size(), out.result.message_a, out.result.message_b);
 }
 
+// Lowest level of an elevated line the bridge tools work on (transport.md 3.8.2).
+constexpr int kBridgeLevel = 4;
+
 }  // namespace
+
+DemolishPlan plan_object_removal(const transport::Network& net, const GameState& state, int x, int ys, int view_level,
+                                 RemovalObject object, const CommandCheck& check) {
+    DemolishPlan out;
+    const Found f = find_transport(net, x, ys, view_level);
+    if (f.kind != DemolishKind::track && f.kind != DemolishKind::slope) {
+        return out;
+    }
+    const std::uint8_t piece = net.map.track_sprite(f.cell.x, f.cell.y, f.level);
+    const int kind = net.tables.track_kind(piece);
+    std::vector<TT> tools;
+    switch (object) {
+        case RemovalObject::ramp:
+            if (f.kind != DemolishKind::slope) {
+                return out;
+            }
+            plan_transport(net, state, f, check, out);
+            return out;
+        case RemovalObject::tunnel:
+            if (kind == 5) {
+                tools = {TT::tunnel_rail};
+            } else if (kind == 7 && (piece == 0x79 || piece == 0x7B)) {
+                tools = {TT::tunnel_road};
+            }
+            break;
+        case RemovalObject::bridge:
+            if (f.level >= kBridgeLevel) {
+                if (kind == 1 || kind == 9) {
+                    tools = {TT::bridge_rail};
+                } else if (kind == 6 || (kind == 7 && piece != 0x79 && piece != 0x7B)) {
+                    tools = {TT::bridge_road};
+                }
+            }
+            break;
+    }
+    if (f.kind != DemolishKind::track || tools.empty()) {
+        return out;
+    }
+    plan_transport(net, state, f, check, out, &tools);
+    return out;
+}
 
 DemolishPlan plan_demolish(const transport::Network& net, const city::City* city, const GameState& state, int x, int ys,
                            int view_level, DemolishScope scope, const CommandCheck& check) {

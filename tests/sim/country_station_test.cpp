@@ -297,3 +297,56 @@ TEST_CASE("larger country station: the far platform shows the mirrored building,
     w.net.rules.tweak.larger_country_station = false;  // rule off (Classic): nothing is drawn differently
     CHECK(country_station_mirror(w.net).empty());
 }
+
+TEST_CASE("larger country station: the mirrored building sits right in all four directions (#329)",
+          "[transport][build][country]") {
+    // Table values of 3.8.4a: track direction c and row direction a per orientation o.
+    constexpr int kTrack[4] = {1, 7, 3, 5};
+    constexpr int kRow[4] = {3, 5, 5, 3};
+    for (int o = 0; o < 4; ++o) {
+        INFO("orientation " << o);
+        BuildWorld w;
+        // A building sprite of its own per type (0xC8 + type), so the opposite orientation shows in the sprite.
+        for (int type = 0; type < 8; ++type) {
+            const std::uint8_t building[5] = {0xD2, static_cast<std::uint8_t>(0xC8 + type),
+                                              static_cast<std::uint8_t>(0xC8 + type),
+                                              static_cast<std::uint8_t>(0xC8 + type), 0xD2};
+            for (unsigned j = 0; j < 5; ++j) {
+                w.net.tables.set_u8(0x47EE + 5 * static_cast<unsigned>(type) + j, building[j]);
+            }
+        }
+        w.net.rules.tweak.larger_country_station = true;
+        const int a = kRow[o];
+        const int c = kTrack[o];
+        w.lay(w.step(kCursor, c), a, 5, (o == 0 || o == 3) ? 0x43 : 0x41);
+        const StationRequest build{
+            .bus = false, .type = o, .remove = false, .x = kCursor.x, .ys = kCursor.y - 6, .view_level = 3};
+        REQUIRE(station_tool(w.net, w.state, build, false, true).ok());
+        const auto row = [&](int r, int j) {
+            const Cell at = w.step(w.step(kCursor, a, 2), c, r);
+            return j < 2 ? w.step(at, (a + 4) & 7, 2 - j) : w.step(at, a, j - 2);
+        };
+        CHECK(country_station_mirror(w.net).empty());
+        REQUIRE(apply_station_stage(w.net, w.state, 0, true, 3).ok());
+
+        const std::vector<MirroredStationCell> cells = country_station_mirror(w.net);
+        REQUIRE(cells.size() == 3);
+        const int other = 3 - o;  // the opposite orientation: same row direction, opposite track direction
+        CHECK(kRow[other] == a);
+        CHECK(kTrack[other] == ((c + 4) & 7));
+        for (int j = 1; j <= 3; ++j) {
+            const Cell src = row(0, j);
+            const Cell dst = row(3, 4 - j);  // point mirror: row 0 -> row 3, cell j -> 4 - j
+            const int delta = w.sprite(src.x, src.y) - (0xC8 + o);
+            bool found = false;
+            for (const MirroredStationCell& m : cells) {
+                if (m.x == dst.x && m.y == dst.y) {
+                    found = true;
+                    CHECK(m.level == 3);
+                    CHECK(m.sprite == 0xC8 + other + delta);
+                }
+            }
+            CHECK(found);
+        }
+    }
+}
