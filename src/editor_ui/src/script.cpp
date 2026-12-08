@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdlib>
 #include <exception>
 #include <format>
@@ -109,7 +110,7 @@ std::vector<Point> line_cells(Point a, Point b) {
 
 // The effect of a left (or, with `remove`, right) click at `cell` of the current tool, as ui_map_input does it.
 // Returns the refusal, empty when it worked.
-std::string click(EditorShell& s, Point cell, bool remove) {
+std::string click(EditorShell& s, Point cell, bool remove, bool over = false) {
     s.set_cursor(cell);
     const bool town_brush = s.tool() == Tool::tower && s.tower_tool().town_surface().has_value();
     bool ok = true;
@@ -130,7 +131,7 @@ std::string click(EditorShell& s, Point cell, bool remove) {
                 }
             } else {
                 s.begin_stroke(s.tool() == Tool::ground ? "paint ground" : "place building");
-                s.paint(cell);
+                s.paint(cell, over);
                 s.end_stroke();
             }
             break;
@@ -163,6 +164,26 @@ std::string click(EditorShell& s, Point cell, bool remove) {
             return "the scenario tool has no map click";
     }
     return ok ? std::string{} : s.status();
+}
+
+// The click's meaning from its fields: "button" (left, right), "ctrl", "shift" and the older "remove" (= Ctrl).
+struct ClickFields {
+    bool remove = false;
+    bool over = false;
+    std::string error{};
+};
+ClickFields click_fields(Fields& f) {
+    const std::string button = f.text("button");
+    if (!button.empty() && button != "left" && button != "right") {
+        return {.error = std::format("button must be left or right, got \"{}\"", button)};
+    }
+    const ClickIntent intent =
+        click_intent(button == "right" ? Button::right : Button::left,
+                     {.ctrl = f.flag("ctrl") || f.flag("remove"), .shift = f.flag("shift"), .alt = f.flag("alt")});
+    if (intent.legacy) {
+        OA4_LOG_DEBUG("editor.script", "old key used: the right button removes; the game's key is Ctrl + click");
+    }
+    return {.remove = intent.secondary, .over = intent.over};
 }
 
 std::string drag(EditorShell& s, Point a, Point b, bool remove) {
@@ -272,6 +293,32 @@ std::string pick(EditorShell& s, Fields& f) {
         list);
 }
 
+// key: a key press as the editor reads it: "key" is a letter or digit, F1..F9, PageUp, PageDown, Escape, [ or ], plus
+// "ctrl", "shift", "alt". A key with no binding fails the step.
+std::string key_step(EditorShell& s, Fields& f) {
+    const std::string name = f.text("key", true);
+    if (!f.error.empty()) {
+        return f.error;
+    }
+    Chord chord{.ctrl = f.flag("ctrl"), .shift = f.flag("shift"), .alt = f.flag("alt")};
+    if (name.size() == 1 && std::isalnum(static_cast<unsigned char>(name[0])) != 0) {
+        chord.key = static_cast<std::uint16_t>(std::toupper(static_cast<unsigned char>(name[0])));
+    } else if (name == "[" || name == "]") {
+        chord.key = static_cast<std::uint16_t>(name[0]);
+    } else if (name.size() == 2 && name[0] == 'F' && name[1] >= '1' && name[1] <= '9') {
+        chord.key = static_cast<std::uint16_t>(0x100 + (name[1] - '0'));
+    } else if (name == "PageUp") {
+        chord.key = Chord::page_up;
+    } else if (name == "PageDown") {
+        chord.key = Chord::page_down;
+    } else if (name == "Escape") {
+        chord.key = Chord::escape;
+    } else {
+        return std::format("unknown key \"{}\" (a letter or digit, F1..F9, PageUp, PageDown, Escape, [ ])", name);
+    }
+    return s.key_press(chord) ? std::string{} : std::format("key {} has no binding", name);
+}
+
 std::string expect(EditorShell& s, Fields& f) {
     if (const Json* t = f.get("tool", Json::Kind::string, false)) {
         const auto it = std::ranges::find(kToolNames, t->as_string(), &ToolName::name);
@@ -287,6 +334,35 @@ std::string expect(EditorShell& s, Fields& f) {
         const bool dirty = s.document() != nullptr && s.document()->dirty();
         if (d->as_bool() != dirty) {
             return std::format("expected dirty={}, it is {}", d->as_bool(), dirty);
+        }
+    }
+    if (const Json* z = f.get("zoom", Json::Kind::number, false); z != nullptr && z->as_int() != s.view().zoom()) {
+        return std::format("expected zoom {}, it is {}", z->as_int(), s.view().zoom());
+    }
+    if (const Json* v = f.j.find("level")) {
+        const std::optional<std::int32_t> want =
+            v->kind() == Json::Kind::null ? std::nullopt
+                                          : std::optional<std::int32_t>{static_cast<std::int32_t>(v->as_int())};
+        if (want != s.working_level()) {
+            return std::format("expected working level {}, it is {}",
+                               want ? std::to_string(*want) : std::string{"surface"},
+                               s.working_level() ? std::to_string(*s.working_level()) : std::string{"surface"});
+        }
+    }
+    if (const Json* h = f.get("help", Json::Kind::boolean, false); h != nullptr && h->as_bool() != s.help_open()) {
+        return std::format("expected help open={}, it is {}", h->as_bool(), s.help_open());
+    }
+    if (const Json* name = f.get("tooltip", Json::Kind::string, false)) {
+        // The tool button's tooltip (name, effect, key); "contains" must be in it.
+        const auto it = std::ranges::find(kToolNames, name->as_string(), &ToolName::name);
+        if (it == kToolNames.end()) {
+            return std::format("unknown tool \"{}\" for the tooltip", name->as_string());
+        }
+        const std::string tip = s.tool_tooltip(it->tool);
+        const std::string want = f.text("contains");
+        if (tip.empty() || tip.find(want) == std::string::npos) {
+            return std::format("the tooltip of {} is \"{}\", expected it to contain \"{}\"", name->as_string(), tip,
+                               want);
         }
     }
     if (const Json* t = f.get("status", Json::Kind::string, false);
@@ -395,15 +471,31 @@ std::string run_script_step(EditorShell& s, ScriptHost& host, const ScriptStep& 
     } else if (what == "pick") {
         result = pick(s, f);
     } else if (what == "click") {
+        const ClickFields how = click_fields(f);
+        if (!how.error.empty()) {
+            return how.error;
+        }
         if (const auto p = cell("x", "y")) {
-            result = click(s, *p, f.flag("remove"));
+            result = click(s, *p, how.remove, how.over);
         }
     } else if (what == "drag") {
         const auto a = cell("x", "y");
         const auto b = a ? cell("x2", "y2") : std::nullopt;
-        if (a && b) {
-            result = drag(s, *a, *b, f.flag("remove"));
+        const ClickFields how = click_fields(f);
+        if (!how.error.empty()) {
+            return how.error;
         }
+        if (a && b) {
+            result = drag(s, *a, *b, how.remove);
+        }
+    } else if (what == "key") {
+        result = key_step(s, f);
+    } else if (what == "wheel") {
+        const std::int64_t delta = f.integer("delta", 0, true);
+        if (f.error.empty() && delta == 0) {
+            return "\"delta\" must be +1 (up) or -1 (down)";
+        }
+        s.wheel(delta > 0 ? 1 : -1, {.ctrl = f.flag("ctrl"), .shift = f.flag("shift"), .alt = f.flag("alt")});
     } else if (what == "undo" || what == "redo") {
         if (!(what == "undo" ? s.undo() : s.redo())) {
             result = std::format("nothing to {}", what);

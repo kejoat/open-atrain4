@@ -359,8 +359,8 @@ modes can be checked headless, e.g. `openA4 --editor MAP01 --data <folder> --hea
 
 Editor scripts (#242): `--editor-script <file>` drives the editor without a mouse, for tests, play-tests and
 screenshot series: JSON lines like the editor journal (`{"cmd": ...}` = an editor command, one undo step; `{"do": ...}` =
-a step: tool, brush, level, mode, lang, scale, pick (a tile of a picture list by index), click, drag, panel, frames, shot,
-expect, undo, redo, save_as). Steps run between frames; the run ends with the script (`--frames` is an upper limit), the
+a step: tool, brush, level, mode, lang, scale, pick (a tile of a picture list by index), click (with ctrl / shift /
+button), drag, key, wheel, panel, frames, shot, expect, undo, redo, save_as). Steps run between frames; the run ends with the script (`--frames` is an upper limit), the
 first failing step stops it with exit code 1 and `file:line: step -> reason` in the log. Example:
 `openA4 --editor --headless --window 1600x900 --editor-script s.jsonl` with `{"do":"tool","name":"ground"}`,
 `{"do":"pick","list":"ground","index":1}`, `{"do":"drag","x":20,"y":20,"x2":26,"y2":20}`, `{"do":"frames","n":3}`,

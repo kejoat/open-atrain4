@@ -38,7 +38,7 @@ using app::KeyContext;
 namespace cm = app::chord_mods;
 
 constexpr std::array kLanguages{app::Language::de, app::Language::en};
-constexpr auto kLastAction = static_cast<int>(KeyAction::form_skip);
+constexpr auto kLastAction = static_cast<int>(KeyAction::editor_pan);
 
 // Only characters the game's 16-pixel font has: upper-case letters, umlauts, digits and a few signs.
 bool drawable(std::string_view utf8) {
@@ -130,21 +130,31 @@ TEST_CASE("key table: every action once, texts in German and English that fit th
             CHECK(app::small_text_width(line) <= app::kHelpHintWidth);
         }
     }
-    // The help's lines: a heading per group (an empty line between groups), every binding, in both languages.
+    // The help's lines: a heading per group (an empty line between groups), every binding of the game (the map
+    // editor's rows are its own help's), in both languages.
+    const auto game_rows =
+        std::ranges::count_if(bindings, [](const KeyBinding& b) { return b.group != app::KeyGroup::editor; });
     for (const app::Language lang : kLanguages) {
         const std::vector<app::HelpLine> lines = app::help_lines(lang);
         CHECK(std::ranges::count(lines, app::HelpLine::Kind::heading, &app::HelpLine::kind) ==
-              static_cast<std::ptrdiff_t>(app::kKeyGroupCount));
-        CHECK(std::ranges::count(lines, app::HelpLine::Kind::binding, &app::HelpLine::kind) ==
-              static_cast<std::ptrdiff_t>(bindings.size()));
-        CHECK(std::ranges::count(lines, app::HelpLine::Kind::blank, &app::HelpLine::kind) ==
               static_cast<std::ptrdiff_t>(app::kKeyGroupCount - 1));
+        CHECK(std::ranges::count(lines, app::HelpLine::Kind::binding, &app::HelpLine::kind) == game_rows);
+        CHECK(std::ranges::count(lines, app::HelpLine::Kind::blank, &app::HelpLine::kind) ==
+              static_cast<std::ptrdiff_t>(app::kKeyGroupCount - 2));
     }
 }
 
 TEST_CASE("key table: no two bindings share a key where both act", "[app][keys]") {
     // Text entry takes every character (so H opens the help there only with F1); "any key" closes a message box.
     const auto overlaps = [](const KeyBinding& a, const KeyBinding& b) {
+        // The map editor is its own program part: H is its Height tool there, F1 opens the help (the table's H is the
+        // game's), so its contexts only meet each other, not the game's "anywhere" keys.
+        const auto in_editor = [](const KeyBinding& x) {
+            return x.context == KeyContext::editor || x.context == KeyContext::editor_station;
+        };
+        if (in_editor(a) != in_editor(b)) {
+            return false;
+        }
         return a.context == b.context || a.context == KeyContext::anywhere || b.context == KeyContext::anywhere;
     };
     const auto same = [](const KeyChord& x, const KeyChord& y) {
@@ -153,7 +163,7 @@ TEST_CASE("key table: no two bindings share a key where both act", "[app][keys]"
         }
         switch (x.kind) {
             case ChordKind::key:
-                return x.key == y.key;
+                return x.key == y.key && (x.key != ui::Key::function || x.ch == y.ch);
             case ChordKind::characters: {
                 const char xl = x.ch_last != 0 ? x.ch_last : x.ch;
                 const char yl = y.ch_last != 0 ? y.ch_last : y.ch;
@@ -183,7 +193,7 @@ TEST_CASE("key table: no two bindings share a key where both act", "[app][keys]"
     }
     // H was free before the help took it: no key of the original or the remake uses it (#211).
     for (const KeyBinding& b : bindings) {
-        if (b.action != KeyAction::help && b.context != KeyContext::text_entry) {
+        if (b.action != KeyAction::help && b.context != KeyContext::text_entry && b.context != KeyContext::editor) {
             CHECK_FALSE(chars_of(b, 0).contains('h'));
         }
     }
@@ -457,7 +467,7 @@ TEST_CASE("keybindings window: every binding is listed, every context has a titl
         for (const std::string& h : app::keybind_hint(lang)) {
             CHECK(app::small_text_width(h) <= app::kKeybindHintWidth);
         }
-        for (std::size_t c = 0; c <= static_cast<std::size_t>(KeyContext::help); ++c) {
+        for (std::size_t c = 0; c <= static_cast<std::size_t>(KeyContext::editor_station); ++c) {
             CHECK_FALSE(app::key_context_title(static_cast<KeyContext>(c), lang).empty());
         }
     }

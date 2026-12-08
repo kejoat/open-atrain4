@@ -43,7 +43,7 @@ ui::HitEntry box(std::uint16_t id, const render::Rect& r, std::uint16_t flags = 
     return ui::make_box(ui::kHitOffset, id, r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, flags);
 }
 
-constexpr std::array<Tr, 17> kContextTitles{{{"ÜBERALL", "EVERYWHERE"},
+constexpr std::array<Tr, 19> kContextTitles{{{"ÜBERALL", "EVERYWHERE"},
                                              {"KARTENBILD", "MAP SCREEN"},
                                              {"WERKZEUGE", "TOOLS"},
                                              {"GROSSPROJEKT", "SUPER PROJECT"},
@@ -59,8 +59,10 @@ constexpr std::array<Tr, 17> kContextTitles{{{"ÜBERALL", "EVERYWHERE"},
                                              {"SPIELTAKT-FENSTER", "SPEED WINDOW"},
                                              {"VIDEOS", "VIDEOS"},
                                              {"ANMELDEFORMULAR", "IDENTIFICATION FORM"},
-                                             {"HILFE", "HELP"}}};
-static_assert(kContextTitles.size() == static_cast<std::size_t>(KeyContext::help) + 1);
+                                             {"HILFE", "HELP"},
+                                             {"KARTENEDITOR", "MAP EDITOR"},
+                                             {"KARTENEDITOR (BAHNHOF)", "MAP EDITOR (STATION TOOL)"}}};
+static_assert(kContextTitles.size() == static_cast<std::size_t>(KeyContext::editor_station) + 1);
 
 }  // namespace
 
