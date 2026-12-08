@@ -22,6 +22,7 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../windows/factories.hpp"
@@ -174,6 +175,13 @@ protected:
         }
         view_ = view_level(ctx);
         read_extras(ctx);
+        if (!start_) {
+            if (const auto plan = object_removal(ctx, cell)) {
+                build(ctx, *plan->command);  // Modern (#328): one click takes the object, no line to draw
+                on_cursor(ctx, cursor_cell());
+                return;
+            }
+        }
         if (slope_variant() != 0) {
             build(ctx, slope_command(cell));
             on_cursor(ctx, cursor_cell());
@@ -213,6 +221,12 @@ protected:
                 preview(ctx, *cell);
             }
             return;
+        }
+        if (cell) {
+            if (const auto plan = object_removal(ctx, *cell)) {
+                show_object_removal(ctx, *cell, *plan);
+                return;
+            }
         }
         if (slope_variant() == 0 || !cell) {
             hide_outline(ctx);  // straight drags show no cursor before the press (capture tools/01, headless check)
@@ -296,6 +310,50 @@ private:
         const tr::TrackTool t = track_tool();
         return t == tr::TrackTool::road || t == tr::TrackTool::bridge_road || t == tr::TrackTool::tunnel_rail ||
                t == tr::TrackTool::tunnel_road;
+    }
+
+    // Modern (#328): the tunnel, bridge or ramp tool in remove mode takes the player's tunnel, bridge or ramp under
+    // `cell` whichever rail / road variant is selected (the object's own tool rules and price). nullopt in Classic,
+    // outside the remove mode, for a straight rail / road tool and for objects of another kind.
+    [[nodiscard]] std::optional<sim::cmd::DemolishPlan> object_removal(WindowContext& ctx, ScreenCell cell) const {
+        if (!ctrl_removes() || !remove_mode() || !ctx.hover_removal()) {
+            return std::nullopt;
+        }
+        std::optional<sim::cmd::RemovalObject> object;
+        if (tool() == 20) {
+            object = sim::cmd::RemovalObject::tunnel;
+        } else if (tool() == 21) {
+            object = sim::cmd::RemovalObject::bridge;
+        } else if (slope_variant() != 0) {
+            object = sim::cmd::RemovalObject::ramp;
+        }
+        const tr::Network* net = ctx.network();
+        const sim::GameState* state = ctx.game_state();
+        if (!object || net == nullptr || state == nullptr) {
+            return std::nullopt;
+        }
+        sim::cmd::DemolishPlan plan =
+            sim::cmd::plan_object_removal(*net, *state, cell.x, cell.ys, view_level(ctx), *object,
+                                          [&ctx](const sim::cmd::Command& c) { return ctx.check(c); });
+        if (!plan.command) {
+            return std::nullopt;
+        }
+        OA4_LOG_TRACE("app", "track tool {}: remove mode takes the own object at ({}, {}) whatever the variant: {}",
+                      tool(), cell.x, cell.ys, sim::cmd::to_string(*plan.command));
+        return plan;
+    }
+
+    void show_object_removal(WindowContext& ctx, ScreenCell cell, const sim::cmd::DemolishPlan& plan) {
+        const std::vector<ScreenCell> cells = plan_cells(plan);
+        show_outline(ctx, cells.empty() ? std::vector<ScreenCell>{cell} : cells);
+        if (!plan.result.ok()) {
+            show_price_dash(ctx);
+        } else if (std::holds_alternative<sim::cmd::TrackSlope>(*plan.command)) {
+            show_price(ctx, plan.result.amount, kSlopePriceWidth, kSlopeLastCell);
+        } else {
+            show_price(ctx, plan.result.price, kDragPriceWidth);
+        }
+        show_ghost(ctx, *plan.command, true, cells.empty() ? std::vector<ScreenCell>{cell} : cells);
     }
 
     [[nodiscard]] sim::cmd::TrackSlope slope_command(ScreenCell cell) const {

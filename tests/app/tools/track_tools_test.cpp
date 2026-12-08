@@ -124,6 +124,8 @@ public:
         return render::make_viewport(camera, m.scale() > 1 ? m.source_rect() : kView, deepest);
     }
     const sim::transport::Network* network() override { return &world.net; }
+    const sim::GameState* game_state() override { return &world.state; }
+    [[nodiscard]] const sim::city::City* city_model() override { return &world.c; }
     std::int32_t deepest = 15;  // the view's deepest level D (2: the tunnel view of level 2)
     bool modern_ui_on = false;  // a Modern run's comfort keys (#198)
     std::optional<MapViewSettings> map_view_settings(int /*window*/) override {
@@ -1335,5 +1337,131 @@ TEST_CASE("track tools: no hint box under the window, whatever the extras (#316)
         CHECK(hint_height(tool, true, true) == 0);
         CHECK(hint_height(tool, true, false) == 0);
         CHECK(hint_height(tool, false, true) == 0);
+    }
+}
+
+// #328: Modern's remove mode takes the player's ramp, bridge and tunnel whichever variant of the tool is selected.
+namespace {
+
+// The cells of level 3 that hold a slope piece (track kind 4 or 8).
+std::vector<sim::transport::Cell> slope_cells(const ToolContext& ctx) {
+    std::vector<sim::transport::Cell> out;
+    for (int y = 0; y < 128; ++y) {
+        for (int x = 0; x < 128; ++x) {
+            const std::uint8_t p = ctx.world.piece(x, y);
+            if (p != sim::transport::kNoSprite) {
+                const int k = ctx.world.net.tables.track_kind(p);
+                if (k == 4 || k == 8) {
+                    out.push_back({x, y});
+                }
+            }
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("track tools: Modern's remove mode takes a ramp of another slope variant, Classic does not (#328)",
+          "[app][tools][g2a][i328]") {
+    for (const bool modern : {true, false}) {
+        INFO("modern " << modern);
+        ToolContext ctx;
+        ctx.hover = modern;
+        ctx.deepest = 3;  // the ground level of the synthetic map: the slope's four cells at level 3
+        const sim::transport::Cell low = {38, 60};  // a slope starts at the end of a line: a rail ending here
+        const sim::transport::Cell from = ctx.world.step(low, 5, 3);
+        REQUIRE(sim::transport::track_drag(ctx.world.net, ctx.world.state,
+                                           {.tool = sim::transport::TrackTool::rail,
+                                            .x = from.x,
+                                            .ys = from.y - 6,
+                                            .view_level = 3,
+                                            .dir = 1,
+                                            .steps = 3},
+                                           false, true)
+                    .ok());
+        open_fresh(ctx, "tool_rail");
+        ctx.click(icon(1));  // variant 1 rises in direction 1 (cursor on the fourth cell)
+        ctx.click(cell_point(ctx.world.step(low, 1, 4)));
+        const std::vector<sim::transport::Cell> slope = slope_cells(ctx);
+        REQUIRE_FALSE(slope.empty());
+        ctx.click(icon(3));  // another slope variant
+        ctx.click(kRemove);
+        ctx.click(cell_point(slope.front()));
+        REQUIRE(ctx.issued.size() == 2);
+        const auto* last = std::get_if<cmd::TrackSlope>(&ctx.issued.back());
+        REQUIRE(last != nullptr);
+        CHECK(last->remove == 1);
+        CHECK(last->variant == (modern ? 1 : 3));  // Modern: the ramp's own variant, Classic: the selected one
+        if (modern) {
+            CHECK(slope_cells(ctx).empty());
+        }
+    }
+}
+
+TEST_CASE("track tools: Modern's remove mode takes a rail bridge with the road bridge selected (#328)",
+          "[app][tools][g2a][i328]") {
+    for (const bool modern : {true, false}) {
+        INFO("modern " << modern);
+        ToolContext ctx;
+        ctx.hover = modern;
+        ctx.modern = modern;
+        bridge_world(ctx.world);
+        open_bridge(ctx);
+        ctx.press(deck_point(kShore));
+        ctx.move(deck_point(ctx.world.step(kShore, 5, 4)));
+        ctx.release();
+        REQUIRE(ctx.issued.size() == 1);
+        const sim::transport::Cell mid = ctx.world.step(kShore, 5, 3);
+        REQUIRE(ctx.world.piece(mid.x, mid.y, 4) == 0x7D);
+        ctx.click({16 + 6 + 50, 16 + 90 + 28});   // the road bridge
+        ctx.click({16 + 6 + 50, 16 + 158 + 30});  // ENTFERNEN
+        ctx.click(deck_point(mid));
+        if (modern) {
+            REQUIRE(ctx.issued.size() == 2);
+            const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.issued.back());
+            REQUIRE(drag != nullptr);
+            CHECK(drag->tool == static_cast<std::int32_t>(sim::transport::TrackTool::bridge_rail));
+            CHECK(drag->remove == 1);
+            CHECK(ctx.world.piece(mid.x, mid.y, 4) != 0x7D);
+        } else {
+            CHECK(ctx.world.piece(mid.x, mid.y, 4) == 0x7D);
+        }
+    }
+}
+
+TEST_CASE("track tools: Modern's remove mode takes a rail tunnel with the road tunnel selected (#328)",
+          "[app][tools][g2a][tunnel][i328]") {
+    namespace tr = sim::transport;
+    const tr::Cell start{38, 40};
+    for (const bool modern : {true, false}) {
+        INFO("modern " << modern);
+        ToolContext ctx;
+        ctx.deepest = 2;
+        ctx.hover = modern;
+        ctx.world.state.cash = 1'500'000'000;
+        ctx.world.valley(20, 36, 10, 90);
+        ctx.world.valley(40, 80, 10, 90);
+        REQUIRE(ctx.open("tool_tunnel"));
+        ctx.click(kTunnelBuild);
+        ctx.click(cell_point(start));
+        ctx.move(cell_point(ctx.world.step(start, 5, 2)));
+        ctx.click(cell_point(ctx.world.step(start, 5, 2)));
+        REQUIRE(ctx.issued.size() == 1);
+        REQUIRE(ctx.world.piece(start.x, start.y - 2, 2) != tr::kNoSprite);
+        ctx.click({16 + 6 + 50, 16 + 90 + 28});   // the road tunnel
+        ctx.click({16 + 6 + 50, 16 + 158 + 30});  // ENTFERNEN
+        ctx.click(cell_point(start));             // one click: no line to draw in Modern
+        if (modern) {
+            REQUIRE(ctx.issued.size() == 2);
+            const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.issued.back());
+            REQUIRE(drag != nullptr);
+            CHECK(drag->tool == static_cast<std::int32_t>(tr::TrackTool::tunnel_rail));
+            CHECK(drag->remove == 1);
+            CHECK(ctx.world.piece(start.x, start.y - 2, 2) == tr::kNoSprite);
+        } else {
+            CHECK(ctx.world.piece(start.x, start.y - 2, 2) !=
+                  tr::kNoSprite);  // Classic: the road tunnel tool finds none
+        }
     }
 }

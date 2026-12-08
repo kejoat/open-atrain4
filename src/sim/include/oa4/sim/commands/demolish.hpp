@@ -63,4 +63,14 @@ using CommandCheck = std::function<Result(const Command&)>;
 [[nodiscard]] DemolishPlan plan_demolish(const transport::Network& net, const city::City* city, const GameState& state,
                                          int x, int ys, int view_level, DemolishScope scope, const CommandCheck& check);
 
+// The player's tunnel, bridge or ramp the track tools of the same name remove with Ctrl in Modern (#328), whichever
+// rail / road variant they have selected.
+enum class RemovalObject : std::uint8_t { tunnel, bridge, ramp };
+
+// The plan that removes the topmost track object at screen cell (x, ys) when it is of kind `object`: a tunnel piece
+// (the tunnel tool of its family), a rail or road piece of an elevated line (the bridge tool of its family), a slope
+// (track_slope). Anything else (and the building / station cases) gives an empty plan (no command).
+[[nodiscard]] DemolishPlan plan_object_removal(const transport::Network& net, const GameState& state, int x, int ys,
+                                               int view_level, RemovalObject object, const CommandCheck& check);
+
 }  // namespace oa4::sim::cmd
