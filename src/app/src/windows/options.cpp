@@ -1143,6 +1143,7 @@ private:
         OptionsView view{.auto_pause = s.extras.auto_pause_messages,
                          .colour_blind = s.extras.colour_blind,
                          .larger_text = s.extras.larger_text,
+                         .language_pack_name = {},
                          .record_replays = s.record_replays,
                          .music_source = s.music_source};
         if (!s.language_pack.empty()) {
