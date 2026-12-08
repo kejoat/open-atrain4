@@ -71,9 +71,10 @@ export default defineConfig({
 				MobileMenuFooter: './src/components/MobileMenuFooter.astro',
 				Footer: './src/components/Footer.astro',
 			},
-			// ordered by player interest (owner's brief 2026-12-05): getting started and guides first, deep reference last
+			// ordered by player interest (owner's brief 2026-12-05): getting started, the remake (#338) and guides first, deep reference last
 			sidebar: [
 				group('Getting started', 'Einstieg', 'start'),
+				group('The Remake (OpenA4)', 'Das Remake (OpenA4)', 'remake'),
 				group('Scenarios', 'Szenarien', 'scenarios'),
 				{
 					label: 'Play better',
@@ -104,7 +105,6 @@ export default defineConfig({
 					],
 				},
 				group('Catalogue', 'Katalog', 'catalogue'),
-				group('The remake (OpenA4)', 'Das Remake (OpenA4)', 'remake'),
 				{ ...group('Modding', 'Modding', 'modding'), collapsed: true },
 				{ ...group('Reference', 'Referenz', 'reference'), collapsed: true },
 			],

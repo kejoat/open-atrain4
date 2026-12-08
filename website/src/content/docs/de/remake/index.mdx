@@ -1,6 +1,6 @@
 ---
-title: OpenA4, das Remake
-description: Was OpenA4 ist, was die spielbare Vorschau heute kann - Breitbild, Regeln und Aussehen des Originals, wahlweise Fehlerkorrekturen und Mods - und wohin es geht.
+title: Das OpenA4-Remake
+description: Was OpenA4 gegenüber dem Original von 1995 Neues bietet - Steuerung, Regeln und Optionen, Speichern und Wiedergabe, Listen und Overlays, mehr Editionen, ein Karteneditor, Barrierefreiheit - und ein Klassisch-Modus, der das Original genau spielt.
 sidebar:
   order: 1
   label: Überblick und Funktionen
@@ -8,89 +8,148 @@ sidebar:
 
 import { LinkCard, CardGrid } from '@astrojs/starlight/components';
 import AtAGlance from '../../../../components/AtAGlance.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
 
-**OpenA4** ist das Remake, das dieses Projekt baut: ein neues Programm, das *A IV Network$* genau wie das Original
-spielt, auf heutigen Systemen, mit deiner eigenen Kopie des Spiels.
+**OpenA4** ist ein neues Programm, das *A IV Network$* auf heutigen Windows- und Linux-PCs spielt, mit deiner eigenen
+Kopie des Spiels. Es behält Regeln und Aussehen des Originals und ergänzt, was das Spiel von 1995 nie hatte: Breitbild,
+mehr Informationen auf dem Bildschirm, besseres Speichern, wahlweise Fehlerkorrekturen und einen Karteneditor. Alles
+Neue lässt sich abschalten, und der **Klassisch**-Modus spielt das Original, wie es war.
 
 <AtAGlance>
-- **Stand:** eine spielbare Vorschau. Kartenbildschirm, Simulation, Speichern und Laden und viele Fenster
-  funktionieren; die übrigen Fenster und Werkzeuge kommen nach und nach dazu.
-- **Noch kein Download:** Du baust es unter Windows oder Linux aus dem Quellcode und importierst deine eigene Kopie
-  des Spiels ([Installieren und importieren](/open-atrain4/de/remake/install/)).
-- **Originalgetreu:** Jeder Teil wird mit dem Original verglichen, Pixel für Pixel und Takt für Takt
-  ([so wird geprüft](/open-atrain4/de/remake/verification/)).
-- **Extras nur auf Wunsch:** Fehlerkorrekturen, Regel-Anpassungen und Mods sind ab Werk aus; ein normales Spiel ist
-  das Original.
+- **Stand:** eine spielbare Vorschau auf Version 1.0. Noch kein Download: Du baust es aus dem Quellcode und importierst
+  deine eigene Kopie ([Installieren und importieren](/open-atrain4/de/remake/install/)).
+- **Deine Daten:** OpenA4 liefert keine Spieldaten mit. Es importiert einmal deine deutsche oder US-CD, deine englische
+  oder deutsche Disketten-Version oder deren Abbilder.
+- **Zwei Modi:** *Modern* ist der normale Start; *Klassisch* ist das Originalbild in 640 × 480 mit den Originalregeln
+  ([Classic oder Modern?](/open-atrain4/de/start/classic-vs-modern/)).
+- **Extras nur auf Wunsch:** Korrekturen, Spielregel-Anpassungen und Mods sind ab Werk aus; ein normales Spiel ist das
+  Original.
 </AtAGlance>
 
-## Was die Vorschau kann
+## Was neu ist
 
-- **Bildschirme und Regeln des Originals.** Titelbild und *System*-Menü wie im Original: neues Spiel auf den Karten
-  deiner Kopie, zehn Speicherplätze (in Modern 40), Optionen, Spieltakt, Pause Prog., Beenden. Die Karte zeichnet ein Renderer, der
-  dieselben Pixel wie das Original erzeugt, und die Wirtschafts- und Verkehrssimulation läuft im Gleichschritt mit ihm.
-- **Spielstände im Originalformat.** Spielstände des Remakes laden auch im Originalspiel, und umgekehrt. Modern bringt
-  Schnellspeichern (F5 / F9), Autosave, 40 benannte Plätze und ein Nachrichten-Log
-  ([Speichern und Laden](/open-atrain4/de/reference/maps-and-saves/#mehr-plätze-namen-vorschaubilder-und-autosave-modern)).
-- **Überblickswerkzeuge (Modern):** [Karten-Overlays](/open-atrain4/de/guides/map-overlays/) (Bodenwert, Dichte,
-  Nachfrage, Einzugsgebiet, Material), die [Fahrzeug- und Stationslisten und Verlaufsgrafiken](/open-atrain4/de/remake/lists-and-history/)
-  und die Tastenhilfe auf F1.
-- **Vier Fassungen:** die deutsche CD, die US-CD und die englische Diskette spielen jeweils allein, mit eigener Währung
-  und eigenen Regeln ([Fassungen](/open-atrain4/de/reference/editions/)).
-- **Breitbild ohne Unschärfe.** Beim ersten Start füllt das Spiel deinen Monitor mit einem scharfen, ganzzahligen Zoom,
-  der Menüs und Fenster etwa in Originalgröße hält (zum Beispiel 2× auf 1080p, 4× auf 4K); auf breiten Bildschirmen
-  zeigt die Karte mehr. *KLASSISCH* im Titelmenü oder die Verknüpfung *OpenA4 Classic* holt das Originalbild zurück; F11 wechselt zwischen Vollbild und
-  Fenster.
-- **Kleine Annehmlichkeiten, alle abschaltbar:** Mausrad-Zoom auf der Karte (halbe Größe, volle Größe, 2× und 3×),
-  weiches Scrollen, Randscrollen und Ziehen der Karte mit der mittleren Taste. Maus und Tasten funktionieren sonst wie
-  im Original.
-- **Patches und Spielregeln.** Zwei Seiten im *System*-Menü: *Patches* listet 44 Korrekturen für Fehler und
-  Eigenheiten des Originals, jede mit eigenem Schalter; *Spielregeln* ändert Zahlen der Regeln. Sie gelten ab dem
-  nächsten neuen Spiel; die meisten lassen sich auch im laufenden Modern-Spiel umschalten, und jede Umschaltung wird
-  mit den Befehlen des Spiels aufgezeichnet, sodass eine Wiederholung des Spiels genau bleibt. Einige sind dort
-  ausgegraut, und die Legende sagt warum: die, die nur bei einem neuen Spiel wirken, und ein paar, solange der
-  Spielstand die Umschaltung verbietet (etwa 64-Bit-Kasse aus, solange die Kasse sie braucht). In Klassisch bleiben die
-  Regeln wie beim Start, wie im Original. Die Spielinfo kennzeichnet ein Spiel mit **geänderten Regeln**. Auf *Spielregeln* stehen
-  auch die Bau-Extras, die Regeln ändern (Rampen anschließen, Bahnhof mit Gleisen, Überbauen mit Shift, Superprojekte, die überbauen oder
-  auf der Karte gewählt werden); sie lassen sich jederzeit umschalten. Beide Seiten sehen aus wie das Optionen-Fenster
-  des Spiels, und eine Legende unter der Liste erklärt die Regel unter der Maus. Jeder Schalter steht auf der Seite [Spielregeln](/open-atrain4/de/remake/rules/).
-- **Mods.** Ein Mod-Manager im *System*-Menü schaltet installierte Mods ein und aus, zeigt, was jeder ändert, und
-  bewahrt die Mods eines Spiels mit seinem Spielstand ([Mods im Remake](/open-atrain4/de/modding/remake-mods/)).
-- **Deutsche und englische** Menüs, in den Optionen umschaltbar; ein [Sprachpaket](/open-atrain4/de/modding/translations/)
-  fügt eine weitere Sprache für die eigenen Texte des Remakes hinzu.
-- **Wiedergabe (Modern):** jedes Spiel wird aufgezeichnet und lässt sich im Titelmenü noch einmal ansehen, mit Pause,
-  Tempostufen und Sprung zu einem Datum ([Wiedergabe](/open-atrain4/de/remake/replays/)).
-- **Barrierefreiheit (Modern, alles standardmäßig aus):** *Pause nach Meldung* hält das Spiel nach einer Meldung an,
-  bis du klickst, *Farbenblind-Modus* gibt den Karten-Overlays Farben ohne Rot-Grün-Paar, und *Größerer Text* zeigt
-  geöffnete Fenster doppelt so groß (siehe die Ziele unten).
+### Spielkomfort und Steuerung
+
+- **Breitbild ohne Unschärfe:** Das Spiel füllt deinen Monitor mit scharfem, ganzzahligem Zoom; auf breiten
+  Bildschirmen zeigt die Karte mehr. F11 wechselt zwischen Vollbild und Fenster ([Steuerung](/open-atrain4/de/start/controls/)).
+- **Maus und Tasten:** Mausrad-Zoom, weiches Scrollen und Randscrollen, Ziehen der Karte mit der mittleren Taste,
+  Pfeiltasten, die die Karte scrollen, eine Tastenhilfe auf F1 und frei belegbare Tasten.
+- **Bis zu drei Kartenansichten** nebeneinander, wo sie passen, etwa Stadt, Bahnhof und eine Strecke im Bau.
+- **Bauhilfen:** eine halbdurchsichtige Bauvorschau, die rot wird und den Grund nennt, wo das Spiel ablehnen würde,
+  Entfernen per Rechtsklick oder Strg, Gebäude drehen mit R, Ebenen-Tasten, ein Bahnhof, der sein Gleis selbst ergänzt,
+  schnellere Sanduhr-Schritte und der Bildexport der ganzen Karte.
+
+<div class="a4-shots">
+	<Screenshot shot="r-triple-view" alt="Drei Kartenansichten nebeneinander im Remake, jede zeigt einen anderen Teil derselben Stadt." caption="Drei Kartenansichten gleichzeitig" />
+	<Screenshot shot="ro-help" alt="Das Tastenhilfe-Fenster des Remakes mit den Tasten und ihrer Wirkung." caption="Tastenhilfe auf F1" />
+</div>
+
+### Modern: Optionen und Spielregeln
+
+- **Patches:** Dutzende Korrekturen für Fehler und Eigenheiten des Originals, jede mit eigenem Schalter.
+- **Spielregeln:** einige Regelzahlen, die du ändern kannst, etwa das Startkapital oder Weiterspielen ohne Bankrott.
+  Ein Spiel mit geänderten Regeln ist in der Spielinfo gekennzeichnet ([Spielregeln](/open-atrain4/de/remake/rules/)).
+- **Optionen in klaren Worten:** Eine Legende unter jeder Liste erklärt die Regel unter der Maus und was das Original tut.
+- **Mods:** Ein Mod-Manager schaltet Daten-Mods und Lua-Skripte ein und aus und bewahrt sie mit dem Spielstand
+  ([Mods im Remake](/open-atrain4/de/modding/remake-mods/)).
+
+<div class="a4-shots">
+	<Screenshot shot="ro-tweaks" alt="Die Spielregeln-Seite des Remakes mit AN- und AUS-Schaltern für jede Regel und einer Legende darunter." caption="Spielregeln" />
+	<Screenshot shot="ro-options" alt="Die Optionen-Seite des Remakes." caption="Optionen" />
+</div>
+
+### Speichern, Autosave und Wiedergabe
+
+- **Schnellspeichern und Autosave:** F5 speichert, F9 lädt, und das Spiel speichert von selbst.
+- **40 benannte Plätze mit Bild** statt zehn; die Spielstände bleiben im Format des Originals, das Original kann sie
+  laden ([Speichern und Laden](/open-atrain4/de/reference/maps-and-saves/#mehr-plätze-namen-vorschaubilder-und-autosave-modern)).
+- **Wiedergabe:** Jedes Modern-Spiel wird aufgezeichnet und lässt sich mit Pause, Tempostufen und Sprung zu einem Datum
+  noch einmal ansehen ([Wiedergabe](/open-atrain4/de/remake/replays/)).
+
+<div class="a4-shots">
+	<Screenshot shot="ro-saves" alt="Die Speicherliste des Remakes mit benannten Plätzen und kleinen Bildern." caption="Speicherliste mit Bildern" />
+	<Screenshot shot="ro-replays" alt="Die Liste aufgezeichneter Spiele im Remake." caption="Aufgezeichnete Spiele zum Wiederansehen" />
+</div>
+
+### Information: Protokoll, Listen, Verlauf und Overlays
+
+- **Meldungsprotokoll:** Jede Meldung des Spiels bleibt nachlesbar (Taste L).
+- **Fahrzeug- und Bahnhofsliste:** jeder Zug und Bus mit Alter, Gewinn und Auslastung, jeder Bahnhof mit seinen Zahlen
+  ([Listen und Verlauf](/open-atrain4/de/remake/lists-and-history/)).
+- **Verlaufsgrafiken:** Kasse, Gewinn, Einwohner und Aktienkurs über die Jahre, weit über die kurzen Verläufe des
+  Originals hinaus.
+- **Karten-Overlays:** fünf Einfärbungen für Bodenwert, Dichte, Nachfrage, Einzugsgebiet und Material, umschaltbar mit
+  der Taste O oder einem Symbolmenü ([Karten-Overlays](/open-atrain4/de/guides/map-overlays/)).
+- **INFORMATION-Menü:** ein Ort für Gesamtplan, Linien, Fahrpläne, Protokoll, Listen und Verlauf.
+
+<div class="a4-shots">
+	<Screenshot shot="ro-info" alt="Das INFORMATION-Menü des Remakes mit Schaltern für Meldungsprotokoll, Fahrzeugliste, Bahnhofsliste und Verlauf." caption="Das INFORMATION-Menü" />
+	<Screenshot shot="ro-log" alt="Das Meldungsprotokoll des Remakes mit früheren Meldungen." caption="Meldungsprotokoll" />
+	<Screenshot shot="ro-history" alt="Ein Verlaufsgrafik-Fenster des Remakes." caption="Verlaufsgrafiken" />
+	<Screenshot shot="ro-overlay" alt="Ein Karten-Overlay, das den Boden einfärbt, und das Symbolmenü der Overlays." caption="Karten-Overlay und Symbolmenü" />
+</div>
+
+### Editionen und Import
+
+- **Vier Editionen spielen allein:** die deutsche CD, die US-CD (*C.E.O.*), die englische und die deutsche
+  Disketten-Version, jede mit eigener Währung, eigenen Regeln und Karten ([Editionen](/open-atrain4/de/reference/editions/)).
+- **Viele Quellen:** installierte Ordner, CD-Abbilder (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`),
+  Disketten-Abbilder (`.ima`, `.img`, `.vfd`) oder eine CD im Laufwerk. Mehrere Quellen lassen sich kombinieren, und
+  fehlt oder ist eine Datei verändert, wird nichts kopiert.
+- **Musik:** Die CD-Musik wird beim Import in FLAC umgewandelt, die Disketten-Editionen spielen ihre AdLib-Musik; in den
+  Optionen wählst du die Musikquelle.
+- **Setup-Assistent** für Windows mit englischen und deutschen Seiten und einem unbeaufsichtigten Modus
+  ([Installieren und importieren](/open-atrain4/de/remake/install/)).
+
+### Karteneditor
+
+- **Eigene Karten bauen:** standardmäßig ein einfacher Modus und ein Expertenmodus für technische Werkzeuge, mit
+  benannten Auswahlen statt roher Zahlen.
+- **Prüfen und exportieren:** Der Editor prüft eine Karte gegen die Regeln des Originals; die Karten laufen auch im
+  Originalspiel ([Karteneditor](/open-atrain4/de/modding/map-editor/)).
+
+<Screenshot shot="ro-editor" alt="Der Karteneditor des Remakes mit seinen Werkzeugfeldern um eine Karte." caption="Der Karteneditor" />
+
+### Barrierefreiheit und Sprachen
+
+- **Pause nach Meldung** hält das Spiel an, bis du klickst.
+- **Farbenblind-Modus** gibt den Karten-Overlays Farben ohne Rot-Grün-Paar.
+- **Größerer Text** zeigt ein geöffnetes Fenster doppelt so groß, wo es passt.
+- **Deutsche und englische** Menüs und [Sprachpakete](/open-atrain4/de/modding/translations/) für weitere Sprachen.
+
+### Originalgetreuer Klassisch-Modus
+
+- **Das Original, wie es war:** *KLASSISCH* im Titelmenü, die Verknüpfung *OpenA4 Classic* oder `--classic` starten das
+  Originalbild in 640 × 480 mit den Originalregeln, ohne Extras des Remakes und nur mit den Menüzeilen des Originals.
+- **Nicht aus Versehen änderbar:** Klassisch wird pro Start gewählt und nie gespeichert.
+
+### Qualität: wie genau es dem Original folgt
+
+Jeder Teil wird mit dem Originalprogramm verglichen, nicht nur nach Augenmaß beurteilt
+([so wird geprüft](/open-atrain4/de/remake/verification/)). Beispiele aus der aktuellen Paritätsliste:
+
+- **Kartenzeichnung:** 3.054.225 von 3.054.225 Pixeln identisch auf 3 Karten an je 5 Positionen.
+- **Ganze Spiele:** Auf allen 12 Karten lief der Code des Originals Tag für Tag identisch, 5 Jahre lang oder bis zum Spielende.
+- **Verkehr:** 30 Tage auf 7 Karten identisch; Steuer-, Bank-, Land- und Bauroutinen auf Tausenden Zufallsfällen identisch.
+- **Oberfläche:** 232 Aufnahmen des Originals mit Klassisch verglichen: 40 exakt, 190 klein abweichend, keine große Abweichung.
+- **Spielstände:** Jede Karte und jeder Spielstand läuft byteweise hin und zurück, und Remake-Spielstände laufen im Original.
 
 ## Ziele
 
-- **Gleich wie das Original** in Aussehen, Oberfläche, Regeln und Verhalten. Im „Vanilla“-Modus (ohne Optionen und
-  Mods) soll die Simulation bitgenau sein; jede bewusste Abweichung wird aufgelistet und ist nur über eine Option aktiv.
-- **Läuft mit deiner eigenen Kopie.** Ein Importer liest einmal deine CD, dein CD-Abbild oder dein installiertes Spiel
-  und prüft jede Datei; OpenA4 liefert nie Spieldaten mit.
-- **Ein Karteneditor**, dessen Karten auch im Originalspiel laufen.
+- **Gleich wie das Original** in Aussehen, Oberfläche, Regeln und Verhalten im Klassisch-Modus. Jede bewusste
+  Abweichung wird aufgelistet und ist nur über eine Option aktiv.
+- **Läuft mit deiner eigenen Kopie.** OpenA4 liefert nie Spieldaten mit.
 - **Windows** (10/11) und **Linux**; macOS wird mitkompiliert, solange es wenig kostet.
-- **Zuschaltbare Komfortfunktionen**, die nie die Regeln ändern, zum Beispiel die **Bauvorschau**: beim Bauen von
-  Gleis, Bahnhof oder Gebäude erscheint das Objekt halbdurchsichtig unter dem Mauszeiger (rot und mit Begründung, wo
-  das Spiel ablehnen würde), und beim Entfernen ist hervorgehoben, was verschwindet. Optionen → *Bauvorschau*; im
-  klassischen 640 × 480-Modus aus.
-- **Größerer Text.** Optionen → *Größerer Text* (standardmäßig aus, nur Modern) zeigt ein geöffnetes Fenster doppelt
-  so groß, damit die kleine Schrift leichter zu lesen ist. Vergrößert werden nur Fenster, die doppelt so groß noch auf
-  den Bildschirm passen (Meldungen, Rückfragen und die meisten Listen bei einem großen oder hochauflösenden Fenster);
-  ein größeres wie die Optionen-Seite selbst bleibt, wie es ist. Die Maus arbeitet wie gewohnt auf dem vergrößerten
-  Bild. Der Kartenbildschirm wird nicht vergrößert; für alles größer die Auflösung oder den Zoom verkleinern. Der
-  klassische 640 × 480-Modus ändert sich nie.
 
 Das Remake ist C++20 mit SDL3 und ohne Spiel-Engine: Wie das Original zeichnet es in ein 8-Bit-Bild mit
 256-Farben-Palette, nur die abschließende Skalierung übernimmt die Grafikkarte. Mod-Skripte nutzen Lua 5.5.
 
 <CardGrid>
 	<LinkCard title="Classic oder Modern?" href="/open-atrain4/de/start/classic-vs-modern/" description="Was sich zwischen den beiden Modi ändert, auf einen Blick." />
-	<LinkCard title="FAQ und Fehlersuche" href="/open-atrain4/de/start/faq/" description="Schnelle Antworten, wenn etwas nicht läuft oder nicht richtig aussieht." />
 	<LinkCard title="Installieren und importieren" href="/open-atrain4/de/remake/install/" description="OpenA4 bauen, deine Kopie des Spiels importieren und losspielen." />
+	<LinkCard title="FAQ und Fehlersuche" href="/open-atrain4/de/start/faq/" description="Schnelle Antworten, wenn etwas nicht läuft oder nicht richtig aussieht." />
 	<LinkCard title="Fahrplan" href="/open-atrain4/de/remake/roadmap/" description="Die Meilensteine, was fertig ist und was als Nächstes kommt." />
 </CardGrid>
 
-Dies ist ein privates Projekt: Jeder darf es unter der AGPL-3.0 nutzen (kommerzielle Lizenz auf Anfrage), aber Issues
-und Pull Requests bleiben eventuell unbeantwortet.
+Dies ist ein persönliches Projekt: Alle dürfen es unter der AGPL-3.0-Lizenz nutzen (kommerzielle Lizenz auf Anfrage),
+aber Issues und Pull Requests bleiben vielleicht unbeantwortet.
