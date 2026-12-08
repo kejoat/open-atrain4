@@ -70,6 +70,7 @@ struct PollArgs {
     bool report_on_press = true;          // false: report while a button is held
     bool right_click_is_not_esc = false;  // bit 7 of the original's flags
     bool fast_forward = false;            // Alt/Ctrl shortcuts are off
+    bool any_left_click = false;          // Modern turbo (#337): a left click outside every box reports 0xFFFF
     std::span<const HitTable* const> tables{};
 };
 
