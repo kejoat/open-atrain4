@@ -71,6 +71,12 @@ void press(EditorShell& shell, ImGuiKey key, std::initializer_list<ImGuiKey> mod
     frame(shell);
 }
 
+// The key that reads as io.KeyCtrl: on macOS ImGui (ConfigMacOSXBehaviors) swaps Ctrl and Cmd, so the editor's Ctrl
+// shortcuts are Cmd there (platform convention) and the test has to feed Super.
+ImGuiKey shortcut_mod() {
+    return ImGui::GetIO().ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+}
+
 struct Fixture {
     ImGuiScope imgui;
     editor_ui::EditorResources res = resources();
@@ -141,7 +147,7 @@ TEST_CASE("editor keys: level, brush, view and help keys, through the frame", "[
     press(s, ImGuiKey_F2);
     CHECK(s.overlays().enabled == !overlays);
     const bool grid = s.overlays().grid;
-    press(s, ImGuiKey_G, {ImGuiMod_Ctrl});
+    press(s, ImGuiKey_G, {shortcut_mod()});
     CHECK(s.overlays().grid == !grid);
     CHECK(s.tool() == Tool::ground);  // Ctrl+G is the grid, not the Ground tool
 
@@ -166,16 +172,16 @@ TEST_CASE("editor keys: Ctrl shortcuts, undo and redo, expert mode", "[editor_ui
     REQUIRE(s.document() != nullptr);
     REQUIRE(s.document()->execute(editor::SetHeight{.x = 3, .y = 3, .height = 8}).ok());
     REQUIRE(s.document()->can_undo());
-    press(s, ImGuiKey_Z, {ImGuiMod_Ctrl});
+    press(s, ImGuiKey_Z, {shortcut_mod()});
     CHECK(s.document()->can_redo());
-    press(s, ImGuiKey_Y, {ImGuiMod_Ctrl});
+    press(s, ImGuiKey_Y, {shortcut_mod()});
     CHECK(s.document()->can_undo());
-    press(s, ImGuiKey_Z, {ImGuiMod_Ctrl});
-    press(s, ImGuiKey_Z, {ImGuiMod_Ctrl, ImGuiMod_Shift});  // the second redo key
+    press(s, ImGuiKey_Z, {shortcut_mod()});
+    press(s, ImGuiKey_Z, {shortcut_mod(), ImGuiMod_Shift});  // the second redo key
     CHECK(s.document()->can_undo());
 
     CHECK_FALSE(s.expert());
-    press(s, ImGuiKey_E, {ImGuiMod_Ctrl});
+    press(s, ImGuiKey_E, {shortcut_mod()});
     CHECK(s.expert());
     CHECK(s.working_level() == 5);  // Ctrl+E is not the level key
 }
