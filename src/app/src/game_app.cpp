@@ -324,6 +324,7 @@ public:
                 app_.canvas_.fill_rect(part, 0);
                 app_.res_.painter->draw(app_.canvas_, app_.session_->map_data(), view);
                 app_.game_windows_.map_part_redrawn(*this, part);  // the Umsatz bar over window 1 (#188)
+                app_.draw_quick_note(part);
                 app_.desk_->hover().resume(app_.desk_->canvas(), hovered);
             }
         }
@@ -792,6 +793,7 @@ void GameApp::rebuild_desktop() {
     insight_.drop();
     game_windows_.drop();
     level_peek_.reset();
+    quick_note_.clear();
     view_cut_ = 0;
     reset_flow();
     if (picture_show_.is_open()) {
@@ -859,6 +861,7 @@ void GameApp::enter_title_screen() {
     insight_.drop();
     game_windows_.drop();
     level_peek_.reset();
+    quick_note_.clear();
     view_cut_ = 0;
     mod_dialogs_.clear();  // the ui scripts belong to the game that ended
     shown_mod_dialog_.reset();
@@ -1241,6 +1244,7 @@ bool GameApp::quick_save() {
     }
     saved_ticks_ = session_->ticks();
     OA4_LOG_INFO("app", "quick save written");
+    show_quick_note(Text::quick_saved_note);
     return true;
 }
 
@@ -1252,11 +1256,15 @@ bool GameApp::quick_load() {
     recover_slot(folder);
     if (!read_slot_info(folder).used) {
         OA4_LOG_INFO("app", "quick load: there is no quick save ({})", folder.string());
-        notify(Text::no_quicksave);
+        show_quick_note(Text::no_quicksave_note);
         return false;
     }
     if (!game_unsaved()) {
-        return load_from(folder, "quick save");
+        const bool ok = load_from(folder, "quick save");
+        if (ok) {
+            show_quick_note(Text::quick_loaded_note);
+        }
+        return ok;
     }
     const Language lang = language();
     request_question({.lines = {text(Text::quick_load_question, lang), text(Text::quick_load_unsaved, lang)},
@@ -1658,6 +1666,7 @@ void GameApp::enter_map_screen() {
     shown_mod_dialog_.reset();
     game_windows_.drop();  // the screen is drawn anew: saved backgrounds of open windows are void
     level_peek_.reset();
+    quick_note_.clear();
     view_cut_ = 0;
     palette_override_.reset();
     if (intro_due_) {
@@ -1852,6 +1861,7 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
     if (on_canvas) {
         draw_overlay_legend(layout_.map_view);
         draw_replay_hud(layout_.map_view);
+        draw_quick_note(layout_.map_view);
     }
     times_.map_ns +=
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
@@ -1920,6 +1930,7 @@ void GameApp::paint_map_part(render::Rect part) {
     }
     draw_overlay_legend(part);
     draw_replay_hud(part);
+    draw_quick_note(part);
 }
 
 ui::MapFrameState GameApp::frame_state() const {
@@ -2110,7 +2121,9 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     if (pending_load_) {
         const std::filesystem::path folder = std::move(*pending_load_);
         pending_load_.reset();
-        static_cast<void>(load_from(folder, "quick save"));
+        if (load_from(folder, "quick save")) {
+            show_quick_note(Text::quick_loaded_note);
+        }
     }
     if (video_ || form_) {
         update_video(elapsed_us);
@@ -2172,6 +2185,9 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         draw_full_map_screen();
     }
     update_pick_view();
+    if (!quick_note_.empty() && (quick_note_left_us_ -= elapsed_us) <= 0) {
+        hide_quick_note();  // about 1.5 s of wall-clock time, also while the game is paused (#331)
+    }
     if (level_peek_ && (level_peek_left_us_ -= elapsed_us) <= 0) {
         hide_level_peek();  // about 1.5 s after the last Alt + wheel notch (#210)
     }
@@ -3436,6 +3452,63 @@ void GameApp::hide_level_peek() {
         level_peek_->close(*window_ctx_);
     }
     level_peek_.reset();
+}
+
+void GameApp::show_quick_note(Text id) {
+    if (!desk_ || screen_ != Screen::map || settings_.extras.classic_canvas) {
+        return;  // Classic has no quick save
+    }
+    quick_note_ = to_small_text(text(id, language()));
+    quick_note_left_us_ = 1'500'000;
+    quick_note_rect_ = {};
+    const ui::CursorPause pause(*desk_);
+    const bool hovered = desk_->hover().suspend(desk_->canvas());
+    draw_quick_note({0, 0, canvas_.width(), canvas_.height()});
+    desk_->hover().resume(desk_->canvas(), hovered);
+    OA4_LOG_DEBUG("app", "quick note shown: '{}' at ({}, {})", quick_note_, quick_note_rect_.x, quick_note_rect_.y);
+}
+
+void GameApp::hide_quick_note() {
+    if (quick_note_.empty()) {
+        return;
+    }
+    quick_note_.clear();
+    map_dirty_ = true;  // the map picture brings the covered pixels back (also after a window that is open now)
+    OA4_LOG_DEBUG("app", "quick note hidden");
+}
+
+void GameApp::draw_quick_note(render::Rect clip) {
+    constexpr std::int32_t kBarHeight = 16;  // the System menu bar
+    constexpr std::int32_t kPad = 8;
+    constexpr std::int32_t kHeight = 15;
+    if (quick_note_.empty() || !desk_) {
+        return;
+    }
+    const formats::BitmapFont* font = desk_->resources().fonts.asc08s;
+    if (font == nullptr) {
+        return;
+    }
+    std::int32_t w = 0;
+    for (const char c : quick_note_) {
+        w += c == ' ' ? 3 : 6;  // like the Symbolleiste captions
+    }
+    w += 2 * kPad;
+    const std::int32_t x = std::clamp(layout_.system.x + (144 - w) / 2, 0, std::max(0, canvas_.width() - w));
+    const render::Rect box{x, kBarHeight, w, kHeight};
+    quick_note_rect_ = box;
+    if (render::intersect(box, clip).empty()) {
+        return;
+    }
+    ui::Canvas& canvas = desk_->canvas();
+    const std::int32_t x2 = box.x + box.w - 1;
+    const std::int32_t y2 = box.y + box.h - 1;
+    canvas.box(box.x, box.y, x2, y2, ui::colour::black);
+    canvas.box(box.x + 1, box.y + 1, x2 - 1, y2 - 1, ui::colour::grey);
+    canvas.line(box.x + 1, box.y + 1, x2 - 1, box.y + 1, ui::colour::white);
+    canvas.line(box.x + 1, box.y + 1, box.x + 1, y2 - 1, ui::colour::white);
+    canvas.line(box.x + 1, y2 - 1, x2 - 1, y2 - 1, ui::colour::dark);
+    canvas.line(x2 - 1, box.y + 1, x2 - 1, y2 - 1, ui::colour::dark);
+    ui::draw_text8(canvas, *font, quick_note_, box.x + kPad, box.y + (box.h - 8) / 2, ui::colour::black);
 }
 
 bool GameApp::wheel_over_map(render::Point at) const {
