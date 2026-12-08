@@ -137,7 +137,12 @@ int material_cell(City& city, int x, int y, int level, int amount, bool take, st
     }
     const std::array<int, 2> levels =
         level < 3 ? std::array<int, 2>{level, level + 1} : std::array<int, 2>{map.ground_level(x, y), 2};
+    // Pile step per level returns the units it could not move; the rest goes to the second level (1b60:03aa).
+    int rest = amount;
     for (const int lv : levels) {
+        if (rest <= 0) {
+            break;
+        }
         const std::uint8_t ground = map.cell_sprite(x, y, lv);
         const bool usable = take ? (ground == 0x01 || ground == 0x0B) : ground == target;
         if (!usable) {
@@ -148,18 +153,18 @@ int material_cell(City& city, int x, int y, int level, int amount, bool take, st
         if (pile >= 0xFB && pile <= 0xFE) {
             stock = pile - 0xFA;
         } else if (pile != kNoSprite) {
-            return 0;  // a track piece occupies the level
+            continue;  // a track piece occupies the level
         }
-        int moved = take ? std::min(amount, stock) : std::min(amount, 4 - stock);
+        int moved = take ? std::min(rest, stock) : std::min(rest, 4 - stock);
         if (moved > 0 && !dry) {
             const int now = take ? stock - moved : stock + moved;
             if (!map.set_track_sprite(x, y, lv, static_cast<std::uint8_t>(now == 0 ? kNoSprite : 0xFA + now))) {
                 moved = 0;
             }
         }
-        return moved;
+        rest -= moved;
     }
-    return 0;
+    return amount - rest;
 }
 
 int material_ring(City& city, int x, int y, int level, int amount, bool take, int radius, std::uint8_t target) {

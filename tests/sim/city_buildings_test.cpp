@@ -2251,6 +2251,32 @@ TEST_CASE("reserve: refusals - not own land, twice, wrong kind, no building", "[
     CHECK(w.c.state.reservations.size() == 1);
 }
 
+TEST_CASE("material cell: the second level gets the remainder of the first (#276)", "[sim][city][buildings]") {
+    BuildingWorld w;
+    // Deposit: level 1 holds a full pile, level 2 is own land: all 3 units go to level 2.
+    REQUIRE(w.net.map.set_cell_sprite(50, 50, 1, 1));
+    REQUIRE(w.net.map.set_track_sprite(50, 50, 1, 0xFE));
+    REQUIRE(w.net.map.set_cell_sprite(50, 50, 2, 1));
+    CHECK(ct::detail::material_cell(w.c, 50, 50, 1, 3, false, 1, true) == 3);  // dry run changes nothing
+    CHECK(ct::detail::material_cell(w.c, 50, 50, 1, 3, false, 1, false) == 3);
+    CHECK(w.net.map.track_sprite(50, 50, 1) == 0xFE);
+    CHECK(w.net.map.track_sprite(50, 50, 2) == 0xFD);
+    // Take: 1 unit on level 1, 3 on level 2; asking for 4 moves both.
+    REQUIRE(w.net.map.set_cell_sprite(51, 50, 1, 1));
+    REQUIRE(w.net.map.set_track_sprite(51, 50, 1, 0xFB));
+    REQUIRE(w.net.map.set_cell_sprite(51, 50, 2, 1));
+    REQUIRE(w.net.map.set_track_sprite(51, 50, 2, 0xFD));
+    CHECK(ct::detail::material_cell(w.c, 51, 50, 1, 4, true, 1, false) == 4);
+    CHECK(w.net.map.track_sprite(51, 50, 1) == 0xFF);
+    CHECK(w.net.map.track_sprite(51, 50, 2) == 0xFF);
+    // A track piece on the first level leaves everything to the second one.
+    REQUIRE(w.net.map.set_cell_sprite(52, 50, 1, 1));
+    REQUIRE(w.net.map.set_track_sprite(52, 50, 1, 0x41));
+    REQUIRE(w.net.map.set_cell_sprite(52, 50, 2, 1));
+    CHECK(ct::detail::material_cell(w.c, 52, 50, 1, 2, false, 1, false) == 2);
+    CHECK(w.net.map.track_sprite(52, 50, 2) == 0xFC);
+}
+
 TEST_CASE("reserve: the site gets no material pile and no other building", "[sim][city][buildings][reserve]") {
     BuildingWorld w;
     own_land(w, 40, 40);
