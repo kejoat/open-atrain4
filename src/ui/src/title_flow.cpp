@@ -12,6 +12,43 @@
 
 namespace oa4::ui {
 
+namespace {
+constexpr std::int32_t kGlyphW = 8;
+constexpr std::int32_t kThumbIndent = 33;  // the thumbnail (x+4, 24 wide) plus a gap
+constexpr std::int32_t kRightPad = 4;
+
+// Name (clipped with "..") | date, left to right, value right-aligned: everything stays inside the row box.
+void draw_modern_row(Desktop& desktop, const formats::BitmapFont& font, std::string_view row, std::int32_t x1,
+                     std::int32_t x2, std::int32_t y1) {
+    std::array<std::string_view, 3> f{};
+    std::size_t start = 0;
+    for (std::size_t k = 0; k < f.size() && start <= row.size(); ++k) {
+        const std::size_t end = std::min(row.find(kModernRowSep, start), row.size());
+        f[k] = row.substr(start, end - start);
+        start = end + 1;
+    }
+    const auto width = [](std::string_view s) { return kGlyphW * static_cast<std::int32_t>(s.size()); };
+    std::int32_t right = x2 - kRightPad;
+    if (!f[2].empty()) {
+        right -= width(f[2]);
+        draw_text16(desktop.canvas(), font, f[2], right, y1 + 3, colour::black);
+        right -= kGlyphW;
+    }
+    if (!f[1].empty()) {
+        right -= width(f[1]);
+        draw_text16(desktop.canvas(), font, f[1], right, y1 + 3, colour::black);
+        right -= kGlyphW;
+    }
+    const std::int32_t left = x1 + kThumbIndent;
+    const auto room = std::max(0, (right - left) / kGlyphW);
+    std::string name(f[0]);
+    if (static_cast<std::int32_t>(name.size()) > room) {
+        name = room > 2 ? name.substr(0, static_cast<std::size_t>(room - 2)) + ".." : name.substr(0, room);
+    }
+    draw_text16(desktop.canvas(), font, name, left, y1 + 3, colour::black);
+}
+}  // namespace
+
 void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows,
                     std::size_t row_count) {
     const CursorPause pause(desktop);
@@ -38,6 +75,10 @@ void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point a
             continue;
         }
         const std::string_view row = rows[i];
+        if (row.find(kModernRowSep) != std::string_view::npos) {
+            draw_modern_row(desktop, *font, row, x1, at.x + box->x2, y1);
+            continue;
+        }
         std::size_t start = 0;
         for (std::size_t field = 0; start <= row.size(); ++field) {
             const std::size_t end = std::min(row.find('\t', start), row.size());

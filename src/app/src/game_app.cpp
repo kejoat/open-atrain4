@@ -1365,8 +1365,9 @@ std::string GameApp::modern_slot_row(SlotId id) const {
         return std::format("   {}", name.empty() ? "--" : name + " --");
     }
     if (id.kind != SlotKind::player) {  // date and game time instead of a name: which one is newest
-        return std::format("   {:<4.4} {:03}-{:02}-{:02} {:02}:{:02} {:>7}", name, info.year, info.month, info.day,
-                           info.hour, info.minute, compact_money(info.company_value));
+        // the section heading already names the kind: no name, so date, time and value fit the row
+        return std::format("\v{}-{:02}-{:02} {:02}:{:02}\v{}", info.year, info.month, info.day, info.hour, info.minute,
+                           compact_money(info.company_value));
     }
     {
         const std::optional<SlotMeta> meta = read_slot_meta(folder);
@@ -1375,7 +1376,7 @@ std::string GameApp::modern_slot_row(SlotId id) const {
             name = std::format("MAP{}", info.scenario);
         }
     }
-    return std::format("   {:<10.10} {:03}-{:02}-{:02} {:>7}", name, info.year, info.month, info.day,
+    return std::format("{}\v{}-{:02}-{:02}\v{}", name, info.year, info.month, info.day,
                        compact_money(info.company_value));
 }
 

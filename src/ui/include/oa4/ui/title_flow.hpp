@@ -23,6 +23,8 @@ namespace oa4::ui {
 // are left blank; a window without a row box skips that row (logged at DEBUG). `row_count` > 10: the rows of a grown
 // list window (remake extra, ui.md 5.4).
 inline constexpr std::array<std::int32_t, 3> kSaveFieldEnds{104, 208, 256};
+// Modern slot rows (#263): "name\vdate\vvalue": the name is clipped, date and value are right-aligned in the box.
+inline constexpr char kModernRowSep = '\v';
 void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows,
                     std::size_t row_count = system_menu::list_rows);
 // The drive letter of the list window's drive box: ASC16S glyph `drive` with its colon after it in the window

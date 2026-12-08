@@ -1290,6 +1290,45 @@ TEST_CASE("list rows: save-slot fields end at the original's printers; the drive
     CHECK(fb.at({at.x + 14, at.y + 29}) == colour::grey);
 }
 
+TEST_CASE("list rows: Modern slot rows keep name, date and value inside the row box", "[ui][title]") {
+    const auto l16 = make_font(16, "", "ABCDEFGHIJKLMNOPQRSTUVWXYZ.-0123456789:");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(25, {list_window(1)});
+    const UiResources res{.fmt = &fmt, .fonts = fonts_of(l16, l16, f8, f8)};
+    Framebuffer8 fb({640, 480}, 0);
+    Desktop d(fb, res, test_cursor());
+    const Point at{240, 64};
+    const DrawnWindow w = d.open_window(1, at.x, at.y);
+    const char sep = kModernRowSep;
+    const std::vector<std::string> rows{
+        std::string("COMO") + sep + "1-04-01" + sep + "1.4B",
+        std::string("A VERY LONG SAVE NAME THAT NEVER FITS") + sep + "123-12-31" + sep + "999.9M",
+        std::string() + sep + "1-04-01 12:30" + sep + "1.4B"};
+    draw_list_rows(d, w, at, rows);
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        const HitEntry* box = nullptr;
+        for (const HitEntry& e : w.hits) {
+            if (e.kind == kHitOffset && e.id == static_cast<std::int32_t>(system_menu::list_first_row + r)) {
+                box = &e;
+            }
+        }
+        REQUIRE(box != nullptr);
+        bool any = false;
+        for (std::int32_t y = at.y + box->y1; y <= at.y + box->y2; ++y) {
+            for (std::int32_t x = at.x + box->x1 - 8; x <= at.x + box->x2 + 8; ++x) {
+                if (fb.at({x, y}) != colour::black) {
+                    continue;
+                }
+                CAPTURE(r, x, y);
+                CHECK(x > at.x + box->x1);
+                CHECK(x <= at.x + box->x2);
+                any = true;
+            }
+        }
+        CHECK(any);
+    }
+}
+
 TEST_CASE("8-pixel fonts compose Ae/Oe/Ue from A/O/U plus two dots above the cell", "[ui][canvas][text]") {
     const auto large = make_font(8, "AOU");
     const auto small = make_font(8, "AOU", "", oa4::formats::FontVariant::small);

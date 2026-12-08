@@ -69,6 +69,7 @@
 #include "oa4/ui/map_layout.hpp"
 #include "oa4/ui/map_scroll.hpp"
 #include "oa4/ui/message.hpp"
+#include "oa4/ui/title_flow.hpp"
 #include "oa4/world/exe_tables.hpp"
 #include "oa4/world/game_tables.hpp"
 
@@ -950,7 +951,7 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK(fs::exists(slot1 / "OPENA4.JSON"));
     CHECK(fs::exists(slot1 / "SLOT.JSON"));
     // Modern rows (#263): one text field, the map name, the date and the value; an empty slot prints dashes.
-    CHECK(a.list_rows(ui::system_menu::load_game)[0].starts_with("   TESTSTADT  001-04-01"));
+    CHECK(a.list_rows(ui::system_menu::load_game)[0].starts_with("TESTSTADT\v1-04-01\v"));
     CHECK(a.list_rows(ui::system_menu::load_game).size() == 1);  // #334: no empty slots, no padding
 
     a.frame(3'000'000);
@@ -9141,7 +9142,7 @@ TEST_CASE("autosaves rotate through AUTO01..03 and never touch a player's slot",
     const auto load = a.list_rows(ui::system_menu::load_game);
     CHECK(load.size() == 6);  // only the entries: three autosaves, two headings, one slot
     CHECK(load[0] == "AUTOMATISCH");
-    CHECK(load[1].find("001-04-01") != std::string::npos);
+    CHECK(load[1].find("1-04-01") != std::string::npos);
     CHECK(load[1].find(':') != std::string::npos);  // date and game time
     CHECK(load[4] == "SPIELSTAENDE");
     CHECK(load[5].find("KEEP") != std::string::npos);
@@ -9161,7 +9162,7 @@ TEST_CASE("autosaves rotate through AUTO01..03 and never touch a player's slot",
     a.key(kF5);
     const auto with_quick = a.list_rows(ui::system_menu::load_game);
     CHECK(with_quick[0] == "SCHNELLSPEICHERSTAND");
-    CHECK(with_quick[1].find("SCHN") != std::string::npos);
+    CHECK(with_quick[1].find(':') != std::string::npos);  // date and time, no name
     CHECK(with_quick[2] == "AUTOMATISCH");
 }
 
@@ -9231,12 +9232,11 @@ TEST_CASE("the Modern save list shows name, date and value per slot, pages beyon
     REQUIRE(rows.size() == app::kModernSaveSlots);
     CHECK(rows[0].find("--") != std::string::npos);                                 // empty slot
     CHECK(rows[1].find("MY SAVE") != std::string::npos);                            // the player's name
-    CHECK(rows[1].find("001-04-01") != std::string::npos);                          // the game date
+    CHECK(rows[1].find("1-04-01") != std::string::npos);                            // the game date
     CHECK(rows[1].find("TESTSTADT") == std::string::npos);                          // the name replaces the map's
     CHECK(rows[app::kModernSaveSlots - 1].find("TESTSTADT") != std::string::npos);  // unnamed: the map name
-    CHECK(rows[1].find('\t') == std::string::npos);  // one text field, the thumbnail has room
-    CHECK(rows[1].size() <= 31);
-    CHECK(rows[1].starts_with("   "));
+    CHECK(rows[1].find('\t') == std::string::npos);               // one text field, the thumbnail has room
+    CHECK(rows[1].find(ui::kModernRowSep) != std::string::npos);  // name | date | value, laid out by the list
     // The slot's metadata: a name, the map and the equity.
     const auto meta = app::read_slot_meta(fx.root / "user" / "saves" / "SAV02");
     REQUIRE(meta.has_value());
