@@ -103,6 +103,10 @@ constexpr std::int32_t train_button_right(int stage) noexcept {
     return stage == 2 ? 46 : 56;
 }
 
+// 3df6:13c4 (all editions, verified in the German CD, #285): in scenario 1 the toggle of stage 1 / 2 does nothing;
+// stage 3's two buttons set their own choice. Classic only (the Modern panel is not tied to the satellite stage).
+constexpr unsigned kToggleBlockedScenario = 1;
+
 constexpr int kTrainSlots = 30;
 constexpr int kBusSlots = 20;
 
@@ -185,7 +189,13 @@ public:
             if (code >= kEvTrains + choice && code <= kEvLastChoice + choice) {
                 // At stage <= 2 either button toggles the choice, at stage 3 each sets its own (ui.md 10).
                 if (code == kEvTrains + choice || code == kEvBuses + choice) {
-                    c.buses = g->stage >= 3 ? code == kEvBuses + choice : !c.buses;
+                    if (g->stage >= 3) {
+                        c.buses = code == kEvBuses + choice;
+                    } else if (ctx.modern_ui() || ctx.scenario() != kToggleBlockedScenario) {
+                        c.buses = !c.buses;
+                    } else {
+                        OA4_LOG_DEBUG("app", "vehicle panel {}: the toggle is blocked in scenario 1 (3df6:13c4)", w);
+                    }
                 }
             } else if (code >= kTrainKind + grid + 246 && code < kTrainKind + grid + 246 + kTrainSlots) {
                 c.train = code - (kTrainKind + grid + 246) + 1;

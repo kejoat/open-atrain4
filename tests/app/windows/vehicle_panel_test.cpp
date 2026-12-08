@@ -81,6 +81,7 @@ public:
     app::GameSession* session() override { return nullptr; }
     [[nodiscard]] app::Language language() const override { return app::Language::de; }
     [[nodiscard]] int satellite_stage() const override { return stage_; }
+    [[nodiscard]] unsigned scenario() const override { return scenario_; }
     sim::cmd::Result issue(const sim::cmd::Command& /*c*/) override { return {}; }
     void message(int /*speaker*/, int /*dialog*/) override {}
     void own_message(const std::string& /*text*/) override {}
@@ -109,6 +110,7 @@ public:
     std::optional<PanelPlace> dual;             // window 1's panel in the dual view
     std::optional<PanelPlace> third;            // window 2's panel with three views (#187)
     bool modern = false;                        // a Modern run (#192)
+    unsigned scenario_ = 2;                     // the map number (#285)
     std::vector<std::array<int, 3>> follows_1;  // follow_vehicle_in(1, ...) calls
     std::vector<std::array<int, 3>> follows_2;  // follow_vehicle_in(2, ...) calls
 
@@ -129,7 +131,8 @@ private:
 };
 
 struct Panel {
-    explicit Panel(render::Size size = {640, 480}, int stage = 3) : ctx(size, stage) {
+    explicit Panel(render::Size size = {640, 480}, int stage = 3, unsigned scenario = 2) : ctx(size, stage) {
+        ctx.scenario_ = scenario;
         const app::WindowEntry* e = app::find_window("vehicle_panel");
         REQUIRE(e != nullptr);
         REQUIRE(wm.open(ctx, *e));
@@ -315,6 +318,36 @@ TEST_CASE("vehicle panel: hit tables of the stages", "[app][windows][vehicle-pan
         p.wm.collect_tables(tables);
         CHECK(tables.empty());
         CHECK(p.ctx.px(488, 188) == kPanel);
+    }
+}
+
+TEST_CASE("vehicle panel (#285): scenario 1 blocks the TRAIN / BUS toggle at stage 2 (3df6:13c4)",
+          "[app][windows][vehicle-panel]") {
+    const std::int32_t x = 544 + 20;  // inside the TRAIN button of stage 2
+    {
+        Panel p({640, 480}, 2);  // another map: the toggle works
+        CHECK(p.ctx.px(x, 170) == 0xCB);
+        REQUIRE(p.event(0xDC));
+        CHECK(p.ctx.px(x, 170) == 0x0B);
+    }
+    {
+        Panel p({640, 480}, 2, 1);  // map 1: nothing happens
+        CHECK(p.ctx.px(x, 170) == 0xCB);
+        REQUIRE(p.event(0xDC));
+        CHECK(p.ctx.px(x, 170) == 0xCB);
+    }
+    {
+        Panel p({640, 480}, 3, 1);  // stage 3: each button sets its own choice, also on map 1
+        REQUIRE(p.event(0xDD));
+        CHECK(p.ctx.px(550, 170) == 0xCB);
+        REQUIRE(p.event(0xDC));
+        CHECK(p.ctx.px(500, 170) == 0xCB);
+    }
+    {
+        Panel p({640, 480}, 2, 1);
+        p.ctx.modern = true;  // Modern: not blocked
+        REQUIRE(p.event(0xDC));
+        CHECK(p.ctx.px(x, 170) == 0x0B);
     }
 }
 

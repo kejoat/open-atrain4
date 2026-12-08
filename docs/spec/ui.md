@@ -1461,12 +1461,12 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
   sales bar, on load), and by the routine `3df6:23b8` (grid + info, caller not found). So passengers, cost and income
   stay as they were until one of these happens.
 - **Events 0xDC…0xE4** *(code)*: 0xDC…0xE0 belong to map window 0, 0xE1…0xE4 (minus 5) to window 1. At stage ≤ 2
-  either TRAIN or BUS toggles the choice `DS:0x0EB8 + 2w` (not when `DS:0x0FA4` = 1); at stage 3 0xDC sets trains and
+  either TRAIN or BUS toggles the choice `DS:0x0EB8 + 2w` (**not when `DS:0x0FA4` = 1**, the scenario word = map number 1, e.g. Berlin; same code in all four builds; VERIFIED headless on the German CD: Berlin at stage 2 ignores the click, the same click after poking the word to 2 toggles, back to 1 blocks again, stage 3 sets 0xDC / 0xDD on Berlin; Classic only in the remake, #285); at stage 3 0xDC sets trains and
   0xDD buses. 0xDE…0xE0 change nothing; all of them mark the TRAIN / BUS button (`1822:1326`, only for 0xDC / 0xDD),
   redraw the grid (stage > 1) and the info. Only 0xDF has a box, the info area 58–106 × 289–306.
 - Shown vehicle: `DS:0x0EC0 + 2w` (train) or `DS:0x0EC4 + 2w` (bus, stored + 30), the last number clicked; it is
-  kept in the game state (Berlin snapshot: 0 and 30, i.e. train 1 and bus 1; `DS:0x0FA4` = 1 there, so at stage ≤ 2 the
-  toggle is blocked; the meaning of `0x0FA4` is open).
+  kept in the game state (Berlin snapshot: 0 and 30, i.e. train 1 and bus 1; `DS:0x0FA4` = 1 there (the scenario number), so at stage ≤ 2 the
+  toggle is blocked).
 - **Drawing details** *(code; verified: the remake's stage-3 frame equals the Como capture in every pixel except
   the palette and the changing values)*: `1822:1ada` fills each 19 × 15 cell (x = x_sat + 8 + 20 col, y = 188 + 16 row;
   numbering row·columns + col + 1, so stage 2 = two columns of numbers 1…12) with index 0x0B, draws the number in the

@@ -91,6 +91,9 @@ public:
     [[nodiscard]] virtual render::Point dialog_origin() const { return {}; }
     // Satellite stage 1..3 of the map screen (corner pixels, right panel).
     [[nodiscard]] virtual int satellite_stage() const = 0;
+    // The game's scenario word (DS:0x0FA4, the map number 1..10, 0 = none): the satellite TRAIN / BUS toggle checks it
+    // (3df6:13c4, #285). Test fakes: 0.
+    [[nodiscard]] virtual unsigned scenario() const { return 0; }
     // Runs a player command at once (the simulation stands still while a modal window is open), journaled for
     // replays. Without a session: Reason::unavailable.
     virtual sim::cmd::Result issue(const sim::cmd::Command& command) = 0;
