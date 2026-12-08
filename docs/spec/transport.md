@@ -2630,8 +2630,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 
 ## 11. Requested in-game checks (DOSBox)
 
-Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Done in #243e: 9. Known limits: the bus
-part of 4, 12, quirk 10 (real EXPAND / REDUCE) and the monorail start on a fifth track. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
+Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Done in #243e: 9; in #243f: 10 (real EXPAND / REDUCE) and most of 12. Known limits: the bus
+part of 4, the elevated / bridge / tunnel drag prices and the monorail start on a fifth track. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
 `tick-gate` test patch):
 
 - **Item 7 verified.** Buying a KIHA-40 with 2 cars: dialog price 1,398,600 DM, cash fell by exactly 139,860 units; the same
@@ -2692,7 +2692,7 @@ part of 4, 12, quirk 10 (real EXPAND / REDUCE) and the monorail start on a fifth
 - **Correction to item 10 (#243d).** Berlin's AS records 0..20 are **large** kinds (`+3` >> 4 = 4..7); only records 21..59 are
   small (0..3). The windows seen in #243c were those of the small ones. A click at the ground-cell mapping on the large
   stations (record 2 at (23,84), record 5 at (72,79), on the elevated line) opened nothing, so a real EXPAND / REDUCE with its
-  booking and the platform counts (quirk 10) is still open; the screen cell has to follow the station's level (centre
+  booking and the platform counts (quirk 10) was done on a station built by hand in #243f (item 10 below); the screen cell has to follow the station's level (centre
   y = Y + 8 - 16 L).
 
 
@@ -2713,16 +2713,36 @@ part of 4, 12, quirk 10 (real EXPAND / REDUCE) and the monorail start on a fifth
    got a piece ((84,80), (85,80), (84,82), (84,86) in the saved MR/DR): 1,262 x built / visited with built = 2 fits 420
    (1,262 x 2 / 6 = 420.67), so part of the cells was skipped as the code says *(built count hypothesis: 4 pieces were
    written but some pieces may count once)*. Known limit: elevated (L > 3), tunnel and bridge drag prices were not read in
-   this Berlin game (a rail bridge or elevated drag has to start on an existing elevated line end, a tunnel needs a hill;
+   this Berlin game or in the Goeteborg run of #243f (a rail bridge or elevated drag has to start on an existing elevated line end, a tunnel needs a hill;
    the tunnel price is verified in the Goeteborg check above, 263,250,080 DM at level 5); the oracle (3.8.2, 19,700 drags) is the evidence.
-10. Partly done: see above (windows 85 / 86, prices; platform counts after a real expand / reduce open).
+10. Done (#243f, 2026-12-08, Goeteborg new game, headless DOSBox, vanilla EXE + `tick-gate`): a **large station built by the player**
+    (BAHNHOF tool, type 5 = icon row 3 right; the tool numbers T = 2 * row + column; `DS:0x108A`) on five straight rails along
+    a diagonal on flat ground (level 3). Price field 2,400,750 DM (= (960 x 1,000 / 4 + land 75) x 10 DM); one click booked
+    exactly 240,075 units (the full shown price, as 3.8.4b says). Rails along the horizontal axis (piece 0x42) are never station
+    rows (code -1 / -4 for every type there); the ghost is drawn to the right of the cursor and the status code `DS:0x47EA` is 0
+    over a valid anchor. Window 86 (click on the station, no tool): stage 1 shows VERKL "-" and VERGR 2,000,750; **EXPAND booked
+    200,075 units** (= (800,000 + land 300) / 4), platform word P (AS `+0x3A/+0x3B`) 0x0001 -> **0x0075** (rows 0..4: 3 track rows,
+    1 platform row); stage 3 shows VERKL 400,000 and VERGR 2,000,750; the second EXPAND -> **0x1D75** (5 track rows, 2 platform
+    rows), booked 200,075 again; stage 4 shows VERGR "-" and a click books nothing and changes nothing; **REDUCE** 400,000 DM
+    booked 40,000 units each: 0x1D75 -> 0x0075 -> 0x0001; at stage 1 VERKL "-", a click does nothing. Cash differences read in the
+    run were 10..20 units larger than the prices (the daily income and upkeep of the running game). The window closes at the click
+    and the stage is applied at once (platform word changed when read one second later). Pitfall: after the clock tick
+    a news cover may eat the click, and when other rails / roads lie in the rows the next stage is refused silently (cash and P
+    unchanged), as 3.8.4a says. Removal of the station and a station next to five rails were not repeated.
 11. Done 2026-12-05 (SP.0, [`super-projects.md`](super-projects.md) 10): Super Project cost lines, ACCEPT, one cell per
     working day, completion and the train in slot 50/51.
-12. Known limit (#243e): construction cases (rail across rail at a shallow angle, road across road, level crossing, switch
-    removal, rail bridge over the river, small station next to five rails, EXPAND twice / REDUCE, removal of the station)
-    were not repeated in the original. Reasons: Berlin has no free land (a drag built 4 of 6 cells and skipped the rest),
-    the camera cannot be moved by poking DS:0x0E94 / 0x0E98 in a running game (the view stays), the click that opens window
-    86 on a large (elevated) station was not found (clicks on the ground mapping of the large records opened nothing, only
-    the small kinds open window 85), and the old accident state keeps raising modal news covers. They stay covered by the oracle runs
-    (3.8.2 to 3.8.4, 3.8.2c) and the M9.1 comparisons; quirk 10 (platform counts after a real EXPAND / REDUCE) and the
-    monorail start on a fifth track (oracle: stage-4 station, level 5) have no in-game confirmation *(hypothesis)*.
+12. Done in #243f (Goeteborg, flat land, headless; rails and roads built with the real tools, cells read from the live MR / DR
+    at the tick gate): **rail across a straight rail** (6-step drag, price 15,140 = 6 x 2,500 + land 140, as without a crossing):
+    the crossing cell keeps its piece (0x42) and still counts as built, the whole price was booked (about 1,514 units); the 6
+    other cells became 0x41. **Road across a rail** (a 6-step road drag over 0x41 in direction 3/7): 0x41 -> **0x85** (open
+    level crossing); the cell where the road met a rail of the other axis (0x42) was left alone and not counted: booked
+    1,297 units = 1,514 x 6 / 7 (7 cells visited, 6 built). **Road across road** (5 steps, 12,620): 0x8D -> **0x8E** (junction),
+    the road's end cell 0x8D -> 0x90, the same drag over a rail 0x43 gave **0x87**; booked 1,051 units = 1,262 x 5 / 6. **Switch**:
+    a 3-step horizontal rail whose two end cells lay on a straight 0x41 made both of them **switches** (0x5A and 0x55), price 7,580,
+    booked 758; removing the same drag (price 1,580 = 150 + land 8 units, booked 158) turned 0x55 back into 0x41 and removed 0x5A
+    with the branch (no straight left). All as 3.8.2 / 3.8.2a say. Not repeated in the original: elevated / bridge / tunnel drag
+    prices (the map has no elevated track; a rail bridge starts only on elevated track, and the slope click that would lift a
+    ground rail to level 4 did nothing at the cells tried), the monorail start on a fifth track (the station must stand at level
+    >= 4: the oracle's stage-4 station at level 5; this run's ground-level station could not be expanded to stage 4 again once
+    other rails had been laid in its rows), the road junction removal and a rail bridge over water. They stay covered by the
+    oracle runs (3.8.2 to 3.8.4, 3.8.2c) and the M9.1 comparisons *(hypothesis for the in-game confirmation)*.
