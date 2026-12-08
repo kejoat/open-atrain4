@@ -2439,13 +2439,25 @@ If the selected vehicle is already on the map, a click on one of its cars toggle
 slot`, `42b4:080a`); closing tool 1 or 6 reverses every marked vehicle of slots 0…49 (`42b4:07e2`); opening clears
 the marks (`42b4:07c6`).
 
-**Slopes, issue #231** *(code; not re-run live in DOSBox)*: both tools refuse slope pieces, so the owner's message is
-the original's behaviour. Placing next to a ramp works; the layout may run onto the ramp. Removal on a slope is
+**Slopes, issue #231** *(code; **verified in DOSBox 2026-12-08**, headless, Berlin, vanilla EXE)*: both tools refuse
+slope pieces, so the owner's message is the original's behaviour. Placing a train (KIHA-40, 2 cars, unplaced slot, tool 1)
+on the rail-slope cells (81,46) and (80,47) of Berlin (DR sprite 0x73 at level 0, nothing above) gave the secretary's
+"WÄHLEN SIE BITTE EINEN ANDEREN STANDORT" (`DIALH.TXT` records 0x37 and 0x38 carry this text), no cash booked, the train
+stays parked. A control click on the flat rail (82,42) (sprite 0x40) placed it at once (head on the clicked cell, second
+car two cells away, fee booked). Removal: with a train record written onto the slope cell (81,46) by a memory poke (it
+never ran there), the remove mode refused with "ACHTUNG, DER GEWÄHLTE STANDORT IST UNGEEIGNET" (0x39), no fee. Both
+refusals match the remake. Placing next to a ramp works; the layout may run onto the ramp. Removal on a slope is
 harmless for the sim (it only clears the record), so Modern allows it (`fix.transport.remove_on_slope`). **Placing on
 a slope stays refused, also in Modern:** the car level byte holds a slope sub-step a = 1…4 (bits 4…7) that `follow`
 advances per cell; the placement starts the layout at a = 0, which is no valid state on a slope cell, and the
 sub-step of a clicked cell cannot be read from the cell alone (it depends on the chain of ramp cells from the flat
 end). A guessed value would shift the level/height of the cars and, after `vehicle_reverse`, hit the 4.4 sprite quirk.
+
+**A cell without any track piece** (open water, **verified in DOSBox 2026-12-08**) shows "ACHTUNG, HIER GIBT ES KEINE
+EISENBAHNLINIE" (`DIALH.TXT` record 0x3F), not 0x39; the remake refuses every non-allowed piece with 0x39 (issue
+#275). A click on a cell holding another train shows 0x3C "DIESE NUMMER WURDE BEREITS ZUGETEILT" (occupied cell). Refusal
+messages only appear when the Message option (`DS:0x0EE0`) is on; with it off the click is silently ignored (the headless
+instance's `DIP.DAT` had it off).
 
 **Remove** (click on a vehicle): the piece must be of kind 1, 2, 6, 10 or 11 (else 0x39) and a vehicle must be there
 (else (0x23, 0x46 / 0x47)); the train tool refuses buses (0x43), the bus tool trains (0x42), and slots 50/51 are
@@ -2615,7 +2627,24 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 
 ## 11. Requested in-game checks (DOSBox)
 
-Only item 11 is done; the rest is open, tracked in #243 (2026-12-07 cleanup, #229).
+Items 7, 8 (fee and position) and 11 are done; items 3, 6 have partial notes; items 1, 2, 5, 9, 10, 12 are still open,
+tracked in #243 (2026-12-07 cleanup, #229). Results of 2026-12-08 (headless DOSBox, Berlin, vanilla EXE):
+
+- **Item 7 verified.** Buying a KIHA-40 with 2 cars: dialog price 1,398,600 DM, cash fell by exactly 139,860 units; the same
+  train unplaced, sell mode: dialog 839,160 DM (= 60 %), cash rose by 83,916 units. Slot choice in the dialog is by clicking
+  the free slot first (without it KAUF does nothing); the price is shown in DM, cash is in units of 10 DM.
+- **Item 8 verified (fee, position).** Place fee shown 160 DM, cash fell by 16 units (`DS:0xAD3A` = 66 = c, c / 4 = 16);
+  remove mode shows 330 DM (c = 132, c / 4 = 33 units) and 33 units were booked: the remove fee is c doubled, then divided
+  by 4, so it is not exactly twice the place fee. The head stood on the clicked cell, the second car two cells further
+  (record cars (82,42), (82,40), directions 4). Not checked: that the train "moves at once", and quirk 10 (removed vehicle
+  vs selected slot: both had the same model and cars, so the test cannot tell) *(hypothesis)*.
+- **Item 6, observation.** In the same run the accident news ("ZUM GLÜCK KEINE OPFER BEI UNFALL", secretary: "MÖGE DIE
+  UNTERSUCHUNG UNSERE UNSCHULD FESTSTELLEN") appeared several times (13, 21 and 27 April, around 23:00 and 08:00) while
+  one train stood blocked ("STAU", state 6) after a placement; no head-on test was set up, so the link to news 3 is a
+  *hypothesis*.
+- **Item 3, not done.** The bus purchase window did not open from the Straßenbau group's KAUF button (Berlin has no bus
+  stop; whether that is the reason is unknown, *hypothesis*), so the little-cash sale refusal and the bus price were not
+  checked.
 
 1. Watch one Berlin train for a day: arrival income at each station = fare × max(1, f/4) × load / 100 / 4.
 2. Set a departure time (SCHEDULE) and confirm the stop lasts until that time; TURN reverses at the station; PASS

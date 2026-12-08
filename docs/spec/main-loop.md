@@ -299,4 +299,5 @@ The patched code disassembles as intended (capstone) and the game plays normally
 - Closed 2026-12-06: `4fa9:0360` = the airport planes (transport.md 4.13). Known before: `5051:0dee/0e66` = super projects, `1b60:0002` = factory production, `4178:000c` = growth stage of sprite 0xB8: see [`city-and-market.md`](city-and-market.md).
 - Closed: outcome codes of `check_game_end` (won 3, lost 2; takeover and year 999 set the game-over bit): [`economy.md`](economy.md) 11.
 - Extended memory (EMS logical pages outside the page frame) was not compared in the determinism test (snapshots
-  without `--extended`); the page frame itself was identical. Open, #243.
+  without `--extended`); the page frame itself was identical. Still open, #243 (not run on 2026-12-08: needs two
+  `--extended` snapshot sets plus the tick-gate runs of this section).
