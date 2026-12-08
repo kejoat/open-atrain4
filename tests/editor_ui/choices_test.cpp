@@ -212,3 +212,51 @@ TEST_CASE("choices: direction arrows and the Super Project pictures", "[editor_u
     CHECK(dirs[1].name.find("Linie") == std::string::npos);
     CHECK(editor_ui::find_choice(dirs, 1) == 1);
 }
+
+TEST_CASE("real exe: ski resort and marina are listed once per variant and can be placed (#309)",
+          "[editor_ui][choices][real]") {
+    const std::string exe = env("A4_TEST_EXE");
+    if (exe.empty()) {
+        SKIP("A4_TEST_EXE not set");
+    }
+    const editor::Tables tables = editor::tables_from_game(world::read_exe_tables(formats::FileSource(exe)));
+    auto doc = editor::Document::create_blank(tables, 1, "REAL");
+    const auto groups = editor_ui::building_groups(doc->city(), editor::Strictness::game_rules, Lang::en);
+    // Every tile has its own name; two ski slopes, one marina, one aquarium, one port.
+    std::vector<std::string> names;
+    int ski = 0;
+    int marina = 0;
+    for (const Choice& c : groups[0].choices) {
+        CHECK(std::ranges::count(names, c.name) == 0);
+        names.push_back(c.name);
+        ski += c.name.starts_with("Ski resort") ? 1 : 0;
+        marina += c.name.starts_with("Marina") ? 1 : 0;
+    }
+    CHECK(ski == 2);
+    CHECK(marina == 1);
+    CHECK(std::ranges::any_of(groups[0].choices, [](const Choice& c) { return c.name == "Seaport"; }));
+    // The site the picture is made on accepts the building through the editor's own click path.
+    int placed = 0;
+    for (const Choice& c : groups[0].choices) {
+        const editor::BuildingChoice& b = c.brush.building;
+        if (b.cls != sim::city::BuildingClass::ski && b.cls != sim::city::BuildingClass::water_small &&
+            b.cls != sim::city::BuildingClass::water_large && b.cls != sim::city::BuildingClass::port) {
+            continue;
+        }
+        INFO(c.name);
+        REQUIRE_FALSE(c.build.empty());
+        CHECK(builds(*doc, c));
+        doc->begin("site");
+        for (const editor::Command& cmd : editor::site_commands(doc->city(), b, 20, 40)) {
+            REQUIRE(doc->execute(cmd).ok());
+        }
+        for (const editor::Command& cmd : editor::paint_commands(c.brush, doc->map(), 20, 40, std::nullopt)) {
+            const editor::Result r = doc->execute(cmd);
+            INFO(r.message);
+            CHECK(r.ok());
+            placed += r.ok() ? 1 : 0;
+        }
+        doc->rollback();
+    }
+    CHECK(placed == 5);
+}
