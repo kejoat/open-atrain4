@@ -38,8 +38,8 @@ int junction_record(const std::vector<std::uint8_t>& bytes, std::size_t stride, 
     return -1;
 }
 
-// Index of a slot in its stop table's per-vehicle fields: trains = slot, buses = bus number - 1 (transport.md 4.8; 20..29
-// for the buses 21..30 of tweak.more_buses, #377).
+// Index of a slot in its stop table's per-vehicle fields: trains = slot, buses = bus number - 1
+// (transport.md 4.8; 20..29 for the buses 21..30 of tweak.more_buses, #377).
 unsigned stop_index(std::int32_t slot) noexcept {
     return bus_slot(slot) ? tr::bus_index(static_cast<unsigned>(slot)) : static_cast<unsigned>(slot);
 }
@@ -48,7 +48,8 @@ unsigned stop_index(std::int32_t slot) noexcept {
 
 bool editable_slot(std::int32_t slot) noexcept {
     // Trains 0..29, buses 30..49 and 52..61 (#377); 50 / 51 are the Super Project trains.
-    return slot >= 0 && (tr::is_train_slot(static_cast<unsigned>(slot)) || tr::is_bus_slot(static_cast<unsigned>(slot)));
+    return slot >= 0 &&
+           (tr::is_train_slot(static_cast<unsigned>(slot)) || tr::is_bus_slot(static_cast<unsigned>(slot)));
 }
 
 bool bus_slot(std::int32_t slot) noexcept {
@@ -148,10 +149,11 @@ namespace detail {
 
 Result run_vehicle(const SetVehicleName& e, const sim::cmd::Target& t) {
     if (!editable_slot(e.slot)) {
-        return refuse(Refusal::invalid_argument,
-                      std::format("set_vehicle_name slot {}: the editor edits slots 0..49 and 52..61 (50/51 are the Super "
-                                  "Project trains, E10)",
-                                  e.slot));
+        return refuse(
+            Refusal::invalid_argument,
+            std::format("set_vehicle_name slot {}: the editor edits slots 0..49 and 52..61 (50/51 are the Super "
+                        "Project trains, E10)",
+                        e.slot));
     }
     if (t.net->vehicles[static_cast<std::size_t>(e.slot)].model == 0) {
         return refuse(Refusal::invalid_argument, std::format("set_vehicle_name slot {}: the slot is empty", e.slot));

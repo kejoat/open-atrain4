@@ -13,8 +13,6 @@
 //     time range of 1 year, 5 years or everything; the buttons or the keys 1..4 / 5..7 choose series and range.
 // Wheel, arrow keys, Page Up / Down, Home / End and the scroll column scroll a long list. Esc, Delete, a right click,
 // OK or the opening key close it.
-#include "oa4/sim/currency.hpp"
-
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -25,6 +23,7 @@
 #include "oa4/app/keymap.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/render/geometry.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/ui/desktop.hpp"
 #include "oa4/ui/title_flow.hpp"
 
@@ -65,8 +64,7 @@ public:
     // Opens centred on the canvas, as tall as needed, at most the canvas less 32 rows. `net` may be null (no transport
     // model: the lists are empty). False (logged) when the background stack is full.
     bool open(ui::Desktop& desk, Language language, InsightKind kind, const sim::GameState& state,
-              const sim::transport::Network* net, const Insights& insights,
-              sim::Currency currency = sim::Currency::dm);
+              const sim::transport::Network* net, const Insights& insights, sim::Currency currency = sim::Currency::dm);
     void close(ui::Desktop& desk);
     // Forgets the window without drawing (the canvas was rebuilt, its saved background is gone).
     void drop() noexcept { open_ = false; }

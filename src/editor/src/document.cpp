@@ -426,8 +426,8 @@ void Document::restore(const FileImage& image) {
     }
     if (const auto& extra = image[kExtraBusesImageSlot]; !extra.empty()) {
         try {
-            (void)save::apply_extra_buses(save::Json::parse({reinterpret_cast<const char*>(extra.data()), extra.size()}),
-                                          *net_);
+            (void)save::apply_extra_buses(
+                save::Json::parse({reinterpret_cast<const char*>(extra.data()), extra.size()}), *net_);
         } catch (const std::exception& e) {
             OA4_LOG_FATAL("editor", "restore: the extra buses cannot be read: {}", e.what());
             throw EditorError("undo data does not fit the document (see the log)");

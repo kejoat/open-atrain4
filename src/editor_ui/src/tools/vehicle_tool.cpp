@@ -53,7 +53,8 @@ std::string slot_label(const tr::Network& net, std::int32_t slot, Lang lang) {
     const tr::Vehicle& v = net.vehicles[s];
     const bool bus = editor::bus_slot(slot);
     const bool project = tr::is_project_slot(static_cast<unsigned>(slot));
-    const std::int32_t number = bus ? static_cast<std::int32_t>(tr::bus_index(static_cast<unsigned>(slot))) + 1 : slot + 1;
+    const std::int32_t number =
+        bus ? static_cast<std::int32_t>(tr::bus_index(static_cast<unsigned>(slot))) + 1 : slot + 1;
     std::string out = std::format("{} {:02}: ", project ? "SP" : pick_text(bus ? kBus : kTrain, lang),
                                   project ? slot - static_cast<std::int32_t>(tr::kFirstProjectSlot) + 1 : number);
     if (v.model == 0) {
@@ -105,7 +106,8 @@ ToolCommand VehicleTool::command(const editor::Document& doc, render::Point cell
         return out;
     }
     if (!editor::editable_slot(settings_.slot)) {
-        out.refusal = std::format("slot {}: the editor places slots 0..49 / 52..61 (50/51: Super Project, E10)", settings_.slot);
+        out.refusal =
+            std::format("slot {}: the editor places slots 0..49 / 52..61 (50/51: Super Project, E10)", settings_.slot);
         return out;
     }
     out.command = editor::SimCommand{editor::place_command(settings_.slot, c, level)};

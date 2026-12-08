@@ -7935,8 +7935,7 @@ TEST_CASE("BMP button (#125): the chosen picture format is written; Classic keep
 }
 
 // The "c" pixels need the real ASC08L font; they are checked in the headless screenshots (local/tmp/i364b).
-TEST_CASE("BMP button (#364): a right click steps the picture mode; Classic unchanged",
-          "[app][bmp]") {
+TEST_CASE("BMP button (#364): a right click steps the picture mode; Classic unchanged", "[app][bmp]") {
     for (const bool classic : {false, true}) {
         INFO("classic " << classic);
         Fixture fx;
@@ -7947,13 +7946,12 @@ TEST_CASE("BMP button (#364): a right click steps the picture mode; Classic unch
         a.frame(0);
         const std::int32_t x0 = 592 + 6;  // the BMP box of the right panel
         CHECK(app::picture_mode(a.settings().extras) == app::PictureMode::classic_bmp);
-        const std::array<app::PictureMode, 4> order{app::PictureMode::bmp, app::PictureMode::png,
-                                                    app::PictureMode::jpg, app::PictureMode::classic_bmp};
+        const std::array<app::PictureMode, 4> order{app::PictureMode::bmp, app::PictureMode::png, app::PictureMode::jpg,
+                                                    app::PictureMode::classic_bmp};
         for (const app::PictureMode next : order) {
             click(a, {x0 + 10, 336}, ui::Button::right);
             a.frame(0);
-            CHECK(app::picture_mode(a.settings().extras) ==
-                  (classic ? app::PictureMode::classic_bmp : next));
+            CHECK(app::picture_mode(a.settings().extras) == (classic ? app::PictureMode::classic_bmp : next));
         }
         click(a, {x0 + 10, 300}, ui::Button::right);  // off the button: no step
         CHECK(app::picture_mode(a.settings().extras) == app::PictureMode::classic_bmp);

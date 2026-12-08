@@ -551,8 +551,8 @@ void check_extra_buses(const tr::Network& net, Collector& c) {
     for (std::size_t slot = 0; slot < net.vehicles.size(); ++slot) {
         if (net.vehicles[slot].model != 0 && tr::is_bus_slot(static_cast<unsigned>(slot)) && slot >= 52) {
             c.add("R-EXTRA-BUSES", -1, -1,
-                  std::format("slot {} (bus {}) is not part of the original map format: a MAPnn export drops it",
-                              slot, slot - 52 + 21));
+                  std::format("slot {} (bus {}) is not part of the original map format: a MAPnn export drops it", slot,
+                              slot - 52 + 21));
         }
     }
 }
