@@ -10874,7 +10874,7 @@ TEST_CASE("replay list (#353): the map name keeps its umlaut glyph and ENDE clos
     CHECK(app::read_replay(folder).map_name == formats::game_text_to_utf8(a.session()->name()));
 
     // A file with the UTF-8 name and one written by an older release (game-encoded, lower case g) both show the glyph.
-    for (const std::string stored : {std::string("G\xC3\x96TEBORG"), std::string("GgTEBORG")}) {
+    for (const std::string& stored : {std::string("G\xC3\x96TEBORG"), std::string("GgTEBORG")}) {
         std::string text;
         {
             std::ifstream in(folder / "REPLAY.JSON", std::ios::binary);
