@@ -601,6 +601,9 @@ private:
     // The label of the BMP button in the chosen format (Modern): "BMP" / "PNG" / "JPG", or the percent while a picture
     // is written. Drawn over the panel picture's own "BMP".
     void draw_picture_label(bool force = false, int only = -1);
+    // #364 (Modern): a right click on a panel's BMP box steps the picture mode; consumes the click when it is one.
+    [[nodiscard]] bool right_click_on_picture_button();
+    void cycle_picture_mode();
     // Map overlays (#261, Modern only; game_app_overlay.cpp): O or the panel's button steps to the next overlay, the
     // levels are recomputed at most once per game hour (and when the catchment's station changes), the tint is drawn
     // over every map view after the map picture, the legend over the map's bottom left corner.

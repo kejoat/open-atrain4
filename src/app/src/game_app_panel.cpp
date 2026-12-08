@@ -483,9 +483,46 @@ void GameApp::draw_picture_label(bool force, int only) {
         }
         const std::int32_t x0 = panel_geometry(w).column + 6;
         const std::uint8_t ground = canvas.framebuffer().at({x0 + 3, 336});
-        canvas.box(x0 + 3, 332, x0 + 31, 340, ground);
-        ui::draw_text8(canvas, *font, to_small_text(label), x0 + 3 + (29 - width) / 2, 333, ui::colour::black);
+        canvas.box(x0 + 3, 332, x0 + 33, 340, ground);  // up to the last column of the #364 "c"
+        const std::int32_t text_x = x0 + 3 + (29 - width) / 2;
+        ui::draw_text8(canvas, *font, to_small_text(label), text_x, 333, ui::colour::black);
+        if (shown < 0 && picture_mode(settings_.extras) == PictureMode::classic_bmp) {
+            // #364 variant B: a 3x4 "c" in the button's bottom right corner, 1 px right of the "BMP" (3 letters x 9).
+            const std::int32_t cx = text_x + width;  // 9 px advance per letter: its last column is blank, so 1 px gap
+            static constexpr std::array<std::string_view, 4> kC{".XX", "X..", "X..", ".XX"};
+            for (std::int32_t r = 0; r < 4; ++r) {
+                for (std::int32_t i = 0; i < 3; ++i) {
+                    if (kC[static_cast<std::size_t>(r)][static_cast<std::size_t>(i)] == 'X') {
+                        canvas.box(cx + i, 336 + r, cx + i, 336 + r, ui::colour::black);
+                    }
+                }
+            }
+        }
     }
+}
+
+bool GameApp::right_click_on_picture_button() {
+    auto& in = desk_->input();
+    if (settings_.extras.classic_canvas || !in.right_pressed_pending() || in.left_down()) {
+        return false;
+    }
+    const render::Point at = in.position();
+    for (int w = 0; w < map_views(); ++w) {
+        const std::int32_t x0 = panel_geometry(w).column + 6;  // the BMP box, map_panel.cpp
+        if (at.x >= x0 && at.x <= x0 + 34 && at.y >= 329 && at.y <= 343) {
+            in.consume_right_click();
+            return true;
+        }
+    }
+    return false;
+}
+
+void GameApp::cycle_picture_mode() {
+    // #364: a right click on the BMP button steps BMP (CLASSIC) -> BMP -> PNG -> JPG -> ...; stored like Optionen.
+    const int next = (static_cast<int>(picture_mode(settings_.extras)) + 1) % kPictureModes;
+    set_picture_mode(settings_.extras, static_cast<PictureMode>(next));
+    OA4_LOG_INFO("app", "picture button: right click, mode {}", next);
+    settings_changed();
 }
 
 bool GameApp::tool_panel_accepts(std::uint16_t code) const {

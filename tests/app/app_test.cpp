@@ -7340,9 +7340,9 @@ TEST_CASE("dual view (#185): scrolling in small steps never draws map pixels int
                 for (std::int32_t y = ui::kTopBarHeight; y < size.h; ++y) {
                     for (const render::Rect& r : {col, right}) {
                         for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
-                            if (button.contains({x, y})) {
-                                continue;  // the overlay button (#261) uses the UI's own indices, which look like map
-                                           // pixels here
+                            if (button.contains({x, y}) || (y >= 332 && y <= 340)) {
+                                continue;  // the overlay button (#261) and the BMP label (#364) use the UI's own
+                                           // indices, which look like map pixels here
                             }
                             in_panels += ColumnPainter::is_map(a.framebuffer().at({x, y})) ? 1 : 0;
                         }
@@ -7605,9 +7605,9 @@ TEST_CASE("three views (#187): scrolling in small steps never draws map pixels i
                 for (std::int32_t y = ui::kTopBarHeight; y < size.h; ++y) {
                     for (const render::Rect& r : {col1, col2, right}) {
                         for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
-                            if (button.contains({x, y})) {
-                                continue;  // the overlay button (#261) uses the UI's own indices, which look like map
-                                           // pixels here
+                            if (button.contains({x, y}) || (y >= 332 && y <= 340)) {
+                                continue;  // the overlay button (#261) and the BMP label (#364) use the UI's own
+                                           // indices, which look like map pixels here
                             }
                             in_panels += ColumnPainter::is_map(a.framebuffer().at({x, y})) ? 1 : 0;
                         }
@@ -7895,6 +7895,32 @@ TEST_CASE("BMP button (#125): the chosen picture format is written; Classic keep
                 CHECK(fs::file_size(dir / "A4.BMP") == 0x436 + 640U * 480U);
             }
         }
+    }
+}
+
+// The "c" pixels need the real ASC08L font; they are checked in the headless screenshots (local/tmp/i364b).
+TEST_CASE("BMP button (#364): a right click steps the picture mode; Classic unchanged",
+          "[app][bmp]") {
+    for (const bool classic : {false, true}) {
+        INFO("classic " << classic);
+        Fixture fx;
+        app::Settings settings;
+        settings.extras.classic_canvas = classic;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        start_wide(a, {640, 480});
+        a.frame(0);
+        const std::int32_t x0 = 592 + 6;  // the BMP box of the right panel
+        CHECK(app::picture_mode(a.settings().extras) == app::PictureMode::classic_bmp);
+        const std::array<app::PictureMode, 4> order{app::PictureMode::bmp, app::PictureMode::png,
+                                                    app::PictureMode::jpg, app::PictureMode::classic_bmp};
+        for (const app::PictureMode next : order) {
+            click(a, {x0 + 10, 336}, ui::Button::right);
+            a.frame(0);
+            CHECK(app::picture_mode(a.settings().extras) ==
+                  (classic ? app::PictureMode::classic_bmp : next));
+        }
+        click(a, {x0 + 10, 300}, ui::Button::right);  // off the button: no step
+        CHECK(app::picture_mode(a.settings().extras) == app::PictureMode::classic_bmp);
     }
 }
 
