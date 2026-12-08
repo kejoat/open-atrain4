@@ -2437,8 +2437,8 @@ Code: `src/app/src/tools/demolish_tool.cpp` (window, cursor, price, ghost), `src
 
 While a Ctrl key (left or right) is held, a build tool works in its remove mode; releasing it returns to the mode the
 buttons were set to. Tools: rail, road, tunnel, bridge and monorail with their slope variants, station, bus stop and
-the building tools 10…18, 22, 23 (`MapToolWindow::ctrl_removes`). Not the land tool (its second mode sells land), the
-vehicle tools or the demolish tool. The stored mode byte (`DS:0x1002 + k`, `tools::tool_mode`) is not changed:
+the building tools 10…18, 22, 23 (`MapToolWindow::ctrl_removes`). Not the vehicle tools or the demolish tool; the land tool
+switches to selling land (#324, below). The stored mode byte (`DS:0x1002 + k`, `tools::tool_mode`) is not changed:
 `remove_mode()` is the byte or the held key.
 
 - **At once.** Pressing or releasing Ctrl redraws the tool's state without a mouse move (`MapToolWindow::on_poll`):
@@ -2450,6 +2450,8 @@ vehicle tools or the demolish tool. The stored mode byte (`DS:0x1002 + k`, `tool
   The game has no other Ctrl shortcut and the wheel ignores Ctrl; Ctrl + wheel (working level) belongs to the map
   editor, which has its own input. A focus loss counts as released. `WindowContext::remove_key_held()` is false in a
   Classic run (`--classic`), so the vanilla tools are unchanged.
+
+**Land tool, #324:** a held Ctrl switches the land tool (window 49) from KAUF to VERK (`ctrl_switches_mode`): the green button moves to VERK, a drag or click then issues `land_sell` like the stored VERK mode, a rectangle in progress is dropped; releasing returns to KAUF. The stored mode byte stays; Classic ignores Ctrl. Test: `building_tools_test.cpp` `[ctrl]`.
 
 Code: `src/app/src/tools/tool_session.*`, the tools' `ctrl_removes`. Tests: `tests/app/tools/building_tools_test.cpp`
 `[ctrl]`.
