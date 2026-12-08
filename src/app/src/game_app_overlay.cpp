@@ -1,6 +1,7 @@
 // GameApp: the Modern map overlays (issue #261, docs/spec/ui.md 20): the O key and the right panel's button, the
 // refresh once per game hour, the tint over the map views and the legend. Classic never reaches any of it.
 #include <algorithm>
+#include <array>
 
 #include "oa4/app/game_app.hpp"
 #include "oa4/core/log.hpp"
@@ -158,50 +159,64 @@ void GameApp::draw_overlay_button(bool fresh, int window) {
             }
         }
     }
-    // The icon sits over the inside only (the original's frame stays); every shown panel (#320, #327).
+    // The icon is the original's 10 x 9 frame with its glyph and colour bar (#320, #327), on every shown panel.
     if (overlay_.active()) {
-        // The legend colours come from the screen palette; without one (tests) the marks are black and dark.
-        std::uint8_t low = ui::colour::dark;
-        std::uint8_t high = ui::colour::black;
+        // Colours come from the screen palette; without one (tests) the coloured marks are dark grey.
+        const formats::Palette* pal = nullptr;
         if (res_.palettes) {
             const PaletteChoice pc = palette();
-            if (const formats::Palette* palette = res_.palettes(pc.file, pc.bank)) {
-                low = nearest_palette_entry(*palette, render::overlay_colour(overlay_.kind(), 2));
-                high = nearest_palette_entry(*palette, render::overlay_colour(overlay_.kind(), 5));
-            }
+            pal = res_.palettes(pc.file, pc.bank);
         }
+        const auto rgb = [&](formats::Rgb c) {
+            return pal != nullptr ? nearest_palette_entry(*pal, c) : static_cast<std::uint8_t>(ui::colour::dark);
+        };
+        const render::OverlayKind kind = overlay_.kind();
+        std::array<std::uint8_t, 5> band{};
+        for (std::size_t i = 0; i < band.size(); ++i) {
+            band[i] = rgb(render::overlay_colour(kind, static_cast<int>(i) + 1));
+        }
+        const std::uint8_t yellow = rgb({0xEB, 0xD3, 0x51});
+        const std::uint8_t orange = rgb({0xE3, 0xA2, 0x51});
+        const std::uint8_t dark_blue = rgb({0x10, 0x31, 0x96});
+        const std::uint8_t mid_blue = rgb({0x71, 0x8A, 0xC2});
         const sim::Currency cur = sim::currency_rules(session_->rules().params.currency).id;
-        const OverlayIcon icon = overlay_icon(overlay_.kind(), cur);
-        const std::int32_t x0 = r.x + (r.w - kOverlayIconW) / 2;
-        const std::int32_t y0 = r.y + (r.h - kOverlayIconH) / 2;
-        // The button's own ground (the picture's inside, next to its bevel) keeps the original's shade.
+        const OverlayIcon icon = overlay_icon(kind, cur);
+        const std::int32_t fx = r.x + kOverlayFrameX;
+        const std::int32_t fy = r.y + kOverlayFrameY;
+        // The frame's inside keeps the original's shade (the face next to the bevel).
         const std::uint8_t ground = base.size() == static_cast<std::size_t>(r.w * r.h)
                                         ? base[static_cast<std::size_t>(2 * r.w + 2)]
                                         : ui::colour::light_grey;
-        fb.fill_rect({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, ground);
+        fb.fill_rect({fx, fy, kOverlayFrameW, kOverlayFrameH}, ui::colour::black);
+        fb.fill_rect({fx + 1, fy + 1, kOverlayIconW, kOverlayIconH}, ground);
         for (std::int32_t y = 0; y < kOverlayIconH; ++y) {
             for (std::int32_t x = 0; x < kOverlayIconW; ++x) {
+                const char ch = icon[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)];
                 std::uint8_t c = 0;
-                switch (icon[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)]) {
-                    case '#':
-                        c = ui::colour::black;
-                        break;
-                    case 'o':
-                        c = ui::colour::dark;
-                        break;
-                    case 'w':
-                        c = ui::colour::white;
-                        break;
-                    case 'a':
-                        c = low;
-                        break;
-                    case 'b':
-                        c = high;
-                        break;
-                    default:
-                        continue;
+                if (ch >= 'a' && ch <= 'e') {
+                    c = band[static_cast<std::size_t>(ch - 'a')];
+                } else {
+                    switch (ch) {
+                        case '#':
+                            c = ui::colour::black;
+                            break;
+                        case 'Y':
+                            c = yellow;
+                            break;
+                        case 'O':
+                            c = orange;
+                            break;
+                        case 'B':
+                            c = dark_blue;
+                            break;
+                        case 'C':
+                            c = mid_blue;
+                            break;
+                        default:
+                            continue;
+                    }
                 }
-                fb.put({x0 + x, y0 + y}, c);
+                fb.put({fx + 1 + x, fy + 1 + y}, c);
             }
         }
     }

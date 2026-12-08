@@ -3319,8 +3319,7 @@ the map picture is the original's pixel for pixel).
   splitting works only through the TEILEN button (4.4.2). The square buttons of windows 1 and 2 (0xD0, 0x7 9B + 0x700)
   open the same menu (no icon there). Classic: the button is the original's (ends the dual view), nothing changes.
   *Icon:* with the overlay off the button is the original's picture pixel for pixel (the pixels are saved when the
-  panel is drawn and put back). With an overlay on, its inside (13 x 15, the frame stays) shows an own pixel icon
-  (`overlay_icon`, `app/map_overlay.cpp`; black / dark lines, the overlay's low and high legend colour as `a` / `b`):
+  panel is drawn and put back). With an overlay on, the button shows the original's square frame (10 x 9, black, at button column 2, row 4) with an own pixel icon in its inside (8 x 7; `overlay_icon`, `app/map_overlay.cpp`, drawn on every shown panel, #327): six glyph rows in black plus a colour bar as the last row, 8 pixels wide in the overlay's five legend band colours (`a`..`e`); some marks use yellow / orange (population windows, material) or the catchment's dark and mid blue (centre dot, radius line):
   land value the edition's currency sign (DM for the CD and the German floppy, `$` US, the pound UK, from
   `economy.currency`), population density small houses, demand a person with an arrow, catchment a circle with a
   radius line, material a crate. *Menu:* a click on the button opens the window `overlay_menu` (registry entry, built

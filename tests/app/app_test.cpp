@@ -9749,6 +9749,65 @@ TEST_CASE("map overlays (#320): the square button shows an icon per overlay and 
     CHECK(pixels_of(a, r) == vanilla);
 }
 
+TEST_CASE("map overlays (#320): every state draws the v1 icon block (10 x 9 frame, 8 x 7 inside) at the right place",
+          "[app][overlay][button]") {
+    using render::OverlayKind;
+    // '#' black, '.' the button's ground, 'x' a colour mark (any colour but the ground), the frame is black.
+    struct Expect {
+        OverlayKind kind;
+        std::array<std::string_view, 7> rows;
+    };
+    const std::array<Expect, 5> expects{{
+        {OverlayKind::land_value, {"........", ".##..#.#", ".#.#.###", ".#.#.#.#", ".#.#.#.#", ".##..#.#", "xxxxxxxx"}},
+        {OverlayKind::population, {"........", ".....###", ".....#x#", "####.###", "#xx#.#x#", "####.###", "xxxxxxxx"}},
+        {OverlayKind::demand, {"........", ".#...#..", "###.###.", ".#...#..", "#.#.#.#.", "########", "xxxxxxxx"}},
+        {OverlayKind::catchment, {"........", "...###..", "..#...#.", "..#.xx#.", "..#...#.", "...###..", "xxxxxxxx"}},
+        {OverlayKind::material, {"........", "........", "...##...", "..#xx#..", ".#xxxx#.", "########", "xxxxxxxx"}},
+    }};
+    for (const int views : {1, 3}) {
+        INFO("views " << views);
+        Fixture fx;
+        add_panel_pictures(fx);
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        start_wide(a, views == 3 ? render::Size{1920, 1080} : render::Size{1280, 720});
+        if (views == 3) {
+            open_three(a);
+        }
+        a.frame(0);
+        for (const Expect& e : expects) {
+            a.key({.key = ui::Key::character, .ch = 'o'});
+            a.frame(0);
+            REQUIRE(a.map_overlay().kind() == e.kind);
+            for (int w = 0; w < views; ++w) {
+                const render::Rect r = a.overlay_button_rect(w);
+                const std::vector<std::uint8_t> px = pixels_of(a, r);
+                const auto at = [&](int x, int y) { return px[static_cast<std::size_t>(y * r.w + x)]; };
+                const std::uint8_t ground = at(3, 5);  // glyph pixel 0,0 is blank in every icon
+                for (int y = 0; y < app::kOverlayFrameH; ++y) {
+                    for (int x = 0; x < app::kOverlayFrameW; ++x) {
+                        const bool border =
+                            x == 0 || y == 0 || x == app::kOverlayFrameW - 1 || y == app::kOverlayFrameH - 1;
+                        const std::uint8_t got = at(app::kOverlayFrameX + x, app::kOverlayFrameY + y);
+                        if (border) {
+                            CHECK(got == ui::colour::black);
+                            continue;
+                        }
+                        const char want = e.rows[static_cast<std::size_t>(y - 1)][static_cast<std::size_t>(x - 1)];
+                        INFO("pixel " << x << "," << y << " want " << want);
+                        if (want == '#') {
+                            CHECK(got == ui::colour::black);
+                        } else if (want == '.') {
+                            CHECK(got == ground);
+                        } else {
+                            CHECK(got != ground);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("map overlays (#327): the square buttons of views 2 and 3 show the icon too, off is the original",
           "[app][overlay][button][triple]") {
     using render::OverlayKind;

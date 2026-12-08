@@ -55,11 +55,17 @@ inline constexpr int kCatchmentRadius = 18;
 // The palette entry nearest to `c` (the legend swatches, the button icon and the menu marks).
 [[nodiscard]] std::uint8_t nearest_palette_entry(const formats::Palette& palette, formats::Rgb c) noexcept;
 
-// The icon drawn into the right panel's square button (#320): 13 x 15 pixels as text rows. '.' = leave the button's
-// grey, '#' = black, 'o' = dark grey, 'w' = white, 'a' / 'b' = the overlay's low / high legend colour. Land value shows
-// the edition's currency sign (DM, $ or the pound); none has no icon (the button stays as the original draws it).
-inline constexpr std::int32_t kOverlayIconW = 13;
-inline constexpr std::int32_t kOverlayIconH = 15;
+// The icon drawn into the right panel's square button (#320): the original's 10 x 9 frame (at button column 2, row 4)
+// holds 8 x 7 pixels as text rows, the last row being the colour bar. '.' = the button's ground, '#' = black,
+// 'Y' / 'O' = yellow / orange, 'B' / 'C' = dark / mid blue (catchment centre and radius), 'a'..'e' = the overlay's five
+// legend band colours. Land value shows the edition's currency sign (DM, $ or the pound); none has no icon (the button
+// stays as the original draws it).
+inline constexpr std::int32_t kOverlayFrameX = 2;
+inline constexpr std::int32_t kOverlayFrameY = 4;
+inline constexpr std::int32_t kOverlayFrameW = 10;
+inline constexpr std::int32_t kOverlayFrameH = 9;
+inline constexpr std::int32_t kOverlayIconW = 8;
+inline constexpr std::int32_t kOverlayIconH = 7;
 using OverlayIcon = std::array<std::string_view, kOverlayIconH>;
 [[nodiscard]] OverlayIcon overlay_icon(render::OverlayKind kind, sim::Currency currency) noexcept;
 
