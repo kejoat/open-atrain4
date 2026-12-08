@@ -88,8 +88,8 @@ inline std::vector<std::uint8_t> build_fat12(const std::vector<FatEntry>& files,
         e[11] = attr;
         e[26] = static_cast<std::uint8_t>(cluster);
         e[27] = static_cast<std::uint8_t>(cluster >> 8U);
-        for (int i = 0; i < 4; ++i) {
-            e[28 + i] = static_cast<std::uint8_t>(size >> (8 * i));
+        for (std::size_t i = 0; i < 4; ++i) {
+            e[28 + i] = static_cast<std::uint8_t>(size >> (8U * i));
         }
         return e;
     };
@@ -150,7 +150,8 @@ inline std::vector<std::uint8_t> build_fat12(const std::vector<FatEntry>& files,
                 img[at] = static_cast<std::uint8_t>(fat[i]);
                 img[at + 1] = static_cast<std::uint8_t>((img[at + 1] & 0xF0U) | ((fat[i] >> 8U) & 0x0FU));
             } else {
-                img[at] = static_cast<std::uint8_t>((img[at] & 0x0FU) | ((fat[i] << 4U) & 0xF0U));
+                img[at] =
+                    static_cast<std::uint8_t>((img[at] & 0x0FU) | ((static_cast<unsigned>(fat[i]) << 4U) & 0xF0U));
                 img[at + 1] = static_cast<std::uint8_t>(fat[i] >> 4U);
             }
         }
