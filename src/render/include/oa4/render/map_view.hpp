@@ -78,6 +78,10 @@ struct MapViewport {
     // widescreen right panel, the dual view's movable divider) neither draws into its neighbour nor leaves a black
     // strip. false = the original's columns.
     bool pixel_clip = false;
+    // Remake extra (Modern, issue #149): a Super Project guideway over water that has no pillar and lies beside another
+    // such cell (the gap a ship lane makes, super-projects.md 13) is drawn with a deeper girder, the deck copied up to
+    // three pixels lower, so the longer span looks built for it. Picture only; false = the original's picture.
+    bool project_girders = false;
 };
 
 // The tunnel picture of a portal at map cell (x, y, level) with MapViewport::portal_tunnels. The line is found like

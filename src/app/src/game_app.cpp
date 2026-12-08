@@ -406,7 +406,8 @@ public:
         view.cell_y = camera.y;
         view.origin = {view.origin.x + shift.x, view.origin.y + shift.y};
         view.redraw = rect;  // window 0's origin (32, 16): the camera puts the site into the rectangle (152e:0330)
-        view.portal_tunnels = !app_.settings_.extras.classic_canvas;  // #133
+        view.portal_tunnels = !app_.settings_.extras.classic_canvas;   // #133
+        view.project_girders = !app_.settings_.extras.classic_canvas;  // #149
         OA4_LOG_DEBUG("app", "map preview: camera ({}, {}) into {}x{} at ({}, {})", camera.x, camera.y, rect.w, rect.h,
                       rect.x, rect.y);
         app_.canvas_.fill_rect(rect, 0);
@@ -1592,8 +1593,9 @@ render::MapViewport GameApp::map_viewport() const noexcept {
         render::MapViewport vp =
             render::make_viewport(camera_, magnifier().source_rect(), views_[0].level, zoom_level_.zoom);
         vp.world_edge = !settings_.extras.classic_canvas;
-        vp.portal_tunnels = !settings_.extras.classic_canvas;  // Modern: portals as tunnel mouths (#133)
-        vp.pixel_clip = !settings_.extras.classic_canvas;      // Modern: edges off the 8-pixel grid (#185)
+        vp.portal_tunnels = !settings_.extras.classic_canvas;   // Modern: portals as tunnel mouths (#133)
+        vp.project_girders = !settings_.extras.classic_canvas;  // Modern: deeper girders over ship lanes (#149)
+        vp.pixel_clip = !settings_.extras.classic_canvas;       // Modern: edges off the 8-pixel grid (#185)
         return vp;
     }
     return window_viewport(0);

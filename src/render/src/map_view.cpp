@@ -1226,6 +1226,39 @@ private:
         return Next::level;
     }
 
+    // The track piece at view cell (x, y) on `level`, kNone off the map.
+    [[nodiscard]] std::uint16_t piece_at(int x, int y, int level) const {
+        if (x < 0 || y < 0 || x >= world::kMapSize || y >= world::kMapSize) {
+            return kNone;
+        }
+        const auto entry = static_cast<std::size_t>(mr_at(phys(x, y)) & 0x3FFU);
+        return files_.dr[entry * world::kDrLevels + static_cast<std::size_t>(level)];
+    }
+    [[nodiscard]] bool water_cell(int x, int y) const {
+        const int type = type_at(x, y);
+        if (static_cast<std::size_t>(type + 1) * world::kDbLevels > files_.db.size()) {
+            return false;
+        }
+        const std::uint16_t id = files_.db[static_cast<std::size_t>(type) * world::kDbLevels + kGroundLevel];
+        return id == kWater || id == kWaterB || (id >= 0x70 && id <= 0x77);  // sea, lake and the animated water
+    }
+    // Modern (#149): a Super Project guideway over water without a pillar (0x66 / 0x67) that has another one beside it,
+    // i.e. a gap of more than the original's single pillar-less cell - where a ship lane takes the pillars away.
+    [[nodiscard]] bool deep_girder(std::uint16_t track) const {
+        if ((track != 0x66 && track != 0x67) || dr(kGroundLevel) == 0x37 || !water_cell(x_, y_)) {
+            return false;
+        }
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                const std::uint16_t n = piece_at(x_ + dx, y_ + dy, 4);
+                if ((dx != 0 || dy != 0) && (n == 0x66 || n == 0x67) && water_cell(x_ + dx, y_ + dy)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     // Step 4: the sprite part of a level.
     Next sprite_part(std::uint16_t id, std::uint16_t track, int k, int& level, int& yc) {
         r_.water_skip_ = true;
@@ -1272,6 +1305,14 @@ private:
                 vehicles(yc, tunnel.mouth);
                 level_sprite(tunnel.mouth, level, yc);
                 return Next::level;
+            }
+        }
+
+        if (view_.project_girders && level == 4 && deep_girder(track)) {
+            // Modern (#149): a span without a pillar (a ship lane) gets a deeper girder, the deck copied a little
+            // lower.
+            for (int n = 3; n >= 1; n -= half_ ? 2 : 1) {  // virtual pixels: half size shows 3 as 1
+                level_sprite(track, level, yc + n);
             }
         }
         if (k == 5 || k == 7 || k == 9 || k == 10 || k == 12 || k == 13) {

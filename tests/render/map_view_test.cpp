@@ -843,6 +843,35 @@ TEST_CASE("map view, portals (Modern #133): drawn as the tunnel mouth of their l
     CHECK(render::portal_tunnel_piece(f, t.view.track_kind, kTestX, kTestY, 12) == 0);
 }
 
+TEST_CASE("map view, Super Project girders (Modern #149): a pillar-less span over water gets a deeper deck",
+          "[render][mapview][girder]") {
+    world::MapFiles f = make_files();
+    world::GameTables t = make_tables();
+    t.view.track_kind[0x66] = 1;
+    t.view.track_kind[0x67] = 1;
+    set_db(f, 3, 0x34);  // the test cell: water on level 3
+    const auto set_piece = [&f](int x, int y, std::uint8_t entry, int level, std::uint8_t piece) {
+        const auto i = static_cast<std::size_t>(y * 128 + x);
+        f.mr[2 * i] = entry;
+        f.dr[static_cast<std::size_t>(entry) * 12 + static_cast<std::size_t>(level)] = piece;
+    };
+    const auto deck = [&f, &t](bool girders) {
+        render::MapViewport v{.cell_x = 8, .cell_y = 0};
+        v.project_girders = girders;
+        const Result r = draw_view(f, v, t);
+        return std::ranges::count_if(r.cell(), [](const MapDrawCall& c) { return c.id == 0x66 && c.level == 4; });
+    };
+    set_piece(kTestX, kTestY, 1, 4, 0x66);
+    CHECK(deck(false) == 1);
+    CHECK(deck(true) == 1);  // a single pillar-less cell is the original's odd row: unchanged
+    f.mb[static_cast<std::size_t>(kTestY * 128 + kTestX + 1)] = 2;
+    set_piece(kTestX + 1, kTestY, 2, 4, 0x67);  // a second pillar-less cell beside it: a ship lane's gap
+    CHECK(deck(false) == 1);
+    CHECK(deck(true) == 4);                 // the deck plus three copies below it
+    set_piece(kTestX, kTestY, 1, 3, 0x37);  // with its pillar standing it is an ordinary span
+    CHECK(deck(true) == 1);
+}
+
 TEST_CASE("map view, free placement (#195): an off-grid building with its piece layer is the aligned one's picture",
           "[render][mapview][free_placement]") {
     namespace pc = oa4::core::pieces;

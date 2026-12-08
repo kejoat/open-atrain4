@@ -493,5 +493,13 @@ original): *pillars give way to the ships*.
   so the span is 4 cells instead of 2) and up to two more where it runs through a dock's approach band; a line that
   runs along a ship's course over the same cells loses every pillar of that stretch. No limit is applied: the
   original itself builds pillar-free runs of up to 110 cells (above), so a longer span breaks none of its rules.
+- **Picture over the gap (#149, Modern only, render only):** `render::MapViewport::project_girders` (set like
+  `portal_tunnels`: every map viewport of a Modern run) draws a pillar-less guideway over water (0x66 / 0x67 on level 4,
+  no pillar on level 3, water on level 3) that has another such cell among its eight map neighbours - i.e. the wider
+  gap a ship lane makes, not the original's single odd-row cell - with a deeper girder: the deck sprite is drawn up to
+  three more times, 1..3 pixels lower (one real pixel at half size), under the deck. No state, save or lock-step
+  change; Classic and the editor draw the original picture. Test: `tests/render/map_view_test.cpp` `[girder]`.
+  *Design note:* bent / portal supports and symmetric span placement were not done: the first needs new art, the second
+  changes where the sim puts pillars (state); both stay open ideas.
 - Tests: `tests/sim/super_project_test.cpp` `[ships]` (Classic: no trip with the ways closed; Modern: harbour first,
   line first, an older game cleared at the next trip, the ghost; road-bridge pillars stay).
