@@ -237,7 +237,7 @@ Step MapToolWindow::open(WindowContext& ctx) {
     if (placeable() && ctx.better_menus()) {
         dx_ = window_origin(ctx, window_size(ctx)).x - kToolWindowAt.x;
     }
-    remove_held_ = ctrl_removes() && ctx.remove_key_held();
+    remove_held_ = ctrl_switches_mode() && ctx.remove_key_held();
     return build_window(ctx) ? Step::keep : Step::close;
 }
 
@@ -389,7 +389,7 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
     const std::optional<ScreenCell> cell = cell_at(ctx, in.position());
     // Pressing or releasing Ctrl switches the mode at once: the green mode button, the ghost and the price follow
     // without a mouse move (#120), like a click on the mode button but without changing the stored mode byte.
-    if (const bool held = ctrl_removes() && ctx.remove_key_held(); held != remove_held_) {
+    if (const bool held = ctrl_switches_mode() && ctx.remove_key_held(); held != remove_held_) {
         remove_held_ = held;
         OA4_LOG_DEBUG("app", "tool {}: Ctrl {}: {} mode", tool_, held ? "held" : "released",
                       remove_mode() ? "remove" : "build");
@@ -402,7 +402,7 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
         }
         refresh_ = true;
     }
-    if (const bool held = !ctrl_removes() && ctx.remove_key_held(); held != ctrl_seen_) {
+    if (const bool held = !ctrl_switches_mode() && ctx.remove_key_held(); held != ctrl_seen_) {
         ctrl_seen_ = held;
         on_ctrl(ctx, held, cell);
     }

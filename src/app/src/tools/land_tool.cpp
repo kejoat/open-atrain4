@@ -70,10 +70,12 @@ public:
 
 protected:
     [[nodiscard]] bool placeable() const noexcept override { return true; }
+    // Modern (#324): a held Ctrl is the sell mode (VERK) for as long as it is down; the stored mode byte stays.
+    [[nodiscard]] bool ctrl_switches_mode() const noexcept override { return true; }
 
     void draw_state(WindowContext& ctx) override {
         locate_price_box(ctx);
-        mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
+        mark_buttons(ctx, mode_button(), 0, 1);
         draw_counts(ctx);
         show_price_or_dash(ctx, std::nullopt);
     }

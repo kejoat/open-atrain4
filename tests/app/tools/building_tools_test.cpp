@@ -1462,15 +1462,36 @@ TEST_CASE("building tools: holding Ctrl is the remove mode at once, releasing it
     CHECK(std::holds_alternative<cmd::BuildingPlace>(ctx.issued.back()));
 }
 
-TEST_CASE("land tool: Ctrl does not switch it to selling (#120)", "[app][tools][g2c][ctrl]") {
+TEST_CASE("land tool: holding Ctrl sells, releasing buys again (#324)", "[app][tools][g2c][ctrl]") {
     ToolContext ctx;
     REQUIRE(ctx.open("tool_land"));
     const render::Point buy{16 + 6 + 25, 16 + 126 + 10};
+    const render::Point sell{16 + 56 + 25, 16 + 126 + 10};
     ctx.click(buy);
-    ctx.ctrl = true;
     ctx.move({300, 40});
-    CHECK(app::tools::tool_mode(19) == 0);
-    CHECK(ctx.at(buy.x, buy.y) == kGreen);  // KAUF stays green
+    ctx.ctrl = true;
+    ctx.run();
+    CHECK(app::tools::tool_mode(19) == 0);  // the stored mode stays KAUF
+    CHECK(ctx.at(sell.x - 20, sell.y) == kGreen);
+    CHECK(ctx.at(buy.x - 20, buy.y) == kGrey);
+
+    const sim::transport::Cell a{40, 40};
+    const sim::transport::Cell b = ctx.world.step(a, 5, 3);
+    ctx.press(cell_point(a));
+    ctx.move(cell_point(b));
+    ctx.release();
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::holds_alternative<cmd::LandSell>(ctx.issued.front()));
+
+    ctx.ctrl = false;
+    ctx.run();
+    CHECK(ctx.at(buy.x - 20, buy.y) == kGreen);
+    CHECK(ctx.at(sell.x - 20, sell.y) == kGrey);
+    ctx.press(cell_point(a));
+    ctx.move(cell_point(b));
+    ctx.release();
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(std::holds_alternative<cmd::LandBuy>(ctx.issued.back()));
 }
 
 TEST_CASE(
