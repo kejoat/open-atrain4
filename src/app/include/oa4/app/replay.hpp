@@ -73,6 +73,10 @@ struct ReplayInfo {
 // The replay folders below `dir`, newest first (folder name order, reversed); unreadable ones are logged and left out.
 [[nodiscard]] std::vector<ReplayInfo> list_replays(const std::filesystem::path& dir);
 
+// One row of the replay list in the game's font encoding: map name (UTF-8 in ReplayInfo, umlauts as game glyphs),
+// end date.
+[[nodiscard]] std::string replay_row_label(const ReplayInfo& r, std::string_view month_name);
+
 // The game of `file` at its start: new_game() or load() with the recorded arguments on the recorded files, the Modern
 // rules and the stored load flag. `bases` are the stock base prices of the player's data (day/night as recorded).
 // Throws SessionError.

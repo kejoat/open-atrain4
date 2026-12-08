@@ -10,6 +10,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/formats/font.hpp"
 #include "oa4/save/command_json.hpp"
 #include "oa4/save/json.hpp"
 #include "oa4/save/save_set.hpp"
@@ -32,12 +33,20 @@ std::string string_of(const Json& root, std::string_view key) {
     return v != nullptr && v->kind() == Json::Kind::string ? v->as_string() : std::string{};
 }
 
+// Replays written before #353 hold the session's game-encoded name (umlauts as f/g/h, lower case); readable text is
+// upper case ASCII or UTF-8, so a name with ASCII lower case is converted.
+std::string map_name_utf8(std::string name) {
+    const bool game_encoded = std::ranges::any_of(name, [](char c) { return c >= 'a' && c <= 'z'; }) &&
+                              std::ranges::none_of(name, [](char c) { return static_cast<unsigned char>(c) >= 0x80; });
+    return game_encoded ? formats::game_text_to_utf8(name) : name;
+}
+
 }  // namespace
 
 ReplayFile capture_replay(GameSession& s) {
     ReplayFile f;
     f.release = std::string{version_string()};
-    f.map_name = s.name();
+    f.map_name = formats::game_text_to_utf8(s.name());  // the file holds UTF-8
     f.start = s.replay_origin();
     f.modern = s.rules().modern_construction;
     const auto& journal = s.simulation().journal();
@@ -130,7 +139,7 @@ ReplayFile read_replay(const fs::path& folder) {
                                           kReplayVersion));
         }
         f.release = string_of(root, "release");
-        f.map_name = string_of(root, "map");
+        f.map_name = map_name_utf8(string_of(root, "map"));
         const auto flag = [&root](std::string_view key, bool fallback) {
             const Json* v = root.find(key);
             return v != nullptr ? v->as_bool(fallback) : fallback;

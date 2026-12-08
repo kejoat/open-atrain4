@@ -52,6 +52,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/sha256.hpp"
 #include "oa4/formats/byte_source.hpp"
+#include "oa4/formats/font.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/render/overlay.hpp"
@@ -10601,6 +10602,44 @@ TEST_CASE("replay viewer (#266): a recorded game plays with the input locked and
     a.frame(0);
     CHECK(a.screen() == app::Screen::title);
     CHECK_FALSE(a.replaying());
+}
+
+TEST_CASE("replay list (#353): the map name keeps its umlaut glyph and ENDE closes the window", "[app][replay]") {
+    Fixture fx("replay-list-353");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map(a);
+    a.set_speed(80);
+    a.frame(1'000'000);
+    REQUIRE(a.record_replay());
+    const fs::path folder = app::list_replays(fx.root / "user" / "replays").at(0).folder;
+    // The recorded name is UTF-8 (the session's own name is in the game encoding).
+    CHECK(app::read_replay(folder).map_name == formats::game_text_to_utf8(a.session()->name()));
+
+    // A file with the UTF-8 name and one written by an older release (game-encoded, lower case g) both show the glyph.
+    for (const std::string stored : {std::string("G\xC3\x96TEBORG"), std::string("GgTEBORG")}) {
+        std::string text;
+        {
+            std::ifstream in(folder / "REPLAY.JSON", std::ios::binary);
+            text.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        const auto at = text.find("\"map\":\"");
+        REQUIRE(at != std::string::npos);
+        const auto end = text.find('"', at + 7);
+        text.replace(at + 7, end - at - 7, stored);
+        std::ofstream(folder / "REPLAY.JSON", std::ios::binary | std::ios::trunc) << text;
+        const auto list = app::list_replays(fx.root / "user" / "replays");
+        REQUIRE(list.size() == 1);
+        CHECK(list[0].map_name == "G\xC3\x96TEBORG");
+        const std::string label = app::replay_row_label(list[0], "JAN");
+        CHECK(label.starts_with("GgTEBORG"));  // 'g' is the game font's O-umlaut glyph
+    }
+
+    // ENDE: the real click path closes the list.
+    a.press(app::code::replay_list);
+    REQUIRE(a.window_name() == "replays");
+    const render::Rect win = a.window_rect();
+    click(a, {win.x + win.w / 2, win.y + win.h - 23});
+    CHECK_FALSE(a.window_open());
 }
 
 TEST_CASE("replay viewer (#266): a replay that does not match is reported, Classic has no viewer", "[app][replay]") {

@@ -19,7 +19,7 @@ namespace oa4::app {
 namespace {
 
 constexpr std::int32_t kReplayListId = 2020;
-constexpr std::int32_t kListClose = 999;
+constexpr std::int32_t kListClose = 1100;  // ids below 1000 are keys for the window host
 constexpr std::int32_t kListFirstRow = 1000;
 constexpr std::size_t kListRows = 8;
 constexpr std::uint32_t kMaxTicksPerFrame = 2000;
@@ -332,6 +332,10 @@ void GameApp::draw_replay_hud(render::Rect clip) {
 
 // --- the list of recorded games ---------------------------------------------------------------------------------
 
+std::string replay_row_label(const ReplayInfo& r, std::string_view month_name) {
+    return std::format("{}  Y {:03} {} {:02}", to_game_text(r.map_name), r.end_year, month_name, r.end_day);
+}
+
 void GameApp::open_replay_list() {
     if (!desk_ || settings_.extras.classic_canvas) {
         return;
@@ -356,8 +360,7 @@ ModalWindow GameApp::replay_list_window() {
         const ReplayInfo& r = replay_list_[i];
         const std::string month =
             r.end_month >= 1 && r.end_month <= 12 ? res_.clock_names.month[r.end_month - 1U] : "???";
-        const std::string label =
-            std::format("{}  Y {:03} {} {:02}", to_game_text(r.map_name), r.end_year, month, r.end_day);
+        const std::string label = replay_row_label(r, month);
         w.buttons.push_back({.id = kListFirstRow + static_cast<std::int32_t>(i),
                              .rect = {16, 36 + 26 * static_cast<std::int32_t>(i), size.w - 32, 22},
                              .label = label});
