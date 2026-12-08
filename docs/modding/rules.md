@@ -109,7 +109,7 @@ rule catalogue version 3, 1483 keys
 |---|---|---|---|---|---|---|
 | `economy.newgame.cash` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 12 | cash of a new game on every map |
 | `economy.newgame.map_divisor` |  | i16 | 1..32767 | spec constant | economy.md 12 | the map's Stammkapital, profit and loans are divided by this at a new game |
-| `economy.currency` |  | u8 | 0..2 | spec constant | economy.md 17 | money scale and code rules of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6, no New Year rest), 2 pounds (English floppy, / 10, the win does not end the game) |
+| `economy.currency` |  | u8 | 0..3 | spec constant | economy.md 17 | money scale and code rules of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6, no New Year rest), 2 pounds (English floppy, / 10, the win does not end the game), 3 DM in the floppy's code (German floppy, / 4, the floppy rules) |
 | `economy.cash.max` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 2 | upper clamp of the saturating bookings |
 | `economy.cash.min` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 2 | lower clamp of the saturating bookings |
 | `economy.win_cash` |  | i32 | -2147483648..2147483647 | spec constant | economy.md 11 | cash that wins the game |

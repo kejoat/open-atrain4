@@ -680,8 +680,9 @@ addresses, the other builds have the same routine elsewhere. OpenA4: `sim/curren
 Not scaled in any build: the cash limits (−1,000,000,000 / 2,000,000,000), the win cash, the cash milestones, the
 loan rich-cash test (1,000,000,000), the station upkeep, the bus running cost (4n), the ship loading income, the
 other share-price news effects (2,000, +100, +500), the monthly subsidiary booking (100 m), taxes and the deposit
-interest. The US build forgot events 1 and 2 (German amounts), the floppy divides them by 10 and has an empty case
-for event 0x78.
+interest. The US build forgot events 1 and 2 (German amounts), the floppy divides them by 10; its case of event
+0x78 is empty and event **0x79** books the 50,000 instead (the news handler's switch decoded per build, #302: the CDs
+have no cash on 0x79).
 
 Other rule differences of the **English floppy** (not money):
 
@@ -719,3 +720,27 @@ The floppy's other "unmatched" routines (about 300 by the function matcher) were
 alignment of section 17: apart from the money sites, the items above and presentation (vehicle follow, options
 window, message digits, music timing), the city and economy routines are the same (e.g. `city_block_update`, the
 subsidiary sales limit).
+
+### 17.2 The German floppy v1.06 (issue #302) *(code; start cash and date order verified headless)*
+
+The German floppy is the English floppy's program (same module layout and relocations) with German texts and German
+money: an alignment of the two floppy programs instruction by instruction (unique 10-instruction anchors, then
+operand by operand) leaves only these differences, besides jump tables, DGROUP offsets and one added drive-detection
+helper.
+
+| Item | English floppy | German floppy | OpenA4 (`economy.currency` 3, `Currency::dm_floppy`) |
+|---|---|---|---|
+| divisor D (every site of the table in section 17) | 10 | **4** | 4 |
+| money constants (start cash, share prices and spreads, A IV price on load, super projects, plane, ship, factory fees, station values, end-code bands, bus fare divisor) | pounds | **the German CD's** (e.g. start cash 12,500,000 **verified**: a new game on Goteborg started at 12.5 million, the English floppy at 5 million; end code step `15,000,000 / 4`) | German values |
+| subsidiary value `2142:11f4` | u = 22 v / 5, base 200 u, growth 150 N | u = **11 v / 5** (German), base 500 u, growth **150 N** (floppy) | base 500, growth 150 |
+| subsidiary asset term `408a:0b64` | `low32(10 V)` | **low 32 bits of 25 V** | `wrap32(f V)` |
+| news events 1 / 2 / 0x78 / 0x79 | −50,000 / −100,000 / none / −50,000 | **−125,000 / −250,000 / none / −125,000** (a quarter of the CD's for 1 and 2) | the same (`news_event_cash`) |
+| learning mode, tools `0x114 0x115 0x118 0x119 0x11A` | line `0x7A` | line **`0x79`** (the level-window line) | `learning_tool_line` |
+| save-game protection threshold | 7,000,000 | 15,000,000 | dropped (ADR 0011) |
+| status clock and pause window date | English order | **German order** (`DO 3 APR JAHR 1 7 AM`, **verified**) | `ExeLayout::english_date` false |
+| category margin bytes `DS:0x3E02..` (last three) | 60 / 90 / 200 | 50 / 70 / 130 | read from the program |
+
+Everything else follows the English floppy: calendar (German), loans (floppy order, no own sixth-loan text, interest
+without cap), win without end, no low-cash warning, learning mode on Como (decay 4, tower turnover × 12 / 10). The
+US and English floppy builds also use u = 22 v / 5 in the subsidiary value; OpenA4 still models 11 v / 5 for them
+(issue #303).

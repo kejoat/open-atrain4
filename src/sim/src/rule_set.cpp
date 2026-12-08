@@ -144,8 +144,9 @@ std::vector<Family> families() {
     f.push_back(
         one("economy.currency", RT::u8, "economy.md 17",
             "money scale and code rules of the edition: 0 DM (German CD, prices / 4), 1 dollars (US CD, / 6, no New "
-            "Year rest), 2 pounds (English floppy, / 10, the win does not end the game)",
-            0, 2));
+            "Year rest), 2 pounds (English floppy, / 10, the win does not end the game), 3 DM in the floppy's code "
+            "(German floppy, / 4, the floppy rules)",
+            0, 3));
     f.push_back(one("economy.cash.max", RT::i32, "economy.md 2", "upper clamp of the saturating bookings"));
     f.push_back(one("economy.cash.min", RT::i32, "economy.md 2", "lower clamp of the saturating bookings"));
     f.push_back(one("economy.win_cash", RT::i32, "economy.md 11", "cash that wins the game"));

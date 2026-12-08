@@ -30,7 +30,8 @@ std::int32_t mul(std::int32_t v, std::int64_t k) {
 }
 
 // The monthly valuation's subsidiary term (408a:0b64): factor x V as a 64-bit product in the German code; the US
-// code takes the low 32 bits of V x 4 factor and divides by 6, the floppy code a 32-bit V x 4 factor / 10 (#274).
+// code takes the low 32 bits of V x 4 factor and divides by 6, the floppy code a 32-bit V x 4 factor / 10 (#274), the
+// German floppy the low 32 bits of factor x V (#302).
 std::int64_t subsidiary_asset(const RuleParams& p, std::int32_t v) {
     const std::int64_t f = p.value_subsidiary_factor;
     switch (currency_rules(p.currency).id) {
@@ -38,6 +39,8 @@ std::int64_t subsidiary_asset(const RuleParams& p, std::int32_t v) {
             return wrap32(4 * f * v) / 6;
         case Currency::gbp:
             return wrap32(4 * f * v / 10);
+        case Currency::dm_floppy:
+            return wrap32(f * v);
         case Currency::dm:
             break;
     }

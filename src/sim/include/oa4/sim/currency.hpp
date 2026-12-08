@@ -16,8 +16,10 @@
 
 namespace oa4::sim {
 
-enum class Currency : std::uint8_t { dm = 0, usd = 1, gbp = 2 };
-inline constexpr std::int32_t kCurrencyCount = 3;
+// dm_floppy: the German floppy v1.06 (#302): German money (prices / 4, the German constants) in the floppy's code,
+// so the floppy rules apply (learning mode, win without end, no low-cash warning, loans, subsidiary growth 150 N).
+enum class Currency : std::uint8_t { dm = 0, usd = 1, gbp = 2, dm_floppy = 3 };
+inline constexpr std::int32_t kCurrencyCount = 4;
 
 struct CurrencyRules {
     Currency id = Currency::dm;
@@ -48,6 +50,9 @@ struct CurrencyRules {
     // The floppy's learning mode on map 1 (scenario word = 1, #281): refused events, tower turnover x 12 / 10 and one
     // more sales-counter step a month.
     bool learning_mode = false;
+    // Dialogue line of the learning mode's refusal of the tunnel, bridge, S-Bahn, HGV and Maglev tools (the German
+    // floppy shows the level-window line 0x79 there too).
+    int learning_tool_line = 0x7A;
 };
 
 // Speaker (PNAME record) of the learning-mode refusals and of the low-cash warning.
@@ -59,16 +64,18 @@ inline constexpr unsigned kLearningScenario = 1;
 
 // Dialogue line (speaker kLearningSpeaker) the floppy's main loop refuses map-screen event `code` with while the
 // learning mode is on: 0x98 / 0xCD (level window of window 0 / 1) 0x79, the bus tools 0x106..0x109 and the satellite
-// bus buttons 0xDD / 0xE2 0x78, tunnel, bridge, S-Bahn, HGV and Maglev tools 0x7A. 0 = not refused.
-[[nodiscard]] int learning_refusal_line(std::uint16_t code) noexcept;
+// bus buttons 0xDD / 0xE2 0x78, tunnel, bridge, S-Bahn, HGV and Maglev tools `tool_line` (0x7A in the English floppy,
+// 0x79 in the German one). 0 = not refused.
+[[nodiscard]] int learning_refusal_line(std::uint16_t code, int tool_line = 0x7A) noexcept;
 // The same for a running game: 0 unless the currency (economy.currency) has the learning mode and `scenario` is
 // kLearningScenario.
 [[nodiscard]] int learning_refusal(std::int32_t currency, unsigned scenario, std::uint16_t code) noexcept;
 
 [[nodiscard]] const CurrencyRules& currency_rules(Currency c) noexcept;
-// The profile of a rule value (economy.currency); values outside 0..2 fall back to DM (logged once at WARN).
+// The profile of a rule value (economy.currency); values outside 0..3 fall back to DM (logged once at WARN).
 [[nodiscard]] const CurrencyRules& currency_rules(std::int32_t currency) noexcept;
-// The currency of an EXE layout id (formats::ExeLayout::id: "de-cd", "us-cd", "en-floppy"); DM for any other.
+// The currency of an EXE layout id (formats::ExeLayout::id: "de-cd", "us-cd", "en-floppy", "de-floppy"); DM for any
+// other.
 [[nodiscard]] Currency currency_of_layout(std::string_view layout_id) noexcept;
 [[nodiscard]] std::string_view to_string(Currency c) noexcept;
 

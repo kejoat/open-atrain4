@@ -14,6 +14,7 @@
 #include "oa4/formats/error.hpp"
 #include "oa4/formats/fat12.hpp"
 #include "oa4/formats/iso9660.hpp"
+#include "pak_install.hpp"
 
 namespace oa4::content {
 
@@ -68,25 +69,50 @@ private:
     std::map<std::string, formats::IsoEntry, std::less<>> entries_;
 };
 
+// Opens the FAT12 images and sorts them into disk order: volume label, then name.
+std::vector<formats::Fat12> open_disks(const std::vector<std::shared_ptr<const formats::ByteSource>>& disks) {
+    std::vector<formats::Fat12> parsed;
+    for (const auto& d : disks) {
+        try {
+            parsed.push_back(formats::Fat12::open(d));
+        } catch (const formats::FormatError& e) {
+            throw ContentError("floppy image " + std::string(e.what()));
+        }
+    }
+    std::ranges::stable_sort(parsed, [](const formats::Fat12& a, const formats::Fat12& b) {
+        return std::tie(a.volume_label(), a.name()) < std::tie(b.volume_label(), b.name());
+    });
+    return parsed;
+}
+
+std::string floppy_set_name(const std::vector<formats::Fat12>& disks) {
+    std::string name = disks.front().name();
+    if (disks.size() > 1) {
+        name += " (+" + std::to_string(disks.size() - 1) + " more disk" + (disks.size() > 2 ? "s)" : ")");
+    }
+    return name;
+}
+
+// Streams `size` bytes of a FAT12 file in chunks.
+void read_fat_file(const formats::Fat12& fs, const formats::FatFile& entry, const ChunkSink& sink) {
+    std::vector<std::uint8_t> buf(std::min<std::size_t>(kChunk, entry.size));
+    try {
+        for (std::uint64_t done = 0; done < entry.size;) {
+            const std::size_t n = static_cast<std::size_t>(std::min<std::uint64_t>(buf.size(), entry.size - done));
+            const std::span<std::uint8_t> part(buf.data(), n);
+            fs.read_file_range(entry, done, part);
+            sink(part);
+            done += n;
+        }
+    } catch (const formats::FormatError& e) {
+        throw ContentError(std::string("floppy image ") + e.what());
+    }
+}
+
 class FloppySource final : public Source {
 public:
-    explicit FloppySource(std::vector<std::shared_ptr<const formats::ByteSource>> disks) {
-        std::vector<formats::Fat12> parsed;
-        for (const auto& d : disks) {
-            try {
-                parsed.push_back(formats::Fat12::open(d));
-            } catch (const formats::FormatError& e) {
-                throw ContentError("floppy image " + std::string(e.what()));
-            }
-        }
-        // Disk order does not matter for the result except for duplicates (first disk wins); label, then name.
-        std::ranges::stable_sort(parsed, [](const formats::Fat12& a, const formats::Fat12& b) {
-            return std::tie(a.volume_label(), a.name()) < std::tie(b.volume_label(), b.name());
-        });
-        name_ = parsed.front().name();
-        if (parsed.size() > 1) {
-            name_ += " (+" + std::to_string(parsed.size() - 1) + " more disk" + (parsed.size() > 2 ? "s)" : ")");
-        }
+    explicit FloppySource(std::vector<formats::Fat12> parsed) {
+        name_ = floppy_set_name(parsed);
         disks_ = std::move(parsed);
         for (std::size_t d = 0; d < disks_.size(); ++d) {
             for (std::size_t f = 0; f < disks_[d].files().size(); ++f) {
@@ -112,19 +138,7 @@ public:
             throw ContentError(name_ + ": file '" + file.path + "' is not on the disks");
         }
         const formats::Fat12& fs = disks_[it->second.first];
-        const formats::FatFile& entry = fs.files()[it->second.second];
-        std::vector<std::uint8_t> buf(std::min<std::size_t>(kChunk, entry.size));
-        try {
-            for (std::uint64_t done = 0; done < entry.size;) {
-                const std::size_t n = static_cast<std::size_t>(std::min<std::uint64_t>(buf.size(), entry.size - done));
-                const std::span<std::uint8_t> part(buf.data(), n);
-                fs.read_file_range(entry, done, part);
-                sink(part);
-                done += n;
-            }
-        } catch (const formats::FormatError& e) {
-            throw ContentError(std::string("floppy image ") + e.what());
-        }
+        read_fat_file(fs, fs.files()[it->second.second], sink);
     }
 
 private:
@@ -221,7 +235,35 @@ void Source::finish_listing() {
 }
 
 std::unique_ptr<Source> open_folder_source(const std::filesystem::path& dir) {
-    return std::make_unique<FolderSource>(dir);
+    auto folder = std::make_unique<FolderSource>(dir);
+    // A folder with the copied disks of a floppy installer: the files of the root are the first disk, each sub folder
+    // (by name) one more disk. A folder that already holds the game (_.EXE) is an installed game, not an installer.
+    bool unpak = false;
+    bool pak = false;
+    for (const SourceFile& f : folder->files()) {
+        if (f.path == "_.EXE" || f.path.ends_with("/_.EXE")) {
+            return folder;
+        }
+        unpak = unpak || f.path == "UNPAK.EXE" || f.path.ends_with("/UNPAK.EXE");
+        pak = pak || f.path.ends_with(".PAK");
+    }
+    if (!unpak || !pak) {
+        return folder;
+    }
+    const std::shared_ptr<const Source> shared = std::move(folder);
+    std::map<std::string, detail::Disk, std::less<>> by_folder;
+    for (const SourceFile& f : shared->files()) {
+        const std::size_t slash = f.path.find('/');
+        const std::string disk = slash == std::string::npos ? std::string{} : f.path.substr(0, slash);
+        by_folder[disk].push_back({.path = slash == std::string::npos ? f.path : f.path.substr(slash + 1),
+                                   .size = f.size,
+                                   .read = [shared, f](const ChunkSink& sink) { shared->read(f, sink); }});
+    }
+    std::vector<detail::Disk> disks;
+    for (auto& [name, disk] : by_folder) {
+        disks.push_back(std::move(disk));
+    }
+    return detail::make_pak_install_source(shared->name(), "folder", disks);
 }
 
 bool is_floppy_image_path(const std::filesystem::path& path) {
@@ -248,7 +290,24 @@ std::unique_ptr<Source> make_floppy_source(std::vector<std::shared_ptr<const for
     if (disks.empty()) {
         throw ContentError("no floppy image given");
     }
-    return std::make_unique<FloppySource>(std::move(disks));
+    std::vector<formats::Fat12> parsed = open_disks(disks);
+    // The disks of a floppy installer (UNPAK.EXE + *.PAK) are read as the folder the installer would leave.
+    auto shared = std::make_shared<const std::vector<formats::Fat12>>(std::move(parsed));
+    std::vector<detail::Disk> view(shared->size());
+    for (std::size_t d = 0; d < shared->size(); ++d) {
+        const auto& files = (*shared)[d].files();
+        for (std::size_t f = 0; f < files.size(); ++f) {
+            view[d].push_back({.path = normalize_path(files[f].path),
+                               .size = files[f].size,
+                               .read = [shared, d, f](const ChunkSink& sink) {
+                                   read_fat_file((*shared)[d], (*shared)[d].files()[f], sink);
+                               }});
+        }
+    }
+    if (detail::is_pak_installer(view)) {
+        return detail::make_pak_install_source(floppy_set_name(*shared), "floppy", view);
+    }
+    return std::make_unique<FloppySource>(std::vector<formats::Fat12>(*shared));
 }
 
 std::unique_ptr<Source> open_floppy_source(const std::vector<std::filesystem::path>& images) {

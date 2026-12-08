@@ -1,8 +1,9 @@
 // Every known `_.EXE` build read through its layout (issue #174), from the user's own files; each edition is skipped
 // when its file is not given. Environment: A4_TEST_EXE_<EDITION ID> with the id upper-case and '-' as '_', e.g.
 // A4_TEST_EXE_DE_CD, A4_TEST_EXE_US_CD_CEO, A4_TEST_EXE_US_CEO_NETPLAY, A4_TEST_EXE_EN_FLOPPY_A,
-// A4_TEST_EXE_EN_FLOPPY_V1122 (A4_TEST_EXE also counts as the German CD). No game data in here: only properties the
-// specs state (values that are the same in every build) and comparisons between the user's own files.
+// A4_TEST_EXE_EN_FLOPPY_V1122, A4_TEST_EXE_DE_FLOPPY_V106 (A4_TEST_EXE also counts as the German CD). No game data in
+// here: only properties the specs state (values that are the same in every build) and comparisons between the user's
+// own files.
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -106,7 +107,7 @@ TEST_CASE("real exe of every known edition (A4_TEST_EXE_<EDITION>)", "[app][real
               oa4::app::kStockOfferText, oa4::app::kStockVolumeText, oa4::app::kMilestoneCashText,
               oa4::app::kMilestoneTrackText, oa4::app::kBankClosedText, oa4::app::kLoanSlotsText}) {
             const auto text = oa4::world::dgroup_text(t.text_windows, ds);
-            if (layout->id == "en-floppy" && ds == oa4::app::kLoanSlotsText) {
+            if ((layout->id == "en-floppy" || layout->id == "de-floppy") && ds == oa4::app::kLoanSlotsText) {
                 CHECK_FALSE(text.has_value());
                 continue;
             }
@@ -119,11 +120,11 @@ TEST_CASE("real exe of every known edition (A4_TEST_EXE_<EDITION>)", "[app][real
         const oa4::ui::CursorImage cursor = oa4::ui::read_cursor_from_exe(exe);
         CHECK(std::ranges::count(cursor.mask, 0) > 20);
         const oa4::ui::ClockNames clock = oa4::ui::read_clock_names_from_exe(exe);
-        if (layout->id != "de-cd") {
+        if (layout->english_date) {
             CHECK(clock.weekday[0] == "MON");
             CHECK(clock.month[11] == "DEC");
         }
-        CHECK(clock.english_order == (layout->id != "de-cd"));  // the English builds' top bar order (#280)
+        CHECK(clock.english_order == layout->english_date);  // the English builds' top bar order (#280)
         const oa4::app::VehicleTexts vt = oa4::app::read_vehicle_texts_from_exe(exe);
         CHECK(vt.loaded());
         CHECK(std::ranges::all_of(vt.model_name, [](const std::string& s) { return s.size() == 7; }));
@@ -193,7 +194,7 @@ TEST_CASE("real exe: the money scale of every known edition (A4_TEST_EXE_<EDITIO
         const oa4::sim::Currency currency = oa4::sim::currency_of_layout(t.layout_id);
         const oa4::sim::RuleParams p = oa4::sim::RuleSet::vanilla(&tt, &ct, currency).params();
         const std::int32_t d = oa4::sim::currency_rules(currency).divisor;
-        CHECK(d == (k.edition == "de-cd" ? 4 : (t.layout_id == "us-cd" ? 6 : 10)));
+        CHECK(d == (t.layout_id == "de-cd" || t.layout_id == "de-floppy" ? 4 : (t.layout_id == "us-cd" ? 6 : 10)));
         CHECK(p.newgame_cash == (d == 4 ? 12'500'000 : (d == 6 ? 8'333'333 : 5'000'000)));
         const std::int32_t tool = tt.tool_price(3, 0);  // the station tool, type 0
         CHECK(oa4::sim::transport::station_build_price(tool, 0, false, p) == tool * 1000 / d);
@@ -224,8 +225,9 @@ std::size_t count_show_message(const std::vector<std::uint8_t>& exe, std::uint16
 }  // namespace
 
 // Issues #282 and #281: the German and US builds contain the low-cash warning (messages 0x35 / 0x36 of speaker 0x21),
-// the English floppy's routine is an empty stub; only the floppy has the learning-mode refusals (speaker 0x23, lines
-// 0x78 x 3, 0x79 x 2, 0x7A x 1). The currency profile's flags must say the same.
+// the floppy's routine is an empty stub; only the floppies have the learning-mode refusals (speaker 0x23, lines 0x78 x
+// 3, 0x79 x 2 and 0x7A x 1; the German floppy shows 0x79 for the tool group too). The currency profile must say the
+// same.
 TEST_CASE("real exe: low-cash warning and learning mode follow the profile (A4_TEST_EXE_<EDITION>)",
           "[app][real][currency][learning]") {
     std::size_t tested = 0;
@@ -245,8 +247,10 @@ TEST_CASE("real exe: low-cash warning and learning mode follow the profile (A4_T
         CHECK(count_show_message(exe, 0x21, 0x35) == (profile.low_cash_warning ? 1U : 0U));
         CHECK(count_show_message(exe, 0x21, 0x36) == (profile.low_cash_warning ? 1U : 0U));
         CHECK(count_show_message(exe, 0x23, 0x78) == (profile.learning_mode ? 3U : 0U));
-        CHECK(count_show_message(exe, 0x23, 0x79) == (profile.learning_mode ? 2U : 0U));
-        CHECK(count_show_message(exe, 0x23, 0x7A) == (profile.learning_mode ? 1U : 0U));
+        const std::size_t tool = profile.learning_mode ? 1U : 0U;
+        CHECK(count_show_message(exe, 0x23, 0x79) ==
+              (profile.learning_mode ? 2U : 0U) + (profile.learning_tool_line == 0x79 ? tool : 0U));
+        CHECK(count_show_message(exe, 0x23, 0x7A) == (profile.learning_tool_line == 0x7A ? tool : 0U));
         ++tested;
     }
     if (tested == 0) {

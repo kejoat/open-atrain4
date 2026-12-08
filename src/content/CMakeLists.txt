@@ -53,6 +53,7 @@ openA4_add_module(content
     SOURCES
         src/edition.cpp
         src/source.cpp
+        src/pak_install.cpp
         src/drives.cpp
         src/identify.cpp
         src/image_export.cpp
