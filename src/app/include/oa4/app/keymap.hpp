@@ -128,8 +128,10 @@ enum class KeyAction : std::uint8_t {
     free_mouse,
     list_wheel,
     form_skip,
+    quick_save,  // #260: F5, writes the QUICK slot
+    quick_load,  // #260: F9, loads it (asks first when the running game is unsaved)
 };
-inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::form_skip) + 1;
+inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::quick_load) + 1;
 
 struct KeyBinding {
     KeyAction action = KeyAction::help;

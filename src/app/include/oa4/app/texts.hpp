@@ -166,6 +166,15 @@ enum class Text : std::uint8_t {
     bridge_start,        // Modern (#194): where a bridge starts (the original says "must be elevated and over water")
     monorail_start_any,  // Modern with tweak.monorail_any_platform (#199): where a monorail line may start then
     rule_lock_free_placed,  // rule pages (#195): RuleLock::free_placed
+    autosave,               // Optionen caption (#260) and its three values
+    autosave_off,
+    autosave_monthly,
+    autosave_quarterly,
+    quick_load_question,  // #260: the question before F9 replaces an unsaved game (two lines)
+    quick_load_unsaved,
+    no_quicksave,  // #260: F9 without a quick save
+    slot_quick,    // #263: the load list's names of the QUICK slot and the autosave slots (autosave: + number)
+    slot_autosave,
     count_,
 };
 

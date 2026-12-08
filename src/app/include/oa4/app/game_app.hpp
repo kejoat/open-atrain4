@@ -15,6 +15,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -37,6 +38,7 @@
 #include "oa4/app/picture_job.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/rule_window.hpp"
+#include "oa4/app/save_store.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/app/video_player.hpp"
@@ -375,7 +377,15 @@ public:
     // on failure.
     bool new_game(std::size_t map_index);
     bool load_slot(unsigned slot);
-    bool save_slot(unsigned slot);
+    // Saves into player slot `slot` (1..10, Modern up to kModernSaveSlots). Modern writes the folder atomically and
+    // adds the slot's metadata (`label` = the player's name for it) and thumbnail (#263); Classic writes in place.
+    bool save_slot(unsigned slot, std::string_view label = {});
+    // Modern (#260): the autosave into the next of the rotating AUTO01..03 slots, F5 and F9. quick_load asks first
+    // when the running game is unsaved (the answer loads at the start of the next frame). False when nothing was
+    // written / loaded (Classic, no game, no quick save yet).
+    bool autosave();
+    bool quick_save();
+    bool quick_load();
     void set_speed(int speed);
     // Screenshots (--view): "x,y[,zoom[,level[,dual]]]" puts the camera, zoom (half, full, 2x, 3x), deepest level
     // of window 0 and the dual view (the word dual); a bad text is logged and ignored.
@@ -837,6 +847,23 @@ private:
     std::uint64_t drawn_ticks_ = 0;              // session ticks of the last map picture
     const GameMods* reported_mods_ = nullptr;    // mod set whose load problems were shown (report_mod_problems)
     std::uint64_t saved_ticks_ = 0;              // session ticks at start, load or the last save (unsaved-game check)
+    std::optional<std::filesystem::path> pending_load_;  // a confirmed quick load, done at the start of the frame
+
+    // Save slots (#260, #263): the list entries of a System menu list, their rows, thumbnails and the Modern save flow.
+    [[nodiscard]] std::vector<SlotId> list_slots(std::uint16_t item) const;
+    [[nodiscard]] std::string modern_slot_row(SlotId id) const;
+    [[nodiscard]] bool load_from(const std::filesystem::path& folder, std::string_view what);
+    [[nodiscard]] bool write_slot(const std::filesystem::path& folder, SlotMeta meta);
+    [[nodiscard]] SlotMeta make_meta(std::string_view label) const;
+    [[nodiscard]] std::vector<std::uint8_t> make_thumbnail() const;
+    void begin_named_save(unsigned slot);
+    void decorate_slot_list(ui::Desktop& desktop, std::uint16_t item, std::size_t first,
+                            std::span<const render::Rect> rows);
+    struct CachedThumb {
+        std::filesystem::file_time_type stamp{};
+        ThumbRgb picture;
+    };
+    std::map<std::string, CachedThumb> thumb_cache_;
 
     // Rule options page state.
     enum class Pending : std::uint8_t { none, rules_from_info };

@@ -524,6 +524,45 @@ for (`src/save/catalogue_ext.hpp`, `oa4/core/piece_layer.hpp`):
   scenario word be restored by hand, the original would show the buildings with shifted pieces and pay their
   subsidiaries nothing (its position rule).
 
+## 16. Remake save places: more slots, autosave, quick save, names and thumbnails (issues #260, #263)
+
+*Remake layout, not the original's; decided by Claude 2026-12-08. Modern only: Classic writes `SAV01`..`SAV10` in place
+like the original and nothing else.* Everything lives in the saves folder next to the original's slots; the original
+(or a DOSBox install) only ever reads `SAV01`..`SAV10`, so the other folders are invisible to it and the first ten stay
+fully compatible:
+
+| Folder | Content | Written by |
+|---|---|---|
+| `SAV01`..`SAV10` | the original's slots (complete save folder + `OPENA4.JSON`) | the player |
+| `SAV11`..`SAV40` | more player slots, same format (`kModernSaveSlots`), shown by the Modern lists only | the player |
+| `AUTO01`..`AUTO03` | the autosave rotation (`kAutosaveSlots`) | the autosave |
+| `QUICK` | the quick save | F5 |
+
+Autosaves and the quick save have **their own folders**, so they can never overwrite a player's slot. Two files that
+the original never reads are added to every save a Modern game writes:
+
+- **`SLOT.JSON`**: `version` (1), `label` (the player's name, game encoding, at most 17 characters, "" = none),
+  `map_name` (`AV.DAT` name field), `company_value` (equity of the fiscal column, units of 10 DM, as Spielinfo shows it),
+  `saved_at` (UTC, ISO 8601), `sequence` (autosave counter). A save without the file (the original's, or an older one)
+  lists with the map name and the equity read from `AV.DAT`.
+- **`THUMB.PNG`**: 64 x 60 true-colour PNG of the map: every second cell of every second row from row 6 on, coloured
+  like the satellite map (`SatelliteMap::cell_colour`) in the screen's palette at the time. Cosmetic: a save without it
+  is complete; a failed thumbnail is only logged.
+
+**Autosave** (Optionen AUTOSAVE, `"autosave"` in openA4.json): AUS (default), MONATLICH (when a new game month starts)
+or QUARTAL (when January, April, July or October starts), checked after each simulation tick that changes the month.
+The target is the first empty `AUTOnn`, else the one with the lowest `sequence`; the new one gets the highest + 1. It does
+not mark the running game as saved (the quit question stays). **Quick save / quick load** F5 / F9 (actions `quick_save`
+/ `quick_load` of the key table, rebindable): F5 writes `QUICK` (and counts as a save); F9 loads it, after a question
+when the running game changed since its last save (the answer loads at the start of the next frame), or says so when
+there is no quick save.
+
+**Atomic write** (every Modern save): the files go to `<folder>.new`, `SLOT.JSON` and `THUMB.PNG` are added, then the
+old folder is renamed to `<folder>.old`, `.new` to `<folder>` and `.old` removed (`write_slot_atomic`). A failure before
+the swap removes `.new` and keeps the old save; one between the two renames is repaired by `recover_slot` (puts `.old`
+back), which runs before every write and load of that slot. Everything is logged (module `app`: path, reason). Save
+files of a failed write are never half there: either the old or the new folder is complete.
+
 ## Open questions
 
 All items below are still open (2026-12-07 cleanup, #229); the save-overwrite question is in #225, the rest in #243.

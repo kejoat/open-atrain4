@@ -56,6 +56,7 @@ openA4_add_module(app
         src/keymap.cpp
         src/rule_page.cpp
         src/rule_window.cpp
+        src/save_store.cpp
         src/session.cpp
         src/user_data.cpp
         src/video_player.cpp

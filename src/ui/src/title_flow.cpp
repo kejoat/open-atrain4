@@ -339,9 +339,27 @@ void TitleFlow::refresh_list(Desktop& desktop, bool to_top) {
     const CursorPause pause(desktop);
     draw_list_rows(desktop, list_, list_pos_, std::span<const std::string>(list_entries_).subspan(list_top_),
                    list_visible_);
+    decorate_list(desktop);
     if (list_scrolls_) {
         draw_list_scroll(desktop, list_pos_, list_top_, count, list_visible_);
     }
+}
+
+void TitleFlow::decorate_list(Desktop& desktop) const {
+    if (!list_decorate) {
+        return;
+    }
+    std::vector<render::Rect> rows;
+    for (std::size_t i = 0; i < list_visible_; ++i) {
+        const auto id = static_cast<std::int32_t>(system_menu::list_first_row + i);
+        for (const HitEntry& e : list_.hits) {
+            if (e.kind == kHitOffset && e.id == id) {
+                rows.push_back({list_pos_.x + e.x1, list_pos_.y + e.y1, e.x2 - e.x1 + 1, e.y2 - e.y1 + 1});
+                break;
+            }
+        }
+    }
+    list_decorate(desktop, list_item_, list_top_, rows);
 }
 
 bool TitleFlow::scroll_list(Desktop& desktop, int rows) {
@@ -360,6 +378,7 @@ bool TitleFlow::scroll_list(Desktop& desktop, int rows) {
     const bool hovered = desktop.hover().suspend(desktop.canvas());
     draw_list_rows(desktop, list_, list_pos_, std::span<const std::string>(list_entries_).subspan(list_top_),
                    list_visible_);
+    decorate_list(desktop);
     draw_list_scroll(desktop, list_pos_, list_top_, list_entries_.size(), list_visible_);
     desktop.hover().resume(desktop.canvas(), hovered);
     return true;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <climits>
 #include <exception>
 #include <format>
 #include <fstream>
@@ -16,8 +17,11 @@
 
 #include "oa4/app/keymap.hpp"
 #include "oa4/app/news_notices.hpp"
+#include "oa4/app/save_store.hpp"
 #include "oa4/app/support_bundle.hpp"
 #include "oa4/app/windows/options_layout.hpp"
+#include "oa4/app/windows/question.hpp"
+#include "oa4/app/windows/text_input.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
 #include "oa4/formats/flic.hpp"
@@ -579,6 +583,8 @@ void GameApp::reset_flow() {
     flow_.on_item = [this](ui::TitleFlow&, ui::Desktop&, std::uint16_t c) { on_menu_item(c); };
     flow_.list_rows = [this](std::uint16_t item) { return list_rows(item); };
     flow_.list_drive = [this](std::uint16_t item) { return list_drive(item); };
+    flow_.list_decorate = [this](ui::Desktop& desk, std::uint16_t item, std::size_t first,
+                                 std::span<const render::Rect> rows) { decorate_slot_list(desk, item, first, rows); };
     flow_.on_list_open = [this](std::uint16_t item) {
         if (item == ui::system_menu::new_game) {
             drive_ = 0;  // the new-game list starts at the CD's drive (DS:0x255C), here the preferred edition's
@@ -868,6 +874,16 @@ std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
         }
         return rows;
     }
+    if (!settings_.extras.classic_canvas) {
+        // Modern (#263): up to kModernSaveSlots player slots (scrolling), on the load list the quick save and the
+        // autosaves after them; each row shows the name, the date and the company value, with the thumbnail beside it.
+        const std::vector<SlotId> slots = list_slots(item);
+        rows.assign(std::max(rows.size(), slots.size()), std::string{});
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            rows[i] = modern_slot_row(slots[i]);
+        }
+        return rows;
+    }
     for (unsigned slot = 1; slot <= kSaveSlots; ++slot) {
         const SlotInfo info = read_slot_info(config_.dirs.slot_folder(slot));
         const std::string month =
@@ -922,10 +938,18 @@ void GameApp::on_menu_item(std::uint16_t c) {
                 row < maps.size()) {
                 static_cast<void>(new_game(maps[row]));
             }
-        } else if (item == sm::load_game) {
-            static_cast<void>(load_slot(static_cast<unsigned>(row + 1)));
-        } else if (item == sm::save_game) {
-            static_cast<void>(save_slot(static_cast<unsigned>(row + 1)));
+        } else if (settings_.extras.classic_canvas) {
+            if (item == sm::load_game) {
+                static_cast<void>(load_slot(static_cast<unsigned>(row + 1)));
+            } else if (item == sm::save_game) {
+                static_cast<void>(save_slot(static_cast<unsigned>(row + 1)));
+            }
+        } else if (const std::vector<SlotId> slots = list_slots(item); row < slots.size()) {
+            if (item == sm::load_game) {
+                static_cast<void>(load_from(slot_path(config_.dirs, slots[row]), "slot"));
+            } else if (item == sm::save_game) {
+                begin_named_save(slots[row].index);  // asks for a name first (#263)
+            }
         }
         return;
     }
@@ -1004,16 +1028,21 @@ bool GameApp::new_game(std::size_t map_index) {
 }
 
 bool GameApp::load_slot(unsigned slot) {
-    const std::filesystem::path folder = config_.dirs.slot_folder(slot);
-    if (!read_slot_info(folder).used) {
-        OA4_LOG_INFO("app", "load: slot {} ({}) is empty", slot, folder.string());
+    return load_from(config_.dirs.slot_folder(slot), std::format("slot {}", slot));
+}
+
+bool GameApp::load_from(const std::filesystem::path& folder, std::string_view what) {
+    recover_slot(folder);  // an interrupted write must not hide the previous save
+    const SlotInfo slot_info = read_slot_info(folder);
+    if (!slot_info.used) {
+        OA4_LOG_INFO("app", "load: {} ({}) is empty", what, folder.string());
         notify(Text::slot_empty);
         return false;
     }
-    if (settings_.extras.classic_canvas && !read_slot_info(folder).vanilla) {
+    if (settings_.extras.classic_canvas && !slot_info.vanilla) {
         // Classic plays the original's rules only (#87): a game saved with remake rules, mods or extras would
         // run with other rules than it was saved with, so it is refused (the safer choice), with the reason.
-        OA4_LOG_WARN("app", "load: slot {} ({}) uses remake rules, mods or extras; refused in Classic", slot,
+        OA4_LOG_WARN("app", "load: {} ({}) uses remake rules, mods or extras; refused in Classic", what,
                      folder.string());
         notify(Text::classic_save_refused);
         return false;
@@ -1023,7 +1052,7 @@ bool GameApp::load_slot(unsigned slot) {
         const sim::city::BasePriceSource bases = stock_bases();
         s = GameSession::load(folder, res_.tables, {}, {}, config_.mods.get(), &bases);
     } catch (const std::exception& e) {
-        OA4_LOG_ERROR("app", "loading slot {} failed: {}", slot, e.what());
+        OA4_LOG_ERROR("app", "loading {} ({}) failed: {}", what, folder.string(), e.what());
         notify(Text::load_failed);
         return false;
     }
@@ -1046,20 +1075,56 @@ bool GameApp::load_slot(unsigned slot) {
     return true;
 }
 
-bool GameApp::save_slot(unsigned slot) {
-    if (!session_ || slot < 1 || slot > kSaveSlots) {
-        OA4_LOG_ERROR("app", "save: no game running or slot {} outside 1..{}", slot, kSaveSlots);
-        return false;
+SlotMeta GameApp::make_meta(std::string_view label) const {
+    SlotMeta meta;
+    meta.label = std::string(label);
+    meta.map_name = session_->name();
+    const sim::GameState& st = session_->state();
+    meta.company_value = st.capital[sim::fiscal_column(st.month)];
+    meta.saved_at = utc_timestamp();
+    return meta;
+}
+
+std::vector<std::uint8_t> GameApp::make_thumbnail() const {
+    if (res_.tables == nullptr || !res_.palettes) {
+        return {};
     }
+    try {
+        const PaletteChoice pc = screen_palette();
+        const formats::Palette* palette = res_.palettes(pc.file, pc.bank);
+        if (palette == nullptr) {
+            return {};
+        }
+        const render::SatelliteMap sat(res_.tables->satellite);
+        const world::MapData map = session_->map_data();
+        return make_thumbnail_png([&](int x, int y) { return sat.cell_colour(map, x, y); }, *palette);
+    } catch (const std::exception& e) {
+        OA4_LOG_WARN("app", "save: no thumbnail: {}", e.what());  // cosmetic: the save goes on without it
+        return {};
+    }
+}
+
+bool GameApp::write_slot(const std::filesystem::path& folder, SlotMeta meta) {
     std::string error;
     if (!ensure_user_dirs(config_.dirs, &error)) {
         OA4_LOG_ERROR("app", "save: {}", error);
-        notify(Text::save_failed);
         return false;
     }
     store_view_state();
-    const save::IoReport report = session_->save(config_.dirs.slot_folder(slot));
-    if (!report.ok()) {
+    if (settings_.extras.classic_canvas) {
+        return session_->save(folder).ok();  // the original's way: in place, nothing besides its files
+    }
+    return write_slot_atomic(
+        folder, [this](const std::filesystem::path& f) { return session_->save(f); }, meta, make_thumbnail(), &error);
+}
+
+bool GameApp::save_slot(unsigned slot, std::string_view label) {
+    const unsigned max = settings_.extras.classic_canvas ? kSaveSlots : kModernSaveSlots;
+    if (!session_ || slot < 1 || slot > max) {
+        OA4_LOG_ERROR("app", "save: no game running or slot {} outside 1..{}", slot, max);
+        return false;
+    }
+    if (!write_slot(config_.dirs.slot_folder(slot), make_meta(label))) {
         notify(Text::save_failed);
         return false;
     }
@@ -1068,6 +1133,174 @@ bool GameApp::save_slot(unsigned slot) {
         flow_.close(*desk_);
     }
     return true;
+}
+
+bool GameApp::autosave() {
+    if (!session_ || screen_ != Screen::map || settings_.extras.classic_canvas) {
+        return false;
+    }
+    const AutosaveTarget target = next_autosave(config_.dirs);
+    SlotMeta meta = make_meta({});
+    meta.sequence = target.sequence;
+    const std::filesystem::path folder = config_.dirs.autosave_folder(target.index);
+    if (!write_slot(folder, std::move(meta))) {
+        notify(Text::save_failed);
+        return false;
+    }
+    const sim::GameState& st = session_->state();
+    OA4_LOG_INFO("app", "autosave {:03}-{:02}-{:02} into AUTO{:02} (sequence {})", st.year, st.month, st.day,
+                 target.index, target.sequence);
+    return true;
+}
+
+bool GameApp::quick_save() {
+    if (!session_ || screen_ != Screen::map || settings_.extras.classic_canvas) {
+        OA4_LOG_DEBUG("app", "quick save ignored (game {}, classic {})", session_ != nullptr,
+                      settings_.extras.classic_canvas);
+        return false;
+    }
+    if (!write_slot(config_.dirs.quick_folder(), make_meta({}))) {
+        notify(Text::save_failed);
+        return false;
+    }
+    saved_ticks_ = session_->ticks();
+    OA4_LOG_INFO("app", "quick save written");
+    return true;
+}
+
+bool GameApp::quick_load() {
+    if (settings_.extras.classic_canvas || !desk_) {
+        return false;
+    }
+    const std::filesystem::path folder = config_.dirs.quick_folder();
+    recover_slot(folder);
+    if (!read_slot_info(folder).used) {
+        OA4_LOG_INFO("app", "quick load: there is no quick save ({})", folder.string());
+        notify(Text::no_quicksave);
+        return false;
+    }
+    if (!game_unsaved()) {
+        return load_from(folder, "quick save");
+    }
+    const Language lang = language();
+    request_question({.lines = {text(Text::quick_load_question, lang), text(Text::quick_load_unsaved, lang)},
+                      .on_answer = [this, folder](bool yes) {
+                          if (yes) {
+                              pending_load_ = folder;  // not now: the answering window is still on the stack
+                          }
+                      }});
+    return open_game_window("question");
+}
+
+void GameApp::begin_named_save(unsigned slot) {
+    if (!session_ || !desk_ || slot < 1 || slot > kModernSaveSlots) {
+        return;
+    }
+    std::string old;
+    if (const std::optional<SlotMeta> meta = read_slot_meta(config_.dirs.slot_folder(slot))) {
+        old = meta->label;
+    }
+    if (flow_.active()) {
+        flow_.close(*desk_);
+    }
+    const auto& w = desk_->resources().fmt->window(19);  // the name entry, window 19 EDIT
+    request_text_input(
+        {.at = window_position({static_cast<std::int32_t>(w.width), static_cast<std::int32_t>(w.height)}),
+         .text = old,
+         .max_length = kMaxLabelLength,
+         .on_accept = [this, slot](const std::string& name) { static_cast<void>(save_slot(slot, name)); }});
+    if (!open_game_window("text_input")) {
+        OA4_LOG_WARN("app", "save: the name entry did not open; saving slot {} under its old name", slot);
+        static_cast<void>(save_slot(slot, old));
+    }
+}
+
+std::vector<SlotId> GameApp::list_slots(std::uint16_t item) const {
+    std::vector<SlotId> slots;
+    for (unsigned n = 1; n <= kModernSaveSlots; ++n) {
+        slots.push_back({SlotKind::player, n});
+    }
+    if (item == ui::system_menu::load_game) {
+        slots.push_back({SlotKind::quick, 1});
+        for (unsigned n = 1; n <= kAutosaveSlots; ++n) {
+            slots.push_back({SlotKind::autosave, n});
+        }
+    }
+    return slots;
+}
+
+std::string GameApp::modern_slot_row(SlotId id) const {
+    const std::filesystem::path folder = slot_path(config_.dirs, id);
+    const Language lang = language();
+    std::string name;
+    if (id.kind == SlotKind::quick) {
+        name = text(Text::slot_quick, lang);
+    } else if (id.kind == SlotKind::autosave) {
+        name = std::format("{} {}", text(Text::slot_autosave, lang), id.index);
+    }
+    const SlotInfo info = read_slot_info(folder);
+    if (!info.used) {
+        return std::format("   {}", name.empty() ? "--" : name + " --");
+    }
+    if (name.empty()) {
+        const std::optional<SlotMeta> meta = read_slot_meta(folder);
+        name = meta && !meta->label.empty() ? meta->label : info.name;
+        if (name.empty()) {
+            name = std::format("MAP{}", info.scenario);
+        }
+    }
+    return std::format("   {:<10.10} {:03}-{:02}-{:02} {:>7}", name, info.year, info.month, info.day,
+                       compact_money(info.company_value));
+}
+
+void GameApp::decorate_slot_list(ui::Desktop& desktop, std::uint16_t item, std::size_t first,
+                                 std::span<const render::Rect> rows) {
+    namespace sm = ui::system_menu;
+    if (settings_.extras.classic_canvas || (item != sm::load_game && item != sm::save_game) || !res_.palettes) {
+        return;
+    }
+    const PaletteChoice pc = palette();
+    const formats::Palette* pal = res_.palettes(pc.file, pc.bank);
+    if (pal == nullptr) {
+        return;
+    }
+    constexpr std::uint32_t kW = 24;
+    constexpr std::uint32_t kH = 16;
+    const std::vector<SlotId> slots = list_slots(item);
+    for (std::size_t i = 0; i < rows.size() && first + i < slots.size(); ++i) {
+        const std::filesystem::path folder = slot_path(config_.dirs, slots[first + i]);
+        std::error_code ec;
+        const auto stamp = std::filesystem::last_write_time(folder / std::string(kSlotThumbFile), ec);
+        if (ec) {
+            continue;  // no thumbnail (an empty slot, or a save of the original)
+        }
+        CachedThumb& cached = thumb_cache_[folder.string()];
+        if (cached.stamp != stamp || cached.picture.rgb.empty()) {
+            cached = {stamp, read_thumbnail(folder, kW, kH)};
+        }
+        if (cached.picture.rgb.size() != std::size_t{kW} * kH * 3) {
+            continue;
+        }
+        for (std::uint32_t y = 0; y < kH; ++y) {
+            for (std::uint32_t x = 0; x < kW; ++x) {
+                const std::uint8_t* rgb = &cached.picture.rgb[(std::size_t{y} * kW + x) * 3];
+                int best = 0;
+                int best_d = INT_MAX;
+                for (int c = 0; c < 256; ++c) {
+                    const formats::Rgb& p = pal->colors[static_cast<std::size_t>(c)];
+                    const int dr = p.r - rgb[0];
+                    const int dg = p.g - rgb[1];
+                    const int db = p.b - rgb[2];
+                    if (const int d = dr * dr + dg * dg + db * db; d < best_d) {
+                        best_d = d;
+                        best = c;
+                    }
+                }
+                desktop.canvas().pixel(rows[i].x + 4 + static_cast<std::int32_t>(x),
+                                       rows[i].y + 1 + static_cast<std::int32_t>(y), static_cast<std::uint8_t>(best));
+            }
+        }
+    }
 }
 
 void GameApp::press(std::uint16_t event_code) {
@@ -1110,6 +1343,18 @@ void GameApp::press(std::uint16_t event_code) {
 }
 
 void GameApp::key(const ui::KeyInput& key) {
+    // Quick save / load (#260, Modern only): not while a modal window, the help or the key capture holds the keys.
+    if (!settings_.extras.classic_canvas && !help_.is_open() && !keybind_.is_open() && !video_ && !form_ &&
+        !modal_open()) {
+        if (key_matches(KeyAction::quick_save, key)) {
+            static_cast<void>(quick_save());
+            return;
+        }
+        if (key_matches(KeyAction::quick_load, key)) {
+            static_cast<void>(quick_load());
+            return;
+        }
+    }
     // H types a letter into a name, so there only F1 opens the help (the mods' number fields take digits only).
     const bool typing = game_windows_.top_name() == "text_input";
     if (!help_.is_open() && !keybind_.is_open() && !settings_.extras.classic_canvas &&
@@ -1607,6 +1852,11 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
         return;
     }
     update_screen_area();
+    if (pending_load_) {
+        const std::filesystem::path folder = std::move(*pending_load_);
+        pending_load_.reset();
+        static_cast<void>(load_from(folder, "quick save"));
+    }
     if (video_ || form_) {
         update_video(elapsed_us);
         return;
@@ -1881,8 +2131,13 @@ std::uint32_t GameApp::run_due_ticks(std::uint32_t due, std::chrono::steady_cloc
 bool GameApp::run_one_tick() {
     const std::uint16_t day = session_->state().day;
     const std::uint16_t hour = session_->state().hour;
+    const std::uint16_t month = session_->state().month;
     const sim::Outcome outcome = session_->tick();
     audio_->on_tick(session_->state());
+    if (const sim::GameState& now = session_->state();
+        now.month != month && !settings_.extras.classic_canvas && autosave_due(settings_.autosave, now.month)) {
+        static_cast<void>(autosave());  // #260: the start of a new month (or quarter)
+    }
     if (!game_windows_.empty() && desk_) {  // refresh of non-modal windows (the Umsatz bar, ui.md 11)
         if (session_->state().hour != hour) {
             game_windows_.hour(*window_ctx_);

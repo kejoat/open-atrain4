@@ -37,7 +37,7 @@ using app::KeyContext;
 namespace cm = app::chord_mods;
 
 constexpr std::array kLanguages{app::Language::de, app::Language::en};
-constexpr auto kLastAction = static_cast<int>(KeyAction::form_skip);
+constexpr auto kLastAction = static_cast<int>(KeyAction::quick_load);
 
 // Only characters the game's 16-pixel font has: upper-case letters, umlauts, digits and a few signs.
 bool drawable(std::string_view utf8) {
@@ -152,7 +152,7 @@ TEST_CASE("key table: no two bindings share a key where both act", "[app][keys]"
         }
         switch (x.kind) {
             case ChordKind::key:
-                return x.key == y.key;
+                return x.key == y.key && (x.key != ui::Key::function || x.ch == y.ch);
             case ChordKind::characters: {
                 const char xl = x.ch_last != 0 ? x.ch_last : x.ch;
                 const char yl = y.ch_last != 0 ? y.ch_last : y.ch;

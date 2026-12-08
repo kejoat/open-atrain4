@@ -186,6 +186,15 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"S-BAHN NUR AB EINEM BAHNSTEIG EINES HOCHBAHNHOFS AB EBENE 4 ODER AN IHRER STRECKE.",
      "MONORAIL ONLY FROM A PLATFORM OF AN ELEVATED STATION ON LEVEL 4 OR UP, OR FROM ITS TRACK."},  // #199
     {"ES STEHEN FREI PLATZIERTE GEBÄUDE.", "FREELY PLACED BUILDINGS STAND ON THE MAP."},
+    {"AUTOSAVE", "AUTOSAVE"},  // #260
+    {"AUS", "OFF"},
+    {"MONATLICH", "MONTHLY"},
+    {"QUARTAL", "QUARTERLY"},
+    {"SCHNELLSPEICHERUNG LADEN?", "LOAD THE QUICK SAVE?"},
+    {"UNGESICHERTES GEHT VERLOREN", "UNSAVED PROGRESS IS LOST"},
+    {"ES GIBT NOCH KEINE SCHNELLSPEICHERUNG.", "THERE IS NO QUICK SAVE YET."},
+    {"SCHNELL", "QUICK"},  // #263
+    {"AUTO", "AUTO"},
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -334,6 +343,15 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "bridge_start",
     "monorail_start_any",
     "rule_lock_free_placed",
+    "autosave",
+    "autosave_off",
+    "autosave_monthly",
+    "autosave_quarterly",
+    "quick_load_question",
+    "quick_load_unsaved",
+    "no_quicksave",
+    "slot_quick",
+    "slot_autosave",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.
@@ -367,6 +385,7 @@ Fit fit_of(Text id) noexcept {
         case Text::not_implemented:  // shown after the window title
         case Text::bridge_start:
         case Text::monorail_start_any:
+        case Text::no_quicksave:
             return Fit::message;
         case Text::game_lost_takeover:
         case Text::mods_changed:

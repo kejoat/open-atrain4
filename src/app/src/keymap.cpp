@@ -16,6 +16,9 @@ using C = KeyContext;
 constexpr KeyChord key(ui::Key k, std::uint8_t mods = 0) {
     return {.kind = ChordKind::key, .key = k, .mods = mods};
 }
+constexpr KeyChord fkey(std::uint8_t n, std::uint8_t mods = 0) {
+    return {.kind = ChordKind::key, .key = ui::Key::function, .ch = static_cast<char>(n), .mods = mods};
+}
 constexpr KeyChord chars(char first, char last = 0, std::uint8_t mods = 0) {
     return {.kind = ChordKind::characters, .ch = first, .ch_last = last, .mods = mods};
 }
@@ -485,6 +488,24 @@ constexpr std::array kBindings{
                "DAS IDENTIFIKATIONSFORMULAR BEIM START ÜBERSPRINGEN",
                "SKIP THE IDENTIFICATION FORM AT THE START",
                {key(ui::Key::escape), mouse(Pointer::right_click)}},
+    KeyBinding{KeyAction::quick_save,
+               G::extras,
+               C::anywhere,
+               true,
+               "F5",
+               "F5",
+               "SCHNELL SPEICHERN (EIGENER PLATZ, ÜBERSCHREIBT KEINEN SPIELSTAND)",
+               "QUICK SAVE (OWN SLOT, NEVER OVERWRITES A SAVED GAME)",
+               {fkey(5)}},
+    KeyBinding{KeyAction::quick_load,
+               G::extras,
+               C::anywhere,
+               true,
+               "F9",
+               "F9",
+               "SCHNELLSPEICHERUNG LADEN, MIT FRAGE BEI UNGESICHERTEM SPIEL",
+               "LOAD THE QUICK SAVE, ASKS FIRST WHEN THE GAME IS UNSAVED",
+               {fkey(9)}},
 };
 
 // Every action exactly once, in the enum's order of the groups (checked at compile time).
@@ -662,7 +683,9 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "diagnostics",
                                                                    "free_mouse",
                                                                    "list_wheel",
-                                                                   "form_skip"};
+                                                                   "form_skip",
+                                                                   "quick_save",
+                                                                   "quick_load"};
 
 // The active overrides (the app sets them from the settings; empty = the table). One per action.
 std::array<std::optional<KeyChord>, kKeyActionCount> g_override{};
@@ -748,6 +771,8 @@ bool key_rebindable(KeyAction action) noexcept {
         case KeyAction::help:
         case KeyAction::fullscreen:
         case KeyAction::diagnostics:
+        case KeyAction::quick_save:
+        case KeyAction::quick_load:
         case KeyAction::tool_variant:
         case KeyAction::super_project_turn:
             return true;
