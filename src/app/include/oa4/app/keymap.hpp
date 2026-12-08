@@ -77,6 +77,10 @@ enum class KeyAction : std::uint8_t {
     // Map and view
     map_scroll_keys,
     map_scroll_digits,
+    map_arrow_up,  // #256: the plain arrow keys scroll the map (Modern)
+    map_arrow_down,
+    map_arrow_left,
+    map_arrow_right,
     satellite,
     wheel_map,
     wheel_sideways,

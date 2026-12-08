@@ -2921,6 +2921,12 @@ and OK.
   original's Esc and its speed-up is a click; the Mods window's own keys (N / B, + / -, Space, U / D, S, O, X, P, Q) and
   Optionen's volume keys are listed as one fixed row each. The tools have no timetable keys (the timetable windows are
   mouse only). Mouse actions are fixed. F2..F10 and F12 reach the table as `ui::Key::function` (number in `ch`).
+- **Arrow keys scroll the map (#256, Modern):** the original's plain cursor keys move the mouse pointer by 8 pixels
+  (ui.md 4.2) and only Right Shift + cursor keys scroll; Classic keeps exactly that. In Modern, on the map screen with
+  nothing modal open (`GameApp::map_arrows_ready`), the four arrow keys scroll the map like Right Shift + cursor keys
+  (`GameApp::arrow_scroll`): one step of the current movement index per press and auto-repeat, or held smooth scrolling
+  (`MapScroller::set_key_held`, two held keys scroll diagonally) when smooth scrolling is on; they no longer move the pointer; with a window, menu or the help in front they keep the pointer job. Four rebindable rows
+  (`map_arrow_up/down/left/right`), a key with modifiers is allowed there.
 - **Old keys are free:** a rebound action no longer reacts to its old key; the handlers read the effective chords
   (`key_code_matches` for the poll's character codes, Shift counts the same). The help (F1) shows the effective keys.
 - **Stored** in `openA4.json` as `"keys": {"<action id>": "<chord>"}` (e.g. `"help": "f2"`, `"fullscreen": "ctrl+f11"`),

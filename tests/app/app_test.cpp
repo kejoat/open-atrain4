@@ -35,6 +35,7 @@
 #include "oa4/app/game_input.hpp"
 #include "oa4/app/game_script.hpp"
 #include "oa4/app/hd_layers.hpp"
+#include "oa4/app/keymap.hpp"
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/pointer_input.hpp"
@@ -5133,6 +5134,33 @@ TEST_CASE("Alt + wheel: a map tool in the foreground takes the level step (#210)
     g.wheel(0, -1, false, at);
     CHECK(g.map_window(0).level == before - 1);
     CHECK(g.level_peek_shown());
+}
+
+TEST_CASE("arrow keys scroll the map in Modern, not in Classic or over a window (#256)", "[app][keys][scroll]") {
+    Fixture fx;
+    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    start_game_800(g);
+    CHECK(g.map_arrows_ready());
+    const render::Camera before = g.camera();
+    CHECK(g.arrow_scroll(render::ScrollDir::right, true, false));  // what the executable sends for the arrow key
+    g.frame(100'000, true);
+    static_cast<void>(g.arrow_scroll(render::ScrollDir::right, false, false));
+    CHECK(g.camera() != before);
+    // The keys are the table's: the default arrows, or the player's own, and only those.
+    const ui::KeyInput right{.key = ui::Key::right};
+    CHECK(app::key_matches(app::KeyAction::map_arrow_right, right));
+    app::set_key_overrides({{"map_arrow_right", "d"}});
+    CHECK_FALSE(app::key_matches(app::KeyAction::map_arrow_right, right));
+    CHECK(app::key_matches(app::KeyAction::map_arrow_right, {.key = ui::Key::character, .ch = 'd'}));
+    app::set_key_overrides({});
+    // Classic: the arrows stay the pointer keys of the original.
+    app::GameApp classic_app(fx.resources(), fx.config(), [] {
+        app::Settings c;
+        c.extras.classic_canvas = true;
+        return c;
+    }());
+    start_game_800(classic_app);
+    CHECK_FALSE(classic_app.map_arrows_ready());  // Classic: the arrows move the pointer, as in the original
 }
 
 TEST_CASE("Alt + wheel in the Classic canvas does nothing special (#210)", "[app][wheel][level]") {

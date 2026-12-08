@@ -54,6 +54,42 @@ constexpr std::array kBindings{
                "KARTE WIE MIT DEM STEUERKREUZ VERSCHIEBEN, 5 ZEICHNET SIE NEU",
                "SCROLL THE MAP LIKE THE ARROW PAD, 5 REDRAWS IT",
                {chars('1', '9')}},
+    KeyBinding{KeyAction::map_arrow_up,
+               G::map,
+               C::map_screen,
+               true,
+               "PFEIL HOCH",
+               "ARROW UP",
+               "KARTE NACH OBEN VERSCHIEBEN, WIE MIT R. UMSCHALT + PFEIL",
+               "SCROLL THE MAP UP, LIKE RIGHT SHIFT + ARROW",
+               {key(ui::Key::up)}},
+    KeyBinding{KeyAction::map_arrow_down,
+               G::map,
+               C::map_screen,
+               true,
+               "PFEIL RUNTER",
+               "ARROW DOWN",
+               "KARTE NACH UNTEN VERSCHIEBEN",
+               "SCROLL THE MAP DOWN",
+               {key(ui::Key::down)}},
+    KeyBinding{KeyAction::map_arrow_left,
+               G::map,
+               C::map_screen,
+               true,
+               "PFEIL LINKS",
+               "ARROW LEFT",
+               "KARTE NACH LINKS VERSCHIEBEN",
+               "SCROLL THE MAP LEFT",
+               {key(ui::Key::left)}},
+    KeyBinding{KeyAction::map_arrow_right,
+               G::map,
+               C::map_screen,
+               true,
+               "PFEIL RECHTS",
+               "ARROW RIGHT",
+               "KARTE NACH RECHTS VERSCHIEBEN",
+               "SCROLL THE MAP RIGHT",
+               {key(ui::Key::right)}},
     KeyBinding{KeyAction::satellite,
                G::map,
                C::map_screen,
@@ -672,6 +708,10 @@ namespace {
 
 constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_keys",
                                                                    "map_scroll_digits",
+                                                                   "map_arrow_up",
+                                                                   "map_arrow_down",
+                                                                   "map_arrow_left",
+                                                                   "map_arrow_right",
                                                                    "satellite",
                                                                    "wheel_map",
                                                                    "wheel_sideways",
@@ -811,6 +851,10 @@ bool key_rebindable(KeyAction action) noexcept {
         case KeyAction::diagnostics:
         case KeyAction::tool_variant:
         case KeyAction::super_project_turn:
+        case KeyAction::map_arrow_up:
+        case KeyAction::map_arrow_down:
+        case KeyAction::map_arrow_left:
+        case KeyAction::map_arrow_right:
         case KeyAction::level_up:
         case KeyAction::level_down:
         case KeyAction::entry_next:
@@ -826,7 +870,9 @@ bool key_rebindable(KeyAction action) noexcept {
 
 bool key_char_only(KeyAction action) noexcept {
     return key_rebindable(action) && action != KeyAction::help && action != KeyAction::fullscreen &&
-           action != KeyAction::diagnostics;
+           action != KeyAction::diagnostics && action != KeyAction::map_arrow_up &&
+           action != KeyAction::map_arrow_down && action != KeyAction::map_arrow_left &&
+           action != KeyAction::map_arrow_right;
 }
 
 std::string chord_to_text(const KeyChord& chord) {

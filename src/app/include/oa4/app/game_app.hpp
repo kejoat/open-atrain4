@@ -219,6 +219,12 @@ public:
 
     // Remake scroll extras (all off by default): forwarded to the map scroller.
     void scroll_key_held(render::ScrollDir dir, bool held);
+    // True when the plain arrow keys scroll the map (#256): Modern, the map screen, nothing modal open.
+    [[nodiscard]] bool map_arrows_ready() const;
+    // An arrow key of the table's map_arrow_* rows went down / up (`repeat`: auto-repeat). Smooth scrolling holds the
+    // direction, otherwise every press (and repeat) steps by the movement index like Right Shift + arrow. Returns true
+    // when the key was used (the caller must not move the pointer with it).
+    bool arrow_scroll(render::ScrollDir dir, bool down, bool repeat);
     void release_scroll_keys();
     // The mouse wheel at canvas pixel `at`: scrolls the list of an open window, else zooms the map or scrolls it
     // (Optionen: MAUSRAD; zoom is off in the Classic canvas).

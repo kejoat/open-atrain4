@@ -1,6 +1,7 @@
 #include "oa4/app/game_input.hpp"
 
 #include <cmath>
+#include <utility>
 
 #include "game_ui.hpp"
 #include "oa4/app/game_app.hpp"
@@ -120,6 +121,21 @@ void GameInput::key(const platform::KeyEvent& key, InputGates gates, InputEffect
         return;
     }
     const ui::KeyInput input = viewer::translate_key(key, shift_left_, shift_right_);
+    // #256 (Modern): the table's map arrows scroll the map; the keys are the player's own (#244). The original's
+    // plain arrows move the pointer, so a Classic run (no ready map) passes them on as before.
+    using render::ScrollDir;
+    bool arrow_scroll = false;
+    for (const auto& [action, dir] :
+         {std::pair{KeyAction::map_arrow_up, ScrollDir::up}, std::pair{KeyAction::map_arrow_down, ScrollDir::down},
+          std::pair{KeyAction::map_arrow_left, ScrollDir::left},
+          std::pair{KeyAction::map_arrow_right, ScrollDir::right}}) {
+        if (key_matches(action, input)) {
+            arrow_scroll = app_.arrow_scroll(dir, key.down, key.repeat) || arrow_scroll;
+        }
+    }
+    if (arrow_scroll) {
+        return;  // the arrow scrolls the map instead of moving the pointer
+    }
     if (const auto dir = arrow_direction(input.key); dir && !key.repeat) {
         app_.scroll_key_held(*dir, key.down && shift_right_);
     }

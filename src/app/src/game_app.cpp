@@ -2623,6 +2623,41 @@ void GameApp::scroll_key_held(render::ScrollDir dir, bool held) {
     scroller_.set_key_held(dir, held);
 }
 
+bool GameApp::map_arrows_ready() const {
+    return !settings_.extras.classic_canvas && screen_ == Screen::map && !windows_.is_open() && !help_.is_open() &&
+           !keybind_.is_open() && !game_windows_.modal_open() && !(flow_.active() && !flow_.covered());
+}
+
+bool GameApp::arrow_scroll(render::ScrollDir dir, bool down, bool repeat) {
+    const bool ready = map_arrows_ready();
+    if (scroller_.options().smooth) {
+        if (!repeat) {
+            scroller_.set_key_held(dir, down && ready);  // a release always reaches the scroller
+        }
+        return ready;
+    }
+    if (ready && down) {
+        using ui::event::scroll_down;
+        std::uint16_t code = 0;
+        switch (dir) {
+            case render::ScrollDir::up:
+                code = ui::event::scroll_up;
+                break;
+            case render::ScrollDir::down:
+                code = scroll_down;
+                break;
+            case render::ScrollDir::left:
+                code = ui::event::scroll_left;
+                break;
+            default:
+                code = ui::event::scroll_right;
+                break;
+        }
+        map_dirty_ = scroller_.scroll_code(camera_, code, bounds()) || map_dirty_;
+    }
+    return ready;
+}
+
 void GameApp::release_scroll_keys() {
     scroller_.release_keys();
 }
