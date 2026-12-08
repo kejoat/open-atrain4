@@ -1,5 +1,6 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <tuple>
 
 #include "oa4/formats/error.hpp"
 #include "oa4/ui/canvas.hpp"
@@ -1196,6 +1197,60 @@ TEST_CASE("title flow: a grown list window shows more rows; another entry count 
     CHECK(px(271, 240) == 20);
 }
 
+TEST_CASE("title flow: the shrinking list (#334) has as many rows as entries, scrolls only when too long",
+          "[ui][title][scroll]") {
+    using oa4::ui::system_menu::list_min_rows;
+    using oa4::ui::system_menu::list_rows;
+    CHECK(list_window_rows(1, 30, 32, 230, 448, true) == list_min_rows);
+    CHECK(list_window_rows(3, 30, 32, 230, 448, true) == list_min_rows);
+    CHECK(list_window_rows(7, 30, 32, 230, 448, true) == 7);
+    CHECK(list_window_rows(3, 30, 32, 230, 448, false) == list_rows);
+    CHECK(list_window_rows(3, list_rows, 32, 230, 448, true) == list_rows);  // Classic
+    const oa4::formats::FmtWindow w = list_window(1);
+    const oa4::formats::FmtWindow s = grown_list_window(w, 6);
+    CHECK(s.height == 230 - 4 * 19);
+    CHECK(s.records.size() == w.records.size() - 4);
+    CHECK(s.records.back().numbers[1] == 26 + 19 * 5);
+
+    const auto l16 = make_font(16, "APvwxy");
+    const auto s16 = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(25, {list_window(0), list_window(1)});
+    FakePictures pics;
+    pics.add("OVER05.256", 640, 480, 20);
+    pics.add("MENUSYS2.256", 144, 192, 21);
+    const oa4::formats::MessageTable none(36, std::vector<oa4::formats::MessageRecord>{});
+    const UiResources res{
+        .fmt = &fmt, .fonts = fonts_of(l16, s16, f8, f8), .dial = &none, .pname = &none, .pictures = &pics};
+    Framebuffer8 fb({640, 480}, 0);
+    Desktop d(fb, res, test_cursor());
+    TitleFlow flow;
+    flow.list_max_rows = oa4::ui::system_menu::list_max_rows;
+    flow.list_bottom = 448;
+    flow.list_shrink = true;
+    std::vector<std::string> entries = numbered_rows(1);
+    flow.list_rows = [&](std::uint16_t) { return entries; };
+    flow.start(d);
+    d.input().mouse_move({300, 13 + 5});
+    d.input().mouse_button(Button::left, true);
+    d.input().mouse_button(Button::left, false);
+    flow.update(d);
+    REQUIRE(flow.list_window_open());
+    const auto bottom_edge = [&](std::size_t rows) { return 32 + 230 - static_cast<std::int32_t>(10 - rows) * 19; };
+    // 1, 3, 12 and 45 entries: rows, height (frame bottom) and scroll state.
+    const std::array<std::tuple<std::size_t, std::size_t, bool>, 5> cases{
+        {{1, list_min_rows, false}, {3, list_min_rows, false}, {7, 7, false}, {12, 12, false}, {45, 19, true}}};
+    for (const auto& [count, rows, scrolls] : cases) {
+        entries = numbered_rows(count);
+        flow.refresh_list(d, true);
+        CAPTURE(count);
+        CHECK(flow.list_visible_rows() == rows);
+        CHECK(flow.list_scrolls() == scrolls);
+        CHECK(fb.at({240 + 271, bottom_edge(rows) - 1}) != 20);  // the frame ends on its last row
+        CHECK(fb.at({240 + 271, bottom_edge(rows)}) == 20);      // and the picture is back below it
+    }
+}
+
 TEST_CASE("list rows: save-slot fields end at the original's printers; the drive letter sits in the drive box",
           "[ui][title]") {
     const auto l16 = make_font(16, "", "PL-:0123456789");  // one ink column per glyph: its left edge
@@ -1233,6 +1288,45 @@ TEST_CASE("list rows: save-slot fields end at the original's printers; the drive
     CHECK(fb.at({at.x + 14, at.y + 39}) != colour::black);
     draw_list_drive(d, at, 'Q');  // a code without a glyph: the cell is the box grey
     CHECK(fb.at({at.x + 14, at.y + 29}) == colour::grey);
+}
+
+TEST_CASE("list rows: Modern slot rows keep name, date and value inside the row box", "[ui][title]") {
+    const auto l16 = make_font(16, "", "ABCDEFGHIJKLMNOPQRSTUVWXYZ.-0123456789:");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(25, {list_window(1)});
+    const UiResources res{.fmt = &fmt, .fonts = fonts_of(l16, l16, f8, f8)};
+    Framebuffer8 fb({640, 480}, 0);
+    Desktop d(fb, res, test_cursor());
+    const Point at{240, 64};
+    const DrawnWindow w = d.open_window(1, at.x, at.y);
+    const char sep = kModernRowSep;
+    const std::vector<std::string> rows{
+        std::string("COMO") + sep + "1-04-01" + sep + "1.4B",
+        std::string("A VERY LONG SAVE NAME THAT NEVER FITS") + sep + "123-12-31" + sep + "999.9M",
+        std::string() + sep + "1-04-01 12:30" + sep + "1.4B"};
+    draw_list_rows(d, w, at, rows);
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        const HitEntry* box = nullptr;
+        for (const HitEntry& e : w.hits) {
+            if (e.kind == kHitOffset && e.id == static_cast<std::int32_t>(system_menu::list_first_row + r)) {
+                box = &e;
+            }
+        }
+        REQUIRE(box != nullptr);
+        bool any = false;
+        for (std::int32_t y = at.y + box->y1; y <= at.y + box->y2; ++y) {
+            for (std::int32_t x = at.x + box->x1 - 8; x <= at.x + box->x2 + 8; ++x) {
+                if (fb.at({x, y}) != colour::black) {
+                    continue;
+                }
+                CAPTURE(r, x, y);
+                CHECK(x > at.x + box->x1);
+                CHECK(x <= at.x + box->x2);
+                any = true;
+            }
+        }
+        CHECK(any);
+    }
 }
 
 TEST_CASE("8-pixel fonts compose Ae/Oe/Ue from A/O/U plus two dots above the cell", "[ui][canvas][text]") {

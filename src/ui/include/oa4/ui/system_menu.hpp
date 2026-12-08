@@ -62,6 +62,8 @@ inline constexpr std::size_t list_rows = 10;
 // Remake extras (ui.md 5.4): a list window with more than ten entries may grow to this many rows (19 px apart, the
 // row boxes 1001.. continue), and the ids of its scroll arrows (after any row id).
 inline constexpr std::size_t list_max_rows = 30;
+// Fewest rows of a shortened list window (the frame's left strip with the drive box ends below the fourth row).
+inline constexpr std::size_t list_min_rows = 4;
 inline constexpr std::int32_t list_row_pitch = 19;
 inline constexpr std::uint16_t list_up = 1100;
 inline constexpr std::uint16_t list_down = 1101;

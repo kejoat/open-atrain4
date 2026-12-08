@@ -599,6 +599,10 @@ the original never reads are added to every save a Modern game writes:
   like the satellite map (`SatelliteMap::cell_colour`) in the screen's palette at the time. Cosmetic: a save without it
   is complete; a failed thumbnail is only logged.
 
+**Load list** (#334): Spiel laden shows only used slots, with the quick save and the autosaves up front under their own
+headings (autosaves newest `sequence` first, with game date and time); Spiel sichern lists all 40 player slots and never
+the autosaves or QUICK. Classic lists the original's ten slots only. Details: ui.md 5.4.
+
 **Autosave** (Optionen AUTOSAVE, `"autosave"` in openA4.json): AUS (default), MONATLICH (when a new game month starts)
 or QUARTAL (when January, April, July or October starts), checked after each simulation tick that changes the month.
 The target is the first empty `AUTOnn`, else the one with the lowest `sequence`; the new one gets the highest + 1. It does

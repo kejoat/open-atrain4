@@ -1098,8 +1098,14 @@ the label stays the picture's "BMP"):
    restored) and draws it again. `TitleFlow::list_max_rows` / `list_bottom` (set by `GameApp` when a list opens).
    **Remake extra: save slots in Modern** *(issues #260, #263; decided by Claude 2026-12-08)*. Outside Classic the Spiel
    laden / Spiel sichern lists have `kModernSaveSlots` = 40 player slots (SAV01..SAV40; the original sees only the first
-   ten) and scroll like the taller lists above; Spiel laden adds the quick save and the three autosaves as rows 41..44
-   (names SCHNELL / QUICK and AUTO 1..3, saves.md 16). Each row is one text field, not the original's tab fields: three
+   ten) and scroll like the taller lists above; **Spiel laden (#334) lists only slots that hold a save** (no empty ones), in sections that appear when they have an
+   entry: SCHNELLSPEICHERSTAND / QUICK SAVE (the quick save), AUTOMATISCH / AUTOSAVE (the autosaves, newest `sequence`
+   first, each row `AUTO yyy-mm-dd hh:mm value` with the game date and time), then SPIELSTAENDE / SAVE SLOTS (heading
+   only when a section above exists). Headings are not loadable; none of these sections is on the Spiel sichern list,
+   which keeps all 40 slots as targets. The window has **as many rows as entries** (the list hook returns no padding) (fewest `list_min_rows` = 4, the height of the frame's
+   left strip with the drive box), grows with them and scrolls only when they do not fit; shorter than ten rows it is
+   drawn like the grown windows, the other way round: the last row boxes and 19 px of height each are dropped
+   (`ui::grown_list_window`, `TitleFlow::list_shrink`, set by `GameApp` for Spiel laden outside Classic). Spiel sichern is unchanged (saves.md 16). Each row is one text field, not the original's tab fields: three
    blank characters (24 px) for the **map thumbnail** (`THUMB.PNG`, drawn 24 x 16 at row x + 4, y + 1 through the
    nearest colours of the screen's palette, `TitleFlow::list_decorate`), then the name (the player's name, else the
    map name; QUICK / AUTO n for those slots; at most 10 characters), the date `YYY-MM-DD` and the company value (the

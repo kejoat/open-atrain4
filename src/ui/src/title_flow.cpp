@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <iterator>
 #include <span>
 #include <string_view>
 #include <tuple>
@@ -11,12 +12,49 @@
 
 namespace oa4::ui {
 
+namespace {
+constexpr std::int32_t kGlyphW = 8;
+constexpr std::int32_t kThumbIndent = 33;  // the thumbnail (x+4, 24 wide) plus a gap
+constexpr std::int32_t kRightPad = 4;
+
+// Name (clipped with "..") | date, left to right, value right-aligned: everything stays inside the row box.
+void draw_modern_row(Desktop& desktop, const formats::BitmapFont& font, std::string_view row, std::int32_t x1,
+                     std::int32_t x2, std::int32_t y1) {
+    std::array<std::string_view, 3> f{};
+    std::size_t start = 0;
+    for (std::size_t k = 0; k < f.size() && start <= row.size(); ++k) {
+        const std::size_t end = std::min(row.find(kModernRowSep, start), row.size());
+        f[k] = row.substr(start, end - start);
+        start = end + 1;
+    }
+    const auto width = [](std::string_view s) { return kGlyphW * static_cast<std::int32_t>(s.size()); };
+    std::int32_t right = x2 - kRightPad;
+    if (!f[2].empty()) {
+        right -= width(f[2]);
+        draw_text16(desktop.canvas(), font, f[2], right, y1 + 3, colour::black);
+        right -= kGlyphW;
+    }
+    if (!f[1].empty()) {
+        right -= width(f[1]);
+        draw_text16(desktop.canvas(), font, f[1], right, y1 + 3, colour::black);
+        right -= kGlyphW;
+    }
+    const std::int32_t left = x1 + kThumbIndent;
+    const auto room = std::max(0, (right - left) / kGlyphW);
+    std::string name(f[0]);
+    if (static_cast<std::int32_t>(name.size()) > room) {
+        name = room > 2 ? name.substr(0, static_cast<std::size_t>(room - 2)) + ".." : name.substr(0, room);
+    }
+    draw_text16(desktop.canvas(), font, name, left, y1 + 3, colour::black);
+}
+}  // namespace
+
 void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows,
                     std::size_t row_count) {
     const CursorPause pause(desktop);
     desktop.hover().clear(desktop.canvas());
     const formats::BitmapFont* font = desktop.resources().fonts.asc16l;
-    for (std::size_t i = 0; i < std::max(row_count, system_menu::list_rows); ++i) {
+    for (std::size_t i = 0; i < row_count; ++i) {
         const auto id = static_cast<std::int32_t>(system_menu::list_first_row + i);
         const HitEntry* box = nullptr;
         for (const HitEntry& e : window.hits) {
@@ -37,6 +75,10 @@ void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point a
             continue;
         }
         const std::string_view row = rows[i];
+        if (row.find(kModernRowSep) != std::string_view::npos) {
+            draw_modern_row(desktop, *font, row, x1, at.x + box->x2, y1);
+            continue;
+        }
         std::size_t start = 0;
         for (std::size_t field = 0; start <= row.size(); ++field) {
             const std::size_t end = std::min(row.find('\t', start), row.size());
@@ -121,7 +163,20 @@ void add_list_scroll_hits(HitTable& hits, std::size_t rows) {
 
 formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size_t rows) {
     formats::FmtWindow out = window;
-    if (rows <= system_menu::list_rows) {
+    if (rows == system_menu::list_rows || rows == 0) {
+        return out;
+    }
+    if (rows < system_menu::list_rows) {  // shorter: drop the last row boxes (they are the window's last `b` records)
+        for (std::size_t k = rows; k < system_menu::list_rows; ++k) {
+            const auto last_row = std::ranges::find_if(out.records.rbegin(), out.records.rend(),
+                                                       [](const formats::FmtRecord& r) { return r.type == 'b'; });
+            if (last_row == out.records.rend()) {
+                OA4_LOG_WARN("ui", "list window {} has no row record to drop; drawn with its own rows", window.id);
+                return window;
+            }
+            out.records.erase(std::next(last_row).base());
+            out.height -= static_cast<std::uint32_t>(system_menu::list_row_pitch);
+        }
         return out;
     }
     const auto last = std::ranges::find_if(window.records.rbegin(), window.records.rend(),
@@ -141,7 +196,10 @@ formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size
 }
 
 std::size_t list_window_rows(std::size_t entries, std::size_t max_rows, std::int32_t window_y,
-                             std::int32_t window_height, std::int32_t bottom) noexcept {
+                             std::int32_t window_height, std::int32_t bottom, bool shrink) noexcept {
+    if (shrink && max_rows > system_menu::list_rows && entries < system_menu::list_rows) {
+        return std::max(entries, system_menu::list_min_rows);
+    }
     if (entries <= system_menu::list_rows || max_rows <= system_menu::list_rows) {
         return system_menu::list_rows;
     }
@@ -290,14 +348,14 @@ void TitleFlow::open_list_window(Desktop& desktop, std::uint16_t id) {
     list_top_ = 0;
     list_entries_ = list_rows ? list_rows(id) : std::vector<std::string>{};
     const auto base_height = static_cast<std::int32_t>(desktop.resources().fmt->window(list_window_id_).height);
-    draw_list_window(desktop,
-                     list_window_rows(list_entries_.size(), list_max_rows, list_pos_.y, base_height, list_bottom));
+    draw_list_window(desktop, list_window_rows(list_entries_.size(), list_max_rows, list_pos_.y, base_height,
+                                               list_bottom, list_shrink));
     state_ = State::list_window;
     refresh_list(desktop);
 }
 
 void TitleFlow::draw_list_window(Desktop& desktop, std::size_t rows) {
-    list_visible_ = std::max(rows, system_menu::list_rows);
+    list_visible_ = std::max<std::size_t>(rows, 1);
     list_scrolls_ = false;
     if (list_visible_ == system_menu::list_rows) {
         list_ = desktop.open_window(list_window_id_, list_pos_.x, list_pos_.y);
@@ -320,7 +378,8 @@ void TitleFlow::refresh_list(Desktop& desktop, bool to_top) {
     // Another drive may need another window size (a grown window only for more than ten entries), and a list that no
     // longer scrolls loses its column again.
     const std::int32_t base_height = static_cast<std::int32_t>(desktop.resources().fmt->window(list_window_id_).height);
-    if (const std::size_t rows = list_window_rows(count, list_max_rows, list_pos_.y, base_height, list_bottom);
+    if (const std::size_t rows =
+            list_window_rows(count, list_max_rows, list_pos_.y, base_height, list_bottom, list_shrink);
         rows != list_visible_ || (list_scrolls_ && count <= rows)) {
         desktop.close_window(list_window_id_, list_pos_.x, list_pos_.y);
         draw_list_window(desktop, rows);

@@ -23,6 +23,8 @@ namespace oa4::ui {
 // are left blank; a window without a row box skips that row (logged at DEBUG). `row_count` > 10: the rows of a grown
 // list window (remake extra, ui.md 5.4).
 inline constexpr std::array<std::int32_t, 3> kSaveFieldEnds{104, 208, 256};
+// Modern slot rows (#263): "name\vdate\vvalue": the name is clipped, date and value are right-aligned in the box.
+inline constexpr char kModernRowSep = '\v';
 void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows,
                     std::size_t row_count = system_menu::list_rows);
 // The drive letter of the list window's drive box: ASC16S glyph `drive` with its colon after it in the window
@@ -55,12 +57,14 @@ inline constexpr ScrollColumn kListScrollColumn{list_scroll::up, list_scroll::do
 }
 // The list window `window` (A4.FMT 0 / 1 / 2) grown to `rows` row boxes (remake extra, ui.md 5.4): the height grows by
 // 19 per extra row and the last `b` record is repeated 19 px further down for each; frame, fonts and look stay.
-// `rows` <= 10 returns the window unchanged.
+// `rows` == 10 returns the window unchanged; fewer rows (>= 1) drop the last row records and 19 px of height each.
 [[nodiscard]] formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size_t rows);
 // Rows a list window at height `window_y` shows when it may grow down to `bottom` (exclusive) and has `entries`
-// entries, at most `max_rows`: the original's ten unless the entries do not fit in ten.
+// entries, at most `max_rows`: the original's ten unless the entries do not fit in ten. `shrink` (Modern load list):
+// fewer than ten entries get a shorter window of max(entries, list_min_rows) rows (Classic: max_rows == 10, never).
 [[nodiscard]] std::size_t list_window_rows(std::size_t entries, std::size_t max_rows, std::int32_t window_y,
-                                           std::int32_t window_height, std::int32_t bottom) noexcept;
+                                           std::int32_t window_height, std::int32_t bottom,
+                                           bool shrink = false) noexcept;
 // Draws `column` for entries top..top + visible - 1 of `count` (window drawn at `at`).
 void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& column, std::size_t top,
                         std::size_t visible, std::size_t count);
@@ -109,6 +113,8 @@ public:
     // (scrolling the rest) without reaching `list_bottom` (exclusive screen row); 10 = the original's window (Classic).
     std::size_t list_max_rows = system_menu::list_rows;
     std::int32_t list_bottom = 480;
+    // Remake extra (#334): the open list may be shorter than ten rows when it has fewer entries (Modern Spiel laden).
+    bool list_shrink = false;
     // Remake extra (Optionen): the message box closes on the first click, also while its voice clip plays.
     bool message_one_click = false;
     // Left edge of the System menu: the original's x 248, or the centred System button of a wide map screen
