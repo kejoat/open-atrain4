@@ -17,18 +17,29 @@
 //   {"do":"open_window","name":"tool_rail"}  {"do":"press","code":160}  (GameApp::press, a button's event code)
 //   {"do":"shot","file":"a.png","window":false}  {"do":"save","slot":1}  {"do":"load","slot":1}
 //   {"do":"click_cell","cell_x":40,"cell_y":40,"view":1}  {"do":"drag_cells",...}  {"do":"move_cell",...}: click, drag
-//       and move that must name map cells (never pixels); "view" is the split view whose camera is used
+//       and move that must name map cells (never pixels); "view" is the split view whose camera is used. A drag's
+//       end cell ("to_cell_x") may lie outside the view (e.g. the hidden edge band) as long as its pixel is inside the
+//       canvas; the start, click and move cells must be in the view.
+//   Game time stays paused while a tool window is open (the clock only runs on the bare map): press Esc (or close the
+//   window) before "wait_days" / "frames" that should let time pass.
 //   {"do":"mark"}  remembers the cash for expect's "cash_change" / "cash_delta"
 //   {"do":"query","of":"camera","view":0}  logs (game_script, INFO) the camera cell and offset, zoom, magnify, views
 //   {"do":"query","of":"cell","cell_x":40,"cell_y":40,"view":0,"level":3}  logs the cell's canvas pixel, whether it is
 //       inside the view, and (with a game) water, height (quarter levels), ground_level, ground (cell type), flags
+//   {"do":"query","of":"vehicle","slot":0}  logs the vehicle's record (flags, head cell, load, last stop, schedule stops)
+//   {"do":"query","of":"pieces","cell_x":40,"cell_y":40,"w":3,"h":3,"level":4}  logs every track piece (levels 0..11,
+//       "level" = only that one) in the w x h cells from the first one: where a ramp, bridge or portal piece sits
 //   {"do":"expect", ...}  every given check must hold: "cash", "cash_change" (decrease | increase | none), "cash_delta"
 //       (a number = exactly that change since mark, or {"min":..,"max":..}), "camera_x" / "camera_y" / "zoom" (1 full,
 //       2 half) / "magnify" / "picked_view" (+ "view" = which map window, default 0), "cell_x","cell_y" with
 //       "pixel_x" / "pixel_y" / "visible" (+ "level", "view"), "x","y" with "water", "height", "ground_level",
 //       "ground"; "x","y","level" with "piece" / "piece_not" (track sprite) and "sprite" / "sprite_not" (cell sprite),
 //       "window"
-//       (name of the open window, "" = none), "rule" + "value", "speed", "views", "fast_forward", "turbo", "screen"
+//       "x","y" with "w","h" (default 1) and "level" with "pieces" (exact count) / "pieces_min" of track pieces in the
+//       area; "vehicle" (slot 0..51) with "model", "on_map", "outside" (waiting outside the map), "reversed",
+//       "head_x", "head_y", "head_level", "cars", "load", "countdown", "last_x", "last_y", "vehicle_state",
+//       "vehicle_station" and "stops" (the schedule's station numbers in order); a failure prints the whole record;
+//       "window" (name of the open window, "" = none), "rule" + "value", "speed", "views", "fast_forward", "turbo", "screen"
 //       (title | map), "year", "month", "day", "message_open"
 #include <cstddef>
 #include <cstdint>

@@ -14,6 +14,7 @@
 #include "oa4/render/picking.hpp"
 #include "oa4/render/scaling.hpp"
 #include "oa4/sim/rules.hpp"
+#include "oa4/sim/transport/diagram.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/world/map_data.hpp"
 
@@ -267,7 +268,10 @@ bool position(Fields& f, GameApp& app, std::string_view prefix, std::optional<Po
             return false;
         }
         Point p;
-        error = cell_to_canvas(app, *cx, *cy, level, view, p);
+        // A drag end may lie outside the view (the hidden edge band): only the canvas has to hold the pixel, which
+        // the caller's mapping checks.
+        bool in_view = false;
+        error = cell_to_canvas(app, *cx, *cy, level, view, p, prefix.empty() ? nullptr : &in_view);
         if (!error.empty()) {
             return false;
         }
@@ -289,6 +293,58 @@ bool cell_is_water(const sim::transport::MapLayers& map, int x, int y) {
         }
     }
     return false;
+}
+
+// The stops of vehicle `slot`'s schedule (AS or SB indices, in diagram order); empty without a diagram.
+std::vector<int> vehicle_stops(const sim::transport::Network& net, const sim::GameState& st, unsigned slot) {
+    std::vector<int> out;
+    const sim::transport::Diagram d = sim::transport::schedule_diagram(net, st.hour, st.sub_tick, slot);
+    for (const sim::transport::DiagramRow& r : d.rows) {
+        out.push_back(r.station);
+    }
+    return out;
+}
+
+// One line about vehicle `slot` for query: record fields and the schedule's stops.
+std::string vehicle_text(const sim::transport::Network& net, const sim::GameState& st, unsigned slot) {
+    namespace tr = sim::transport;
+    const tr::Vehicle& v = net.vehicles[slot];
+    if (v.model == 0) {
+        return std::format("vehicle {}: empty slot", slot);
+    }
+    const tr::Car& h = v.cars[0];
+    std::string stops;
+    for (const int s : vehicle_stops(net, st, slot)) {
+        stops += std::format(" {}", s);
+    }
+    return std::format(
+        "vehicle {}: model {} flags {:#04x} (on_map {} outside {} reversed {} freight {}) head ({}, {}, level {}) cars "
+        "{} load {} countdown {} last stop ({}, {}) state {} station {} stops [{} ]",
+        slot, v.model, v.flags, v.on_map(), (v.flags & tr::kFlagOutside) != 0, (v.flags & tr::kFlagReversed) != 0,
+        (v.flags & tr::kFlagFreight) != 0, h.x, h.y, h.level & 0x0F, v.cars_n, v.load, v.countdown, v.last_x, v.last_y,
+        v.state, v.station, stops);
+}
+
+// The non-empty track pieces (levels 0..11) in the w x h cells from (x, y); `level` < 0 = every level. `text` (when
+// given) receives one "(x, y) level L piece P" entry per piece.
+std::int64_t count_pieces(const sim::transport::MapLayers& map, int x, int y, int w, int h, int level,
+                          std::string* text = nullptr) {
+    std::int64_t n = 0;
+    for (int cy = y; cy < y + h; ++cy) {
+        for (int cx = x; cx < x + w; ++cx) {
+            for (int lv = 0; lv < 12; ++lv) {
+                const std::uint8_t t = map.track_sprite(cx, cy, lv);
+                if ((level >= 0 && lv != level) || t == sim::transport::kNoSprite || !map.inside(cx, cy)) {
+                    continue;
+                }
+                ++n;
+                if (text != nullptr) {
+                    *text += std::format(" ({}, {}) level {} piece {};", cx, cy, lv, t);
+                }
+            }
+        }
+    }
+    return n;
 }
 
 std::string check_int(std::string_view what, std::int64_t want, std::int64_t have) {
@@ -659,8 +715,14 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
         const auto cx = f.opt_int("cell_x");
         const auto cy = f.opt_int("cell_y");
         const auto level = f.opt_int("level");
+        const auto slot = f.opt_int("slot");
+        const auto w = f.integer("w", 1);
+        const auto h = f.integer("h", 1);
         if (const std::string e = f.finish(); !e.empty()) {
             return e;
+        }
+        if (w < 1 || h < 1 || w > 128 || h > 128) {
+            return "\"w\" and \"h\" must be 1..128";
         }
         if (view < 0 || view >= app_.map_views()) {
             return std::format("view {}: only {} map view(s) are shown", view, app_.map_views());
@@ -673,8 +735,34 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
                          app_.map_views(), app_.picked_view());
             return {};
         }
+        if (of == "vehicle") {
+            const GameSession* s = app_.session();
+            if (s == nullptr || s->network() == nullptr) {
+                return "no game with a transport model is running";
+            }
+            if (!slot || *slot < 0 || *slot >= static_cast<std::int64_t>(sim::transport::kSlots)) {
+                return "a vehicle query needs \"slot\" 0..51";
+            }
+            OA4_LOG_INFO("game_script", "{}", vehicle_text(*s->network(), s->state(), static_cast<unsigned>(*slot)));
+            return {};
+        }
+        if (of == "pieces") {
+            const GameSession* s = app_.session();
+            if (s == nullptr || s->network() == nullptr) {
+                return "no game with a transport model is running";
+            }
+            if (!cx || !cy) {
+                return "a pieces query needs \"cell_x\" and \"cell_y\" (the first map cell)";
+            }
+            std::string text;
+            const std::int64_t n =
+                count_pieces(s->network()->map, static_cast<int>(*cx), static_cast<int>(*cy), static_cast<int>(w),
+                             static_cast<int>(h), level ? static_cast<int>(*level) : -1, &text);
+            OA4_LOG_INFO("game_script", "pieces in {}x{} cells from ({}, {}): {}{}", w, h, *cx, *cy, n, text);
+            return {};
+        }
         if (of != "cell") {
-            return std::format("\"of\" is camera or cell, not \"{}\"", of);
+            return std::format("\"of\" is camera, cell, vehicle or pieces, not \"{}\"", of);
         }
         if (!cx || !cy) {
             return "a cell query needs \"cell_x\" and \"cell_y\"";
@@ -738,13 +826,40 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
         const auto month = f.opt_int("month");
         const auto day = f.opt_int("day");
         const auto message = f.opt_flag("message_open");
+        const auto vehicle = f.opt_int("vehicle");
+        const auto v_model = f.opt_int("model");
+        const auto v_on_map = f.opt_flag("on_map");
+        const auto v_outside = f.opt_flag("outside");
+        const auto v_reversed = f.opt_flag("reversed");
+        const auto v_head_x = f.opt_int("head_x");
+        const auto v_head_y = f.opt_int("head_y");
+        const auto v_head_level = f.opt_int("head_level");
+        const auto v_cars = f.opt_int("cars");
+        const auto v_load = f.opt_int("load");
+        const auto v_countdown = f.opt_int("countdown");
+        const auto v_last_x = f.opt_int("last_x");
+        const auto v_last_y = f.opt_int("last_y");
+        const auto v_state = f.opt_int("vehicle_state");
+        const auto v_station = f.opt_int("vehicle_station");
+        const Json* v_stops = f.j.find("stops");
+        f.used.emplace_back("stops");
+        const auto pieces = f.opt_int("pieces");
+        const auto pieces_min = f.opt_int("pieces_min");
+        const auto area_w = f.integer("w", 1);
+        const auto area_h = f.integer("h", 1);
         if (const std::string e = f.finish(); !e.empty()) {
             return e;
         }
+        const bool vehicle_check = v_model || v_on_map || v_outside || v_reversed || v_head_x || v_head_y ||
+                                   v_head_level || v_cars || v_load || v_countdown || v_last_x || v_last_y || v_state ||
+                                   v_station || v_stops != nullptr;
+        if (vehicle_check && !vehicle) {
+            return "a vehicle check needs \"vehicle\" (the slot 0..51)";
+        }
         const bool cell_data = water || height || ground_level || ground;
         const bool needs_game = cash || !change.empty() || delta != nullptr || piece || piece_not || sprite ||
-                                sprite_not || cell_data || pixel_x || pixel_y || visible || !rule.empty() || year ||
-                                month || day;
+                                sprite_not || cell_data || vehicle || pieces || pieces_min || pixel_x || pixel_y ||
+                                visible || !rule.empty() || year || month || day;
         if (needs_game && s == nullptr) {
             return "no game is running";
         }
@@ -929,6 +1044,76 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
             }
             if (sprite_not && have_sprite == *sprite_not) {
                 return std::format("{}: the sprite is {}, which was not expected", where, have_sprite);
+            }
+        }
+        if (vehicle) {
+            const sim::transport::Network* net = s->network();
+            if (net == nullptr) {
+                return "the game has no transport model (no executable tables)";
+            }
+            if (*vehicle < 0 || *vehicle >= static_cast<std::int64_t>(sim::transport::kSlots)) {
+                return std::format("vehicle slot {} is outside 0..51", *vehicle);
+            }
+            namespace tr = sim::transport;
+            const tr::Vehicle& v = net->vehicles[static_cast<std::size_t>(*vehicle)];
+            const std::string label = std::format("vehicle {}", *vehicle);
+            const std::string at = vehicle_text(*net, s->state(), static_cast<unsigned>(*vehicle));
+            const auto fail_with = [&](const std::string& e) { return std::format("{} [{}]", e, at); };
+            const auto num = [&](std::string_view name, const std::optional<std::int64_t>& want, std::int64_t have) {
+                return want ? check_int(std::format("{} {}", label, name), *want, have) : std::string{};
+            };
+            const auto flag = [&](std::string_view name, const std::optional<bool>& want, bool have) {
+                return want && *want != have ? std::format("expected {} {} {}, it is {}", label, name, *want, have)
+                                             : std::string{};
+            };
+            const tr::Car& head = v.cars[0];
+            for (const std::string& e :
+                 {num("model", v_model, v.model), flag("on_map", v_on_map, v.on_map()),
+                  flag("outside", v_outside, (v.flags & tr::kFlagOutside) != 0),
+                  flag("reversed", v_reversed, (v.flags & tr::kFlagReversed) != 0), num("head_x", v_head_x, head.x),
+                  num("head_y", v_head_y, head.y), num("head_level", v_head_level, head.level & 0x0F),
+                  num("cars", v_cars, v.cars_n), num("load", v_load, v.load),
+                  num("countdown", v_countdown, v.countdown), num("last_x", v_last_x, v.last_x),
+                  num("last_y", v_last_y, v.last_y), num("state", v_state, v.state),
+                  num("station", v_station, v.station)}) {
+                if (!e.empty()) {
+                    return fail_with(e);
+                }
+            }
+            if (v_stops != nullptr) {
+                if (v_stops->kind() != Json::Kind::array) {
+                    return "\"stops\" is an array of station numbers";
+                }
+                std::vector<int> want;
+                for (const Json& e : v_stops->items()) {
+                    want.push_back(static_cast<int>(e.as_int()));
+                }
+                if (want != vehicle_stops(*net, s->state(), static_cast<unsigned>(*vehicle))) {
+                    return fail_with(std::format("{}: the schedule's stops differ", label));
+                }
+            }
+        }
+        if (pieces || pieces_min) {
+            if (!x || !y) {
+                return "a pieces check needs \"x\" and \"y\" (the first map cell; \"w\", \"h\" size the area)";
+            }
+            const sim::transport::Network* net = s->network();
+            if (net == nullptr) {
+                return "the game has no transport model (no executable tables)";
+            }
+            if (area_w < 1 || area_h < 1 || area_w > 128 || area_h > 128) {
+                return "\"w\" and \"h\" must be 1..128";
+            }
+            std::string list;
+            const std::int64_t have =
+                count_pieces(net->map, static_cast<int>(*x), static_cast<int>(*y), static_cast<int>(area_w),
+                             static_cast<int>(area_h), level ? static_cast<int>(*level) : -1, &list);
+            const std::string where = std::format("pieces in {}x{} cells from ({}, {})", area_w, area_h, *x, *y);
+            if (pieces && have != *pieces) {
+                return std::format("expected {} {}, there are {}:{}", where, *pieces, have, list);
+            }
+            if (pieces_min && have < *pieces_min) {
+                return std::format("expected at least {} {}, there are {}:{}", *pieces_min, where, have, list);
             }
         }
         if (window != nullptr && app_.window_name() != window->as_string()) {
