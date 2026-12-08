@@ -1196,7 +1196,7 @@ TEST_CASE("title flow: a grown list window shows more rows; another entry count 
     CHECK(flow.list_top() == 0);
     d.input().mouse_button(Button::left, false);
     flow.update(d);
-    CHECK(items.size() == 1);  // nothing was picked
+    CHECK(items.size() == 1);                          // nothing was picked
     click_at({240 + 48 + 6, 32 + 194 + 9 * 19 + 10});  // the arrow again: one entry
     CHECK(flow.list_top() == 1);
     CHECK(flow.scroll_list(d, 100));
