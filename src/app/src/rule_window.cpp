@@ -214,27 +214,47 @@ RuleHeading rule_heading(std::string_view caption, std::string_view badge) {
     return h;
 }
 
+std::size_t RuleWindow::legend_capacity(RuleMode mode, bool read_only) {
+    std::size_t most = 0;
+    const sim::OptionKind kind = mode == RuleMode::fixes ? sim::OptionKind::fix : sim::OptionKind::tweak;
+    for (const Language lang : {Language::de, Language::en}) {
+        for (const sim::OptionInfo& info : sim::option_catalogue()) {
+            if (info.kind != kind) {
+                continue;
+            }
+            // A value field's description can follow the note that a typed value was clamped; a running game's
+            // locked rule says why (#148), a new game's page has no locks.
+            const std::size_t note = info.is_switch() ? 0 : 1;
+            if (!read_only) {
+                most = std::max(
+                    most, describe_option(info.id, rule_option_label(info.id, lang), lang, std::nullopt).size() + note);
+                continue;
+            }
+            for (const Text reason : kLockReasons) {
+                most = std::max(most,
+                                describe_option(info.id, rule_option_label(info.id, lang), lang, reason).size() + note);
+            }
+        }
+        if (mode == RuleMode::tweaks) {
+            for (const std::string_view id : {kExtraAutoConnect, kExtraStationRails, kExtraProjectMap, kExtraBuildOver,
+                                              kExtraSpBuildOver, kExtraReserve, kPresetEndless}) {
+                most = std::max(most, describe_option(id, rule_option_label(id, lang), lang, std::nullopt).size());
+            }
+        }
+        // Nothing under the mouse: page hint, fixes profile, usage, badge note, keys.
+        const std::size_t usage = wrap_text(to_small_text(text(Text::rules_legend_usage, lang)), kLegendColumns).size();
+        most = std::max(most, usage + 4);
+    }
+    return most;
+}
+
 std::size_t RuleWindow::legend_capacity() {
     static const std::size_t capacity = [] {
         std::size_t most = 0;
-        for (const Language lang : {Language::de, Language::en}) {
-            for (const sim::OptionInfo& info : sim::option_catalogue()) {
-                // A value field's description can follow the note that a typed value was clamped; a running game's
-                // locked rule says why (#148).
-                const std::size_t note = info.is_switch() ? 0 : 1;
-                for (const Text reason : kLockReasons) {
-                    most = std::max(
-                        most, describe_option(info.id, rule_option_label(info.id, lang), lang, reason).size() + note);
-                }
+        for (const RuleMode mode : {RuleMode::fixes, RuleMode::tweaks}) {
+            for (const bool read_only : {false, true}) {
+                most = std::max(most, legend_capacity(mode, read_only));
             }
-            for (const std::string_view id : {kExtraAutoConnect, kExtraStationRails, kExtraProjectMap, kExtraBuildOver,
-                                              kExtraSpBuildOver, kExtraReserve}) {
-                most = std::max(most, describe_option(id, rule_option_label(id, lang), lang, std::nullopt).size());
-            }
-            // Nothing under the mouse: page hint, fixes profile, usage, badge note, keys.
-            const std::size_t usage =
-                wrap_text(to_small_text(text(Text::rules_legend_usage, lang)), kLegendColumns).size();
-            most = std::max(most, usage + 4);
         }
         return most;
     }();
@@ -244,11 +264,11 @@ std::size_t RuleWindow::legend_capacity() {
 std::int32_t RuleWindow::chrome() const noexcept {
     // Above the scroll area the title and its rule; below it a rule (3 + 1), a gap, the legend, a gap, the buttons and
     // the frame margin.
-    const auto lines = static_cast<std::int32_t>(legend_capacity());
+    const auto lines = static_cast<std::int32_t>(legend_lines_);
     return kViewY + 4 + 4 + lines * kLegendPitch + 4 + kButtonH + kBottom;
 }
 
-RuleWindow::RuleWindow(RulePage& page) : page_(&page) {
+RuleWindow::RuleWindow(RulePage& page) : page_(&page), legend_lines_(legend_capacity(page.mode(), page.read_only())) {
     layout();
 }
 
@@ -460,9 +480,9 @@ std::vector<std::string> RuleWindow::legend() const {
         }
         out.push_back(to_small_text(text(Text::rules_hint_keys, lang)));
     }
-    if (out.size() > legend_capacity()) {  // only a description longer than any known one (a test guards this)
-        OA4_LOG_WARN("app", "rule page: the legend has {} lines, room for {}", out.size(), legend_capacity());
-        out.resize(legend_capacity());
+    if (out.size() > legend_lines_) {  // only a description longer than any known one (a test guards this)
+        OA4_LOG_WARN("app", "rule page: the legend has {} lines, room for {}", out.size(), legend_lines_);
+        out.resize(legend_lines_);
         std::string& last = out.back();
         last = last.substr(0, std::min(last.size(), kLegendColumns - 3)) + "...";
     }

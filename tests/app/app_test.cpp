@@ -3194,6 +3194,52 @@ TEST_CASE("rule pages layout: two columns without overlaps, every heading fits i
             CHECK_FALSE(w.legend().back().ends_with("..."));
         }
     }
+    // #373: the legend is as tall as the longest description of its own page (Patches or Spielregeln, a new game or a
+    // running one), so the rule list keeps the rest; shorter than the global maximum where a page needs less.
+    for (const app::RuleMode mode : {app::RuleMode::fixes, app::RuleMode::tweaks}) {
+        for (const bool read_only : {false, true}) {
+            CAPTURE(mode);
+            CAPTURE(read_only);
+            const std::size_t lines = RuleWindow::legend_capacity(mode, read_only);
+            CHECK(lines <= RuleWindow::legend_capacity());
+            CHECK(lines >= 6);
+            sim::RuleOptions o;
+            for (const sim::OptionInfo& i : sim::option_catalogue()) {
+                if (i.is_switch()) {
+                    sim::set_option(o, i.id, true);
+                }
+            }
+            app::Extras e;
+            for (const app::Language lang : {app::Language::de, app::Language::en}) {
+                app::RulePage pg(o, lang, read_only, mode, nullptr, &e);
+                RuleWindow rw(pg);
+                CHECK(rw.legend_lines() == lines);
+                // 640x480: the whole description of every rule is shown, the list keeps at least 8 rows of 36.
+                const render::Size small = rw.fit({640, 480});
+                CHECK(small.h <= 432);
+                for (std::size_t i = 0; i < rw.rows().size(); ++i) {
+                    if (rw.rows()[i].kind == app::RowKind::heading) {
+                        continue;
+                    }
+                    rw.hover(RuleWindow::kRowFirst + 3 * static_cast<std::int32_t>(i));
+                    CHECK(rw.legend().size() <= lines);
+                    for (const std::string& line : rw.legend()) {
+                        CHECK_FALSE(line.ends_with("..."));
+                    }
+                }
+                // A taller canvas gives the list more rows, the legend keeps its height.
+                const std::int32_t view_small = small.h - (68 + static_cast<std::int32_t>(lines) * 10);
+                CHECK(view_small >= 36 * 4);
+                const render::Size tall = rw.fit({640, 1000});
+                CHECK(tall.h >= small.h);
+            }
+        }
+    }
+    {
+        // The Patches page needs fewer lines than the old shared maximum, so its list got taller (#373).
+        const std::size_t old_shared = RuleWindow::legend_capacity();
+        CHECK(RuleWindow::legend_capacity(app::RuleMode::fixes, false) < old_shared);
+    }
     // A switch with a number keeps the number's cell free while it is off, so the rules below do not move.
     sim::RuleOptions opts;
     app::RulePage page(opts, app::Language::de, false, app::RuleMode::tweaks);
