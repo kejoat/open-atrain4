@@ -1099,6 +1099,14 @@ the label stays the picture's "BMP"):
    no thumbnail and no name (map name). **Spiel sichern asks for a name** after a click on a slot: window 19
    (text input, up to 17 characters, the old name preset); OK saves (an empty name keeps none), Esc leaves the slot
    untouched. `GameApp::save_slot(slot, label)` saves without asking (tests, scripts).
+   **Quick save / load note** *(issue #331, Modern only)*: after F5 and F9 a small grey tab (black frame, grey fill,
+   light top / left and dark bottom / right edge, `asc08s` text like the Symbolleiste captions) sits right below the System
+   menu bar (y 16, centred under the System button) with QUICK SAVED / QUICK LOADED / NO QUICK SAVE (SCHNELL GESPEICHERT /
+   SCHNELL GELADEN / KEIN SCHNELLSPEICHERSTAND; failure of F9 without a quick save no longer opens a message box). It goes
+   after 1.5 s of wall-clock time (`GameApp::quick_note_`, also while paused). Design rule (#316): it has no hit boxes, so
+   it never takes a click; it is drawn by every map picture (`paint_map_view`, `paint_map_part`, split views) like the overlay
+   legend and never saved as a background, and hiding it only asks for a map redraw, so a window or menu opened over it
+   leaves no remnant. A window, menu or message that opens over it only covers it; hiding then redraws the map. Test: `app_test.cpp` `[note]`.
 5. After a new game: fade to black, all saved backgrounds dropped, optional intro picture and the secretary message
    + newspaper (section 3); the System menu then gets event 0xFE/0xFD, draws the map screen (`ui_draw_frame(1)`), the
    map windows and the hourly palette.

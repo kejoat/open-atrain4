@@ -194,6 +194,9 @@ enum class Text : std::uint8_t {
     music_cd,
     music_adlib,
     music_mod,
+    quick_saved_note,  // #331: the short grey note after F5 / F9 and its failure
+    quick_loaded_note,
+    no_quicksave_note,
     count_,
 };
 

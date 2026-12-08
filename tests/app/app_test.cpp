@@ -9104,11 +9104,10 @@ TEST_CASE("quick save writes its own slot and F9 loads it back, asking first whe
     a.set_canvas({640, 480});
     REQUIRE(a.new_game(0));
     a.frame(0);
-    a.key(kF9);  // no quick save yet: a notice, nothing is replaced
+    a.key(kF9);  // no quick save yet: a grey note (#331), no message box, nothing is replaced
     a.frame(0);
-    CHECK(a.message_open());
-    click(a, {300, 200});
-    a.frame(0);
+    CHECK_FALSE(a.message_open());
+    CHECK_FALSE(a.quick_note().empty());
     const std::uint64_t original = a.session()->id();
     CHECK(a.session()->id() == original);
     const fs::path saves = fx.root / "user" / "saves";
@@ -9145,6 +9144,54 @@ TEST_CASE("quick save writes its own slot and F9 loads it back, asking first whe
     CHECK(a.session()->state().cash == cash);
 }
 
+TEST_CASE("quick save / load show a grey note under the System menu for 1.5 s, then the map is back (#331)",
+          "[app][saves][note]") {
+    Fixture fx("quick-note");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    CHECK(app::text(app::Text::quick_saved_note, app::Language::de) == "SCHNELL GESPEICHERT");
+    CHECK(app::text(app::Text::quick_saved_note, app::Language::en) == "QUICK SAVED");
+    CHECK(app::text(app::Text::quick_loaded_note, app::Language::de) == "SCHNELL GELADEN");
+    CHECK(app::text(app::Text::no_quicksave_note, app::Language::en) == "NO QUICK SAVE");
+    const auto snapshot = [&a](render::Rect r) {
+        std::vector<std::uint8_t> out;
+        for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+            for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                out.push_back(a.framebuffer().at({x, y}));
+            }
+        }
+        return out;
+    };
+    const render::Rect probe{240, 16, 170, 16};  // wider than any note, right under the System button
+    const std::vector<std::uint8_t> before = snapshot(probe);
+
+    a.key(kF5);
+    REQUIRE_FALSE(a.quick_note().empty());
+    CHECK(a.quick_note() == app::to_small_text(app::text(app::Text::quick_saved_note, a.language())));
+    const render::Rect box = a.quick_note_rect();
+    CHECK(box.y == 16);  // right below the 16-pixel System menu bar
+    CHECK(box.x + box.w / 2 >= 240);
+    CHECK(box.x + box.w / 2 <= 410);
+    CHECK(snapshot(probe) != before);
+    // A map redraw while it shows keeps it on top.
+    a.frame(1'000'000, true);
+    CHECK_FALSE(a.quick_note().empty());
+    a.frame(600'000, true);  // wall-clock time, 1.6 s in all
+    CHECK(a.quick_note().empty());
+    a.frame(0, true);  // the map picture is drawn again: no remnant of the note
+    CHECK(snapshot(probe) == before);
+
+    a.key(kF5);  // the game ran meanwhile: save again, so that F9 loads at once
+    a.key(kF9);
+    a.frame(0, true);
+    CHECK(a.quick_note() == app::to_small_text(app::text(app::Text::quick_loaded_note, a.language())));
+    a.frame(2'000'000, true);
+    a.frame(0, true);
+    CHECK(a.quick_note().empty());
+}
+
 TEST_CASE("quick save and autosave do nothing in Classic", "[app][saves]") {
     Fixture fx("quick-classic");
     app::Settings s;
@@ -9155,6 +9202,7 @@ TEST_CASE("quick save and autosave do nothing in Classic", "[app][saves]") {
     REQUIRE(a.new_game(0));
     a.frame(0);
     a.key(kF5);
+    CHECK(a.quick_note().empty());
     CHECK_FALSE(a.autosave());
     CHECK_FALSE(fs::exists(fx.root / "user" / "saves" / "QUICK"));
     CHECK_FALSE(fs::exists(fx.root / "user" / "saves" / "AUTO01"));

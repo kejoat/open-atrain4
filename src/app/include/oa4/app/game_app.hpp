@@ -464,6 +464,9 @@ public:
     [[nodiscard]] std::vector<std::string_view> game_windows() const { return game_windows_.names(); }
     // The EBENE window shown by Alt + wheel is up (#210).
     [[nodiscard]] bool level_peek_shown() const noexcept { return level_peek_ != nullptr; }
+    // #331: the grey note under the System menu after F5 / F9 (empty when none shows) and where it is drawn.
+    [[nodiscard]] const std::string& quick_note() const noexcept { return quick_note_; }
+    [[nodiscard]] render::Rect quick_note_rect() const noexcept { return quick_note_rect_; }
     // The programmed pause and the options of the System-menu windows without a remake feature yet.
     [[nodiscard]] const SystemUiState& system_state() const noexcept { return system_state_; }
     // The open rule page's window (tests: its layout and legend); null when none was opened.
@@ -624,6 +627,12 @@ private:
     bool wheel_level(float dy);
     void show_level_peek(int window, int level);
     void hide_level_peek();
+    // #331 (Modern only): a short grey note just below the System menu bar for about 1.5 s of wall-clock time. It is
+    // drawn with every map picture (like the overlay legend), so a redraw never leaves it half; hiding asks for a
+    // map redraw, so the pixels under it always come from the map, never from a stale copy.
+    void show_quick_note(Text id);
+    void hide_quick_note();
+    void draw_quick_note(render::Rect clip);
     void set_sat_scroll(int window, std::int32_t x);
     void update_bar_drag();
     // A camera change of window w: clamp, redraw that window's map (1e19:0104) and, with `marker`, move the marker.
@@ -918,6 +927,9 @@ private:
     FrameTimes times_{};
     float level_rest_ = 0;                             // wheel fractions of the Alt + wheel level step
     std::unique_ptr<LevelPeek> level_peek_;            // the EBENE window shown while the level steps (#210)
+    std::string quick_note_;                           // #331: game text of the note, empty = none
+    render::Rect quick_note_rect_{};                   // where it was drawn last
+    std::int64_t quick_note_left_us_ = 0;              // wall-clock time until it goes
     float zoom_rest_ = 0;                              // wheel fractions of the map zoom
     float modal_rest_ = 0;                             // wheel fractions of a window's list
     std::array<MapWindowView, kMaxMapViews> views_{};  // window 0's camera is camera_
