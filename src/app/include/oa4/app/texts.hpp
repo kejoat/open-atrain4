@@ -182,9 +182,6 @@ enum class Text : std::uint8_t {
     colour_blind,    // Optionen caption (#267): colour-blind-friendly colours for the remake's overlays
     language_pack,   // Optionen caption (#269): a translation file of the remake's own texts
     larger_text,     // Optionen caption (#286): dialogs that fit are shown twice as big
-    vehicle_list,    // System menu (#264, Modern): the vehicle list
-    station_list,    // System menu (#264, Modern): the station list
-    history_graph,   // System menu (#264, Modern): the history graphs
     replay_view,     // title System menu (#266, Modern): the list of recorded games to watch (also its caption)
     replay_none,     // #266: the list's note when no replay exists
     replay_hud,      // #266: the overlay's title
