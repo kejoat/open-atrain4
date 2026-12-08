@@ -298,5 +298,10 @@ The patched code disassembles as intended (capstone) and the game plays normally
   *Fast-forward mode* above).
 - Closed 2026-12-06: `4fa9:0360` = the airport planes (transport.md 4.13). Known before: `5051:0dee/0e66` = super projects, `1b60:0002` = factory production, `4178:000c` = growth stage of sprite 0xB8: see [`city-and-market.md`](city-and-market.md).
 - Closed: outcome codes of `check_game_end` (won 3, lost 2; takeover and year 999 set the game-over bit): [`economy.md`](economy.md) 11.
-- Extended memory (EMS logical pages outside the page frame) was not compared in the determinism test (snapshots
-  without `--extended`); the page frame itself was identical. Open, #243.
+- Closed 2026-12-08 (#243c): extended memory (the 15 MB at 0x110000, where DOSBox keeps the EMS logical pages) is identical
+  too. Two independent runs with `tick-gate` and `rng-gameclock` (headless, German CD, *Plan Berlin*, gate closed before the
+  new game, one click on the Focus cover, snapshots with `--extended` at TICKS 1 and TICKS 7801, `run --to 7801` ran 7,800
+  ticks in 8 s): the `mem_ext.bin` dumps are byte-identical at both points. The run itself changes that memory (TICKS 1 vs
+  7801: 6 pages of 4 KB, 648 bytes differ), so the test can tell. Conventional and upper memory differ only in the known
+  places (the SB IRQ stack `1082:013C…0155`, the wall-clock bytes, the BIOS tick at 0x46C, a few HMA bytes; at TICKS 1 and
+  7801: 25 and 7 bytes). *(verified: headless DOSBox)*

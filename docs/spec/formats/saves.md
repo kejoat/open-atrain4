@@ -624,7 +624,8 @@ All items below are still open (2026-12-07 cleanup, #229); the save-overwrite qu
 
 ## Requested in-game checks (DOSBox)
 
-Still open, #243. Related and done: a save from 1 June 08:00 skips the tax on load, and a load starts at the next full hour without its jobs (economy.md 8, verified 2026-12-06).
+Checks 3 and 5 verified and 2 in part on 2026-12-08 (headless DOSBox, Berlin, vanilla EXE, #243); 1 only in its clock part;
+details after the list. Related and done: a save from 1 June 08:00 skips the tax on load, and a load starts at the next full hour without its jobs (economy.md 8, verified 2026-12-06).
 
 1. Save at e.g. 05:30, load: the clock should show 06:00 and that hour's jobs (e.g. 10:00 market event) should not
    run. **Clock part verified (DOSBox, #243):** a save of 19 April 11:15 loaded at 12:00 (hour word 12, clock
@@ -636,3 +637,17 @@ Still open, #243. Related and done: a save from 1 June 08:00 skips the tax on lo
    **Verified (DOSBox, #243):** `a4save.py cash SAV01 --set 777777770` and Spiel laden: no message, cash
    `DS:0x1178` = 77,777,777 units.
 5. Delete `MB.DAT` from a save slot and load: the old map layer should stay (error only reported for the last file).
+
+**Results 2026-12-08** (headless DOSBox, Berlin, vanilla EXE):
+
+- *Check 2, partial.* Two saves of the same, paused state (menu open, nothing changed in between) differ in exactly four
+  bytes of `AV.DAT`: the random words `0x0048`, `0x004A` and `0x0050` (low/high), all other 15 files byte-identical. So a
+  diff between saves with one player action shows only that action plus those random words **(verified)**. The
+  per-action diffs (bus, bus stop, switch) were not made.
+- *Check 3 verified.* With `DS:0x253F` poked to 1 the flag stayed 1 for 6+ seconds of free running; after loading a save it
+  read 0 **(verified)**. It also read 0 once after only a save and the opening of the load dialog (no load yet); the cause
+  of that early clear was not isolated, so "load resets it" is confirmed but not "only load".
+- *Check 5 verified.* A slot without `MB.DAT` (deleted from a copy) loads with no message, the clock continues and the map
+  looks unchanged **(verified)**; the layer content itself was not compared byte by byte.
+- The load dialog lists slots by `AV.DAT` (`PL 1 17 APR J 001 20:00`), rows 18-19 px apart; the save dialog opens lower than
+  the load dialog (first row y 115 vs 100).

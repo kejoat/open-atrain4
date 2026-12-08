@@ -778,6 +778,9 @@ the result is a state the original reaches by hand (it has the same pieces), sav
     the track tools 0 / the slope variant at opening, `454e:21c2`), not from the station's own type *(quirk; code,
     verified: oracle M9.1)*; base is 400,000 when `6a1a:9F82` = AS `+3` >> 4 is < 4. For a bus stop the window sets
     w = h = 1.
+  - The `base` = 400,000 branch (size class < 4) is **never shown in the original**: the station window of a small kind
+    is window 85 without the two buttons (ui.md 16.6; *verified: headless DOSBox 2026-12-08*, 11 section item 10), so only
+    large stations are expanded or reduced there (base 800,000).
   - REDUCE (button 0x3E9): `6a1a:4B42 = base / 5`, 0 when platform field 1 is empty (AS `+0x3A` & 0x0C = 0).
   - Click (`3c1f:0f8a`): `cash_check_afford(price / 4)` (also for a price of 0), then `3c1f:1232(st, k, 0)` (catalogue
     test, stage check without apply) and, if that gave k, `3c1f:1232(st, k, 1)`; `3c1f:1232 → 3c1f:1a36` applies a
@@ -2439,13 +2442,25 @@ If the selected vehicle is already on the map, a click on one of its cars toggle
 slot`, `42b4:080a`); closing tool 1 or 6 reverses every marked vehicle of slots 0…49 (`42b4:07e2`); opening clears
 the marks (`42b4:07c6`).
 
-**Slopes, issue #231** *(code; not re-run live in DOSBox)*: both tools refuse slope pieces, so the owner's message is
-the original's behaviour. Placing next to a ramp works; the layout may run onto the ramp. Removal on a slope is
+**Slopes, issue #231** *(code; **verified in DOSBox 2026-12-08**, headless, Berlin, vanilla EXE)*: both tools refuse
+slope pieces, so the owner's message is the original's behaviour. Placing a train (KIHA-40, 2 cars, unplaced slot, tool 1)
+on the rail-slope cells (81,46) and (80,47) of Berlin (DR sprite 0x73 at level 0, nothing above) gave the secretary's
+"WÄHLEN SIE BITTE EINEN ANDEREN STANDORT" (`DIALH.TXT` records 0x37 and 0x38 carry this text), no cash booked, the train
+stays parked. A control click on the flat rail (82,42) (sprite 0x40) placed it at once (head on the clicked cell, second
+car two cells away, fee booked). Removal: with a train record written onto the slope cell (81,46) by a memory poke (it
+never ran there), the remove mode refused with "ACHTUNG, DER GEWÄHLTE STANDORT IST UNGEEIGNET" (0x39), no fee. Both
+refusals match the remake. Placing next to a ramp works; the layout may run onto the ramp. Removal on a slope is
 harmless for the sim (it only clears the record), so Modern allows it (`fix.transport.remove_on_slope`). **Placing on
 a slope stays refused, also in Modern:** the car level byte holds a slope sub-step a = 1…4 (bits 4…7) that `follow`
 advances per cell; the placement starts the layout at a = 0, which is no valid state on a slope cell, and the
 sub-step of a clicked cell cannot be read from the cell alone (it depends on the chain of ramp cells from the flat
 end). A guessed value would shift the level/height of the cars and, after `vehicle_reverse`, hit the 4.4 sprite quirk.
+
+**A cell without any track piece** (open water, **verified in DOSBox 2026-12-08**) shows "ACHTUNG, HIER GIBT ES KEINE
+EISENBAHNLINIE" (`DIALH.TXT` record 0x3F), not 0x39; the remake refuses every non-allowed piece with 0x39 (issue
+#275). A click on a cell holding another train shows 0x3C "DIESE NUMMER WURDE BEREITS ZUGETEILT" (occupied cell). Refusal
+messages only appear when the Message option (`DS:0x0EE0`) is on; with it off the click is silently ignored (the headless
+instance's `DIP.DAT` had it off).
 
 **Remove** (click on a vehicle): the piece must be of kind 1, 2, 6, 10 or 11 (else 0x39) and a vehicle must be there
 (else (0x23, 0x46 / 0x47)); the train tool refuses buses (0x43), the bus tool trains (0x42), and slots 50/51 are
@@ -2615,25 +2630,88 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 
 ## 11. Requested in-game checks (DOSBox)
 
-Only item 11 is done; the rest is open, tracked in #243 (2026-12-07 cleanup, #229).
+Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Still open (#243): the bus
+part of 4, 9, 12, quirk 10 (real EXPAND / REDUCE) and the monorail start on a fifth track. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
+`tick-gate` test patch):
 
-1. Watch one Berlin train for a day: arrival income at each station = fare × max(1, f/4) × load / 100 / 4.
-2. Set a departure time (SCHEDULE) and confirm the stop lasts until that time; TURN reverses at the station; PASS
-   (nibble 15) runs through.
-3. Buy a bus and sell it with little cash (sale refused), check price p × 25/4 and sale 60 %.
-4. Let a train pass a level crossing: closed piece before, reopened after the last car; a bus waits.
-5. Follow a train into a map-edge portal: it disappears for ≈ 25 h (Berlin) and returns loaded.
-6. Block two trains head-on at 8:00: news 3 appears.
-7. Buy a train (model, 5 cars): cash falls by the dialog price; sell it unplaced: cash rises by the shown 60 %.
-8. Place a train: fee (p/50)·n/4 charged; it appears ahead of the clicked cell facing it and moves at once; remove it
-   with another vehicle selected in the list and compare the fee charged (quirk 10).
-9. Drag 10 cells of flat rail on own land at ground level: price shown = 9 steps × 250 + land; the same on level 4/5
-   (elevated), a tunnel (underground view) and a bridge; remove a stretch (one fifth).
-10. Station window: EXPAND price = (400,000 + land) / 4 for a small station, REDUCE = 80,000 / 4; check the platform
-    count after each step.
+- **Item 7 verified.** Buying a KIHA-40 with 2 cars: dialog price 1,398,600 DM, cash fell by exactly 139,860 units; the same
+  train unplaced, sell mode: dialog 839,160 DM (= 60 %), cash rose by 83,916 units. Slot choice in the dialog is by clicking
+  the free slot first (without it KAUF does nothing); the price is shown in DM, cash is in units of 10 DM.
+- **Item 8 verified (fee, position).** Place fee shown 160 DM, cash fell by 16 units (`DS:0xAD3A` = 66 = c, c / 4 = 16);
+  remove mode shows 330 DM (c = 132, c / 4 = 33 units) and 33 units were booked: the remove fee is c doubled, then divided
+  by 4, so it is not exactly twice the place fee. The head stood on the clicked cell, the second car two cells further
+  (record cars (82,42), (82,40), directions 4). Not checked: that the train "moves at once", and quirk 10 (removed vehicle
+  vs selected slot: both had the same model and cars, so the test cannot tell) *(hypothesis)*.
+- **Item 1 verified (13 arrivals).** One Berlin day of three model-18 trains (fare `DS:0x0158[18]` = 990; distance table
+  `DS:0x4B04` = 1, 20, 30, …, 255 as bytes), stepped 8 ticks at a time; per arrival the AS statistics and the cash change were
+  compared: `stat(6)` rose by the load, `stat(4)` by 2 × load, `stat(8)` by R, and the cash by exactly R / 4 (truncated) in
+  every case. R = fare × max(1, f / 4) × load / 100 held in all 13 (for example load 6, d = 6, q = 3: R = 178, income 44; load
+  24, d = 3, q = 2: R = 475, income 118; load 1, d = 8, q = 4: R = 39, income 9). An arrival with load 0 changes no
+  statistic and no cash (only the running cost, −3).
+- **Item 2 verified.** Schedule bytes poked into the AS records (nibble `0x2A + slot/2`, AM/PM bit `0x26 + slot/8`, TURN bit
+  `0x22 + slot/8`) for train slot 1: with 9 and PM at a station the train arrived at 18:40 (sub-tick 210) in state 4 with
+  countdown **14** = D − N = 126 − 112 and left at 21:10; on the next day it arrived at 7:40 with countdown **80** =
+  126 − 46. With nibble 15 at the next station on the line the train did not stop there at all (no state 3 / 4 between
+  two stations, twice). With the TURN bit at the end station the train stopped one hour (countdown 6), its direction
+  bytes went from 1 to 3 and it ran straight back to the station before the passed one instead of going on. Without any
+  setting the stop is one hour (countdown 6, the default nibble 14).
+- **Item 3 verified.** The bus purchase window opens from the KAUF button of the bus group (second group of the left
+  panel, "Straßenbau" heading); the earlier note that it did not open was wrong (it needs a live click; Berlin has no bus
+  stop and that does not matter). Price shown = p × 25 / 4 in DM × 10: model 43 (p = 500) 31,250 DM, model 47 (p = 2,150)
+  134,370 DM; cash fell by exactly 13,437 units (13,437.5 truncated). Sell mode shows 80,620 DM = 8,062 units (p × 25 × 3 /
+  5 / 4 truncated). With cash 8,000 (< 8,062) the sale was refused: the accountant's "BEDAURE, UNSERE MITTEL REICHEN FÜR
+  DIESE OPERATION NICHT AUS", bus kept, cash unchanged; with cash 8,100 the sale paid +8,062 (cash 16,162) and the slot
+  was empty. The `cash_check_afford(sale value)` quirk of 6.1 is real.
+- **Item 6 verified (news 3).** Two trains stood blocked (state 6) head-on after the item 8 placements. Every Monday at 8:00
+  (21 and 28 April, 5 and 12 May in the test, weekly afterwards) the n-tv accident report appeared ("ZUM GLÜCK KEINE OPFER BEI
+  UNFALL"), then a secretary line ("DIESER UNFALL KANN UNSERE EINNAHMEN VERRINGERN"; the earlier run saw "MÖGE DIE
+  UNTERSUCHUNG UNSERE UNSCHULD FESTSTELLEN"), and cash fell by exactly 500,000 units (9,449,508 to 8,949,508; the drop
+  was visible only after the message was dismissed). A few days later a Focus cover ("A IV-GRUPPE NACH UNFALL ZU HOHER GELDSTRAFE
+  VERURTEILT") and a secretary line about the stock exchange followed (the price drop of the CJ bits). Removing the two
+  trains from the map stopped it. So once a week and 500,000 units as specified (city-and-market.md 6.3).
+- **Item 10 partly verified (station window).** Clicking a station without a tool opens window 85 (no buttons: passengers,
+  freight, revenue rank per month) for the small kinds (AS `+3` >> 4 < 4: Berlin's stations with kind 0x01…0x35, e.g.
+  Lehrter Bahnhof, Putlitzstrasse) and the large window 86 only for the large kinds. So the small-station branch of the
+  price (`base` = 400,000 for size class < 4, 3.8.4) is unreachable in the original: a small station cannot be expanded
+  or reduced; the `tweak.larger_country_station` rule of #220 is an addition. Window 86 (shown after changing a small
+  station's kind nibble to 5 and its platform field to 0x75/0x00 in memory): REDUCE 400,000 DM (= 800,000 / 5 / 4 units x 10)
+  and EXPAND 2,000,750 DM (= (800,000 + land 300) / 4 units x 10), as specified. Clicking the buttons changed nothing (no
+  cash, no platform bytes): the stage check refused silently on that artificial record, so the platform counts after each
+  step and the real booking were not observed *(hypothesis: a real expanded station books price / 4)*.
+- **Item 5 verified (2026-12-08, #243d).** A train record poked onto the rail next to Berlin's rail portal (head (3,87), level 3,
+  directions 1; the three start trains never reach it) ran to the portal cell (0,80): at tick 221,364 (day 17 May, 11:xx) the
+  record showed flags 0x0D (bit 3 set = away; state 2, countdown byte 147, directions already reversed to 5, head on (0,80)),
+  and it came back at tick 229,320 (18 May, 12:xx), i.e. after **7,956 ticks = 25 hours**, flags 0x05, head (1,82), then ran
+  the line back eastwards. The "returns loaded" part was not read out. The portal rail (0,80) is the only rail portal of
+  Berlin; the others (0,74), (0,88), (0,90), (127,85), (127,109) have a road in front of them.
+- **Item 4 verified for the train (2026-12-08, #243d).** The open crossing (27,86) (piece 0x87, MR word 0x0435) became the
+  closed piece (MR word 0x0481) while the head of the train was still two to three cells before it (head at (25,87), model 1
+  with 2 cars) and read open again once the train had passed (next sample, head at (30,80)). The bus wait (buses refuse
+  0x88..0x8B) was not tried *(hypothesis)*. Test pitfall: live MR (`E400:0`) shows other EMS pages at times (words 0x0000 /
+  0xD3D3), so read the cell several times.
+- **Correction to item 10 (#243d).** Berlin's AS records 0..20 are **large** kinds (`+3` >> 4 = 4..7); only records 21..59 are
+  small (0..3). The windows seen in #243c were those of the small ones. A click at the ground-cell mapping on the large
+  stations (record 2 at (23,84), record 5 at (72,79), on the elevated line) opened nothing, so a real EXPAND / REDUCE with its
+  booking and the platform counts (quirk 10) is still open; the screen cell has to follow the station's level (centre
+  y = Y + 8 - 16 L).
+
+
+1. Done (13 arrivals): arrival income at each station = fare × max(1, f/4) × load / 100 / 4.
+2. Done: SCHEDULE departure time (stop lasts until that time), TURN reverses, PASS (nibble 15) runs through.
+3. Done: bus price p × 25/4, sale 60 %, sale refused below the sale value.
+4. Done for the train (a waiting bus is open): the closed piece appears 2 to 3 cells ahead and is reopened behind the train.
+5. Done: the train vanishes at the portal cell for 25 h (7,956 ticks) and reappears at the cell before it, reversed.
+6. Done: news 3 weekly, 500,000 units.
+7. Done: train buy / unplaced sale.
+8. Done (fee, position); open: quirk 10 (remove with another vehicle selected in the list).
+9. Open: drag 10 cells of flat rail on own land at ground level: price shown = 9 steps × 250 + land; the same on level
+   4/5 (elevated), a tunnel and a bridge; remove a stretch (one fifth). One drag of about 2.5 cells in the park showed
+   5,120 (not decomposed); the drag itself works headless (button held, mouse moved, price field read), but the cell
+   count and the land share could not be read back, so the oracle (3.8.2, 19,700 drags) stays the evidence.
+10. Partly done: see above (windows 85 / 86, prices; platform counts after a real expand / reduce open).
 11. Done 2026-12-05 (SP.0, [`super-projects.md`](super-projects.md) 10): Super Project cost lines, ACCEPT, one cell per
     working day, completion and the train in slot 50/51.
-12. Construction (3.8.2–3.8.4): drag rail across a straight rail at a shallow angle (switch appears, `AP` record), a
+12. Open: construction (3.8.2–3.8.4): drag rail across a straight rail at a shallow angle (switch appears, `AP` record), a
     road across a road (junction 0x8E), rail across a road at a right angle (level crossing); remove one branch of a
     switch; build a rail bridge over the river (pillars under two of three cells); build a small station next to five
     straight rails, expand it twice and reduce it; remove it (plain rail stays).
