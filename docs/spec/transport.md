@@ -1597,6 +1597,33 @@ removal), `tests/save/count_limits_test.cpp` (AV.DAT / sidecar split, round trip
 *Hypothesis, not checked in DOSBox:* the original loading such a save refuses further ports / airports and runs the
 first five ships / the first airport's planes.
 
+#### 3.8.5k Remake: the demolish tool on material piles (issue #365, Modern only) *(remake; design decided by Claude for the owner's request 2026-12-08)*
+
+A material pile is the DR piece 0xFB..0xFE (1..4 units) on a cell whose DB sprite at that level is 0x01 (own land) or
+0x0B (factory yard); city-and-market.md 1.8, transport.md 5.3. The demolish tool (3.8.5h) used to see such a cell as
+an unremovable track piece; it now finds the pile (`city::find_goods`: the topmost non-empty track entry of the view,
+when it is a pile) and offers two actions, no extra button:
+
+- **Click: move.** The whole pile goes to the **nearest free cell** (`city::goods_target`): the material walk's square
+  spiral (1b60:02ec; ring r = 1..6, two legs of r steps, direction 1 first, +2 per leg, the centre skipped;
+  `kGoodsMoveRadius` = 6 rings), the first cell with **the same level and the same ground sprite** (so land stays land
+  and a yard stays a yard: the owner and type of the ground are kept, no pile on open land or water), **no track piece,
+  station or pile** on that level and **not a reserved site** (3.8.5i). The units stay (1..4); the pile is not split
+  or merged. When no cell qualifies the click is refused with `Reason::no_goods_room` and the remake's hint
+  (`Text::goods_no_room`); nothing changes.
+- **Ctrl + click: delete.** The pile is gone, its units are lost.
+- **Cost:** none for both. Moving material is not a build, and the units never had a price; nothing is booked, no refund.
+  The price box shows 0 (a move or delete) or `-` (no free cell).
+- **Command** `demolish_goods {x, ys, view_level, remove}` (remove 0 = move, 1 = delete): a journal command (replayed
+  like every other, saved with the journal), refused in Classic (`Reason::rules_classic`), in the map editor and for a
+  cell without a pile (the tool's (0x14, 0x28)). It changes only DR bytes the original's own material walk writes, so
+  a game that used it is **not** remake-only (a moved pile is a pile the walk could have left there).
+- **Plan:** `plan_demolish` returns `kind == goods` with `command` (the move; empty when nothing is free, `result.reason`
+  = `no_goods_room`), `goods_target` (the cell) and `goods_delete` (the Ctrl command).
+
+Tests: `tests/sim/demolish_goods_test.cpp` (nearest cell, skipped cells, no room, delete, Classic, journal replay),
+`tests/app/tools/building_tools_test.cpp` `[goods]` (hover ghost, Ctrl delete without ghost, hint).
+
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 
 ### 4.1 AT record (64 bytes) *(code; corrects saves.md 5)*

@@ -100,6 +100,7 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `portal_build` | `x` (0), `y` (0), `level` (3), `remove` (0) |
 | `freight_stop` | `slot` (0), `stop` (0), `load` (1), `unload` (1) |
 | `building_reserve` | `tool` (10), `variant` (0), `group` (0), `storeys` (0), `x` (0), `ys` (0), `view_level` (3) |
+| `demolish_goods` | `x` (0), `ys` (0), `view_level` (3), `remove` (0) |
 
 ## Hooks
 

@@ -21,6 +21,7 @@ openA4_add_module(sim
         src/city/buildings.cpp
         src/city/city_world.cpp
         src/city/detail.cpp
+        src/city/goods.cpp
         src/city/growth.cpp
         src/city/land.cpp
         src/city/market.cpp

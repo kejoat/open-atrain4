@@ -11,6 +11,7 @@
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/city/buildings.hpp"
+#include "oa4/sim/city/goods.hpp"
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
@@ -824,6 +825,44 @@ Result run(const BuildingReserve& c, const Target& t, bool free) {
     return from_building(r, *t.city, *t.state, true);
 }
 
+// Remake, Modern only (#365): the demolish tool on a material pile: move it to the nearest free cell, or delete it.
+Result run(const DemolishGoods& c, const Target& t, bool free) {
+    if (!flag(c.remove) || c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127 || c.view_level < 0 ||
+        c.view_level > 15 || free) {
+        return refuse(Reason::invalid_argument);  // the map editor has its own demolish
+    }
+    if (!t.net->rules.modern_construction) {
+        return refuse(Reason::rules_classic);  // Classic keeps the original's rules
+    }
+    note_tool_click(t);
+    const std::optional<city::GoodsPile> pile = city::find_goods(*t.net, c.x, c.ys, c.view_level);
+    if (!pile) {
+        Result out = refuse(Reason::building_refused, 0x14, 0x28);  // nothing to remove there, as the tool's refusal
+        out.code = -7;
+        return out;
+    }
+    Result out;
+    out.index = pile->level;
+    if (c.remove != 0) {
+        city::goods_delete(*t.net, *pile);
+        OA4_LOG_INFO("cmd", "goods pile of {} unit(s) at ({}, {}) L{} deleted", pile->units, pile->x, pile->y,
+                     pile->level);
+        return out;
+    }
+    const std::optional<tr::Cell> to = city::goods_target(*t.net, t.city, *pile);
+    if (!to) {
+        OA4_LOG_INFO("cmd", "goods pile at ({}, {}) L{}: no free cell within {} rings", pile->x, pile->y, pile->level,
+                     city::kGoodsMoveRadius);
+        return refuse(Reason::no_goods_room);
+    }
+    if (!city::goods_move(*t.net, *pile, *to)) {
+        return refuse(Reason::invalid_argument);
+    }
+    OA4_LOG_INFO("cmd", "goods pile of {} unit(s) moved ({}, {}) -> ({}, {}) L{}", pile->units, pile->x, pile->y, to->x,
+                 to->y, pile->level);
+    return out;
+}
+
 Result run(const BuildingDemolish& c, const Target& t, bool free) {
     if (c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127 || c.view_level < 0 || c.view_level > 15) {
         return refuse(Reason::invalid_argument);
@@ -1365,7 +1404,7 @@ constexpr bool kNeedsNet =
     std::is_same_v<T, ScheduleMonths> || std::is_same_v<T, TrackDrag> || std::is_same_v<T, StationTool> ||
     std::is_same_v<T, StationStage> || std::is_same_v<T, TrackSlope> || std::is_same_v<T, ScheduleStop> ||
     std::is_same_v<T, VehicleRename> || std::is_same_v<T, StationRename> || std::is_same_v<T, SuperProjectPick> ||
-    std::is_same_v<T, PortalBuild> || std::is_same_v<T, FreightStop>;
+    std::is_same_v<T, PortalBuild> || std::is_same_v<T, FreightStop> || std::is_same_v<T, DemolishGoods>;
 template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||
@@ -1508,6 +1547,8 @@ std::string_view reason_name(Reason r) noexcept {
             return "no_track";
         case Reason::replay_locked:
             return "replay_locked";
+        case Reason::no_goods_room:
+            return "no_goods_room";
     }
     return "unknown";
 }

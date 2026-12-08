@@ -198,6 +198,7 @@ enum class Text : std::uint8_t {
     quick_loaded_note,
     no_quicksave_note,
     rule_lock_over_limit,  // rule pages (#363): RuleLock::over_limit
+    goods_no_room,  // Modern (#365): the demolish tool cannot move a material pile, no free cell near it
     count_,
 };
 
