@@ -43,7 +43,8 @@ void draw_modern_row(Desktop& desktop, const formats::BitmapFont& font, std::str
     const auto room = std::max(0, (right - left) / kGlyphW);
     std::string name(f[0]);
     if (static_cast<std::int32_t>(name.size()) > room) {
-        name = room > 2 ? name.substr(0, static_cast<std::size_t>(room - 2)) + ".." : name.substr(0, room);
+        name = room > 2 ? name.substr(0, static_cast<std::size_t>(room - 2)) + ".."
+                        : name.substr(0, static_cast<std::size_t>(room));
     }
     draw_text16(desktop.canvas(), font, name, left, y1 + 3, colour::black);
 }
