@@ -3711,14 +3711,14 @@ TEST_CASE("Optionen: centred, ordered by use, every original and remake button a
     CHECK(a.settings().extras.smooth_scrolling);
     click(a, opt_at(o, opt_section(kOptGhost, false)));
     CHECK_FALSE(a.settings().extras.ghost_preview);
+    CHECK(opt_chosen(fb, o, opt_section(kOptOneClick, true)));  // one-click messages on (default), above the end's view
     // The wheel over the window (not over a slider) scrolls the whole content to its end.
-    a.wheel(0, -10, false, {o.x + 300, o.y + 40});
+    a.wheel(0, -30, false, {o.x + 300, o.y + 40});
     const std::int32_t end = opt_end({640, 480});
     click(a, opt_at(o, opt_section(kOptDrag, true), end));
     CHECK(a.settings().extras.drag_scrolling);
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(opt_chosen(fb, o, opt_section(kOptOneClick, true), end));     // one-click messages on (default)
     CHECK(opt_chosen(fb, o, opt_section(kOptRightClick, true), end));   // right click closes the sub-menu on
     CHECK(opt_chosen(fb, o, opt_section(kOptBetterMenus, true), end));  // better menus on (default, #114)
     CHECK(opt_chosen(fb, o, opt_section(kOptPictures, true), end));     // BMP (CLASSIC) chosen by default (#181)
@@ -3966,7 +3966,7 @@ TEST_CASE("Optionen: NEWS-CLIPS switches the news animations and is saved (the /
     click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
     const render::Point o = opt_origin({640, 480});
-    a.wheel(0, -10, false, {o.x + 300, o.y + 40});  // NEWS-CLIPS is in the last row: scroll to the end
+    a.wheel(0, -30, false, {o.x + 300, o.y + 40});  // NEWS-CLIPS is in the last row: scroll to the end
     const std::int32_t end = opt_end({640, 480});
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -4105,7 +4105,7 @@ TEST_CASE("settings pages use the canvas height and scroll only when they do not
         check_options_fit(a, c);
         CHECK((opt_size(c).h == kOptH) == (c.h == 1200));
         const render::Point o = opt_origin(c);
-        a.wheel(0, -10, false, {o.x + 300, o.y + 40});  // to the end; nothing moves when everything fits
+        a.wheel(0, -30, false, {o.x + 300, o.y + 40});  // to the end; nothing moves when everything fits
         a.input().mouse_move(mouse);
         a.frame(0);
         CHECK(opt_chosen(a.framebuffer(), o, opt_section(kOptNews, true), opt_end(c)));  // the last row, in view
@@ -4406,13 +4406,20 @@ void open_options_at_end(app::GameApp& a) {
     a.frame(0);
 }
 
-// A point in row `r` of the drop-down list opened from button `id` with `rows` rows (the list sits above the button
-// at the end of the 448-row title window: no room below it).
+// A point in row `r` of the drop-down list opened from button `id` with `rows` rows, the title window scrolled to
+// the end; placed as options.cpp does: below the button when there is room, else above it, else as low as it fits.
 render::Point drop_row(std::uint16_t id, int rows, int r) {
     const render::Point o = opt_origin(kTitle);
+    const std::int32_t win_h = opt_size(kTitle).h;
     const render::Rect b = opt_box(id);
     const std::int32_t h = 27 + rows * 19 - 1 + 9;
-    const std::int32_t y = b.y - opt_end(kTitle) - 1 - h;
+    std::int32_t y = b.y - opt_end(kTitle) + b.h + 1;
+    if (y + h > win_h - 4) {
+        y = b.y - opt_end(kTitle) - 1 - h;
+    }
+    if (y < 4) {
+        y = std::max(4, win_h - 4 - h);
+    }
     return {o.x + b.x + 20, o.y + y + 27 + 19 * r + 5};
 }
 
@@ -8177,7 +8184,7 @@ void open_keybindings_from_options(app::GameApp& a) {
     click(a, menu_item(2));
     REQUIRE(a.window_name() == "options");
     const render::Point o = opt_origin({640, 480});
-    a.wheel(0, -10, false, {o.x + 300, o.y + 40});  // to the end: the button is the last row
+    a.wheel(0, -30, false, {o.x + 300, o.y + 40});  // to the end: the button is the last row
     click(a, opt_at(o, kOptKeybindings, opt_end({640, 480})));
     REQUIRE(a.keybindings().is_open());
 }

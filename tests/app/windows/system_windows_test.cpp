@@ -446,7 +446,7 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
         const render::Rect b = opt_box(section_id(section, true));
         const bool top = b.y < end;
         if (top) {
-            r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});
+            r.wm.wheel(r.ctx, 30, {o.x + 300, o.y + 50});
         }
         const std::int32_t offset = top ? 0 : end;
         r.ctx.click(opt_at(o, section_id(section, false), offset));
@@ -455,7 +455,7 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
         CHECK(on());
         CHECK(r.ctx.fb.at({o.x + b.x + 2, o.y + b.y + 2 - offset}) == 0xCB);  // the left button chosen
         if (top) {
-            r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});
+            r.wm.wheel(r.ctx, -30, {o.x + 300, o.y + 50});
         }
     }
     // BILDER (#181), the last section: one row of four buttons, 13 characters "BMP (CLASSIC)" fit the first; a click
