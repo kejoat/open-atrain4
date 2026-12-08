@@ -60,6 +60,9 @@ class SavedPixels {
 public:
     void put(Framebuffer8& fb, Point p, std::uint8_t value);
     void restore(Framebuffer8& fb);
+    // Restores (and forgets) the saved pixels inside / outside `rects`; the others stay saved.
+    void restore_in(Framebuffer8& fb, std::span<const Rect> rects);
+    void restore_outside(Framebuffer8& fb, std::span<const Rect> rects);
     void clear() noexcept { pixels_.clear(); }
     [[nodiscard]] bool empty() const noexcept { return pixels_.empty(); }
     [[nodiscard]] std::size_t size() const noexcept { return pixels_.size(); }

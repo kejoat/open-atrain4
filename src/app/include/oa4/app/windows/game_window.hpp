@@ -129,6 +129,10 @@ public:
     // Map window 0's rectangle on the canvas as drawn now (the bottom ends above an open Umsatz bar in the Classic
     // layout, ui.md 11). The default is the Classic main view.
     [[nodiscard]] virtual render::Rect map_view_rect() const { return {32, 16, 448, 432}; }
+    // Canvas rectangles of the UI that lie over the map view's area (the left menu with an open sub-menu, the bottom
+    // bar, the side panels, the top bar; Modern only, empty in the Classic canvas). Ghost previews, refusal tints and
+    // XOR outlines never touch them (#375).
+    [[nodiscard]] virtual std::vector<render::Rect> ui_overlay_rects() { return {}; }
     // Digital sound clip by file name ("TURNPAGE.VOC", ui.md 18.1); played when sound is on.
     virtual void play_sound(std::string_view clip) = 0;
     // Music and clip control (audio/sound_board.hpp: Spielinfo music, news picture show, spoken numbers); null when

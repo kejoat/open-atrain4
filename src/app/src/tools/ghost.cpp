@@ -122,6 +122,9 @@ void GhostOverlay::paint_picture(WindowContext& ctx) {
     draw_ghost(fb, plan_->preview, plan_->style, mix, plan_->clip, plan_->exclude, picture_);
     tint_points(fb, plan_->tint, mix, plan_->exclude, picture_);
     tint_points(fb, plan_->warn, mix, plan_->exclude, picture_, true);
+    // One rule for every panel: nothing of the preview stays on the menus, bars and side panels (#375).
+    const std::vector<render::Rect> ui = ctx.ui_overlay_rects();
+    picture_.restore_in(fb, ui);
 }
 
 void GhostOverlay::lift_picture(WindowContext& ctx) {
@@ -129,7 +132,8 @@ void GhostOverlay::lift_picture(WindowContext& ctx) {
         return;
     }
     const ui::CursorPause pause(ctx.desktop());
-    picture_.restore(ctx.desktop().canvas().framebuffer());
+    // A menu opened or repainted over saved pixels since: those pixels are the menu's now.
+    picture_.restore_outside(ctx.desktop().canvas().framebuffer(), ctx.ui_overlay_rects());
 }
 
 void GhostOverlay::forget() noexcept {
