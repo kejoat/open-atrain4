@@ -88,9 +88,10 @@ void compute_population(const tr::Network& net, render::OverlayGrid& grid);
 // Passenger demand: demand(x, y) of transport.md 5.1 for each block at the current hour and day type, relative to the
 // block with the most demand now (band of 0..peak). It changes with the hour: the morning and the evening peak.
 void compute_demand(const tr::Network& net, const sim::GameState& state, render::OverlayGrid& grid);
-// Station catchment of `station` (nullopt: every station, blocks and anchors only): the 8 x 8 block of its anchor is
-// where its passengers come from (demand reads that block, transport.md 5.1), level 5; a chosen railway station also
-// reaches the freight within kCatchmentRadius cells of its anchor (5.3), level 3; the anchor cell is level 6. Bus stops
+// Station catchment of `station` (nullopt: every station, blocks and anchors only): the 8 x 8 blocks of the head car at
+// its stopping cells are where its passengers come from (demand reads the head, transport.md 5.1; platform cell +- half
+// the longest train along the axis, a bus: the stop cell), level 5; a chosen railway station also reaches the freight
+// within kCatchmentRadius cells of its first track cell (5.3), level 3; the anchor cell is level 6. Bus stops
 // carry passengers only.
 void compute_catchment(const tr::Network& net, std::optional<StationRef> station, render::OverlayGrid& grid);
 // Material: the stock piles of every cell (the DR pieces 0xFB..0xFE = 1..4 units on any of its 12 levels, 1.8),
