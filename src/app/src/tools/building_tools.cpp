@@ -233,7 +233,7 @@ protected:
     void on_window_drawn(WindowContext& /*ctx*/) override { rows_group_ = -1; }
 
     void on_press(WindowContext& ctx, ScreenCell cell) override {
-        build(ctx, command(ctx, snapped(ctx, cell)));
+        build(ctx, removal_or_command(ctx, cell));
         on_cursor(ctx, cursor_cell());
     }
 
@@ -243,10 +243,16 @@ protected:
             show_price_or_dash(ctx, std::nullopt);
             return;
         }
+        const ScreenCell raw = *cell;
         cell = snapped(ctx, *cell);
-        const std::vector<ScreenCell> cells = footprint_cells(ctx.city_model(), tool(), variant(), group(), *cell);
+        std::vector<ScreenCell> cells = footprint_cells(ctx.city_model(), tool(), variant(), group(), *cell);
+        sim::cmd::Command cmd = command(ctx, *cell);
+        if (const auto plan = category_removal(ctx, raw)) {
+            // Modern (#323): the object under the cursor, whatever variant is selected
+            cells = plan_cells(*plan);
+            cmd = *plan->command;
+        }
         show_outline(ctx, cells);
-        const sim::cmd::Command cmd = command(ctx, *cell);
         const sim::cmd::Result r = ctx.check(cmd);
         // A refusal shows "-". The original prices every cell that passes the validation (2282:17a6), also when the
         // click would stop at the cash, the catalogue or the materials (capture tools/19: 3,612,000 at (98, 85)); the
@@ -302,6 +308,15 @@ private:
         const sim::transport::Cell c =
             ct::tool_cursor(*city, tool(), variant(), remove_mode(), cell.x, cell.ys, view_level(ctx));
         return {.x = c.x, .ys = c.y};
+    }
+
+    // The click's command at the mouse cell `raw`: in Modern's remove mode the own object of this menu under it,
+    // whatever variant is selected (#323); else the selected variant's command at the snapped cell.
+    [[nodiscard]] sim::cmd::Command removal_or_command(WindowContext& ctx, ScreenCell raw) const {
+        if (const auto plan = category_removal(ctx, raw)) {
+            return *plan->command;
+        }
+        return command(ctx, snapped(ctx, raw));
     }
 
     [[nodiscard]] std::int32_t variant() const noexcept { return variant_count(tool()) > 0 ? variant_of(tool()) : 0; }

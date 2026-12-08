@@ -606,6 +606,19 @@ sim::cmd::DemolishPlan MapToolWindow::removal_plan(WindowContext& ctx, ScreenCel
                                    [&ctx](const sim::cmd::Command& c) { return ctx.check(c); });
 }
 
+std::optional<sim::cmd::DemolishPlan> MapToolWindow::category_removal(WindowContext& ctx, ScreenCell cell) const {
+    if (!ctrl_removes() || !remove_mode() || !ctx.hover_removal()) {
+        return std::nullopt;
+    }
+    sim::cmd::DemolishPlan plan = removal_plan(ctx, cell, sim::cmd::DemolishScope::own_buildings);
+    if (!plan.own || !plan.command || plan.tool != tool_) {
+        return std::nullopt;
+    }
+    OA4_LOG_TRACE("app", "tool {}: remove mode takes the own object at ({}, {}) whatever the variant: {}", tool_,
+                  cell.x, cell.ys, sim::cmd::to_string(*plan.command));
+    return plan;
+}
+
 std::vector<ScreenCell> MapToolWindow::plan_cells(const sim::cmd::DemolishPlan& plan) {
     std::vector<ScreenCell> out;
     out.reserve(plan.cells.size());

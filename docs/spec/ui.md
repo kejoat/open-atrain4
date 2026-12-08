@@ -2451,8 +2451,16 @@ vehicle tools or the demolish tool. The stored mode byte (`DS:0x1002 + k`, `tool
   editor, which has its own input. A focus loss counts as released. `WindowContext::remove_key_held()` is false in a
   Classic run (`--classic`), so the vanilla tools are unchanged.
 
+- **Any variant of the open menu** *(issue #323)*: in the remove mode (Ctrl or ENTFERNEN) the station, bus-stop and
+  building tools take the player's own object of the tool's menu under the click whichever variant is selected (a small
+  station selected still removes a large or country station; one park selected still removes another park). The click
+  issues the removal plan's command (`MapToolWindow::category_removal`, the same as the right-click removal of 16.9, so
+  the object's own tool rules, prices and refusals apply); other menus' objects, town buildings and empty ground keep
+  the selected variant's command and its refusal. Classic is unchanged: the original's remove click only matches the
+  selected variant's footprint and orientation.
+
 Code: `src/app/src/tools/tool_session.*`, the tools' `ctrl_removes`. Tests: `tests/app/tools/building_tools_test.cpp`
-`[ctrl]`.
+`[ctrl]`, `tests/app/tools/station_tools_test.cpp`.
 
 ### 16.9 Remake: an own building under the mouse, removed by a right click (issue #117, Modern only) *(remake; decided by Claude for the owner's request 2026-12-07)*
 

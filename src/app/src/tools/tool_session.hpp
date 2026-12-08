@@ -220,6 +220,10 @@ protected:
     // level, validated through ctx.check); an empty plan without a game.
     [[nodiscard]] sim::cmd::DemolishPlan removal_plan(WindowContext& ctx, ScreenCell cell,
                                                       sim::cmd::DemolishScope scope) const;
+    // Modern (#323): in the remove mode (Ctrl or ENTFERNEN) the player's own object of this tool's menu under `cell`,
+    // whichever variant is selected: the plan with its remove command (the object's own tool rules and prices). Empty
+    // in Classic, outside the remove mode and for objects of another menu: the tool then keeps the selected variant.
+    [[nodiscard]] std::optional<sim::cmd::DemolishPlan> category_removal(WindowContext& ctx, ScreenCell cell) const;
     // The plan's map cells as screen cells (for show_outline / show_ghost).
     [[nodiscard]] static std::vector<ScreenCell> plan_cells(const sim::cmd::DemolishPlan& plan);
 
