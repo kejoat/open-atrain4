@@ -10,6 +10,7 @@
 
 #include "../windows/factories.hpp"
 #include "oa4/app/keymap.hpp"
+#include "oa4/app/windows/map_panel.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/picking.hpp"
 #include "oa4/ui/desktop.hpp"
@@ -239,13 +240,17 @@ Step MapToolWindow::open(WindowContext& ctx) {
     if (placeable() && ctx.better_menus()) {
         dx_ = window_origin(ctx, window_size(ctx)).x - kToolWindowAt.x;
     }
+    remove_held_ = ctrl_removes() && ctx.remove_key_held();
+    return build_window(ctx) ? Step::keep : Step::close;
+}
+
+bool MapToolWindow::build_window(WindowContext& ctx) {
     try {
         window_rect_ = draw_window(ctx).rect;
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "tool {}: A4.FMT window {} not drawn ({}); tool not opened", tool_, window_id_, e.what());
-        return Step::close;
+        return false;
     }
-    remove_held_ = ctrl_removes() && ctx.remove_key_held();
     open_hint(ctx);  // before the map's hit boxes: in Modern they leave the strip out (#222)
     if (ctx.map_viewport()) {
         ui::HitTable map;
@@ -265,7 +270,7 @@ Step MapToolWindow::open(WindowContext& ctx) {
     build_over_ = ctx.build_over_held() || ctx.reserve_held();
     show_reservations(ctx);
     update_cursor(ctx, cursor_);
-    return Step::keep;
+    return true;
 }
 
 Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
@@ -325,9 +330,31 @@ void MapToolWindow::on_pick_view_changed(WindowContext& ctx) {
 }
 
 void MapToolWindow::panel_event(WindowContext& ctx, std::uint16_t code) {
-    // The view moves under the tool: take the marks off, run the event, draw the map right of the window again and
-    // let the next poll draw the cursor cell on the new picture. The tool and its window stay as they are.
+    // Verified in the original (#246): every right-panel control runs during a tool except the hourglass and BMP, and
+    // the tool stays open. The view moves under the tool: take the marks off, run the event, draw the map right of the
+    // window again and let the next poll draw the cursor cell on the new picture.
     hide_outline(ctx);
+    using K = PanelAction::Kind;
+    const std::optional<PanelAction> a = decode_panel_event(code, true);
+    const bool dialog =
+        a && a->kind == K::button &&
+        (a->arg == panel::display || a->arg == panel::rotate || a->arg == panel::level || a->arg == panel::codes);
+    if (dialog) {
+        // ANZEIGE, 180 degrees, EBENE and CODES open their window over the tool; the map and the tool window are drawn
+        // again when it has closed (on_poll).
+        ctx.tool_panel_event(code);
+        dialog_pending_ = true;
+        return;
+    }
+    if (a && (a->kind == K::stage || a->kind == K::split || a->kind == K::button)) {
+        // The satellite stage, the dual view and the split change the screen's layout: the original draws the whole
+        // screen again and the tool window over it.
+        release_window(ctx);
+        ctx.tool_panel_event(code);
+        ctx.flush_screen_redraw();
+        redo_window(ctx);
+        return;
+    }
     ctx.tool_panel_event(code);
     for (const render::Rect& area : pick_rects(ctx)) {
         ctx.paint_map(area);
@@ -336,7 +363,36 @@ void MapToolWindow::panel_event(WindowContext& ctx, std::uint16_t code) {
     refresh_ = true;
 }
 
+void MapToolWindow::redo_window(WindowContext& ctx) {
+    cursor_.reset();
+    refresh_ = true;
+    if (!build_window(ctx)) {
+        OA4_LOG_ERROR("app", "tool {}: window {} not drawn again after a panel event", tool_, window_id_);
+    }
+}
+
+void MapToolWindow::release_window(WindowContext& ctx) {
+    hide_outline(ctx);
+    reserved_.lift_picture(ctx);  // the reservations (#230) are drawn again with the window (show_reservations)
+    reserved_.set(std::nullopt);
+    if (!hint_.empty()) {
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        desk.stack().restore(desk.canvas(), kHintSaveId, hint_.x, hint_.y);
+        hint_ = {};
+    }
+    close_fmt_windows(ctx);
+}
+
 void MapToolWindow::on_poll(WindowContext& ctx) {
+    if (dialog_pending_) {
+        // A panel window (zoom, 180 degrees, level, codes) has closed: the view may have changed under the tool window.
+        dialog_pending_ = false;
+        release_window(ctx);
+        const render::Size size = ctx.desktop().canvas().framebuffer().size();
+        ctx.paint_map({0, 0, size.w, size.h});
+        redo_window(ctx);
+    }
     const ui::InputRouter& in = ctx.desktop().input();
     const std::optional<ScreenCell> cell = cell_at(ctx, in.position());
     // Pressing or releasing Ctrl switches the mode at once: the green mode button, the ghost and the price follow
@@ -527,16 +583,7 @@ void MapToolWindow::show_removal_price(WindowContext& ctx, std::optional<std::in
 }
 
 void MapToolWindow::close(WindowContext& ctx) {
-    hide_outline(ctx);
-    reserved_.lift_picture(ctx);
-    reserved_.set(std::nullopt);
-    if (!hint_.empty()) {
-        ui::Desktop& desk = ctx.desktop();
-        const ui::CursorPause pause(desk);
-        desk.stack().restore(desk.canvas(), kHintSaveId, hint_.x, hint_.y);
-        hint_ = {};
-    }
-    close_fmt_windows(ctx);
+    release_window(ctx);
 }
 
 sim::cmd::DemolishPlan MapToolWindow::removal_plan(WindowContext& ctx, ScreenCell cell,

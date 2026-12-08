@@ -212,7 +212,8 @@ public:
     // in app_test.cpp); the fake accepts the pad, the index and the satellite like it.
     void panel_tables(std::vector<const ui::HitTable*>& out) override { out.push_back(&panel_table); }
     [[nodiscard]] bool tool_panel_accepts(std::uint16_t code) override {
-        return manager.panel_reports(code) || (code >= 0x31 && code <= 0x39) || code == 0xE6 || code == 0x9D;
+        return manager.panel_reports(code) || (code >= 0x31 && code <= 0x39) || code == 0xE6 || code == 0x9D ||
+               code == 0x96 || code == 0x95;  // all but the hourglass (0x9C), as GameApp::tool_panel_accepts
     }
     void tool_panel_event(std::uint16_t code) override {
         if (!manager.offer_panel(*this, code)) {
@@ -1891,14 +1892,21 @@ TEST_CASE("right panel during a tool (#245): pad, movement index, satellite and 
     CHECK(ctx.manager.names().size() == 2);
 }
 
-TEST_CASE("right panel during a tool (#245): zoom, hourglass and the stage arrows do not run, the tool stays",
-          "[app][tools][panel][245]") {
+TEST_CASE("right panel during a tool (#246): zoom and the stage arrows run, the hourglass does not, the tool stays",
+          "[app][tools][panel][246]") {
     ToolContext ctx;
     open_hotel(ctx);
-    for (const render::Point p : {render::Point{610, 366}, render::Point{610, 411}, render::Point{495, 140}}) {
+    ctx.click({610, 411});  // hourglass: refused, as in the original
+    CHECK(ctx.panel_events.empty());
+    CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_hotel"});
+    for (const render::Point p : {render::Point{610, 366}, render::Point{495, 140}}) {
+        const std::size_t before = ctx.panel_events.size();
         ctx.click(p);
-        CHECK(ctx.panel_events.empty());
+        ctx.run();
+        CHECK(ctx.panel_events.size() == before + 1);
         CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_hotel"});
+        // The window is drawn again over the new screen: its mode button is still green.
+        CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
     }
     // The tool still reacts to the map and to Esc.
     ctx.click(cell_point({40, 40}));

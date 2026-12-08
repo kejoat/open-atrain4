@@ -224,6 +224,11 @@ protected:
     [[nodiscard]] static std::vector<ScreenCell> plan_cells(const sim::cmd::DemolishPlan& plan);
 
 private:
+    // Draws the window, its hit tables and the tool's state (open, and again after a panel event moved the layout).
+    bool build_window(WindowContext& ctx);
+    // Takes the window, the hint strip and the marks off the screen (restores what they covered).
+    void release_window(WindowContext& ctx);
+    void redo_window(WindowContext& ctx);
     [[nodiscard]] std::optional<ScreenCell> cell_at(WindowContext& ctx, render::Point p) const;
     [[nodiscard]] bool hover_removal_applies(WindowContext& ctx) const;
     // The Ctrl / Shift hint strip under the window (Modern tools that allow the removal, #196, #197).
@@ -275,6 +280,7 @@ private:
     bool refresh_ = false;      // an event was handled: the cursor cell is drawn again at the next poll
     std::optional<sim::cmd::DemolishPlan> hover_{};  // the own building highlighted for removal (#117)
     bool green_removal_ = false;                     // set_green_removal
+    bool dialog_pending_ = false;                    // a right-panel window is open over the tool (#246)
     bool pressed_ = false;                           // a press on the map was reported and the button is still down
     bool button_held_ = false;                       // the same for a button of the window
     std::vector<render::Point> outline_;

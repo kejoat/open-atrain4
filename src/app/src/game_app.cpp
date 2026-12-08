@@ -262,6 +262,11 @@ public:
     }
     [[nodiscard]] bool tool_panel_accepts(std::uint16_t code) override { return app_.tool_panel_accepts(code); }
     void tool_panel_event(std::uint16_t code) override { app_.tool_panel_event(code); }
+    void flush_screen_redraw() override {
+        if (app_.screen_ == Screen::map && app_.full_redraw_) {
+            app_.draw_full_map_screen();
+        }
+    }
     [[nodiscard]] bool hover_removal() override { return !app_.settings_.extras.classic_canvas; }
     [[nodiscard]] bool remove_key_held() override { return !app_.settings_.extras.classic_canvas && app_.ctrl_held_; }
     std::optional<render::MapViewport> map_viewport() override {

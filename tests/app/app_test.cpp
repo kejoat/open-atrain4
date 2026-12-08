@@ -8437,25 +8437,30 @@ TEST_CASE("right panel with and without a tool (#245): each control, Classic and
             CHECK((a.camera().cell_x != cam.cell_x || a.camera().cell_y != cam.cell_y));
             still_open();
 
-            // Zoom and the other map buttons, the dual view, the satellite stage and the hourglass: they run
-            // only without a tool (the original's command dispatch is not the panel handler, ui.md 16.1).
+            // Verified in the original (#246): the zoom, 180 degrees, level and codes windows open, the dual view and
+            // the satellite stage run, the tool stays open. Only the hourglass does not run during a tool.
             tap(a, panel_box(app::panel::dual_on));
-            CHECK(a.dual_view() == !tool);
+            CHECK(a.dual_view());
+            still_open();
             tap(a, panel_box(app::panel::fast));
             CHECK(a.fast_forward() == !tool);
             if (!tool) {
                 click(a, {300, 200}, ui::Button::right);  // ends the fast-forward
             }
-            tap(a, panel_box(app::panel::display));
-            if (a.modal_open() && !tool) {
-                click(a, {300, 200}, ui::Button::right);  // ANZEIGE (window 20)
-            }
-            if (tool) {
+            // (CODES needs the executable's texts, so it is not opened here.)
+            for (const std::uint16_t b : {app::panel::display, app::panel::rotate, app::panel::level}) {
+                CAPTURE(b);
+                tap(a, panel_box(b));
+                CHECK(a.modal_open());
+                if (tool) {
+                    CHECK(a.game_windows().size() == windows.size() + 1);  // the window opened over the tool
+                }
+                click(a, {300, 200}, ui::Button::right);  // closes that window only
                 still_open();
             }
             const int stage = a.map_window(0).stage;
             tap(a, panel_box(app::panel::larger - 1));  // SATELLIT toggle
-            CHECK((a.map_window(0).stage != stage) == !tool);
+            CHECK(a.map_window(0).stage != stage);
             if (tool) {
                 still_open();
                 click(a, {300, 200}, ui::Button::right);  // Esc ends the tool

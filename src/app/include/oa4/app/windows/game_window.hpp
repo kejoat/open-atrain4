@@ -205,6 +205,8 @@ public:
     [[nodiscard]] virtual bool tool_panel_accepts(std::uint16_t /*code*/) { return false; }
     // Runs such an event (the view may have changed: the camera, the satellite rows).
     virtual void tool_panel_event(std::uint16_t /*code*/) {}
+    // Draws the map screen at once if an event asked for a full redraw (a tool window draws itself over it).
+    virtual void flush_screen_redraw() {}
     // Modern: a Ctrl key is held, so the build tools work in remove mode until it is released (#120). Classic and test
     // fakes: false.
     [[nodiscard]] virtual bool remove_key_held() { return false; }

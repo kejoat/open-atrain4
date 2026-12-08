@@ -1804,17 +1804,27 @@ Event 0x100 + k (k = 0…26, from the sub-menus of section 9) runs one tool sess
    a drag reports while the button is down.
 5. Map tools (all except 2, 4, 7, 9, 25, 26): the map cursor is erased and redrawn at the cell under the mouse (16.3);
    the right-panel handler `3df6:13c4` keeps running (scrolling with the pad works during a tool).
-   **Remake (#245, Classic and Modern alike)**: while a map tool (a `MapToolWindow`) is open, its poll adds the right
-   panels' boxes (window 1's too in the dual view) and the vehicle-number grid, and these events run through the panel
-   handler with the tool staying open: the **pad** (boxes and the digit keys 1..9), the **movement index** (x N, plus and
-   minus), the **satellite map** (the view jumps there) and **bar** (the rows scroll) and a **vehicle number** (the view
-   follows it, ui.md 10). The map right of the tool window is painted again, the tool's outline and ghost are drawn
-   anew on the new picture. Refused during a tool, as the hourglass is in the original (gameplay notes #225): ANZEIGE
-   (zoom), 180 degrees, EBENE, CODES, the dual-view and split buttons, SCHNELLGANG, BMP and the satellite stage
-   arrows / toggle (command dispatch `1177:0580` goes to the tool's handler; the stage arrows would redraw the whole
-   screen under the tool window). *Verified in the remake by tests; the original was checked only for the pad and the
-   hourglass, the rest of the split is a hypothesis from the code's two paths (to be checked in DOSBox).* The dialog tools
-   (2, 4, 7, 9, 25, 26) keep the right panel closed.
+   **Verified in DOSBox (#246, Berlin, track and building tool, vanilla EXE)**: with a map tool open every right-panel
+   control reacts and the tool stays open (Esc / a right click on the map still ends it afterwards), except two:
+   the **hourglass** (SCHNELLGANG, 0x9C) lights up and nothing happens, and **BMP** lights up with no visible effect
+   (no file appeared, also not without a tool). Verified per control: the scroll **pad** (map scrolls), the movement
+   index **plus / minus** (x 2, x 3, back), the **satellite map** (the view jumps there) and **bar** (the rows scroll),
+   the stage arrows and the **SATELLIT toggle** (the whole screen is drawn again, map and panel resize, the tool window
+   is drawn again over it), a **ZÜGE number** (the vehicle's data shows, the view follows it) and the ZÜGE / BUSSE
+   tabs, **ANZEIGE** (zoom: window 20; choosing BREIT zooms with the tool open), **180 degrees** (window 21), **EBENE**
+   (window 22) and **CODES**: each opens its small window over the map, a right click / Esc closes only that window, the
+   tool window is still there. The **dual view** (window 0's upper button starts it, its lower button ends it) and
+   the **split** (window 1's upper / lower buttons move the split 352 <-> 320 by 32 pixels) work with the tool open too.
+   While a tool is open game time stands still (the clock did not advance between clicks).
+   **Remake (#245, #246, Classic and Modern alike)**: while a map tool (a `MapToolWindow`) is open, its poll adds the
+   right panels' boxes (window 1's too in the dual view) and the vehicle-number grid, and every decoded panel event
+   except the hourglass runs through the panel handler with the tool staying open (`GameApp::tool_panel_accepts`; BMP
+   has no panel action and is refused). Pad, movement index, satellite map and bar and a vehicle number only repaint the
+   map right of the tool window (`MapToolWindow::panel_event`). The satellite stage, the dual view and the split change the
+   screen layout: the tool window and its hint strip are taken off, the event runs, the whole screen is drawn at once
+   (`WindowContext::flush_screen_redraw`) and the tool window is drawn over it again. The zoom, 180-degree, level and
+   codes windows open over the tool; when they have closed, the next poll repaints the map view and draws the tool
+   window again (`dialog_pending_`). The dialog tools (2, 4, 7, 9, 25, 26) keep the right panel closed.
 6. The tool's handler (table `2142:064a`, transport.md 3.8.1) gets the event: 0x3E8 / 0x3E9 set the mode byte
    `DS:0x1002 + k` (0 build / place, 1 remove), other ids are the tool's own buttons, 0xA0 is a map click.
 **Remake, Modern only (issues #114, #115)**: *BETTER MENUS* (Optionen, `Extras::better_menus`, `WindowContext::better_menus()`):

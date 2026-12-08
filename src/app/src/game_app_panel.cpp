@@ -457,7 +457,8 @@ bool GameApp::tool_panel_accepts(std::uint16_t code) const {
     }
     const std::optional<PanelAction> a = decode_panel_event(code, dual_);
     using K = PanelAction::Kind;
-    return a && (a->kind == K::pad || a->kind == K::step || a->kind == K::sat_map || a->kind == K::sat_bar);
+    // Verified in the original (#246): everything but the hourglass (and BMP, which has no decoded event) runs.
+    return a && !(a->kind == K::button && a->arg == panel::fast);
 }
 
 void GameApp::tool_panel_event(std::uint16_t code) {
