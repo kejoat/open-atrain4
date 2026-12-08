@@ -89,7 +89,7 @@ formats, simulation rules and tools, the basis of the remake.
   specifications of the remake: [`docs/spec/`](docs/spec/)
 - **Play the original** in DOSBox Staging (German CD, extra floppy maps on drive C:): `original\A4.cmd`; set up or
   repair with `powershell -ExecutionPolicy Bypass -File original\Install.ps1` (needs your media in `original\cd\` and
-  `originalloppy\`).
+  `original\floppy\`).
 - Plans and decisions: [`docs/`](docs/); the wiki sources are in [`website/`](website/).
 
 This is a personal project: you are welcome to use it under the license below, but issues and pull requests may go
@@ -105,7 +105,7 @@ property of their owners and are not covered. Third-party libraries and their no
 
 ## Building
 
-Windows: `.build.ps1` (configure, build and test with the CMake preset `windows-debug`; `-Preset windows-release`
+Windows: `.\build.ps1` (configure, build and test with the CMake preset `windows-debug`; `-Preset windows-release`
 for a release build); Linux: `./build.sh` (`linux-gcc-debug`). CI builds Windows and Linux (with sanitizers) and macOS
 (best effort). Requirements and all presets: [`docs/building.md`](docs/building.md). Run the result with `openA4`
 (first start: import screen, see above) or `openA4 --data <imported data folder or game folder>`; the installers are
