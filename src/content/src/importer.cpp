@@ -283,26 +283,34 @@ std::string list_paths(const std::vector<std::string>& paths) {
 // (it opens all disks together), the others are followers. Slot indices stay those of the caller's list.
 constexpr std::size_t kNoLeader = static_cast<std::size_t>(-1);
 
+bool is_floppy_slot(const fs::path& p) {
+    return !floppy_images_of(p).empty();
+}
+
 std::size_t floppy_leader(const std::vector<fs::path>& sources) {
-    const auto it = std::ranges::find_if(sources, [](const fs::path& p) { return is_floppy_image_path(p); });
+    const auto it = std::ranges::find_if(sources, is_floppy_slot);
     return it == sources.end() ? kNoLeader : static_cast<std::size_t>(it - sources.begin());
 }
 
 bool is_floppy_follower(const std::vector<fs::path>& sources, std::size_t leader, std::size_t index) {
-    return index != leader && leader != kNoLeader && is_floppy_image_path(sources[index]);
+    return index != leader && leader != kNoLeader && is_floppy_slot(sources[index]);
+}
+
+// All disk images of the floppy slots (an image path or a folder of images), in the caller's order.
+std::vector<fs::path> floppy_disks(const std::vector<fs::path>& sources) {
+    std::vector<fs::path> disks;
+    for (const fs::path& p : sources) {
+        const std::vector<fs::path> images = floppy_images_of(p);
+        disks.insert(disks.end(), images.begin(), images.end());
+    }
+    return disks;
 }
 
 std::unique_ptr<Source> open_slot(const std::vector<fs::path>& sources, std::size_t leader, std::size_t index) {
     if (index != leader) {
         return open_source(sources[index]);
     }
-    std::vector<fs::path> disks;
-    for (const fs::path& p : sources) {
-        if (is_floppy_image_path(p)) {
-            disks.push_back(p);
-        }
-    }
-    return open_floppy_source(disks);
+    return open_floppy_source(floppy_disks(sources));
 }
 
 // ---- per-run state -----------------------------------------------------------------------------------------------
@@ -937,6 +945,9 @@ private:
         try {
             opened->source = open_slot(opt_.sources, leader, index);
             rep.type = opened->source->type();
+            if (index == leader) {
+                rep.disks = floppy_disks(opt_.sources).size();
+            }
             const IdentifyOptions idopt{.check_audio = false, .progress = opt_.progress};
             opened->id = identify(*opened->source, db_, idopt);
         } catch (const std::exception& e) {
@@ -1020,7 +1031,14 @@ private:
             const ProbeSource& s = res_.sources[i];
             event([&](JsonWriter& w) {
                 w.key("type").value("probe_source").key("index").value(std::uint64_t{i}).key("source").value(s.source);
-                w.key("source_type").value(s.type).key("error").value(s.error).key("edition").value(s.edition);
+                w.key("source_type")
+                    .value(s.type)
+                    .key("disks")
+                    .value(std::uint64_t{s.disks})
+                    .key("error")
+                    .value(s.error)
+                    .key("edition")
+                    .value(s.edition);
                 w.key("name").value(s.name).key("language").value(s.language).key("medium").value(s.medium);
                 w.key("exe_sha256").value(s.exe_sha256).key("exe_match").value(s.exe_match);
                 w.key("installed_layout").value(s.installed_layout).key("exe_only").value(s.exe_only);

@@ -102,6 +102,7 @@ struct ImportResult {
 struct ProbeSource {
     std::string source{};
     std::string type{};        // "image" / "folder"; empty if the source cannot be read
+    std::size_t disks = 0;     // floppy disk set: number of disk images in the set (on every member, 0 otherwise)
     std::string error{};       // why the source cannot be read (empty otherwise)
     std::string edition{};     // edition id; empty if not recognised
     std::string name{};        // edition display name

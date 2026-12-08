@@ -130,3 +130,39 @@ TEST_CASE("import: a damaged floppy image fails before anything is copied", "[co
     CHECK_THAT(r.message, ContainsSubstring("truncated"));
     CHECK(!fs::exists(dir.path() / "data" / "editions"));
 }
+
+TEST_CASE("a folder of floppy images is one disk set", "[content][floppy][probe]") {
+    const TempDir dir("floppy-folder-set");
+    const EditionDb db = fake_db();
+    const Disks d = split_floppy();
+    write_file(dir.path() / "set" / "disk1.ima", build_fat12(d.first, "DISK1"));
+    write_file(dir.path() / "set" / "disk2.ima", build_fat12(d.second, "DISK2", geometry_720k()));
+    write_file(dir.path() / "set" / "readme.txt", text_bytes("notes"));
+    write_file(dir.path() / "mixed" / "disk1.ima", build_fat12(d.first, "DISK1"));
+    write_file(dir.path() / "mixed" / "A4.EXE", text_bytes("x"));
+
+    CHECK(floppy_images_of(dir.path() / "set").size() == 2);
+    CHECK(floppy_images_of(dir.path() / "mixed").empty());
+    CHECK(floppy_images_of(dir.path() / "set" / "disk1.ima").size() == 1);
+    CHECK(floppy_images_of(dir.path() / "set" / "readme.txt").empty());
+
+    const ProbeResult one = probe_sources({.sources = {dir.path() / "set"}}, db);
+    INFO(one.message);
+    REQUIRE(one.status == ImportStatus::ok);
+    REQUIRE(one.sources.size() == 1);
+    CHECK(one.sources[0].type == "floppy");
+    CHECK(one.sources[0].disks == 2);
+    CHECK(one.sources[0].usable);
+
+    // A folder plus a single extra image: one set of three disks, reported on every member.
+    write_file(dir.path() / "extra" / "disk3.ima", build_fat12({{"X.BIN", Bytes(10, 1)}}, "DISK3"));
+    const ProbeResult two = probe_sources({.sources = {dir.path() / "set", dir.path() / "extra" / "disk3.ima"}}, db);
+    REQUIRE(two.sources.size() == 2);
+    CHECK(two.sources[0].disks == 3);
+    CHECK(two.sources[1].disks == 3);
+    CHECK(two.sources[1].edition == two.sources[0].edition);
+
+    const ImportResult imp = run_import({.sources = {dir.path() / "set"}, .target = dir.path() / "t"}, db);
+    INFO(imp.message);
+    CHECK(imp.status == ImportStatus::ok);
+}

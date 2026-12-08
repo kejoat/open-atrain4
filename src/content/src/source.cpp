@@ -286,6 +286,26 @@ bool is_floppy_image_path(const std::filesystem::path& path) {
     return true;
 }
 
+std::vector<std::filesystem::path> floppy_images_of(const std::filesystem::path& path) {
+    std::error_code ec;
+    if (!std::filesystem::is_directory(path, ec)) {
+        return is_floppy_image_path(path) ? std::vector{path} : std::vector<std::filesystem::path>{};
+    }
+    std::vector<std::filesystem::path> images;
+    for (const auto& entry : std::filesystem::directory_iterator(path, ec)) {
+        const std::filesystem::path& p = entry.path();
+        std::string ext = p.extension().string();
+        std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (entry.is_regular_file(ec) && is_floppy_image_path(p)) {
+            images.push_back(p);
+        } else if (ext != ".txt" && ext != ".nfo" && ext != ".diz") {
+            return {};  // any other file or folder: a game folder, not a disk set
+        }
+    }
+    std::ranges::sort(images);
+    return images;
+}
+
 std::unique_ptr<Source> make_floppy_source(std::vector<std::shared_ptr<const formats::ByteSource>> disks) {
     if (disks.empty()) {
         throw ContentError("no floppy image given");
@@ -353,6 +373,9 @@ std::unique_ptr<Source> open_source(const std::filesystem::path& given) {
         throw ContentError("source '" + log::path_str(path) + "' does not exist");
     }
     if (std::filesystem::is_directory(status)) {
+        if (auto images = floppy_images_of(path); !images.empty()) {
+            return open_floppy_source(images);
+        }
         return open_folder_source(path);
     }
     if (is_floppy_image_path(path)) {

@@ -45,7 +45,7 @@ German (the Windows language; the welcome page switches it by restarting setup i
 4. **Check**: `openA4-cli import --probe` runs on the list (extracted from the setup, nothing is installed yet) with a
    progress bar, then shows per source *will be imported* or *will be skipped* with the language, CD or floppy, the
    edition and build (recognised by the game program or closest match, installed copy, image), incomplete editions with
-   the missing files, and whether the CD music is converted. *Next* is blocked while nothing is usable; unusable
+   the missing files, and whether the CD music is converted (the music is taken from one image per edition; another image of the same edition says "taken from <that source>", #300). *Next* is blocked while nothing is usable; unusable
    sources are left out of the import.
 5. **Folder** and **tasks** (desktop shortcuts, portable mode), then the **summary** (Ready page): what is imported
    (files, size, maps, CD music to FLAC), from which sources, into which data folder, normal or portable.
@@ -93,7 +93,7 @@ You need one supported edition of the original as a **source**:
   same CD are offset by 667 samples and cut the tracks differently (an MDS track includes the next track's pregap);
   the MDS rip matches the edition's reference hashes, the CUE/BIN rip only produces a "differs from the reference" warning;
 - floppy disk images: `.ima`, `.img` or `.vfd` (raw FAT12, 720 KB / 1.44 MB), one per disk. Give every disk as its own
-  `--source`: the images are read directly (read-only FAT12 reader, 8.3 names, subfolders), ordered by volume label
+  `--source`, or one folder that holds only disk images (plus `.txt`/`.nfo`/`.diz` notes): all images in it are one disk set (#305). In the probe the disks of a set are one source (every member reports the same verdict and `disks`, the number of images in the set), and the wizard lists them as one entry: the images are read directly (read-only FAT12 reader, 8.3 names, subfolders), ordered by volume label
   then file name and merged into one tree, then detected and imported exactly like the folder with the copied files.
   `.img` is a floppy image unless a `.ccd` of the same name sits next to it (CloneCD). A damaged, truncated or
   non-FAT12 image is reported with its name and the reason; a file that sits on several disks is taken from the first.
@@ -179,7 +179,7 @@ language (manifest `language`), e.g. the English floppy or the US CD next to the
 
 `openA4-cli import --probe --source <src> [--source ...] [--json-progress | --silent]` applies the importer's rules
 without copying: per source the edition (id, name, language, CD or floppy), whether the EXE matched, installed copy,
-the counts of ok/missing/different files, CD music, and *usable* (its edition is complete with the other sources of
+the counts of ok/missing/different files, `disks` (floppy set size), CD music, and *usable* (its edition is complete with the other sources of
 the same edition); per edition the files, size, map folders, audio tracks and the missing files. Unlike an import, an
 unknown or unreadable source does not fail the probe: the exit code is 0 when at least one edition can be imported,
 3 otherwise. The setup then imports only the usable sources.

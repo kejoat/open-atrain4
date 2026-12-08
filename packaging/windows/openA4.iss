@@ -94,8 +94,8 @@ en.SourcesCaption=Your copy of the original game
 de.SourcesCaption=Ihre Kopie des Originalspiels
 en.SourcesDescription=Where should setup import the game data from?
 de.SourcesDescription=Woher soll das Setup die Spieldaten importieren?
-en.SourcesHelp=Add one or more sources; setup only reads them. Supported: German CD, US CD (C.E.O.), English floppy version.%n- Folder: the installed game (e.g. C:\INFOGRAM\A4 or a DOSBox drive C) or a folder with the files of the floppy version.%n- CD image: .iso, .cue + .bin, .mds + .mdf (Alcohol 120%), .ccd + .img (CloneCD). Only an image gives the CD music.%n- Floppy images: .ima, .img or .vfd; add every disk of the floppy version one by one.%n- Drive: the CD in a CD/DVD drive or a mounted image.%nSources can be combined, e.g. an installed copy with the CD image, or the CD plus the floppy version for its two extra maps.
-de.SourcesHelp=Eine oder mehrere Quellen hinzufügen; das Setup liest sie nur. Unterstützt: deutsche CD, US-CD (C.E.O.), englische Diskettenversion.%n- Ordner: das installierte Spiel (z. B. C:\INFOGRAM\A4 oder ein DOSBox-Laufwerk C) oder ein Ordner mit den Dateien der Diskettenversion.%n- CD-Abbild: .iso, .cue + .bin, .mds + .mdf (Alcohol 120%), .ccd + .img (CloneCD). Nur ein Abbild liefert die CD-Musik.%n- Disketten-Abbilder: .ima, .img oder .vfd; jede Diskette der Diskettenversion einzeln hinzufügen.%n- Laufwerk: die CD in einem CD-/DVD-Laufwerk oder ein eingebundenes Abbild.%nQuellen lassen sich kombinieren, z. B. eine installierte Kopie mit dem CD-Abbild oder die CD plus die Diskettenversion für ihre zwei zusätzlichen Karten.
+en.SourcesHelp=Add one or more sources; setup only reads them. Supported: German CD, US CD (C.E.O.), English floppy version.%n- Folder: the installed game (e.g. C:\INFOGRAM\A4 or a DOSBox drive C) or a folder with the files of the floppy version.%n- CD image: .iso, .cue + .bin, .mds + .mdf (Alcohol 120%), .ccd + .img (CloneCD). Only an image gives the CD music.%n- Floppy images: .ima, .img or .vfd; add the disks one by one or select all of them at once; a folder that holds only disk images counts as one disk set.%n- Drive: the CD in a CD/DVD drive or a mounted image.%nSources can be combined, e.g. an installed copy with the CD image, or the CD plus the floppy version for its two extra maps.
+de.SourcesHelp=Eine oder mehrere Quellen hinzufügen; das Setup liest sie nur. Unterstützt: deutsche CD, US-CD (C.E.O.), englische Diskettenversion.%n- Ordner: das installierte Spiel (z. B. C:\INFOGRAM\A4 oder ein DOSBox-Laufwerk C) oder ein Ordner mit den Dateien der Diskettenversion.%n- CD-Abbild: .iso, .cue + .bin, .mds + .mdf (Alcohol 120%), .ccd + .img (CloneCD). Nur ein Abbild liefert die CD-Musik.%n- Disketten-Abbilder: .ima, .img oder .vfd; die Disketten einzeln oder alle auf einmal auswählen; ein Ordner, der nur Disketten-Abbilder enthält, gilt als ein Disketten-Satz.%n- Laufwerk: die CD in einem CD-/DVD-Laufwerk oder ein eingebundenes Abbild.%nQuellen lassen sich kombinieren, z. B. eine installierte Kopie mit dem CD-Abbild oder die CD plus die Diskettenversion für ihre zwei zusätzlichen Karten.
 en.AddFolder=Add &folder...
 de.AddFolder=&Ordner...
 en.AddImage=Add &image file...
@@ -139,8 +139,8 @@ en.CheckInstalled=installed copy
 de.CheckInstalled=installierte Kopie
 en.CheckImage=CD image
 de.CheckImage=CD-Abbild
-en.CheckFloppy=floppy disk images
-de.CheckFloppy=Disketten-Abbilder
+en.CheckFloppy=floppy disk set, %1 disk(s)
+de.CheckFloppy=Disketten-Satz, %1 Diskette(n)
 en.CheckFolder=folder or drive
 de.CheckFolder=Ordner oder Laufwerk
 en.CheckNotKnown=Not a known edition of the game.
@@ -153,6 +153,8 @@ en.CheckIncomplete=Incomplete: %1 needed file(s) are missing or different in eve
 de.CheckIncomplete=Unvollständig: %1 benötigte Datei(en) fehlen oder weichen in jeder Quelle ab (%2). Eine installierte CD-Version braucht die CD oder ihr Abbild als zweite Quelle.
 en.CheckAudio=CD music: %1 tracks, converted to FLAC (lossless).
 de.CheckAudio=CD-Musik: %1 Titel, werden nach FLAC (verlustfrei) umgewandelt.
+en.CheckAudioOther=CD music: taken from %1 (same edition).
+de.CheckAudioOther=CD-Musik: wird aus %1 übernommen (gleiche Version).
 en.CheckNoAudio=CD music: cannot be read from a drive or folder; add the CD image to get it. The game still plays without it.
 de.CheckNoAudio=CD-Musik: kann nicht von Laufwerk oder Ordner gelesen werden; dafür das CD-Abbild hinzufügen. Das Spiel läuft auch ohne.
 en.CheckSummaryOK=%1 edition(s) will be imported. Sources marked "will be skipped" are left out.
@@ -245,6 +247,7 @@ const
 type
   TProbeSource = record
     Path, Kind, Error, Edition, Name, Language, Medium: String;
+    Disks: Integer;
     ExeMatch, Installed, ExeOnly, Audio, Usable, Seen: Boolean;
   end;
   TProbeEdition = record
@@ -706,6 +709,7 @@ begin
     begin
       ProbeSources[I].Seen := True;
       ProbeSources[I].Kind := JsonString(S, 'source_type');
+      ProbeSources[I].Disks := JsonInt(S, 'disks');
       ProbeSources[I].Error := JsonString(S, 'error');
       ProbeSources[I].Edition := JsonString(S, 'edition');
       ProbeSources[I].Name := JsonString(S, 'name');
@@ -752,6 +756,28 @@ begin
       Result := I;
 end;
 
+{ A floppy source after the first one: another disk (or disk folder) of the same set. }
+function IsFloppyFollower(Index: Integer): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  if ProbeSources[Index].Kind <> 'floppy' then Exit;
+  for I := 0 to Index - 1 do
+    if ProbeSources[I].Kind = 'floppy' then Result := True;
+end;
+
+{ The source whose image provides the CD music of an edition. }
+function AudioSourceOf(const Edition: String): String;
+var
+  I: Integer;
+begin
+  Result := '';
+  for I := 0 to GetArrayLength(ProbeSources) - 1 do
+    if (ProbeSources[I].Edition = Edition) and ProbeSources[I].Audio then
+      Result := ProbeSources[I].Path;
+end;
+
 procedure FillCheckPage;
 var
   Text, Line: String;
@@ -761,6 +787,8 @@ begin
   Usable := 0;
   for I := 0 to GetArrayLength(ProbeSources) - 1 do
   begin
+    { the disks of a floppy set are one source: listed once, under the first disk }
+    if IsFloppyFollower(I) then Continue;
     if ProbeSources[I].Usable then
     begin
       Text := Text + CustomMessage('CheckUsable') + ' ' + ProbeSources[I].Path + #13#10;
@@ -777,7 +805,7 @@ begin
       Line := FmtMessage(CustomMessage('CheckEdition'), [LanguageName(ProbeSources[I].Language),
                          MediumName(ProbeSources[I].Medium), ProbeSources[I].Name]);
       if ProbeSources[I].Kind = 'image' then Line := Line + '; ' + CustomMessage('CheckImage')
-      else if ProbeSources[I].Kind = 'floppy' then Line := Line + '; ' + CustomMessage('CheckFloppy')
+      else if ProbeSources[I].Kind = 'floppy' then Line := Line + '; ' + FmtMessage(CustomMessage('CheckFloppy'), [IntToStr(ProbeSources[I].Disks)])
       else if ProbeSources[I].Installed then Line := Line + '; ' + CustomMessage('CheckInstalled')
       else Line := Line + '; ' + CustomMessage('CheckFolder');
       if ProbeSources[I].ExeMatch then Line := Line + '; ' + CustomMessage('CheckExeMatch')
@@ -795,6 +823,9 @@ begin
           else if ProbeSources[I].Audio then
             Line := Line + #13#10 + '    ' +
                     FmtMessage(CustomMessage('CheckAudio'), [IntToStr(ProbeEditions[E].AudioTracks)])
+          else if (ProbeEditions[E].AudioTracks > 0) and (ProbeSources[I].Kind = 'image') then
+            Line := Line + #13#10 + '    ' +
+                    FmtMessage(CustomMessage('CheckAudioOther'), [AudioSourceOf(ProbeSources[I].Edition)])
           else if ProbeEditions[E].AudioUnavailable then
             Line := Line + #13#10 + '    ' + CustomMessage('CheckNoAudio');
         end;

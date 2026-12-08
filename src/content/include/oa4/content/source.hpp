@@ -63,6 +63,9 @@ protected:
 [[nodiscard]] std::unique_ptr<Source> open_source(const std::filesystem::path& path);
 // True if `path` is meant as a floppy disk image: .ima or .vfd, or .img without a sibling .ccd (that is a CloneCD CD).
 [[nodiscard]] bool is_floppy_image_path(const std::filesystem::path& path);
+// The floppy disk images `path` stands for: the image itself, or all images of a folder that holds nothing but floppy
+// images (plus .txt/.nfo/.diz notes), which is one disk set. Empty for anything else.
+[[nodiscard]] std::vector<std::filesystem::path> floppy_images_of(const std::filesystem::path& path);
 // Floppy source over one or more FAT12 disk images (the disks of one edition, any order: they are sorted by volume
 // label, then file name). Throws ContentError naming the damaged image.
 [[nodiscard]] std::unique_ptr<Source> open_floppy_source(const std::vector<std::filesystem::path>& images);
