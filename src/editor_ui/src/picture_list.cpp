@@ -152,11 +152,13 @@ Thumbnail ThumbnailCache::make(std::span<const editor::Command> build) {
         for (std::int32_t y = 0; y < out.h; ++y) {
             for (std::int32_t x = 0; x < out.w; ++x) {
                 const render::Point p{x0 + x, y0 + y};
-                // #340: raised ground (ski slope) leaves its black cliff base as a solid diamond: not part of the
-                // picture.
-                if (after->at(p) != before_->at(p) && !(terrain_raised && after->at(p) == 0)) {
-                    out.pixels[static_cast<std::size_t>(y * out.w + x)] = after->at(p);
+                if (after->at(p) == before_->at(p)) {
+                    continue;
                 }
+                // #340/#351: raised ground (ski slope) leaves its black cliff base as a solid diamond. It is shown as
+                // the blank map's ground, so the slope stands on ground like the other pictures.
+                const bool cliff_base = terrain_raised && after->at(p) == 0;
+                out.pixels[static_cast<std::size_t>(y * out.w + x)] = cliff_base ? before_->at(p) : after->at(p);
             }
         }
     } catch (const std::exception& e) {

@@ -2145,8 +2145,13 @@ void EditorShell::ui_dialogs() {
             ImGui::TextDisabled("%s", t(Str::open_known));
             // #342: the list scrolls in its own child sized to the window; OK/Cancel stay below it at any UI scale.
             const float line = ImGui::GetFrameHeightWithSpacing();
-            const float room = ImGui::GetMainViewport()->WorkSize.y * 0.8F - 6.0F * line;
-            ImGui::BeginChild("###knownlist", ImVec2(0.0F, std::clamp(room, 3.0F * line, 14.0F * line)), true);
+            // #349: what stands around the list (title bar, padding, folder input, caption, buttons, spacing) is
+            // subtracted from the window, so the dialog never exceeds it; only the list shrinks (to one row).
+            const ImGuiStyle& style = ImGui::GetStyle();
+            const float around = ImGui::GetFrameHeight() + 2.0F * style.WindowPadding.y + 4.0F * line +
+                                 2.0F * style.FramePadding.y + 2.0F * style.ItemSpacing.y;
+            const float room = 0.95F * ImGui::GetMainViewport()->WorkSize.y - around;
+            ImGui::BeginChild("###knownlist", ImVec2(0.0F, std::clamp(room, 1.0F * line, 14.0F * line)), true);
             // #307: "NAME - edition" in the game's own spelling (decoded to UTF-8); the folder is the tooltip.
             int row = 0;
             for (const KnownMap* m : grouped_maps(res_.maps)) {
