@@ -128,8 +128,12 @@ enum class KeyAction : std::uint8_t {
     free_mouse,
     list_wheel,
     form_skip,
+    // Lists and history (#264, Modern only)
+    vehicle_list,
+    station_list,
+    history_graph,
 };
-inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::form_skip) + 1;
+inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::history_graph) + 1;
 
 struct KeyBinding {
     KeyAction action = KeyAction::help;

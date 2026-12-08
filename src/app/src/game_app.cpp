@@ -622,6 +622,13 @@ void GameApp::update_menu_items() {
     flow_.extras = {{sm::bug_fixes, t(Text::bug_fixes)},
                     {sm::gameplay_tweaks, t(Text::gameplay_tweaks)},
                     {sm::mods, t(Text::mods)}};
+    if (screen_ == Screen::map) {
+        // Lists and history of the running game (#264): directly above Beenden, so the original's rows keep their
+        // place.
+        flow_.extras.push_back({sm::vehicle_list, t(Text::vehicle_list), sm::quit});
+        flow_.extras.push_back({sm::station_list, t(Text::station_list), sm::quit});
+        flow_.extras.push_back({sm::history_graph, t(Text::history_graph), sm::quit});
+    }
     if (screen_ == Screen::title) {
         // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
         flow_.extras.push_back({sm::map_editor, t(Text::map_editor)});
@@ -670,7 +677,7 @@ ui::InputRouter& GameApp::input() {
 }
 
 bool GameApp::modal_open() const noexcept {
-    return help_.is_open() || keybind_.is_open() || flow_.active() || windows_.is_open() ||
+    return help_.is_open() || keybind_.is_open() || insight_.is_open() || flow_.active() || windows_.is_open() ||
            game_windows_.modal_open() || !notices_.empty() || picture_show_.is_open() || !mod_dialogs_.empty();
 }
 
@@ -738,6 +745,7 @@ void GameApp::rebuild_desktop() {
     windows_ = WindowHost{};
     help_.drop();
     keybind_.drop();
+    insight_.drop();
     game_windows_.drop();
     level_peek_.reset();
     view_cut_ = 0;
@@ -803,6 +811,7 @@ void GameApp::enter_title_screen() {
     windows_ = WindowHost{};
     help_.drop();
     keybind_.drop();
+    insight_.drop();
     game_windows_.drop();
     level_peek_.reset();
     view_cut_ = 0;
@@ -934,7 +943,7 @@ void GameApp::on_menu_item(std::uint16_t c) {
         open_registered(*e);
         return;
     }
-    if (classic_menu() && c >= sm::bug_fixes && c <= sm::classic_restart) {
+    if (classic_menu() && c >= sm::bug_fixes && c <= sm::history_graph) {
         OA4_LOG_DEBUG("app", "menu event {:#x} ignored: the Classic System menu has no remake rows", c);
         return;
     }
@@ -947,6 +956,16 @@ void GameApp::on_menu_item(std::uint16_t c) {
             break;
         case sm::mods:
             open_mods();
+            break;
+        case sm::vehicle_list:
+        case sm::station_list:
+        case sm::history_graph:
+            if (screen_ == Screen::map && desk_) {
+                flow_.close(*desk_);
+                static_cast<void>(open_insight(c == sm::vehicle_list   ? InsightKind::vehicles
+                                               : c == sm::station_list ? InsightKind::stations
+                                                                       : InsightKind::history));
+            }
             break;
         case sm::map_editor:
             if (screen_ == Screen::title) {
@@ -1084,6 +1103,12 @@ void GameApp::press(std::uint16_t event_code) {
         static_cast<void>(open_help());
     } else if (event_code == code::keybindings) {
         static_cast<void>(open_keybindings());
+    } else if (event_code == code::vehicle_list) {
+        static_cast<void>(open_insight(InsightKind::vehicles));
+    } else if (event_code == code::station_list) {
+        static_cast<void>(open_insight(InsightKind::stations));
+    } else if (event_code == code::history_graph) {
+        static_cast<void>(open_insight(InsightKind::history));
     } else if (event_code == code::rule_info) {
         // Screenshots: the Patches page with its first fix pinned in the legend.
         open_rules(RuleMode::fixes);
@@ -1098,7 +1123,7 @@ void GameApp::press(std::uint16_t event_code) {
             flow_.open_menu(*desk_);
         }
         static_cast<void>(flow_.open_list(*desk_, event_code));
-    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::classic_restart &&
+    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::history_graph &&
                event_code != ui::system_menu::quit) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
@@ -1116,7 +1141,36 @@ void GameApp::key(const ui::KeyInput& key) {
         key_matches(KeyAction::help, key) && (key.key != ui::Key::character || !typing) && open_help()) {
         return;
     }
+    // The lists and the history (#264): plain keys of the map screen with nothing modal open (rebindable).
+    if (screen_ == Screen::map && !modal_open() && !typing && !settings_.extras.classic_canvas && !video_ && !form_) {
+        for (const InsightKind kind : {InsightKind::vehicles, InsightKind::stations, InsightKind::history}) {
+            if (key_matches(insight_key_action(kind), key) && open_insight(kind)) {
+                return;
+            }
+        }
+    }
     input().key(key);
+}
+
+bool GameApp::open_insight(InsightKind kind) {
+    if (!desk_ || settings_.extras.classic_canvas || screen_ != Screen::map || !session_ || video_ || form_ ||
+        picture_show_.is_open()) {
+        OA4_LOG_DEBUG("app", "insight window {} not opened (classic {}, map screen {}, game {})",
+                      static_cast<int>(kind), settings_.extras.classic_canvas, screen_ == Screen::map,
+                      session_ != nullptr);
+        return false;
+    }
+    if (insight_.is_open()) {
+        insight_.close(*desk_);
+    }
+    if (help_.is_open()) {
+        help_.close(*desk_);
+    }
+    if (full_redraw_) {
+        draw_full_map_screen();
+    }
+    armed_tool_ = 0;
+    return insight_.open(*desk_, language(), kind, session_->state(), session_->network(), session_->insights());
 }
 
 bool GameApp::open_help() {
@@ -1618,6 +1672,13 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     if (help_.is_open()) {
         help_.update(*desk_);  // the help takes every input; nothing else runs meanwhile
         return;
+    }
+    if (insight_.is_open()) {
+        if (const std::optional<InsightJump> jump = insight_.update(*desk_)) {
+            // A click on a row: the window has closed, the map goes to the vehicle or station.
+            window_context().centre_map(jump->x, jump->y, jump->level);
+        }
+        return;  // the lists stand still like the help
     }
     if (const Language menu = language(); res_.art != nullptr && text_language_ != menu) {
         // The mods' replacements of the game's texts follow the menu language (the remake's own texts switch alone).
@@ -2611,7 +2672,7 @@ void GameApp::apply_scroll_options() {
 }
 
 void GameApp::scroll_key_held(render::ScrollDir dir, bool held) {
-    if (held && (help_.is_open() || keybind_.is_open())) {
+    if (held && (help_.is_open() || keybind_.is_open() || insight_.is_open())) {
         return;  // the arrows scroll the help; a release still reaches the scroller
     }
     scroller_.set_key_held(dir, held);
@@ -2625,10 +2686,11 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
     if (!desk_) {
         return;
     }
-    if (help_.is_open() || keybind_.is_open()) {
+    if (help_.is_open() || keybind_.is_open() || insight_.is_open()) {
         if (const int notches = ui::take_wheel_notches(modal_rest_, dy); notches != 0) {
             help_.wheel(*desk_, notches);
             keybind_.wheel(*desk_, notches);
+            insight_.wheel(*desk_, notches);
         }
         return;
     }

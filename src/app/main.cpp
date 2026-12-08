@@ -149,7 +149,8 @@ void print_usage(std::FILE* stream) {
         "                      options, bugfixes, tweaks, mods, info, speed, pause, new_game, load, save (the\n"
         "                      System menu's list windows, on the title or in a game), dual (split view on),\n"
         "                      triple (Modern: three map views where they fit, #187), help (the key help of\n"
-        "                      Modern), keys (its keybindings window), or a window of the window registry by name\n"
+        "                      Modern), keys (its keybindings window), vehicles / stations / history (the lists and\n"
+        "                      graphs of Modern, #264), or a window of the window registry by name\n"
         "                      (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
         "  --frames <n>        exit after n frames\n"
         "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
@@ -334,7 +335,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
-            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 24> kNames{
+            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 27> kNames{
                 {{"system", c::system},
                  {"sales", c::sales},
                  {"report", c::report},
@@ -358,7 +359,10 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"save", sm::save_game},
                  {"dual", oa4::app::panel::dual_on},
                  {"help", c::help},
-                 {"keys", c::keybindings}}};
+                 {"keys", c::keybindings},
+                 {"vehicles", c::vehicle_list},
+                 {"stations", c::station_list},
+                 {"history", c::history_graph}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
             if (v == "triple") {

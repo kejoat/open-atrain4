@@ -198,7 +198,8 @@ void alt_key(app::GameApp& a, char c) {
 }
 
 // System menu row n (0 = Neues Spiel) at x menu x + 20, y 13 + 20 n. The remake items sit in rows 4.. after Optionen:
-// on the map screen Patches, Gameplay tweaks, Mods (Spielinfo = row 7), on the title also Karteneditor (row 7) and,
+// on the map screen Patches, Gameplay tweaks, Mods (Spielinfo = row 7; Fahrzeugliste, Stationsliste and Verlauf sit
+// directly above Beenden, #264), on the title also Karteneditor (row 7) and,
 // outside Classic, Klassisch starten (row 8).
 // The menu opens under the System button: x 248 on the title and the Classic map screen, centred on wider ones.
 render::Point menu_item(int n, int menu_x = 248) {
@@ -207,7 +208,7 @@ render::Point menu_item(int n, int menu_x = 248) {
 constexpr int kMenuX800 = (800 - 144) / 2;  // the System button of an 800 wide map screen
 constexpr int kMapInfoRow = 7;
 constexpr int kMapSpeedRow = 8;
-constexpr int kMapQuitRow = 10;
+constexpr int kMapQuitRow = 13;        // after the list and history rows (#264) directly above it
 constexpr int kClassicMapQuitRow = 7;  // a Classic game has the original's rows only (#87)
 // The remake's title menu: Neues Spiel, Spiel laden, Optionen, Patches, Spielregeln, Mods, Karteneditor, Spieltakt,
 // Klassisch, Beenden (Spiel sichern, Spielinfo and Pause Prog. are hidden without a game).
@@ -8463,4 +8464,94 @@ TEST_CASE("right panel with and without a tool (#245): each control, Classic and
             }
         }
     }
+}
+
+TEST_CASE("insight windows (#264): V, T and G open the lists and the graph; digits sort or choose, Esc closes",
+          "[app][insights]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map(a);
+    REQUIRE(a.session()->rules().modern_construction);
+    a.frame(1'000'000);  // a few ticks: the first monthly sample
+
+    press_key(a, {.key = ui::Key::character, .ch = 'v'});
+    REQUIRE(a.insight().is_open());
+    CHECK(a.insight().kind() == app::InsightKind::vehicles);
+    CHECK(a.modal_open());
+    CHECK(a.insight().rect().h <= 600 - 32);
+    CHECK(a.insight().sort_column() == 0);
+    press_key(a, {.key = ui::Key::character, .ch = '4'});  // profit: first press ascending
+    CHECK(a.insight().sort_column() == 3);
+    CHECK_FALSE(a.insight().sort_descending());
+    press_key(a, {.key = ui::Key::character, .ch = '4'});
+    CHECK(a.insight().sort_descending());
+    press_key(a, {.key = ui::Key::character, .ch = 'v'});  // the opening key closes again
+    CHECK_FALSE(a.insight().is_open());
+    CHECK_FALSE(a.modal_open());
+
+    press_key(a, {.key = ui::Key::character, .ch = 't'});
+    REQUIRE(a.insight().is_open());
+    CHECK(a.insight().kind() == app::InsightKind::stations);
+    press_key(a, {.key = ui::Key::character, .ch = '7'});  // only 6 columns: ignored
+    CHECK(a.insight().sort_column() == 0);
+    press_key(a, {.key = ui::Key::escape});
+    CHECK_FALSE(a.insight().is_open());
+
+    press_key(a, {.key = ui::Key::character, .ch = 'g'});
+    REQUIRE(a.insight().is_open());
+    CHECK(a.insight().kind() == app::InsightKind::history);
+    CHECK(a.insight().series() == app::HistorySeries::cash);
+    press_key(a, {.key = ui::Key::character, .ch = '3'});
+    CHECK(a.insight().series() == app::HistorySeries::population);
+    press_key(a, {.key = ui::Key::character, .ch = '6'});
+    CHECK(a.insight().range() == app::HistoryRange::years_5);
+    click(a,
+          {a.insight().rect().x + a.insight().rect().w - 40, a.insight().rect().y + a.insight().rect().h - 20});  // OK
+    CHECK_FALSE(a.insight().is_open());
+
+    // The System menu's rows (--press codes) and a right click.
+    a.press(ui::system_menu::station_list);
+    REQUIRE(a.insight().is_open());
+    CHECK(a.insight().kind() == app::InsightKind::stations);
+    click(a, {a.insight().rect().x + 200, a.insight().rect().y + 100}, ui::Button::right);
+    CHECK_FALSE(a.insight().is_open());
+    a.press(app::code::history_graph);
+    CHECK(a.insight().is_open());
+    a.press(app::code::vehicle_list);  // another window replaces it
+    CHECK(a.insight().kind() == app::InsightKind::vehicles);
+    press_key(a, {.key = ui::Key::del});
+    CHECK_FALSE(a.insight().is_open());
+}
+
+TEST_CASE("insight windows (#264): the keys are rebindable, Classic has none", "[app][insights][keys]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map(a);
+    app::KeyOverrideMap keys;
+    REQUIRE(app::rebind_key(keys, app::KeyAction::vehicle_list, {.key = ui::Key::character, .ch = 'x'}).result ==
+            app::RebindResult::ok);
+    press_key(a, {.key = ui::Key::character, .ch = 'v'});
+    CHECK_FALSE(a.insight().is_open());
+    press_key(a, {.key = ui::Key::character, .ch = 'x'});
+    CHECK(a.insight().is_open());
+    press_key(a, {.key = ui::Key::escape});
+    app::reset_all_keys(keys);
+
+    Fixture fc("insight-classic");
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fc.resources(), fc.config(), classic);
+    c.set_canvas({640, 480});
+    click(c, menu_item(0));
+    click(c, {240 + 70, 32 + 30});
+    REQUIRE(c.screen() == app::Screen::map);
+    c.frame(0);
+    for (const char ch : {'v', 't', 'g'}) {
+        press_key(c, {.key = ui::Key::character, .ch = ch});
+        CHECK_FALSE(c.insight().is_open());
+    }
+    CHECK_FALSE(c.open_insight(app::InsightKind::vehicles));
+    c.press(ui::system_menu::vehicle_list);
+    CHECK_FALSE(c.insight().is_open());
+    CHECK(c.session()->insights().empty());
 }

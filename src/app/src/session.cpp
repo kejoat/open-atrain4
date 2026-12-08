@@ -598,6 +598,11 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
         // after a program start (rng.md "Nominal clock").
         OA4_LOG_INFO("app", "{}: no random clock in the save; the nominal clock starts at 0", folder.string());
     }
+    if (const auto& sc = s->set_.sidecar_opt()) {
+        if (const save::Json* h = sc->unknown.find(kInsightsKey); h != nullptr) {
+            s->insights_ = Insights::from_json(*h);
+        }
+    }
     try {
         s->av_ = s->set_.av();
         if (s->net_ && tables != nullptr) {
@@ -799,6 +804,10 @@ void GameSession::sync_set() {
     // Game ticks of the nominal clock (ADR 0014 amendment): a loaded game continues the same time term.
     rng.set("ticks", save::Json::number(static_cast<std::int64_t>(sim_->rng().session_ticks())));
     sc.unknown.set("rng", std::move(rng));
+    // Ledgers and monthly history of the lists and graphs (#264): the original knows nothing of them.
+    if (!insights_.empty()) {
+        sc.unknown.set(std::string{kInsightsKey}, insights_.to_json());
+    }
     sc.version = std::max(sc.version, save::kSidecarVersion);
     if (mods_) {
         mods_->write(sc, sim_->state());
@@ -876,7 +885,11 @@ save::IoReport GameSession::save(const fs::path& folder) {
 
 sim::Outcome GameSession::tick() {
     ++ticks_;
-    return sim_->tick();
+    const sim::Outcome outcome = sim_->tick();
+    if (sim_->rules().modern_construction) {           // the Modern run only; Classic keeps no extra bookkeeping
+        insights_.observe(sim_->state(), net_.get());  // read-only: lists and history (#264)
+    }
+    return outcome;
 }
 
 void GameSession::message_text(std::string_view text) {

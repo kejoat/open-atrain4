@@ -166,6 +166,9 @@ enum class Text : std::uint8_t {
     bridge_start,        // Modern (#194): where a bridge starts (the original says "must be elevated and over water")
     monorail_start_any,  // Modern with tweak.monorail_any_platform (#199): where a monorail line may start then
     rule_lock_free_placed,  // rule pages (#195): RuleLock::free_placed
+    vehicle_list,           // System menu (#264, Modern): the vehicle list
+    station_list,           // System menu (#264, Modern): the station list
+    history_graph,          // System menu (#264, Modern): the history graphs
     count_,
 };
 
