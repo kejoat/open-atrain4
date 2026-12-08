@@ -209,6 +209,7 @@ TEST_CASE("quit window: OK quits, Esc and a right click do not", "[app][windows]
 
 TEST_CASE("speed window: cells set 2 c, arrows step one cell, both clamp", "[app][windows][system]") {
     Rig r;
+    r.ctx.services.settings_.extras.classic_canvas = true;  // the original's pixels, no hover yellow (#319)
     REQUIRE(r.ctx.open("speed"));
     const auto cell = [](int c) { return render::Point{240 + 38 + 4 * c + 1, 100 + 36}; };
     // The slider is drawn by code: 41 grey cells with light gaps, the chosen one black (default speed 80 = cell 40).
@@ -295,7 +296,7 @@ TEST_CASE("speed window: Modern takes the nearest cell of a gap and drags while 
     CHECK(r.ctx.services.settings_.speed == 20);
     move_to(r, cell(30));
     CHECK(r.ctx.services.settings_.speed == 60);
-    CHECK(r.ctx.fb.at(cell(30)) == 0xBB);
+    CHECK(r.ctx.fb.at(cell(30)) == 0xB7);  // dragged: hover yellow (#319)
     CHECK(r.ctx.fb.at(cell(10)) == 0x0B);
     move_to(r, {630, 20});  // far right, above the window
     CHECK(r.ctx.services.settings_.speed == 80);
@@ -495,7 +496,7 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     const std::int32_t effects = music + app::kOptionsVolumePitch;
     r.ctx.click({o.x + 35 + 4 * 10 + 1, o.y + music + 8});
     CHECK(s.music_volume == 20);
-    CHECK(r.ctx.fb.at({o.x + 35 + 4 * 10 + 1, o.y + music + 8}) == 0xBB);  // the chosen cell black
+    CHECK(r.ctx.fb.at({o.x + 35 + 4 * 10 + 1, o.y + music + 8}) == 0xB7);  // the chosen cell, hovered (#319)
     CHECK(r.ctx.fb.at({o.x + 35 + 4 * 11 + 1, o.y + music + 8}) == 0x0B);
     r.ctx.click({o.x + 8 + 10, o.y + music + 8});  // music -
     CHECK(s.music_volume == 18);
@@ -503,7 +504,7 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     CHECK(s.music_volume == 20);
     r.ctx.click({o.x + 35 + 1, o.y + effects + 8});  // effects cell 0 = off
     CHECK(s.effects_volume == 0);
-    CHECK(r.ctx.fb.at({o.x + 35 + 1, o.y + effects + 8}) == 0xCC);
+    CHECK(r.ctx.fb.at({o.x + 35 + 1, o.y + effects + 8}) == 0xB7);  // hovered (#319)
     r.wm.wheel(r.ctx, -3, {o.x + 100, o.y + effects + 4});  // the wheel over the effects slider scrolls the page (#182)
     CHECK(s.effects_volume == 0);                           // and does not change the volume
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 30 + 5}) != ui::colour::white);  // the thumb moved
@@ -737,4 +738,42 @@ TEST_CASE("banner 15 closes on any click", "[app][windows][system]") {
     CHECK(r.ctx.fb.at({(640 - 448) / 2, (480 - 40) / 2}) == ui::colour::black);
     r.ctx.click({5, 5});
     CHECK(r.wm.empty());
+}
+
+TEST_CASE("sliders: Modern draws the hovered or dragged marker in the highlight yellow, Classic does not (#319)",
+          "[app][windows][system][319]") {
+    SECTION("Spieltakt Modern") {
+        Rig r;
+        REQUIRE(r.ctx.open("speed"));
+        const auto cell = [](int c) { return render::Point{240 + 38 + 4 * c + 1, 100 + 36}; };
+        move_to(r, {10, 10});
+        CHECK(r.ctx.fb.at(cell(40)) == 0xBB);
+        move_to(r, cell(3));  // over the slider, not on the marker
+        CHECK(r.ctx.fb.at(cell(40)) == 0xB7);
+        CHECK(r.ctx.fb.at(cell(3)) == 0x0B);
+        move_to(r, {10, 10});
+        CHECK(r.ctx.fb.at(cell(40)) == 0xBB);
+        press_at(r, cell(10));  // a drag keeps it yellow off the slider
+        move_to(r, {5, 300});
+        CHECK(r.ctx.fb.at(cell(0)) == 0xB7);
+        release(r);
+        move_to(r, {10, 10});
+        CHECK(r.ctx.fb.at(cell(0)) == 0xCC);
+    }
+    SECTION("Spieltakt Classic") {
+        Rig r;
+        r.ctx.services.settings_.extras.classic_canvas = true;
+        REQUIRE(r.ctx.open("speed"));
+        move_to(r, {240 + 38 + 4 * 3 + 1, 100 + 36});
+        CHECK(r.ctx.fb.at({240 + 38 + 4 * 40 + 1, 100 + 36}) == 0xBB);
+    }
+    SECTION("Optionen volume") {
+        Rig r(kOptScreen);
+        REQUIRE(r.ctx.open("options"));
+        const std::int32_t y = kOpt.y + app::kOptionsVolumeY + 15 + 8;
+        const std::uint8_t before = r.ctx.fb.at({kOpt.x + 35 + 4 * r.ctx.services.settings_.music_volume / 2 + 1, y});
+        move_to(r, {kOpt.x + 35 + 1, y});
+        CHECK(r.ctx.fb.at({kOpt.x + 35 + 4 * r.ctx.services.settings_.music_volume / 2 + 1, y}) == 0xB7);
+        CHECK(before != 0xB7);
+    }
 }

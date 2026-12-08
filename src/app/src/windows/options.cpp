@@ -700,7 +700,30 @@ public:
                 changed(ctx);
             }
         }
+        update_hot(ctx);
     }
+
+    // Modern (#319): the marker of the slider under the pointer (or being dragged) is yellow.
+    void update_hot(WindowContext& ctx) {
+        int hot = -1;
+        if (!classic_) {
+            hot = drag_.active();
+            if (hot < 0) {
+                const render::Point p = ctx.desktop().input().position();
+                for (int k = 0; k < kVolumeSections; ++k) {
+                    const std::int32_t gy = kOptionsVolumeY + k * kOptionsVolumePitch + 15 - offset_;
+                    if (volume_slider(gy).contains(p.x - at_.x, p.y - at_.y)) {
+                        hot = k;
+                    }
+                }
+            }
+        }
+        if (hot != hot_) {
+            hot_ = hot;
+            draw(ctx);
+        }
+    }
+
     // The wheel over the window, volume sliders included, scrolls the whole content one stop per notch (in Classic and
     // when everything fits it does nothing); the volumes change by click, drag and keys only (#182).
     Step on_wheel(WindowContext& ctx, int notches, render::Point at) override {
@@ -1013,10 +1036,10 @@ private:
     }
 
     // The cells and ticks of slider `k` on `canvas` (content rows), like Spieltakt's (windows/speed.cpp).
-    static void draw_slider(ui::Canvas& canvas, int k, int value) {
+    static void draw_slider(ui::Canvas& canvas, int k, int value, bool hot) {
         const std::int32_t y = kOptionsVolumeY + k * kOptionsVolumePitch + 15;
         const int chosen = std::clamp(value, 0, 100) / kCellStep;
-        const std::uint8_t knob = value <= 0 ? kKnobOff : kKnob;
+        const std::uint8_t knob = hot ? sysui::kSliderHot : value <= 0 ? kKnobOff : kKnob;
         for (int i = 0; i < kCells; ++i) {
             const std::int32_t x = kCellX + kCellPitch * i;
             const bool on = i == chosen;
@@ -1195,8 +1218,8 @@ private:
             sysui::paint_chosen(off, desk.resources().fonts, window_(), {0, 0}, index);
         }
         const Settings& s = sys_->settings();
-        draw_slider(off, 0, s.music_volume);
-        draw_slider(off, 1, s.effects_volume);
+        draw_slider(off, 0, s.music_volume, hot_ == 0);
+        draw_slider(off, 1, s.effects_volume, hot_ == 1);
         for (const std::uint16_t id : {kOptionsFormat, kOptionsResolution}) {
             draw_drop_arrow(off, options_button_box(window_().records, id));
         }
@@ -1372,6 +1395,7 @@ private:
     render::Framebuffer8 content_;     // the whole content, drawn off screen
     std::unique_ptr<formats::A4Fmt> layout_;
     std::vector<std::size_t> chosen_;
+    int hot_ = -1;            // Modern: the slider hovered or dragged, -1 none (#319)
     sysui::SliderDrag drag_;  // the slider being dragged: 0 music, 1 effects
     // Graphics (#180).
     bool confirm_ = false;                  // BEHALTEN? is shown (it alone takes clicks)

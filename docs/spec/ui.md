@@ -2736,6 +2736,7 @@ the slider the speed follows the mouse's column, also above, below or beside the
 helper (`sysui::DotSlider` for the nearest-cell grid and column, `sysui::SliderDrag` for the drag; `windows/
 system_widgets.hpp`) runs the Optionen volume sliders. Classic keeps the original's grid (a gap misses, no drag). The
 remake's own windows with a knob slider (`WindowSlider`, `app_window.cpp`) already jump to the nearest value and drag.
+**Remake, Modern only** *(issue #319)*: while the pointer is over a dotted slider (Spieltakt, Optionen volumes) or its drag runs, the marker cell is drawn in the hover yellow 0xB7 (`sysui::kSliderHot`); the original has no hover on these sliders (grid flags 0), Classic is unchanged.
 
 **Pause Prog. (11)** *(verified for the pixels: capture `system/08`)*: records 1000 AUS, 1001 EIN, 1002 left, 1003
 right, 1004 up, 1005 down (the cross of four `C` buttons), `T/M/J` label. Code draws the date field at (24, 92)

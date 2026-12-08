@@ -93,6 +93,9 @@ inline void paint_chosen(ui::Canvas& canvas, const ui::FmtFonts& fonts, const fo
     }
 }
 
+// Modern (#319): the chosen cell (the marker) of a hovered or dragged slider takes the yellow of the hover highlight.
+inline constexpr std::uint8_t kSliderHot = 0xB7;
+
 // A dotted slider like Spieltakt's (window 10) and the Optionen volumes (ui.md 17): `cells` cells of cell_w x cell_h,
 // `pitch` apart, the first at (x, y) in the coordinates of the window's hit offset.
 struct DotSlider {
@@ -122,6 +125,11 @@ struct DotSlider {
         g.x0 = nearest ? catch_x() : x;
         g.y0 = y;
         return g;
+    }
+
+    // Modern hover (#319): the pointer (same coordinates as x, y) is over the slider's cells, gaps included.
+    [[nodiscard]] constexpr bool contains(std::int32_t px, std::int32_t py) const noexcept {
+        return px >= catch_x() && px < catch_x() + pitch * cells && py >= y && py < y + cell_h;
     }
 
     // The cell nearest to column `px` (same coordinates as x), clamped to the first / last cell; the same cells the

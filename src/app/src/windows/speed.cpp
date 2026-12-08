@@ -79,6 +79,7 @@ public:
 
     // Modern (#216): while the button stays down after a press on the slider, the speed follows the mouse's column.
     void on_poll(WindowContext& ctx) override {
+        update_hot(ctx);
         if (const std::optional<int> cell = drag_.follow(ctx.desktop().input(), kSlider, at_.x)) {
             if (2 * *cell != sys_->settings().speed) {
                 OA4_LOG_TRACE("app", "speed window: drag to cell {}", *cell);
@@ -88,6 +89,17 @@ public:
     }
 
 private:
+    // Modern (#319): the marker is yellow while the pointer is over the slider or a drag runs.
+    void update_hot(WindowContext& ctx) {
+        const ui::InputRouter& in = ctx.desktop().input();
+        const bool hot =
+            modern_ && (drag_.active() >= 0 || kSlider.contains(in.position().x - at_.x, in.position().y - at_.y));
+        if (hot != hot_) {
+            hot_ = hot;
+            redraw(ctx);
+        }
+    }
+
     void set_speed(WindowContext& ctx, int speed) {
         sys_->set_speed(speed);
         sys_->settings_changed();
@@ -106,7 +118,7 @@ private:
         ui::Canvas& c = ctx.desktop().canvas();
         const int speed = std::clamp(sys_->settings().speed, 0, 2 * (kCells - 1));
         const int chosen = speed / 2;
-        const std::uint8_t knob = speed == 0 ? kKnobStopped : kKnob;
+        const std::uint8_t knob = hot_ ? sysui::kSliderHot : speed == 0 ? kKnobStopped : kKnob;
         for (int i = 0; i < kCells; ++i) {
             const std::int32_t x = at_.x + kCellX + kCellPitch * i;
             const bool on = i == chosen;
@@ -120,6 +132,7 @@ private:
     SystemServices* sys_ = nullptr;
     render::Point at_{};
     bool modern_ = false;  // not the Classic canvas: the nearest-cell grid and the drag (#216)
+    bool hot_ = false;     // Modern: hovered or dragged (#319)
     sysui::SliderDrag drag_;
 };
 
