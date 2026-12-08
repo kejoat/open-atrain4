@@ -342,7 +342,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
-            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 24> kNames{
+            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 25> kNames{
                 {{"system", c::system},
                  {"sales", c::sales},
                  {"report", c::report},
@@ -366,7 +366,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"save", sm::save_game},
                  {"dual", oa4::app::panel::dual_on},
                  {"help", c::help},
-                 {"keys", c::keybindings}}};
+                 {"keys", c::keybindings},
+                 {"log", c::message_log}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
             if (v == "triple") {

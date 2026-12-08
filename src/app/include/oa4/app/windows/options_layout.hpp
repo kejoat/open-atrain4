@@ -47,8 +47,10 @@ inline constexpr std::uint16_t kOptionsFormat = 1049;
 inline constexpr std::uint16_t kOptionsResolution = 1050;
 // TASTENBELEGUNG / KEYBINDINGS (#212): the right cell of the GRAFIK row, the last button of the page.
 inline constexpr std::uint16_t kOptionsKeys = 1051;
-// AUTOSAVE (#260): one button in the row below, the last of the page; a click steps AUS -> MONATLICH -> QUARTAL -> AUS.
+// AUTOSAVE (#260): the left cell of the last row, below FORMAT; a click steps AUS -> MONATLICH -> QUARTAL -> AUS.
 inline constexpr std::uint16_t kOptionsAutosave = 1052;
+// NACHRICHTEN-LOG / MESSAGE LOG (#262): the right cell of the last row, below AUFLÖSUNG; the last button of the page.
+inline constexpr std::uint16_t kOptionsLog = 1053;
 
 // Window 93 of the German CD's A4.FMT (ui.md 17), the copy used when the player's file has none.
 [[nodiscard]] std::vector<formats::FmtRecord> options_builtin_records();

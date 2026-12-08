@@ -153,11 +153,11 @@ Place rest_cell(int cell) {
 }
 
 // GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK;
-// AUTOSAVE (4, #260) on a row of its own after them.
+// AUTOSAVE (4, #260) and NACHRICHTEN-LOG (5, #262) side by side in the row below FORMAT and AUFLÖSUNG.
 Place graphics_place(int i) {
     const int slot = i == 0   ? 2 * kGraphicsRow
                      : i == 3 ? 2 * kGraphicsRow + 1
-                     : i == 4 ? 2 * (kGraphicsRow + 2)  // AUTOSAVE (#260): the row below FORMAT / AUFLÖSUNG
+                     : i >= 4 ? 2 * (kGraphicsRow + 2) + i - 4  // AUTOSAVE (#260) left, NACHRICHTEN-LOG (#262) right
                               : 2 * (kGraphicsRow + 1) + i - 1;
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
@@ -377,6 +377,14 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
     records.push_back(rec('D', {as.x, as.y, as.w, kBarH}));
     records.push_back(rec('6', {as.x + std::max(4, (as.w - caption_width(as_caption)) / 2), as.y + 3}, as_caption));
     records.push_back(rec('B', {as.x, as.y + as.buttons, as.w, kButtonH}, text(as_value, lang)));
+    // NACHRICHTEN-LOG (#262): the right cell of the last row (kOptionsLog).
+    const Place logp = graphics_place(5);
+    const std::string log_caption = to_small_text(to_game_text("LOG"));
+    records.push_back(rec('D', {logp.x, logp.y, logp.w, kBarH}));
+    records.push_back(
+        rec('6', {logp.x + std::max(4, (logp.w - caption_width(log_caption)) / 2), logp.y + 3}, log_caption));
+    records.push_back(rec('B', {logp.x, logp.y + logp.buttons, logp.w, kButtonH},
+                          to_game_text(lang == Language::de ? "NACHRICHTEN-LOG" : "MESSAGE LOG")));
     return records;
 }
 
@@ -558,6 +566,10 @@ public:
                                                                    : AutosaveMode::off;
                 OA4_LOG_INFO("app", "option AUTOSAVE: {}", autosave_mode_name(s.autosave));
                 break;
+            case kOptionsLog:
+                OA4_LOG_INFO("app", "option NACHRICHTEN-LOG pressed");
+                sys_->open_message_log();
+                return Step::keep;
             default:
                 if (code >= kMusicFirst && code <= kMusicLast) {
                     u.music_mode = code - kMusicFirst;

@@ -524,6 +524,15 @@ constexpr std::array kBindings{
                "IN DIESER HILFE BLÄTTERN, AUCH MIT DEM MAUSRAD",
                "SCROLL THIS HELP, THE WHEEL TOO",
                {arrows(), mouse(Pointer::wheel)}},
+    KeyBinding{KeyAction::message_log,
+               G::extras,
+               C::anywhere,
+               true,
+               "L",
+               "L",
+               "NACHRICHTEN-LOG ÖFFNEN UND SCHLIESSEN (L NICHT BEIM TIPPEN)",
+               "OPEN AND CLOSE THE MESSAGE LOG (L NOT WHILE TYPING A NAME)",
+               {chars('l')}},
     KeyBinding{KeyAction::fullscreen,
                G::extras,
                C::anywhere,
@@ -1169,7 +1178,8 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "editor_zoom_wheel",
                                                                    "editor_pan",
                                                                    "quick_save",
-                                                                   "quick_load"};
+                                                                   "quick_load",
+                                                                   "message_log"};
 
 // The active overrides (the app sets them from the settings; empty = the table). One per action.
 std::array<std::optional<KeyChord>, kKeyActionCount> g_override{};
@@ -1257,6 +1267,7 @@ std::optional<KeyAction> key_action_from_id(std::string_view id) noexcept {
 bool key_rebindable(KeyAction action) noexcept {
     switch (action) {
         case KeyAction::help:
+        case KeyAction::message_log:
         case KeyAction::fullscreen:
         case KeyAction::diagnostics:
         case KeyAction::quick_save:

@@ -31,6 +31,7 @@
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/help_window.hpp"
 #include "oa4/app/keybind_window.hpp"
+#include "oa4/app/log_window.hpp"
 #include "oa4/app/mod_dialog.hpp"
 #include "oa4/app/mods_page.hpp"
 #include "oa4/app/original_texts.hpp"
@@ -165,6 +166,7 @@ inline constexpr std::uint16_t tool_last = 0x11B;    // tool 27, the remake's de
 inline constexpr std::uint16_t rule_info = 0x1F2;    // the Patches page with an info box open (--press)
 inline constexpr std::uint16_t help = 0x1F3;         // the in-game help (--press, Modern only)
 inline constexpr std::uint16_t keybindings = 0x1F4;  // the keybindings window (--press, Modern only)
+inline constexpr std::uint16_t message_log = 0x1F5;  // the message log window (--press, Modern only)
 }  // namespace code
 
 class AppWindowContext;
@@ -216,6 +218,11 @@ public:
     // Classic, while a video, the form or a picture show is up, or when it could not open.
     bool open_keybindings();
     [[nodiscard]] const KeybindWindow& keybindings() const noexcept { return keybind_; }
+    // The message log window (#262, Modern only; L, Optionen > NACHRICHTEN-LOG, --press): the messages and news items
+    // of the running game. False in Classic, without a game, while a video, the form or a picture show is up, or when
+    // it could not open.
+    bool open_message_log();
+    [[nodiscard]] const LogWindow& message_log_window() const noexcept { return log_window_; }
     // The keybindings window waits for a key: the executable's own keys (F11, Ctrl+F1) must reach it, not act.
     [[nodiscard]] bool key_capture_active() const noexcept { return keybind_.capturing(); }
 
@@ -683,6 +690,14 @@ private:
     void rules_remember();
     // Replaces caption and buttons of the open window with a freshly built one (labels follow the settings).
     void refresh_window(const ModalWindow& fresh);
+    // #262: the message log (Modern, in a running game). record_log adds the box `m` with the date of now, the kind
+    // (log_kind_ of the caller, else the open window's) and the place noted by note_site; the log takes no part in the
+    // simulation.
+    [[nodiscard]] bool log_active() const noexcept;
+    void record_log(const ui::ResolvedMessage& m, std::optional<LogKind> kind = std::nullopt);
+    void jump_to_site(const LogSite& site);
+    std::optional<LogKind> log_kind_;  // set by the event handlers around queue_message
+    std::optional<LogSite> pending_site_;
     void queue_message(int speaker, int dialog, const std::string& own_text = {}, bool force = false,
                        std::optional<ui::PortraitRemap> remap = std::nullopt);
     // The resolved message (nullopt when messages are off, the record is 0xA0 or missing; logged).
@@ -761,6 +776,7 @@ private:
     std::unique_ptr<ModsPage> mods_page_;
     WindowHost windows_;
     HelpWindow help_;        // the in-game help over everything (#211)
+    LogWindow log_window_;   // the message log over everything (#262)
     KeybindWindow keybind_;  // Optionen > TASTENBELEGUNG, over everything (#212)
     WindowManager game_windows_;
     SystemUiState system_state_;  // options of the System-menu windows without a remake feature yet, the pause program

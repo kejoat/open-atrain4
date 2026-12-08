@@ -244,6 +244,7 @@ public:
         messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
     }
     void own_message(const std::string& text) override { messages.push_back(text); }
+    void note_site(int x, int y, int level) override { sites.push_back({x, y, level}); }
     bool open_window(std::string_view /*name*/) override { return false; }
     void open_legacy(app::LegacyWindow /*w*/) override {}
     void redraw_map() override { ++map_redraws; }
@@ -348,6 +349,7 @@ public:
     app::WindowManager manager;
     std::vector<cmd::Command> issued;
     std::vector<std::string> messages;
+    std::vector<std::array<int, 3>> sites;  // the message log's place of each refusal (#262)
     std::vector<render::Rect> paints;
     int checks = 0;
     int map_redraws = 0;
@@ -537,6 +539,8 @@ TEST_CASE("building tools: a refusal shows the original's message and changes no
     ctx.click(cell_point({40, 40}));
     REQUIRE(ctx.issued.size() == 1);
     CHECK(ctx.messages == std::vector<std::string>{"20/37"});  // (0x14, 0x25): materials missing
+    REQUIRE(ctx.sites.size() == 1);                            // the refusal names where it happened (#262)
+    CHECK(ctx.sites[0][0] >= 0);
     CHECK(ctx.world.snapshot() == before);
     CHECK(ctx.paints.empty());
 

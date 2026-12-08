@@ -2616,14 +2616,16 @@ again scrolled to the end with BEHALTEN? up. Every
 section caption is centred in its bar (#96). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE,
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is
 a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
-are always on in Modern. The content is 408 x 626 rows (589 before #260, 515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
+are always on in Modern. The content is 408 x 626 rows (589 before #260 / #262, 515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
 scrolling, build preview, one-click messages, right click, videos, news animations, better menus, mouse in window, pictures (the ids do not follow the place; the
 pictures row has four buttons, ids + 2 k + mode, so it must stay the last section), then the graphics rows 1047..1050
 (`kOptionsFullscreen` .. `kOptionsResolution`), TASTENBELEGUNG 1051 (`kOptionsKeys`, #212) and AUTOSAVE 1052
 (`kOptionsAutosave`, #260): the row below FORMAT / AUFLÖSUNG, left column, bar AUTOSAVE and one button that shows the
 mode (AUS / OFF, MONATLICH / MONTHLY, QUARTAL / QUARTERLY) and steps to the next one per click; stored as
-`"autosave": "off" | "monthly" | "quarterly"` in openA4.json (Modern only, saves.md 16).
+`"autosave": "off" | "monthly" | "quarterly"` in openA4.json (Modern only, saves.md 16). NACHRICHTEN-LOG / MESSAGE LOG 1053
+(`kOptionsLog`, #262) is the right cell of the same row (below AUFLÖSUNG), so both share one row and the height stays
+626.
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in
@@ -2904,7 +2906,7 @@ building).
 Optionen gets a cell right of GRAFIK in the graphics rows (#180; bar TASTEN / KEYS, one button TASTENBELEGUNG /
 KEYBINDINGS a column wide, hit id the last of the page: `kOptionsKeys` = 1051) that opens the keybindings window over
 everything, like the help (background id 2212, game stands still, `app/keybind_window.hpp`). The cell was free, so the
-Modern content keeps its 589 rows; the page scrolls as before when the canvas has less room (#158). The window is 624 wide (it must fit the 640-pixel title screen), frame and
+row count did not change then (#260 and #262 later added a row below FORMAT / AUFLÖSUNG for AUTOSAVE and NACHRICHTEN-LOG, 17.8); the page scrolls as before when the canvas has less room (#158). The window is 624 wide (it must fit the 640-pixel title screen), frame and
 title bar TASTENBELEGUNG / KEYBINDINGS, one section per **context** of the key table (ÜBERALL, KARTENBILD, WERKZEUGE,
 GROSSPROJEKT, MENÜS UND FENSTER, LISTEN, REGELSEITEN, MODS, OPTIONEN, FRAGEN, NAMENSEINGABE, SCHNELLGANG, SPIELTAKT-ZEILE,
 SPIELTAKT-FENSTER, VIDEOS, ANMELDEFORMULAR, HILFE; only those with a row), each binding as keys (20 columns) and what it
@@ -2955,6 +2957,41 @@ and OK.
 and the next ones start with the default options and key bindings (the first save writes a new file). The backup's path
 is logged at INFO and printed on stderr; without a settings file nothing is copied. A restart into Classic (KLASSISCH)
 does not repeat it.
+
+### 17.8 Remake: the message log (issue #262, Modern only) *(remake; owner request 2026-12-08)*
+
+A window **NACHRICHTEN-LOG / MESSAGE LOG** (`app/log_window.hpp`) lists the messages and news items of the running game,
+newest first, so a message that was clicked away can be read again. It opens with **L** (key table row `message_log`,
+rebindable like the help; not while a name is being typed), from Optionen (cell LOG, button NACHRICHTEN-LOG / MESSAGE LOG
+the right cell of the last row, below AUFLÖSUNG and beside AUTOSAVE, hit id 1053 `kOptionsLog`) and with `--press log` (`code::message_log` 0x1F5). It is
+the look and the rules of the help (616 wide, frame, background id 2262, the game stands still, one line per row,
+wheel, arrows, Page Up / Down, Home / End and the scroll column; Esc, Delete, a right click, L or OK close it).
+
+- **Rows:** per entry the date `YYY-MM-DD` (the game's year, month, day), the speaker (the box's title without its
+  colon, 12 characters; for an entry without a speaker its kind) and the text of the box, its lines joined and wrapped
+  to 46 columns, at most three lines. A thin grey rule separates the entries. A picture-only news event (no message of
+  its own in `kDialog`) is listed as NEWS "ZEITUNGSBILD n" / "NEWSPAPER PICTURE n".
+- **Filters:** five toggle buttons across the top, green = listed: NEWS, BERATER / ADVISORS, BANK, BÖRSE / STOCKS, BAU /
+  BUILD. The kind of an entry is fixed when it is recorded: news events and the holiday greetings are NEWS, loan
+  reminders and the banker's refusals BANK, the broker's messages and the takeover warning BÖRSE, refusals of the
+  construction tools BAU, everything else (annual report, milestones, game end, mod notices) BERATER; a message that
+  nobody named takes the kind of the window it came from (Bank, Börse, a tool).
+- **Jump:** a click on an entry that has a place closes the log and centres map window 0 there (`centre_map`, the
+  same move as the vehicle panel's number click). Only the construction refusals have a place: the map cell and level
+  of the command (`command_site`: `x, y, level`, or the screen cell `x, ys` at `view_level` = map cell `y = ys + 2 L`),
+  noted by `MapToolWindow::build` (`WindowContext::note_site`) right before the message. A click on an entry without a
+  place does nothing.
+- **Source of the text:** the box itself. `GameApp::queue_message` resolves the message once (`resolve`, the same
+  DIAL / PNAME tables, own texts and language the message window uses at that moment) and gives the result to both the
+  box and the log, so the log shows what the box showed (or would have shown: the log also records a message that
+  Optionen NACHRICHT = AUS suppresses, and the shown box is unchanged). The text is stored as it was resolved, so a
+  later change of the menu language does not rewrite old entries.
+- **Not part of the simulation:** the log lives in `GameSession` next to the sim, never inside `GameState`; recording
+  writes nothing to the state, the random generator or the message buffer `6a1a:5D5A` (section 3: the buffer copy
+  stays where the original does it), so the state hash and every replay are unchanged. Classic has no log (no entries,
+  no window, no sidecar key); `tests/app/app_test.cpp` ("message log (#262)") checks the entries, filters, scrolling, the jump, the
+  save round trip, Classic and that two games with and without the log write the same AV.DAT and map files.
+- **Saved** in the sidecar key `"message_log"`, the last 500 entries ([`formats/saves.md`](formats/saves.md) 14b).
 
 ## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
 

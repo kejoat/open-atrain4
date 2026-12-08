@@ -96,6 +96,9 @@ public:
     virtual sim::cmd::Result issue(const sim::cmd::Command& command) = 0;
     // Queues a message box: DIAL text `dialog` of speaker `speaker` (ui.md 3).
     virtual void message(int speaker, int dialog) = 0;
+    // The map place of the construction the next message() is about (map cell and level; the message log's jump
+    // target, #262). Call it right before message(); a message without a call has no place. Test fakes ignore it.
+    virtual void note_site(int /*x*/, int /*y*/, int /*level*/) {}
     // Queues a message box with an own text (game encoding), always shown.
     virtual void own_message(const std::string& text) = 0;
     // The same with a speaker (PNAME record, e.g. kSiteManager); test fakes without speakers show it plainly.

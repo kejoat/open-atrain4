@@ -11,6 +11,7 @@
 #include "../windows/factories.hpp"
 #include "oa4/app/keymap.hpp"
 #include "oa4/app/windows/map_panel.hpp"
+#include "oa4/app/message_log.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/picking.hpp"
 #include "oa4/ui/desktop.hpp"
@@ -1200,6 +1201,9 @@ sim::cmd::Result MapToolWindow::build(WindowContext& ctx, const sim::cmd::Comman
                  sim::cmd::reason_name(r.reason), r.amount, r.code);
     if (r.message_a != 0 || r.message_b != 0) {
         // Refusals and the messages of a drag (a full AP / PB table) in the original's show_message(a, b).
+        if (const std::optional<LogSite> site = command_site(command)) {
+            ctx.note_site(site->x, site->y, site->level);  // the message log's jump target (#262)
+        }
         ctx.message(r.message_a, r.message_b);
     } else if (!r.ok()) {
         OA4_LOG_WARN("app", "tool {}: {} refused ({}) without a message of the original", tool_,
