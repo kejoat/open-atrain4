@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "oa4/app/keymap.hpp"
 #include "oa4/editor/autosave.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/export.hpp"
@@ -155,7 +156,8 @@ public:
     // The ground tool paints its ground type (expert mode: or the raw catalogue stack) over the brush area, the town
     // tool its houses or blocks, the building tool the chosen building on the cell. Refusals go to the status line in
     // plain words (expert mode: with the technical message).
-    void paint(render::Point cell);
+    // `build_over` (Shift + click, #242): the building tool first removes what stands on the cell, in the same step.
+    void paint(render::Point cell, bool build_over = false);
     // Ground tool, right button (#71 item 2): takes the ground type (and the forest's stage) under the pointer; expert
     // mode with a raw stack: the raw stack. Says in the status line what is there instead.
     void pick_ground(render::Point cell);
@@ -237,6 +239,22 @@ public:
     void set_markers(std::vector<Marker> markers);
     void apply(const Shortcut& s);
 
+    // --- input conventions of the game (#242, tools.hpp): the ImGui code and the editor script both come here ---
+    // A key press as the key table binds it (E / Q level, F1 help, tool keys ...); false when no binding. An old key
+    // that still works for one version is logged at DEBUG.
+    bool key_press(const Chord& chord);
+    // One wheel step (`direction` +1 = away from the player): Alt + wheel the working level, the plain wheel zooms
+    // unless the tool turns its choice with it, Ctrl + wheel is the old level key.
+    void wheel(int direction, Modifiers mods);
+    // The key help window (F1, Help menu).
+    [[nodiscard]] bool help_open() const noexcept { return help_open_; }
+    void set_help_open(bool open) noexcept { help_open_ = open; }
+    // The tool button's tooltip: name, what it does, its key and the keys of its click modifiers (UTF-8).
+    [[nodiscard]] std::string tool_tooltip(Tool tool) const;
+    // The tooltip of the working level / brush controls, with their keys.
+    [[nodiscard]] std::string level_tooltip() const;
+    [[nodiscard]] std::string brush_tooltip() const;
+
     // Canvas size and the map area on it (the central dock area; the whole canvas before the first frame).
     void set_canvas(render::Size size);
     // Redraws the map picture when the document or the view changed, then paints the ghost preview of the current tool
@@ -314,6 +332,8 @@ private:
     void ui_map_input(const render::Presentation& where);
     void ui_overlays(const render::Presentation& where);
     void ui_shortcuts();
+    void ui_help();
+    [[nodiscard]] std::string key_text(app::KeyAction action) const;  // as the menus and tooltips show a key
     void request(Action action);  // with the "discard changes?" question where needed
     void run_action(Action action);
     bool run_tool_command(const ToolCommand& c);
@@ -368,6 +388,8 @@ private:
     std::array<std::int32_t, 4> tower_key_{-1, -1, -1, -1};
     std::optional<render::Point> drag_start_{};  // press cell of a transport drag or click
     bool drag_remove_ = false;
+    int drag_button_ = 0;  // the mouse button of the drag or stroke in progress (ImGuiMouseButton)
+    bool help_open_ = false;
 
     // UI state.
     std::uint32_t dock_id_ = 0;

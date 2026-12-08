@@ -51,6 +51,9 @@ std::vector<HelpLine> help_lines(Language language) {
     const bool de = language == Language::de;
     std::optional<KeyGroup> group;
     for (const KeyBinding& b : key_bindings()) {
+        if (b.group == KeyGroup::editor) {
+            continue;  // the map editor shows its own keys in its F1 help (editor_ui)
+        }
         if (b.group != group) {
             if (group) {
                 out.push_back({.kind = HelpLine::Kind::blank, .keys = {}, .text = {}});

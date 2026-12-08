@@ -18,29 +18,31 @@
 namespace oa4::app {
 
 // The help's sections, in this order.
-enum class KeyGroup : std::uint8_t { map, tools, windows, speed, extras };
-inline constexpr std::size_t kKeyGroupCount = 5;
+enum class KeyGroup : std::uint8_t { map, tools, windows, speed, extras, editor };
+inline constexpr std::size_t kKeyGroupCount = 6;
 
 // Where a binding acts. Two bindings may share a key only in different contexts (e.g. N in the rule pages and in a
 // question), never with `anywhere`.
 enum class KeyContext : std::uint8_t {
-    anywhere,       // every screen (the window's own keys, the help)
-    map_screen,     // the map screen with nothing modal open
-    tools,          // a map tool is open
-    super_project,  // the super-project dialog
-    windows,        // menus, windows and message boxes
-    lists,          // a window with a scrolling list
-    rule_pages,     // Patches and Spielregeln
-    mods,           // the Mods window and the mods' dialogs
-    options,        // Optionen
-    question,       // a yes / no question
-    text_entry,     // a name being typed
-    fast_forward,   // SCHNELLGANG runs
-    speed_row,      // the System menu's Spieltakt row
-    speed_window,   // the Spieltakt window
-    video,          // the CD's videos
-    form,           // the identification form before the title
-    help,           // this help (help_window.hpp)
+    anywhere,        // every screen (the window's own keys, the help)
+    map_screen,      // the map screen with nothing modal open
+    tools,           // a map tool is open
+    super_project,   // the super-project dialog
+    windows,         // menus, windows and message boxes
+    lists,           // a window with a scrolling list
+    rule_pages,      // Patches and Spielregeln
+    mods,            // the Mods window and the mods' dialogs
+    options,         // Optionen
+    question,        // a yes / no question
+    text_entry,      // a name being typed
+    fast_forward,    // SCHNELLGANG runs
+    speed_row,       // the System menu's Spieltakt row
+    speed_window,    // the Spieltakt window
+    video,           // the CD's videos
+    form,            // the identification form before the title
+    help,            // this help (help_window.hpp)
+    editor,          // the map editor (editor_ui), every tool
+    editor_station,  // the map editor with the station tool open (R turns the station, as the rail key is taken)
 };
 
 enum class ChordKind : std::uint8_t {
@@ -128,8 +130,47 @@ enum class KeyAction : std::uint8_t {
     free_mouse,
     list_wheel,
     form_skip,
+    // The map editor (editor_ui, #242)
+    editor_tool_select,
+    editor_tool_height,
+    editor_tool_ground,
+    editor_tool_building,
+    editor_tool_tower,
+    editor_tool_rail,
+    editor_tool_road,
+    editor_tool_station,
+    editor_tool_demolish,
+    editor_tool_vehicle,
+    editor_tool_super_project,
+    editor_tool_scenario,
+    editor_undo,
+    editor_redo,
+    editor_save,
+    editor_save_as,
+    editor_open,
+    editor_new,
+    editor_expert,
+    editor_overlays,
+    editor_grid,
+    editor_half_size,
+    editor_rotated,
+    editor_mesh,
+    editor_cut_down,
+    editor_cut_up,
+    editor_level_up,
+    editor_level_down,
+    editor_brush_smaller,
+    editor_brush_larger,
+    editor_cancel,
+    editor_help,
+    editor_station_turn,
+    editor_remove,
+    editor_build_over,
+    editor_level_wheel,
+    editor_zoom_wheel,
+    editor_pan,
 };
-inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::form_skip) + 1;
+inline constexpr std::size_t kKeyActionCount = static_cast<std::size_t>(KeyAction::editor_pan) + 1;
 
 struct KeyBinding {
     KeyAction action = KeyAction::help;

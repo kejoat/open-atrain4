@@ -1242,6 +1242,8 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
     const bool use_user_dir = !o.headless || !o.user_dir.empty();
     bool settings_found = false;
     const oa4::app::Settings stored = oa4::app::load_settings(dirs.config_file(), settings_found);
+    // The editor's keys are in the game's key table: the player's own keys (Optionen > Tastenbelegung) count here too.
+    oa4::app::set_key_overrides(stored.key_overrides);
     const fs::path config_file = dirs.config_file();
     const oa4::editor_ui::EditorConfig config{
         .user_root = use_user_dir ? dirs.root : fs::path{},

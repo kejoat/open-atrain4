@@ -25,5 +25,5 @@ openA4_add_module(editor_ui
         src/tools/transport_tool.cpp
         src/tools/vehicle_tool.cpp
         src/view.cpp
-    DEPS oa4::core oa4::content oa4::world oa4::render oa4::editor oa4::mods oa4::platform)
+    DEPS oa4::core oa4::content oa4::world oa4::render oa4::editor oa4::mods oa4::platform oa4::app_texts oa4::ui)
 target_link_libraries(oa4_editor_ui PRIVATE imgui::imgui)

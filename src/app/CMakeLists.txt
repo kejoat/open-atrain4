@@ -6,7 +6,7 @@ file(GLOB OA4_APP_GAME_UI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}
 # The remake's own texts and the checks of mod texts against them: a module of its own, so `openA4-cli mod check`
 # can use them without the game (oa4::app pulls in the viewer data and the platform layer).
 openA4_add_module(app_texts
-    SOURCES src/texts.cpp
+    SOURCES src/keymap.cpp src/texts.cpp
     DEPS oa4::core oa4::formats oa4::mods oa4::ui)
 # The window icon (issue #153): assets/icon/openA4-128.png embedded as a byte array (C++20 has no #embed).
 set(oa4_icon_png "${PROJECT_SOURCE_DIR}/assets/icon/openA4-128.png")
@@ -53,7 +53,6 @@ openA4_add_module(app
         src/hd_layers.cpp
         src/help_window.cpp
         src/keybind_window.cpp
-        src/keymap.cpp
         src/rule_page.cpp
         src/rule_window.cpp
         src/session.cpp

@@ -63,12 +63,36 @@ side as well (section 4a); the editor remembers the choice.
 | S, H, G, B, T | Select, Terrain, Ground, Building, Town | R, W, A, D, V | Rail, Road, Stations, Demolish, Vehicles |
 | Ctrl+Z / Ctrl+Y | Undo / redo | Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N | Save, Save as, Open, New |
 | Ctrl+E | Expert mode on/off | | |
-| PgUp / PgDn or mouse wheel | Working level | `[` `]` | Brush smaller / larger |
+| E / Q or Alt + mouse wheel | Working level up / down (as in the game) | `[` `]` | Brush smaller / larger |
+| Mouse wheel | Zoom (normal / half size) | F1 | Key help |
 | Arrow keys, middle mouse drag | Scroll | Esc | Cancel the current stroke or drag |
 | F2 | Overlays on/off | Ctrl+G | Cell grid |
 | F5 | Half size | F6 | 180 degree view |
 | F7 | The game's mesh | F8 / F9 | Deepest visible level (look underground) |
 | F11 | Fullscreen | Ctrl+Plus / Minus / 0 | Panel size (0 = automatic) |
+
+**The mouse follows the game** (#242). Hold **Ctrl** and click to *remove* instead of build (demolish, lower the
+land, pick up a vehicle, clear a town house; in the Ground tool Ctrl + click is the pipette that takes the ground
+type). **Shift + click** builds over what stands there (the Building tool removes the building on the cell first, in the
+same undo step). **Alt + wheel** changes the working level, the plain **wheel zooms**; in the Station and Rail/Road
+tools the plain wheel turns the choice (station type, slope), so Alt + wheel is the level and F5 the zoom there.
+Hovering a tool, the level slider or the brush slider shows what it does and its key.
+
+**F1** (or Help > Key help) opens the key help: every key and mouse binding of the editor, generated from the game's
+central key table, so it cannot drift from the real keys. The editor's rows live in that table under the context *map
+editor* (and *map editor (station tool)*), so the game's keybindings window (Optionen > Tastenbelegung) lists and
+**rebinds** them; the editor reads your own keys when it starts. H is the Height tool in the editor, so only F1 opens
+the help there.
+
+Differences from the game, on purpose: Ctrl + click works on everything on the map (the game only removes your own
+buildings), Shift + click replaces a building without a question or an option, the left button keeps painting while
+held, and the map editor has no "reserve" click (Alt + click).
+
+**Old keys for one more version:** the right button still removes (and in the Ground tool is still the pipette), Page
+Up / Page Down still change the level and so does Ctrl + wheel. Each logs a line at debug level when used and is
+removed after the next version; use Ctrl + click, E / Q and Alt + wheel instead.
+
+Disabled controls (tools that come later, buttons without anything to do) are drawn at 30 % like in the game.
 
 The **working level** is the height at which tracks, bridges and vehicles are placed. Normal ground is level 3.
 Tracks use levels 0 to 11; bridges and monorail need level 4 or higher; tunnels a level inside the terrain.
@@ -194,12 +218,14 @@ A line with `"cmd"` is an editor command in the journal's format and is one undo
 {"do": "tool", "name": "ground"}              # select height ground building town rail road station demolish vehicle super_project scenario
 {"do": "brush", "size": 3}                    # also: level (null = ground), mode (expert), lang (de/en), scale (UI percent, 0 = auto)
 {"do": "pick", "list": "ground", "index": 2}  # a tile of a picture list; lists: ground stage building(+group) town station stop slope piece project direction
-{"do": "click", "x": 20, "y": 20}             # the current tool at a cell ("remove": true = right button)
+{"do": "click", "x": 20, "y": 20}             # the current tool at a cell; "ctrl": true = remove, "shift": true = build over, "button": "right" = the old remove key
+{"do": "key", "key": "E"}                     # a key through the key table (letters, digits, F1..F9, PageUp, PageDown, Escape, [ ]); also "ctrl", "shift", "alt"
+{"do": "wheel", "delta": 1, "alt": true}      # a wheel step: Alt = working level, plain = zoom, "ctrl" = the old level key
 {"do": "drag", "x": 20, "y": 20, "x2": 26, "y2": 20}
 {"do": "panel", "name": "history"}            # tools inspector catalogue validation history
 {"do": "frames", "n": 3}                      # let the UI settle before a picture
 {"do": "shot", "file": "a.png"}               # the map picture after the next frame; "window": true = the whole window
-{"do": "expect", "tool": "ground", "dirty": true, "status": "text"}   # fail the script when it differs
+{"do": "expect", "tool": "ground", "dirty": true, "status": "text"}   # fail the script when it differs; also "zoom", "level" (null = ground), "help", "tooltip": "rail" + "contains": "R"
 {"do": "undo"}   {"do": "redo"}   {"do": "save_as", "folder": "out"}
 ```
 

@@ -64,12 +64,37 @@ Wahl.
 | S, H, G, B, T | Auswählen, Gelände, Boden, Gebäude, Stadt | R, W, A, D, V | Gleise, Straßen, Bahnhöfe, Abriss, Fahrzeuge |
 | Strg+Z / Strg+Y | Rückgängig / Wiederholen | Strg+S, Strg+Umschalt+S, Strg+O, Strg+N | Speichern, Speichern unter, Öffnen, Neu |
 | Strg+E | Expertenmodus an/aus | | |
-| Bild auf/ab oder Mausrad | Arbeitsebene | `[` `]` | Pinsel kleiner / größer |
+| E / Q oder Alt + Mausrad | Arbeitsebene höher / tiefer (wie im Spiel) | `[` `]` | Pinsel kleiner / größer |
+| Mausrad | Zoom (normal / halbe Größe) | F1 | Tastenhilfe |
 | Pfeiltasten, mittlere Maustaste ziehen | Verschieben | Esc | Strich oder Ziehen abbrechen |
 | F2 | Hilfslinien an/aus | Strg+G | Zellraster |
 | F5 | Halbe Größe | F6 | 180°-Ansicht |
 | F7 | Gitter des Spiels | F8 / F9 | Tiefste Ebene (unter die Erde schauen) |
 | F11 | Vollbild | Strg+Plus / Minus / 0 | Oberflächengröße (0 = automatisch) |
+
+**Die Maus folgt dem Spiel** (#242). **Strg** gedrückt halten und klicken *entfernt* statt zu bauen (abreißen, Land
+senken, Fahrzeug aufnehmen, Stadthaus löschen; im Boden-Werkzeug ist Strg + Klick die Pipette, die die Bodenart
+aufnimmt). **Umschalt + Klick** baut über das, was dort steht (das Gebäude-Werkzeug entfernt das Gebäude auf der Zelle
+zuerst, im selben Rückgängig-Schritt). **Alt + Mausrad** ändert die Arbeitsebene, das normale **Mausrad zoomt**; in den
+Werkzeugen Bahnhof und Gleise/Straßen dreht das Mausrad die Auswahl (Bahnhofsart, Rampe), dort ist Alt + Mausrad die
+Ebene und F5 der Zoom. Wer mit der Maus über ein Werkzeug, den Ebenen- oder den Pinselregler geht, sieht, was es tut,
+und seine Taste.
+
+**F1** (oder Hilfe > Tastenhilfe) öffnet die Tastenhilfe: alle Tasten und Mausbelegungen des Editors, erzeugt aus der
+zentralen Tastentabelle des Spiels, sie kann also nicht von den echten Tasten abweichen. Die Zeilen des Editors stehen
+dort unter dem Kontext *Karteneditor* (und *Karteneditor (Bahnhof)*); das Tastenfenster des Spiels (Optionen >
+Tastenbelegung) listet und **belegt sie um**; der Editor liest die eigenen Tasten beim Start. H ist im Editor das
+Gelände-Werkzeug, deshalb öffnet dort nur F1 die Hilfe.
+
+Unterschiede zum Spiel, mit Absicht: Strg + Klick gilt für alles auf der Karte (das Spiel reißt nur eigene Gebäude ab),
+Umschalt + Klick ersetzt ein Gebäude ohne Rückfrage und ohne Option, die linke Taste malt weiter, solange sie gehalten
+wird, und der Editor kennt den „Reservieren“-Klick (Alt + Klick) nicht.
+
+**Alte Tasten für eine weitere Version:** die rechte Taste entfernt noch (und ist im Boden-Werkzeug noch die Pipette),
+Bild auf / Bild ab ändern noch die Ebene, ebenso Strg + Mausrad. Sie schreiben beim Benutzen eine Zeile ins Log (Stufe
+debug) und fallen nach der nächsten Version weg; bitte Strg + Klick, E / Q und Alt + Mausrad benutzen.
+
+Gesperrte Bedienelemente (Werkzeuge, die später kommen, Knöpfe ohne Wirkung) sind wie im Spiel zu 30 % sichtbar.
 
 Die **Arbeitsebene** ist die Höhe, auf der Gleise, Brücken und Fahrzeuge gesetzt werden. Normales Land ist Ebene 3.
 Gleise nutzen Ebenen 0 bis 11; Brücken und Einschienenbahn brauchen Ebene 4 oder höher, Tunnel eine Ebene im Gelände.
@@ -191,9 +216,11 @@ Skriptformat neben dem obigen: ein JSON-Objekt je Zeile, `#` für Kommentare; de
 bleibt eine Obergrenze). Eine Zeile mit `"cmd"` ist ein Editorbefehl im Format des Journals (ein Rückgängig-Schritt),
 eine Zeile mit `"do"` ein Schritt: `tool` (`name`), `brush` (`size`), `level`, `mode` (`expert`), `lang`, `scale`
 (`percent`, 0 = automatisch), `pick` (`list` und `index` einer Kachel; Listen: ground, stage, building mit `group`,
-town, station, stop, slope, piece, project, direction), `click` (`x`, `y`, `remove`), `drag` (`x`, `y`, `x2`, `y2`),
+town, station, stop, slope, piece, project, direction), `click` (`x`, `y`, `ctrl` = entfernen, `shift` = überbauen, `button`: `right` = die alte Entfernen-Taste), `drag` (`x`,
+`y`, `x2`, `y2`), `key` (`key`: Buchstabe, Ziffer, F1 bis F9, PageUp, PageDown, Escape, `[`, `]`; dazu `ctrl`, `shift`,
+`alt`), `wheel` (`delta`, `alt`, `ctrl`),
 `panel` (tools, inspector, catalogue, validation, history), `frames` (`n`), `shot` (`file`, `window`: ganzes Fenster),
-`expect` (`tool`, `brush`, `dirty`, `status`), `undo`, `redo`, `save_as` (`folder`). Eine abgelehnte Aktion lässt den
+`expect` (`tool`, `brush`, `dirty`, `status`, `zoom`, `level`, `help`, `tooltip` mit `contains`), `undo`, `redo`, `save_as` (`folder`). Eine abgelehnte Aktion lässt den
 Schritt scheitern (`"allow_refusal": true` macht weiter); der erste Fehler beendet den Lauf mit Exitcode 1 und einer
 Logzeile `Datei:Zeile: Schritt -> Grund`. Das Seitenverhältnis ist die Fenstergröße des Laufs (`--window 2560x1080`), die
 Panel-Skalierung ein `scale`-Schritt oder `--ui-scale`. Vor dem letzten `shot` ein `frames` einfügen.

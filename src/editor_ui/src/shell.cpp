@@ -13,6 +13,7 @@
 #include <iterator>
 #include <sstream>
 
+#include "oa4/app/keymap.hpp"
 #include "oa4/content/edition.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/editor/ground.hpp"
@@ -21,6 +22,7 @@
 #include "oa4/editor_ui/ui_scale.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/save/sidecar.hpp"
+#include "oa4/ui/disabled.hpp"
 
 namespace oa4::editor_ui {
 
@@ -410,7 +412,7 @@ bool EditorShell::paint_surface(render::Point c, editor::Surface s) {
     return true;
 }
 
-void EditorShell::paint(render::Point cell) {
+void EditorShell::paint(render::Point cell, bool build_over) {
     const std::optional<editor::Surface> surface = painted_surface();
     if (!doc_ || (tool_ != Tool::ground && tool_ != Tool::building && !surface)) {
         return;
@@ -434,6 +436,11 @@ void EditorShell::paint(render::Point cell) {
         }
         // Buildings always stand on the ground with their real footprint (#70): no working level, no brush.
         const std::optional<std::int32_t> level = tool_ == Tool::building ? std::nullopt : working_level_;
+        if (build_over && tool_ == Tool::building) {
+            // Shift + click (#242): what stands on the cell goes first, in the same step; nothing there is no refusal.
+            (void)doc_->execute(editor::SimCommand{
+                sim::cmd::Demolish{.x = c.x, .y = c.y, .level = doc_->map().ground_level(c.x, c.y)}});
+        }
         for (const editor::Command& cmd : editor::paint_commands(b, doc_->map(), c.x, c.y, level)) {
             const editor::Result r = doc_->execute(cmd);
             if (!r.ok()) {
@@ -758,6 +765,78 @@ void EditorShell::set_markers(std::vector<Marker> markers) {
     }
 }
 
+bool EditorShell::key_press(const Chord& chord) {
+    const std::optional<Shortcut> s = shortcut(chord, tool_);
+    if (!s) {
+        return false;
+    }
+    if (s->legacy) {
+        OA4_LOG_DEBUG("editor.ui", "old editor key used (code {:#x}); the game's keys are E / Q for the level",
+                      chord.key);
+    }
+    apply(*s);
+    return true;
+}
+
+void EditorShell::wheel(int direction, Modifiers mods) {
+    if (direction == 0) {
+        return;
+    }
+    const WheelUse use = wheel_use(mods);
+    if (use == WheelUse::zoom &&
+        ((tool_ == Tool::station && transport_.rotate(direction)) || transport_.rotate_slope(tool_, direction))) {
+        return;  // #65, #71: the tool turns its station / bus stop or slope with the wheel
+    }
+    if (use == WheelUse::zoom) {
+        view_.set_zoom(direction > 0 ? 1 : 2);
+        OA4_LOG_DEBUG("editor.ui", "wheel zoom {}", view_.zoom());
+        return;
+    }
+    if (use == WheelUse::legacy_level) {
+        OA4_LOG_DEBUG("editor.ui", "old editor key used: Ctrl + wheel; the game's key is Alt + wheel");
+    }
+    run_action(direction > 0 ? Action::level_up : Action::level_down);
+}
+
+namespace {
+
+app::Language key_language(Lang lang) noexcept {
+    return lang == Lang::de ? app::Language::de : app::Language::en;
+}
+
+}  // namespace
+
+std::string EditorShell::tool_tooltip(Tool tool) const {
+    const ToolInfo& info = tool_info(tool);
+    if (!info.available) {
+        return t(Str::tool_later);
+    }
+    static constexpr std::array<app::KeyAction, 12> keys{
+        app::KeyAction::editor_tool_select,        app::KeyAction::editor_tool_height,
+        app::KeyAction::editor_tool_ground,        app::KeyAction::editor_tool_building,
+        app::KeyAction::editor_tool_tower,         app::KeyAction::editor_tool_rail,
+        app::KeyAction::editor_tool_road,          app::KeyAction::editor_tool_station,
+        app::KeyAction::editor_tool_demolish,      app::KeyAction::editor_tool_vehicle,
+        app::KeyAction::editor_tool_super_project, app::KeyAction::editor_tool_scenario};
+    const auto index = static_cast<std::size_t>(tool);
+    const auto text = static_cast<Str>(static_cast<std::size_t>(Str::tip_tool_select) + index);
+    return std::format("{}\n{}\n{}: {}", t(info.name), t(text), t(Str::tip_key),
+                       app::key_label(keys.at(index), key_language(lang_)));
+}
+
+std::string EditorShell::level_tooltip() const {
+    const app::Language l = key_language(lang_);
+    return std::format("{} ({} / {}, {})", t(Str::working_level), app::key_label(app::KeyAction::editor_level_up, l),
+                       app::key_label(app::KeyAction::editor_level_down, l),
+                       app::key_label(app::KeyAction::editor_level_wheel, l));
+}
+
+std::string EditorShell::brush_tooltip() const {
+    const app::Language l = key_language(lang_);
+    return std::format("{} ({} / {})", t(Str::brush_size), app::key_label(app::KeyAction::editor_brush_smaller, l),
+                       app::key_label(app::KeyAction::editor_brush_larger, l));
+}
+
 void EditorShell::apply(const Shortcut& s) {
     switch (s.action) {
         case Action::select_tool:
@@ -880,6 +959,9 @@ void EditorShell::run_action(Action action) {
             break;
         case Action::toggle_expert:
             set_expert(!expert_);
+            break;
+        case Action::toggle_help:
+            help_open_ = !help_open_;
             break;
         case Action::rotate:
         case Action::rotate_back:
@@ -1231,6 +1313,8 @@ std::optional<std::uint16_t> chord_key(ImGuiKey key) {
         return static_cast<std::uint16_t>('A' + (key - ImGuiKey_A));
     }
     switch (key) {
+        case ImGuiKey_F1:
+            return Chord::f1;
         case ImGuiKey_F2:
             return Chord::f2;
         case ImGuiKey_F5:
@@ -1282,6 +1366,8 @@ int EditorShell::ui_scale_percent() const noexcept {
 }
 
 void EditorShell::frame(const render::Presentation& where) {
+    // The game's look of a disabled element (#209): 30 % of the normal one (ImGui's default is 60 %).
+    ImGui::GetStyle().DisabledAlpha = static_cast<float>(ui::kDisabledOpacity);
     set_canvas(where.logical);
     if (thumbs_) {
         thumbs_->new_frame();
@@ -1298,6 +1384,7 @@ void EditorShell::frame(const render::Presentation& where) {
     ui_validation();
     ui_history();
     ui_dialogs();
+    ui_help();
     ui_shortcuts();
     ui_map_input(where);
     render_map();
@@ -1404,20 +1491,20 @@ void EditorShell::ui_menu() {
     }
     const bool has_doc = doc_ != nullptr;
     if (ImGui::BeginMenu(title(t(Str::menu_file), "###file").c_str())) {
-        if (ImGui::MenuItem(t(Str::file_new_blank), "Ctrl+N")) {
+        if (ImGui::MenuItem(t(Str::file_new_blank), key_text(app::KeyAction::editor_new).c_str())) {
             request(Action::new_blank);
         }
         if (ImGui::MenuItem(t(Str::file_new_cleared), nullptr, false, has_doc)) {
             new_cleared_copy();
         }
-        if (ImGui::MenuItem(t(Str::file_open), "Ctrl+O")) {
+        if (ImGui::MenuItem(t(Str::file_open), key_text(app::KeyAction::editor_open).c_str())) {
             request(Action::open);
         }
         ImGui::Separator();
-        if (ImGui::MenuItem(t(Str::file_save), "Ctrl+S", false, has_doc)) {
+        if (ImGui::MenuItem(t(Str::file_save), key_text(app::KeyAction::editor_save).c_str(), false, has_doc)) {
             save();
         }
-        if (ImGui::MenuItem(t(Str::file_save_as), "Ctrl+Shift+S", false, has_doc)) {
+        if (ImGui::MenuItem(t(Str::file_save_as), key_text(app::KeyAction::editor_save_as).c_str(), false, has_doc)) {
             save_dialog_ = true;
         }
         if (ImGui::BeginMenu(t(Str::menu_export), has_doc)) {
@@ -1441,22 +1528,25 @@ void EditorShell::ui_menu() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu(title(t(Str::menu_edit), "###edit").c_str())) {
-        if (ImGui::MenuItem(t(Str::edit_undo), "Ctrl+Z", false, has_doc && doc_->can_undo())) {
+        if (ImGui::MenuItem(t(Str::edit_undo), key_text(app::KeyAction::editor_undo).c_str(), false,
+                            has_doc && doc_->can_undo())) {
             undo();
         }
-        if (ImGui::MenuItem(t(Str::edit_redo), "Ctrl+Y", false, has_doc && doc_->can_redo())) {
+        if (ImGui::MenuItem(t(Str::edit_redo), key_text(app::KeyAction::editor_redo).c_str(), false,
+                            has_doc && doc_->can_redo())) {
             redo();
         }
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu(title(t(Str::menu_view), "###view").c_str())) {
-        if (ImGui::MenuItem(t(Str::view_half_size), "F5", view_.zoom() == 2)) {
+        if (ImGui::MenuItem(t(Str::view_half_size), key_text(app::KeyAction::editor_half_size).c_str(),
+                            view_.zoom() == 2)) {
             run_action(Action::toggle_half_size);
         }
-        if (ImGui::MenuItem(t(Str::view_rotated), "F6", view_.rotated())) {
+        if (ImGui::MenuItem(t(Str::view_rotated), key_text(app::KeyAction::editor_rotated).c_str(), view_.rotated())) {
             run_action(Action::toggle_rotated);
         }
-        if (ImGui::MenuItem(t(Str::view_mesh), "F7", view_state_.mesh != 0)) {
+        if (ImGui::MenuItem(t(Str::view_mesh), key_text(app::KeyAction::editor_mesh).c_str(), view_state_.mesh != 0)) {
             run_action(Action::toggle_mesh);
         }
         int d = view_.deepest_level();
@@ -1464,13 +1554,14 @@ void EditorShell::ui_menu() {
             view_.set_deepest_level(d);
         }
         ImGui::Separator();
-        ImGui::MenuItem(t(Str::view_overlays), "F2", &overlays_.enabled);
-        ImGui::MenuItem(t(Str::view_grid), "Ctrl+G", &overlays_.grid, overlays_.enabled);
+        ImGui::MenuItem(t(Str::view_overlays), key_text(app::KeyAction::editor_overlays).c_str(), &overlays_.enabled);
+        ImGui::MenuItem(t(Str::view_grid), key_text(app::KeyAction::editor_grid).c_str(), &overlays_.grid,
+                        overlays_.enabled);
         ImGui::MenuItem(t(Str::view_cursor), nullptr, &overlays_.cursor, overlays_.enabled);
         ImGui::MenuItem(t(Str::view_brush), nullptr, &overlays_.brush, overlays_.enabled);
         ImGui::MenuItem(t(Str::view_markers), nullptr, &overlays_.markers, overlays_.enabled);
         ImGui::Separator();
-        if (ImGui::MenuItem(t(Str::view_expert), "Ctrl+E", expert_)) {
+        if (ImGui::MenuItem(t(Str::view_expert), key_text(app::KeyAction::editor_expert).c_str(), expert_)) {
             set_expert(!expert_);
         }
         ImGui::Separator();
@@ -1496,6 +1587,12 @@ void EditorShell::ui_menu() {
                 lang_ = Lang::en;
             }
             ImGui::EndMenu();
+        }
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu(title(t(Str::menu_help), "###help").c_str())) {
+        if (ImGui::MenuItem(t(Str::help_keys_item), key_text(app::KeyAction::editor_help).c_str(), help_open_)) {
+            help_open_ = !help_open_;
         }
         ImGui::EndMenu();
     }
@@ -1572,7 +1669,7 @@ void EditorShell::ui_toolbar() {
         undo();
     }
     ImGui::EndDisabled();
-    step_tip(can_undo, Str::tip_undo, Str::tip_undo_none, "Ctrl+Z",
+    step_tip(can_undo, Str::tip_undo, Str::tip_undo_none, key_text(app::KeyAction::editor_undo).c_str(),
              has_doc && can_undo ? doc_->history().cursor() - 1 : 0);
     ImGui::SameLine();
     ImGui::BeginDisabled(!can_redo);
@@ -1580,7 +1677,8 @@ void EditorShell::ui_toolbar() {
         redo();
     }
     ImGui::EndDisabled();
-    step_tip(can_redo, Str::tip_redo, Str::tip_redo_none, "Ctrl+Y", has_doc && can_redo ? doc_->history().cursor() : 0);
+    step_tip(can_redo, Str::tip_redo, Str::tip_redo_none, key_text(app::KeyAction::editor_redo).c_str(),
+             has_doc && can_redo ? doc_->history().cursor() : 0);
     if (has_doc) {
         const editor::History& h = doc_->history();
         ImGui::TextDisabled("%zu / %zu %s", h.cursor(), h.steps().size(), t(Str::history_count));
@@ -1598,8 +1696,8 @@ void EditorShell::ui_tools() {
                 set_tool(info.tool);
             }
             ImGui::EndDisabled();
-            if (!info.available && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-                ImGui::SetTooltip("%s", t(Str::tool_later));
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip("%s", tool_tooltip(info.tool).c_str());
             }
         }
         ImGui::Separator();
@@ -1615,12 +1713,18 @@ void EditorShell::ui_tools() {
                 if (ImGui::SliderInt(t(Str::working_level), &level, 0, render::kMaxPickLevel)) {
                     set_working_level(level);
                 }
+                if (ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", level_tooltip().c_str());
+                }
             }
         }
         if (uses_brush()) {
             int brush = brush_;
             if (ImGui::SliderInt(t(Str::brush_size), &brush, 1, kMaxBrush)) {
                 set_brush(brush);
+            }
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", brush_tooltip().c_str());
             }
         }
         if (tool_ == Tool::building && doc_) {
@@ -2137,6 +2241,57 @@ void EditorShell::ui_export_dialog() {
     ImGui::EndPopup();
 }
 
+std::string EditorShell::key_text(app::KeyAction action) const {
+    return app::key_label(action, key_language(lang_));
+}
+
+void EditorShell::ui_help() {
+    if (!help_open_) {
+        return;
+    }
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 38.0F, ImGui::GetFontSize() * 30.0F),
+                             ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(title(t(Str::help_title), "###keyhelp").c_str(), &help_open_)) {
+        ImGui::TextWrapped("%s", t(Str::help_intro));
+        ImGui::TextWrapped("%s", t(Str::help_rebind));
+        const app::Language l = key_language(lang_);
+        const bool de = lang_ == Lang::de;
+        const auto section = [&](const char* heading, app::KeyContext context) {
+            if (ImGui::CollapsingHeader(heading, ImGuiTreeNodeFlags_DefaultOpen) &&
+                ImGui::BeginTable(heading, 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+                ImGui::TableSetupColumn("keys", ImGuiTableColumnFlags_WidthStretch, 1.0F);
+                ImGui::TableSetupColumn("what", ImGuiTableColumnFlags_WidthStretch, 2.2F);
+                for (const app::KeyBinding& b : app::key_bindings()) {
+                    if (b.context != context) {
+                        continue;
+                    }
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn();
+                    ImGui::TextWrapped("%s", app::key_label(b.action, l).c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::TextWrapped("%s", std::string{de ? b.text_de : b.text_en}.c_str());
+                }
+                ImGui::EndTable();
+            }
+        };
+        section(de ? "Karteneditor" : "Map editor", app::KeyContext::editor);
+        section(de ? "Karteneditor: Bahnhof-Werkzeug" : "Map editor: Station tool", app::KeyContext::editor_station);
+        if (ImGui::CollapsingHeader(t(Str::help_diff_title), ImGuiTreeNodeFlags_DefaultOpen)) {
+            for (const Str id : {Str::help_diff_secondary, Str::help_diff_over, Str::help_diff_wheel}) {
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", t(id));
+            }
+        }
+        if (ImGui::CollapsingHeader(t(Str::help_legacy_title), ImGuiTreeNodeFlags_DefaultOpen)) {
+            for (const Str id : {Str::help_legacy_right, Str::help_legacy_pages, Str::help_legacy_wheel}) {
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", t(id));
+            }
+        }
+    }
+    ImGui::End();
+}
+
 void EditorShell::ui_shortcuts() {
     const ImGuiIO& io = ImGui::GetIO();
     if (io.WantTextInput) {
@@ -2155,9 +2310,7 @@ void EditorShell::ui_shortcuts() {
         if (io.WantCaptureKeyboard && !chord.ctrl) {
             continue;  // a panel has the keyboard focus: only the Ctrl shortcuts stay global
         }
-        if (const auto s = shortcut(chord, tool_)) {
-            apply(*s);
-        }
+        (void)key_press(chord);
     }
     if (!io.WantCaptureKeyboard) {
         const std::array<std::pair<ImGuiKey, render::ScrollDir>, 4> arrows{
@@ -2208,15 +2361,19 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
         view_.scroll_pixels({static_cast<std::int32_t>(std::lround(-io.MouseDelta.x * s.x / scale)) * view_.zoom(),
                              static_cast<std::int32_t>(std::lround(-io.MouseDelta.y * s.y / scale)) * view_.zoom()});
     }
-    const int wheel = io.MouseWheel > 0.0F ? 1 : -1;
-    if (io.MouseWheel != 0.0F && !io.KeyCtrl &&
-        ((tool_ == Tool::station && transport_.rotate(wheel)) || transport_.rotate_slope(tool_, wheel))) {
-        // #65, #71: the wheel turns the station / bus stop or the slope; Ctrl+wheel keeps changing the working level.
-    } else if (io.MouseWheel > 0.0F) {
-        run_action(Action::level_up);
-    } else if (io.MouseWheel < 0.0F) {
-        run_action(Action::level_down);
+    const Modifiers mods{.ctrl = io.KeyCtrl, .shift = io.KeyShift, .alt = io.KeyAlt};
+    if (io.MouseWheel != 0.0F) {
+        wheel(io.MouseWheel > 0.0F ? 1 : -1, mods);
     }
+    // The game's click conventions (#196): Ctrl = remove, Shift = build over; the right button is the old remove key.
+    const auto intent_of = [&mods](ImGuiMouseButton button) {
+        return click_intent(button == ImGuiMouseButton_Right ? Button::right : Button::left, mods);
+    };
+    const auto note_old = [](const ClickIntent& i) {
+        if (i.legacy) {
+            OA4_LOG_DEBUG("editor.ui", "old editor key used: right click removes; the game's key is Ctrl + click");
+        }
+    };
     if (tool_ == Tool::select) {
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             selection_ = cursor_;
@@ -2225,16 +2382,21 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
     }
     const bool town_brush = tool_ == Tool::tower && tower_.town_surface();
     if ((tool_ == Tool::ground || tool_ == Tool::building || town_brush) && cursor_) {
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        const ClickIntent left = intent_of(ImGuiMouseButton_Left);
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !left.secondary) {
             begin_stroke(tool_ == Tool::ground ? "paint ground" : (town_brush ? "paint town" : "place building"));
         }
         if (stroke_open_ && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            paint(*cursor_);
+            paint(*cursor_, left.over);
         }
         if (stroke_open_ && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
             end_stroke();
         }
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        const bool right_click = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+        if ((ImGui::IsMouseClicked(ImGuiMouseButton_Left) && left.secondary) || right_click) {
+            if (right_click) {
+                note_old(intent_of(ImGuiMouseButton_Right));
+            }
             if (tool_ == Tool::ground) {
                 pick_ground(*cursor_);  // the pipette (#71 item 2)
             } else if (town_brush) {
@@ -2247,10 +2409,11 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
     }
     if (tool_ == Tool::vehicle) {
         if (cursor_) {
-            for (const auto& [button, remove] :
-                 {std::pair{ImGuiMouseButton_Left, false}, std::pair{ImGuiMouseButton_Right, true}}) {
+            for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right}) {
                 if (ImGui::IsMouseClicked(button)) {
-                    vehicle_click(*cursor_, remove);
+                    const ClickIntent i = intent_of(button);
+                    note_old(i);
+                    vehicle_click(*cursor_, i.secondary);
                 }
             }
         }
@@ -2258,10 +2421,11 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
     }
     if (tool_ == Tool::super_project) {
         if (cursor_) {
-            for (const auto& [button, remove] :
-                 {std::pair{ImGuiMouseButton_Left, false}, std::pair{ImGuiMouseButton_Right, true}}) {
+            for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right}) {
                 if (ImGui::IsMouseClicked(button)) {
-                    super_project_click(*cursor_, remove);
+                    const ClickIntent i = intent_of(button);
+                    note_old(i);
+                    super_project_click(*cursor_, i.secondary);
                 }
             }
         }
@@ -2269,30 +2433,33 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
     }
     if (tool_ == Tool::tower) {
         if (cursor_) {
-            for (const auto& [button, remove] :
-                 {std::pair{ImGuiMouseButton_Left, false}, std::pair{ImGuiMouseButton_Right, true}}) {
+            for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right}) {
                 if (ImGui::IsMouseClicked(button)) {
-                    tower_click(*cursor_, remove);
+                    const ClickIntent i = intent_of(button);
+                    note_old(i);
+                    tower_click(*cursor_, i.secondary);
                 }
             }
         }
         return;
     }
     if (is_transport_tool()) {
-        // The game's construction tools: the press cell starts, the release cell ends a drag (or the click); the
-        // right button is the remove mode. One undo step per drag or click.
-        for (const auto& [button, remove] :
-             {std::pair{ImGuiMouseButton_Left, false}, std::pair{ImGuiMouseButton_Right, true}}) {
+        // The game's construction tools: the press cell starts, the release cell ends a drag (or the click); Ctrl is
+        // the remove mode (the right button too, as before). One undo step per drag or click.
+        for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right}) {
             if (cursor_ && ImGui::IsMouseClicked(button) && !drag_start_) {
+                const ClickIntent i = intent_of(button);
+                note_old(i);
                 drag_start_ = cursor_;
-                drag_remove_ = remove;
+                drag_remove_ = i.secondary;
+                drag_button_ = button;
             }
-            if (drag_start_ && drag_remove_ == remove && ImGui::IsMouseReleased(button)) {
+            if (drag_start_ && drag_button_ == button && ImGui::IsMouseReleased(button)) {
                 if (cursor_) {
                     if (transport_.drags(tool_)) {
-                        transport_drag(*drag_start_, *cursor_, remove);
+                        transport_drag(*drag_start_, *cursor_, drag_remove_);
                     } else {
-                        transport_click(*drag_start_, remove);
+                        transport_click(*drag_start_, drag_remove_);
                     }
                 }
                 drag_start_.reset();
@@ -2304,19 +2471,21 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
         return;
     }
     if (tool_ == Tool::height && cursor_) {
-        // The terrain tool: one transaction per mouse stroke, one brush application per cell entered.
-        for (const auto& [button, delta] :
-             {std::pair{ImGuiMouseButton_Left, 1}, std::pair{ImGuiMouseButton_Right, -1}}) {
-            const bool secondary = delta < 0;
+        // The terrain tool: one transaction per mouse stroke, one brush application per cell entered. Ctrl (or the
+        // right button, as before) lowers.
+        for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right}) {
             if (ImGui::IsMouseClicked(button) && !stroke_open_) {
-                terrain_.start(*doc_, *cursor_, secondary);
+                const ClickIntent i = intent_of(button);
+                note_old(i);
+                terrain_.start(*doc_, *cursor_, i.secondary);
                 begin_stroke(terrain_.stroke_label().c_str());
-                stroke_delta_ = delta;
+                stroke_delta_ = i.secondary ? -1 : 1;
+                drag_button_ = button;
             }
-            if (stroke_open_ && stroke_delta_ == delta && ImGui::IsMouseDown(button)) {
-                stroke_terrain(*cursor_, secondary);
+            if (stroke_open_ && drag_button_ == button && ImGui::IsMouseDown(button)) {
+                stroke_terrain(*cursor_, stroke_delta_ < 0);
             }
-            if (stroke_open_ && stroke_delta_ == delta && ImGui::IsMouseReleased(button)) {
+            if (stroke_open_ && drag_button_ == button && ImGui::IsMouseReleased(button)) {
                 end_stroke();
             }
         }

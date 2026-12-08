@@ -457,8 +457,24 @@ editor). Left: tool palette; right: inspector and catalogue; bottom: validation,
   recomputed while a stroke is open), grouped by severity with count badges (also in the tab title), "Fix next"
   (`fix_next`: errors, warnings, info; cycles). **Undo/redo bar** at the top of the Tools panel: buttons, tooltip with the
   step label and key, "n / m steps".
-- Tool keys as in the game where a counterpart exists; Ctrl+Z/Ctrl+Y/Ctrl+S; Space + drag or middle drag pans; the
-  wheel changes the working level; F1 shows the rule behind a selected validation entry with its spec reference.
+- **Input conventions (#242 B):** the editor takes the game's. Ctrl + click is the secondary action (remove, lower, take
+  up; the pipette in the Ground tool), Shift + click builds over (the Building tool demolishes the cell first, same step),
+  E / Q change the working level, Alt + wheel too, the plain wheel zooms (`wheel_use`, `click_intent` in `tools.hpp` are
+  the pure rules the ImGui code and the script share). Deliberate differences: Ctrl works on everything, not only on
+  own buildings; no reserve click; the Station and Rail/Road tools keep the plain wheel for their choice (#65, #71). The
+  old keys (right button, Page Up / Down, Ctrl + wheel) stay for one more version, collision-free, and log at DEBUG
+  (`Shortcut::legacy`, `ClickIntent::legacy`, `WheelUse::legacy_level`); they go after the next version.
+- **Key table (#242 B):** `shortcut()` has no key list of its own: it asks `app::KeyAction::editor_*` of `keymap.hpp`
+  (context `editor`, `editor_station`, group *map editor*; keymap.cpp is part of `app_texts` so the editor can link
+  it). The game's keybindings window lists and rebinds them, the editor reads the player's overrides at start
+  (`set_key_overrides` in `run_editor_mode`), F1 (the table's `help` action without its game-only H) opens the editor's
+  ImGui key help generated from the same rows, plus the deliberate differences and the old keys. The game's own help
+  window skips the editor group. H = Height tool, so the key-table tests treat the editor contexts as separate from
+  the game's "anywhere" keys.
+- **Tooltips and look:** tool buttons, the level and brush sliders and the undo/redo bar show their keys (`tool_tooltip`,
+  `level_tooltip`, `brush_tooltip`, key labels from the table). `ImGuiStyle::DisabledAlpha` = `ui::kDisabledOpacity`
+  (30 %, #209) every frame.
+- Ctrl+Z/Ctrl+Y/Ctrl+S; Space + drag or middle drag pans.
 - Strictness switch "game rules / format only" (E3) in the status bar; format-only edits get a marker in the
   inspector.
 - Texts de + en through the remake's text system; ImGui font with the needed characters (umlauts).
