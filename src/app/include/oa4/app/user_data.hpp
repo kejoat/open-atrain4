@@ -40,7 +40,8 @@ struct UserDirs {
     std::filesystem::path logs;
     std::filesystem::path crash;
     std::filesystem::path mods;
-    std::filesystem::path data;  // imported game data (created by the importer, not by ensure_user_dirs)
+    std::filesystem::path languages;  // language packs (language_pack.hpp), created with the others
+    std::filesystem::path data;       // imported game data (created by the importer, not by ensure_user_dirs)
     bool portable = false;
 
     [[nodiscard]] std::filesystem::path config_file() const { return root / "openA4.json"; }
@@ -104,6 +105,14 @@ struct Extras {
     // Better menus (issue #114, Modern only): tool windows open beside the open left menu instead of over it, and the
     // menu stays clickable while a tool window is open (a click on another entry switches at once). Same default rules.
     bool better_menus = true;
+    // Accessibility (#267, Modern only, off by default and off in a Classic run): after a message or news item has been
+    // read the game stays paused until a click (the log still has it), and the remake's overlays use colours that stay
+    // apart for colour-blind players. The original's pictures are never recoloured.
+    bool auto_pause_messages = false;
+    bool colour_blind = false;
+    // Larger text (#286, Modern only, off by default): a dialog that fits twice as big on the canvas is shown
+    // enlarged by two (render/dialog_zoom.hpp); the canvas, the layout and the windows themselves stay as they are.
+    bool larger_text = false;
     // Pictures (issue #125, Modern only): the file format of the right panel's BMP button (Optionen BILDFORMAT; the
     // button shows it), and BESSERE BILDER: the button writes the whole map in true colour instead of the screen.
     // Classic keeps the original's 8-bit BMP of the screen whatever is stored. Off by default.
@@ -200,6 +209,9 @@ struct Settings {
     bool mouse_confine = false;
     // Modern (#260, openA4.json "autosave": "off" | "monthly" | "quarterly"); the Classic run never autosaves.
     AutosaveMode autosave = AutosaveMode::off;
+    // Modern (#269, openA4.json "language_pack"): the code of a translation file `languages/<code>.txt` of the remake's
+    // own texts; empty = none. Not used in a Classic run.
+    std::string language_pack;
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 

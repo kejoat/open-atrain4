@@ -4,6 +4,7 @@
 // GameApp::wheel. Functions of the app library so the tests drive the same path as a real SDL event (#183).
 #include <optional>
 
+#include "oa4/render/dialog_zoom.hpp"
 #include "oa4/render/focus_view.hpp"
 #include "oa4/render/geometry.hpp"
 #include "oa4/render/scaling.hpp"
@@ -14,9 +15,10 @@ class GameApp;
 
 // Where the canvas is in the window this frame.
 struct PointerMapping {
-    render::Presentation where{};                 // the canvas in the window
-    std::optional<render::FocusView> focus_view;  // a part of the canvas shown alone (GameApp::focus_view)
-    render::FocusPresentation focus{};            // its presentation; used only with focus_view
+    render::Presentation where{};                   // the canvas in the window
+    std::optional<render::FocusView> focus_view;    // a part of the canvas shown alone (GameApp::focus_view)
+    render::FocusPresentation focus{};              // its presentation; used only with focus_view
+    std::optional<render::DialogZoom> dialog_zoom;  // an enlarged dialog (larger text, #286): its pixels map back
 };
 
 // Window pixel -> canvas pixel, clamped to the canvas (to the shown part with a focus view; bars map to the edge).

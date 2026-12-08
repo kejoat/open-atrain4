@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "oa4/app/display_settings.hpp"
+#include "oa4/app/language_pack.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/render/geometry.hpp"
 
@@ -64,6 +65,9 @@ public:
     virtual void open_keybindings() {}
     // Optionen > NACHRICHTEN-LOG (#262): opens the message log window over everything. Default: nothing.
     virtual void open_message_log() {}
+    // Optionen > LANGUAGE PACK (#269): the translation files found in the languages folder, sorted by code. Default:
+    // none.
+    [[nodiscard]] virtual std::vector<LanguagePackInfo> language_packs() const { return {}; }
     // Remake extra of the Beenden window: end the running game and show the title screen. Default: no game to end.
     virtual void return_to_main_menu() {}
     // The running game changed since it was started, loaded or saved (the main menu button asks before dropping it).

@@ -1,8 +1,9 @@
 # render: 8-bit indexed framebuffer, palette conversion, scaling rules (ADR 0007), the isometric map view, its camera,
-# the title edge fill, the focus view of full-screen screens, the season/hour palette choice, the satellite map and screen -> cell picking (map editor). No SDL (platform's job).
+# the title edge fill, the dialog enlargement of larger text, the focus view of full-screen screens, the season/hour palette choice, the satellite map and screen -> cell picking (map editor). No SDL (platform's job).
 openA4_add_module(render
     SOURCES
         src/camera.cpp
+        src/dialog_zoom.cpp
         src/edge_fill.cpp
         src/focus_view.cpp
         src/framebuffer.cpp

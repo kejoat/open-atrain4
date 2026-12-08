@@ -52,6 +52,7 @@
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
+#include "oa4/render/dialog_zoom.hpp"
 #include "oa4/render/edge_fill.hpp"
 #include "oa4/render/focus_view.hpp"
 #include "oa4/render/framebuffer.hpp"
@@ -207,6 +208,11 @@ public:
     // Sets the canvas size (at least 640x480). The first call shows the title screen; a change rebuilds the screen
     // (open menus and windows are closed).
     void set_canvas(render::Size size);
+    // Larger text (#286): the modal dialog on the screen and where its enlarged picture goes (render/dialog_zoom.hpp);
+    // nullopt when the option is off, in Classic, or the dialog would not fit enlarged. The presentation applies it and
+    // the pointer mapping undoes it. Valid after frame().
+    static constexpr std::int32_t kLargerTextScale = 2;
+    [[nodiscard]] std::optional<render::DialogZoom> dialog_zoom() const;
     [[nodiscard]] render::Framebuffer8& framebuffer() noexcept { return canvas_; }
     // The window system (tests hide the pointer with it to get a reference picture); null before the first set_canvas.
     [[nodiscard]] ui::Desktop* desktop() noexcept { return desk_.get(); }
@@ -765,6 +771,9 @@ private:
     // The stock base-price inputs of the player's data (PLT1..3.COL, BASE.DAT) and the day/night option.
     [[nodiscard]] sim::city::BasePriceSource stock_bases() const;
     void apply_scroll_options();
+    // Accessibility (#267) and language pack (#269): the process-wide overlay colours and the pack's texts follow the
+    // settings (both off in a Classic run).
+    void apply_accessibility();
     [[nodiscard]] render::Point window_position(render::Size size) const;
     [[nodiscard]] std::string t(Text id) const { return text(id, language()); }
 
@@ -775,6 +784,9 @@ private:
     ui::ClockNames data_clock_{};                 // ... and clock names
     const OriginalTexts* shown_texts_ = nullptr;  // what sync_texts applied (null: the data's)
     bool texts_synced_ = false;
+    std::string applied_pack_;         // the language pack in use (language_pack.hpp)
+    std::uint64_t modal_base_ = 1;     // background-stack sequence at the last frame without a modal dialog (#286)
+    bool auto_pause_pending_ = false;  // a message was shown: the pause banner opens once it is closed (#267)
     Language announced_language_ = Language::de;  // menu language of the last announce_missing_texts check
     std::unique_ptr<audio::SoundBoard> audio_;    // sound and music (ui.md 18)
 

@@ -138,6 +138,12 @@ if(OPENA4_BUILD_TESTS)
                      "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/map-render-full-real"
                      -P "${PROJECT_SOURCE_DIR}/tests/cli/check_map_render_full.cmake")
     set_tests_properties(cli.map-render-full-real PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 300)
+    # Language packs (#269): the template names every text; a missing file is an error.
+    add_test(NAME cli.language-template COMMAND openA4-cli language template)
+    set_tests_properties(cli.language-template PROPERTIES TIMEOUT 60
+        PASS_REGULAR_EXPRESSION "pack.language = xx.*options = OPTIONS.*history_graph = HISTORY")
+    add_test(NAME cli.language-check-missing COMMAND openA4-cli language check "${CMAKE_CURRENT_BINARY_DIR}/no-such-pack.txt")
+    set_tests_properties(cli.language-check-missing PROPERTIES TIMEOUT 60 WILL_FAIL TRUE)
     add_test(NAME cli.mod-check.missing COMMAND openA4-cli mod check "${CMAKE_CURRENT_BINARY_DIR}/no-such-mod")
     set_tests_properties(cli.mod-check.missing PROPERTIES WILL_FAIL TRUE)
     # The support bundle lists the installed mods (M8.12 follow-up): the sample mods as a mods folder.

@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "oa4/app/keymap.hpp"
+#include "oa4/app/language_pack.hpp"
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/save_store.hpp"
 #include "oa4/app/support_bundle.hpp"
@@ -89,6 +90,9 @@ public:
     void set_speed(int speed) override { app_.set_speed(speed); }
     void open_keybindings() override { static_cast<void>(app_.open_keybindings()); }
     void open_message_log() override { static_cast<void>(app_.open_message_log()); }
+    [[nodiscard]] std::vector<LanguagePackInfo> language_packs() const override {
+        return list_language_packs(app_.config_.dirs.languages);
+    }
     SystemUiState& ui_state() override { return app_.system_state_; }
     [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const override {
         namespace sm = ui::system_menu;
@@ -522,10 +526,13 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
     sync_texts();
     reset_flow();
     apply_scroll_options();
+    apply_accessibility();
 }
 
 GameApp::~GameApp() {
-    set_key_overrides({});           // the key table is process-wide: the next app starts from its own settings
+    set_key_overrides({});        // the key table is process-wide: the next app starts from its own settings
+    set_language_pack_texts({});  // so are the language pack and the overlay colours
+    render::set_overlay_colour_blind(false);
     ui::set_compact_money(nullptr);  // the process-wide printer choice ends with the app (frame_inner sets it)
 }
 
@@ -724,6 +731,17 @@ std::string_view GameApp::window_name() const noexcept {
     return game_windows_.top_name();
 }
 
+std::optional<render::DialogZoom> GameApp::dialog_zoom() const {
+    // Larger text (#286): Modern, on the map screen, a modal dialog (every window saved since the last frame without
+    // one) that fits twice as big; pictures and videos shown alone, and windows that are too large, stay as they are.
+    if (!settings_.extras.larger_text || settings_.extras.classic_canvas || !desk_ || screen_ != Screen::map ||
+        video_ || form_ || !modal_open() || focus_view()) {
+        return std::nullopt;
+    }
+    const render::Rect area = desk_->stack().footprint_since(modal_base_);
+    return render::plan_dialog_zoom(canvas_.size(), area, kLargerTextScale);
+}
+
 void GameApp::set_canvas(render::Size size) {
     size.w = std::max(size.w, ui::kClassicScreen.w);
     size.h = std::max(size.h, ui::kClassicScreen.h);
@@ -736,6 +754,7 @@ void GameApp::set_canvas(render::Size size) {
 }
 
 void GameApp::rebuild_desktop() {
+    modal_base_ = 1;  // the new desktop's stack counts from 1 again
     const render::Size size = canvas_.size();
     const render::Point cursor = desk_ ? desk_->input().position() : render::Point{420, 300};
     // A settings page sized for the old canvas opens again at the new size (#158); the rule page keeps its state.
@@ -1967,6 +1986,9 @@ void GameApp::frame(std::int64_t elapsed_us, bool mouse_inside) {
     const auto start = std::chrono::steady_clock::now();
     times_ = {};
     frame_inner(elapsed_us, mouse_inside);
+    if (desk_ && !modal_open()) {
+        modal_base_ = desk_->stack().next_sequence();  // the windows saved after this belong to a modal dialog
+    }
     times_.total_ns =
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
 }
@@ -2242,6 +2264,13 @@ void GameApp::dispatch(std::uint16_t c) {
 
 void GameApp::run_ticks(std::int64_t elapsed_us) {
     if (!session_ || modal_open() || return_to_title_) {
+        return;
+    }
+    if (auto_pause_pending_) {
+        // #267: the message was read; the game stays paused until a click (the programmed pause's banner).
+        auto_pause_pending_ = false;
+        OA4_LOG_INFO("app", "auto-pause after a message");
+        open_game_window("pause_banner");
         return;
     }
     // Modern turbo (#204): the multiplier only makes more of the same ticks due per real second.
@@ -2801,6 +2830,7 @@ bool GameApp::log_active() const noexcept {
 }
 
 void GameApp::record_log(const ui::ResolvedMessage& m, std::optional<LogKind> kind) {
+    auto_pause_pending_ = settings_.extras.auto_pause_messages && settings_.messages;  // log_active(): Modern only
     const sim::GameState& now = session_->state();
     std::string text;
     for (const std::string& line : m.lines) {
@@ -4190,6 +4220,27 @@ void GameApp::apply_quick_menu() {
     map_hits_ = map_tables();
 }
 
+void GameApp::apply_accessibility() {
+    const bool modern = !settings_.extras.classic_canvas;
+    const bool safe = modern && settings_.extras.colour_blind;
+    if (render::overlay_colour_blind() != safe) {
+        OA4_LOG_INFO("app", "overlay colours: {}", safe ? "colour-blind set" : "standard");
+        render::set_overlay_colour_blind(safe);
+        if (overlay_.active() && overlay_allowed()) {
+            map_dirty_ = true;
+            draw_overlay_button();
+        }
+    }
+    if (!modern || !settings_.extras.auto_pause_messages) {
+        auto_pause_pending_ = false;
+    }
+    const std::string pack = modern ? settings_.language_pack : std::string{};
+    if (pack != applied_pack_) {
+        applied_pack_ = pack;
+        apply_language_pack(config_.dirs.languages, pack);
+    }
+}
+
 void GameApp::settings_changed() {
     apply_key_overrides();
     if (session_) {
@@ -4198,6 +4249,7 @@ void GameApp::settings_changed() {
     apply_quick_menu();
     apply_scroll_options();
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
+    apply_accessibility();
     update_menu_items();
     drawn_hour_ = 0xFFFF;      // clock format may have changed
     draw_picture_label(true);  // the BMP button shows the picture format (#125)
