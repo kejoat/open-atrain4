@@ -37,8 +37,8 @@ the original as it was.
 - **Up to three map views** side by side where they fit, for example the city, the station and a track under construction.
 - **Building aids:** a semi-transparent build preview that turns red with the reason where the game would refuse,
   right-click or Ctrl removal, rotating buildings with R, level keys (E / Q, Alt + wheel), a station that adds its own
-  track and map-wide picture export. Coming soon: the tunnel and bridge tools pick the working direction themselves,
-  R turns it <Status kind="planned" />.
+  track and map-wide picture export. The tunnel and bridge tools show the direction that can be built from the cell
+  under the mouse before you press, and R turns it by hand; the tunnel window's picture turns with it.
 - **Hold Ctrl to switch:** remove instead of build, sell land instead of buying it, sell or take off vehicles in their
   windows, and delete a pile of goods with the demolish tool (a plain click moves it aside).
 - **Turbo:** each click on the map during high-speed mode makes time run faster, up to ×5
@@ -54,8 +54,8 @@ the original as it was.
 - **Patches:** dozens of fixes for bugs and quirks of the original, each with its own switch.
 - **Gameplay tweaks (German: Spielregeln):** a few rule numbers you may change, such as the start capital or endless
   play without bankruptcy, a larger country station, more than five ports or several airports. A game with changed
-  rules is marked in the game info ([gameplay tweaks](/open-atrain4/remake/rules/)). Coming soon: up to 30 buses
-  <Status kind="planned" />.
+  rules is marked in the game info ([gameplay tweaks](/open-atrain4/remake/rules/)). A further tweak allows up to 30
+  buses instead of 20.
 - **Options in plain words:** a legend below each list explains the rule under the mouse and what the original does.
 - **Mods:** a mod manager switches data mods and Lua scripts on and off and keeps them with the save
   ([mods in the remake](/open-atrain4/modding/remake-mods/)).
@@ -70,8 +70,8 @@ the original as it was.
 - **Quick save and autosave:** F5 saves, F9 loads, and an optional autosave (off by default) can save every month or quarter into three rotating slots.
 - **Up to 40 named slots with a picture** instead of ten; the saves stay in the original's format, so the original can load
   them ([saving and loading](/open-atrain4/reference/maps-and-saves/#more-slots-names-thumbnails-and-autosave-modern)).
-  Coming soon: the save list starts with ten slots and grows, and the load list switches between your saves, the
-  autosaves and the quick save <Status kind="planned" />.
+  The save list starts with ten slots and grows as you fill them; the load list shows only real saves and switches
+  between your saves, the autosaves and the quick save with a click on the drive box.
 - **Replays:** every Modern game is recorded by default (a switch in *Options* turns it off) and can be watched again with pause, speeds and jumps to a date
   ([replays](/open-atrain4/remake/replays/)).
 
@@ -107,7 +107,9 @@ the original as it was.
   floppy disk images (`.ima`, `.img`, `.vfd`), or a CD in a drive. Several sources can be combined, and nothing is
   copied if a file is missing or changed.
 - **Music:** CD music is converted to FLAC during the import, and the floppy editions play their AdLib music; the
-  options let you choose the music source.
+  options let you choose the music source. *Automatic* sticks to one source for the whole game (the CD music if you
+  imported it, else the AdLib songs) instead of mixing the two, and a short AdLib piece such as a news jingle hands
+  back to the season's music when it ends.
 - **Setup wizard** for Windows with English and German pages and an unattended mode
   ([install and import](/open-atrain4/remake/install/)).
 

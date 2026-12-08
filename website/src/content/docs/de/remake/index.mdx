@@ -38,8 +38,9 @@ Neue lässt sich abschalten, und der **Klassisch**-Modus spielt das Original, wi
 - **Bis zu drei Kartenansichten** nebeneinander, wo sie passen, etwa Stadt, Bahnhof und eine Strecke im Bau.
 - **Bauhilfen:** eine halbdurchsichtige Bauvorschau, die rot wird und den Grund nennt, wo das Spiel ablehnen würde,
   Entfernen per Rechtsklick oder Strg, Gebäude drehen mit R, Ebenen-Tasten (E / Q, Alt + Rad), ein Bahnhof, der sein
-  Gleis selbst ergänzt, und der Bildexport der ganzen Karte. Demnächst: Tunnel- und Brückenwerkzeug wählen die
-  passende Richtung selbst, R dreht sie <Status kind="planned" />.
+  Gleis selbst ergänzt, und der Bildexport der ganzen Karte. Tunnel- und Brückenwerkzeug zeigen schon vor dem Klick
+  die Richtung, die vom Feld unter der Maus aus baubar ist, und R dreht sie von Hand; das Bild im Tunnelfenster dreht
+  sich mit.
 - **Strg schaltet um:** entfernen statt bauen, Land verkaufen statt kaufen, Fahrzeuge in ihren Fenstern verkaufen oder
   vom Netz nehmen, und mit dem Abreißwerkzeug einen Güterhaufen löschen (ein einfacher Klick versetzt ihn).
 - **Turbo:** Jeder Klick auf die Karte im Schnelllauf lässt die Zeit schneller laufen, bis ×5
@@ -55,7 +56,8 @@ Neue lässt sich abschalten, und der **Klassisch**-Modus spielt das Original, wi
 - **Patches:** Dutzende Korrekturen für Fehler und Eigenheiten des Originals, jede mit eigenem Schalter.
 - **Spielregeln:** einige Regelzahlen, die du ändern kannst, etwa das Startkapital oder Weiterspielen ohne Bankrott.
   Dazu ein größerer Landbahnhof, mehr als fünf Häfen oder mehrere Flughäfen. Ein Spiel mit geänderten Regeln ist in
-  der Spielinfo gekennzeichnet ([Spielregeln](/open-atrain4/de/remake/rules/)). Demnächst: bis zu 30 Busse <Status kind="planned" />.
+  der Spielinfo gekennzeichnet ([Spielregeln](/open-atrain4/de/remake/rules/)). Eine weitere Regel erlaubt bis zu 30
+  statt 20 Busse.
 - **Optionen in klaren Worten:** Eine Legende unter jeder Liste erklärt die Regel unter der Maus und was das Original tut.
 - **Mods:** Ein Mod-Manager schaltet Daten-Mods und Lua-Skripte ein und aus und bewahrt sie mit dem Spielstand
   ([Mods im Remake](/open-atrain4/de/modding/remake-mods/)).
@@ -70,8 +72,9 @@ Neue lässt sich abschalten, und der **Klassisch**-Modus spielt das Original, wi
 - **Schnellspeichern und Autosave:** F5 speichert, F9 lädt, und ein optionaler Autosave (standardmäßig aus) kann jeden Monat oder jedes Quartal in drei rotierende Plätze speichern.
 - **Bis zu 40 benannte Plätze mit Bild** statt zehn; die Spielstände bleiben im Format des Originals, das Original kann sie
   laden ([Speichern und Laden](/open-atrain4/de/reference/maps-and-saves/#mehr-plätze-namen-vorschaubilder-und-autosave-modern)).
-  Demnächst: Die Speicherliste beginnt mit zehn Plätzen und wächst mit, und die Ladeliste schaltet zwischen deinen
-  Ständen, den Autosaves und dem Schnellspeicher um <Status kind="planned" />.
+  Die Speicherliste beginnt mit zehn Plätzen und wächst mit, wenn du sie füllst; die Ladeliste zeigt nur echte
+  Spielstände und schaltet per Klick auf das Laufwerksfeld zwischen deinen Ständen, den Autosaves und dem
+  Schnellspeicher um.
 - **Wiedergabe:** Jedes Modern-Spiel wird standardmäßig aufgezeichnet (ein Schalter in den *Optionen* stellt das ab)
   und lässt sich mit Pause, Tempostufen und Sprung zu einem Datum
   noch einmal ansehen ([Wiedergabe](/open-atrain4/de/remake/replays/)).
@@ -109,7 +112,9 @@ Neue lässt sich abschalten, und der **Klassisch**-Modus spielt das Original, wi
   Disketten-Abbilder (`.ima`, `.img`, `.vfd`) oder eine CD im Laufwerk. Mehrere Quellen lassen sich kombinieren, und
   fehlt oder ist eine Datei verändert, wird nichts kopiert.
 - **Musik:** Die CD-Musik wird beim Import in FLAC umgewandelt, die Disketten-Editionen spielen ihre AdLib-Musik; in den
-  Optionen wählst du die Musikquelle.
+  Optionen wählst du die Musikquelle. *Automatisch* bleibt das ganze Spiel bei einer Quelle (der CD-Musik, wenn du sie
+  importiert hast, sonst den AdLib-Stücken) statt beide zu mischen, und nach einem kurzen AdLib-Stück wie der
+  Nachrichten-Melodie geht die Musik der Jahreszeit weiter.
 - **Setup-Assistent** für Windows mit englischen und deutschen Seiten und einem unbeaufsichtigten Modus
   ([Installieren und importieren](/open-atrain4/de/remake/install/)).
 
