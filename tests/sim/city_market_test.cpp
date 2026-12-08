@@ -260,6 +260,29 @@ TEST_CASE("share trades: fees in signed 32-bit arithmetic like the original (#27
     CHECK(wrapped != 175'000'000);
 }
 
+TEST_CASE("share trades: Modern (cash_64bit) computes fees in 64 bits without wrapping (#277)", "[sim][city][market]") {
+    CityFixture f;
+    f.c.net->rules.tweak.cash_64bit = true;
+    economy::apply_rule_limits(f.state, f.c.net->rules);
+    f.state.day_type = 0;
+    f.state.office_hours = 0;
+    f.state.cash = 1'000'000'000;
+    f.state.share_price[3] = 50'000;
+    f.state.shares_held[3] = 10'000;
+    // P x Q = 500,000,000: 7 x P x Q / 20 = 175,000,000 exactly, no wrap.
+    REQUIRE(sell_shares(f.c, f.state, 3, 10'000) == TradeResult::ok);
+    CHECK(f.state.expense_fees == 175'000'000);
+    CHECK(f.state.cash == 1'000'000'000 + 500'000'000 - 5'000'000);
+    // P x Q = 4,294,836,225 (65535 x 65535) is far above 2^31: bought at full price, nothing wraps.
+    f.state.cash = 9'000'000'000;
+    f.state.share_price[4] = 65'535;
+    f.c.state.market.volume[4] = 65'535;
+    f.state.office_hours = 0;
+    const std::int64_t pq = 65'535LL * 65'535LL;
+    REQUIRE(buy_shares(f.c, f.state, 4, 65'535) == TradeResult::ok);
+    CHECK(f.state.cash == 9'000'000'000 - (pq + pq / f.c.net->rules.params.fee_divisor));
+}
+
 TEST_CASE("Tuesday broker: trend messages without a draw, calm market one draw", "[sim][city][market]") {
     CityFixture f;
     f.c.state.market.trend = 9;
