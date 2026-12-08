@@ -194,9 +194,10 @@ private:
         ImGui::SeparatorText(tr("Quelle hinzufügen", "Add a source"));
         draw_drives();
         ImGui::BeginDisabled(dialog_.busy());
-        if (ImGui::Button(tr("CD-Abbild wählen ...", "Choose a CD image ..."))) {
+        if (ImGui::Button(tr("Abbild wählen ...", "Choose an image ..."))) {
             dialog_error_.clear();
-            dialog_.open_file(window_, tr("CD-Abbilder", "CD images"), "cue;iso;mds;ccd");
+            dialog_.open_file(window_, tr("CD- und Disketten-Abbilder", "CD and floppy images"),
+                              "cue;iso;mds;ccd;ima;img;vfd");
         }
         ImGui::SameLine();
         if (ImGui::Button(tr("Spielordner wählen ...", "Choose a game folder ..."))) {
@@ -219,15 +220,19 @@ private:
                                dialog_error_.c_str());
         }
         ImGui::Spacing();
-        ImGui::TextWrapped("%s", tr("CD-Abbilder: .cue (+ .bin), .iso, .mds (+ .mdf), .ccd (+ .img). Ein "
-                                    "installiertes Spiel (z. B. ein DOSBox-Laufwerk C:\\INFOGRAM\\A4) braucht bei "
-                                    "CD-Ausgaben zusätzlich die CD oder ihr Abbild (Karten, Videos, Musik). Die "
-                                    "Musik kann noch nicht direkt vom CD-Laufwerk gelesen werden: für die Musik ein "
-                                    "Abbild verwenden.",
-                                    "CD images: .cue (+ .bin), .iso, .mds (+ .mdf), .ccd (+ .img). For a CD edition "
-                                    "an installed game (e.g. a DOSBox drive C:\\INFOGRAM\\A4) also needs the CD or "
-                                    "its image (maps, videos, music). The music cannot be read from a CD drive yet: "
-                                    "use an image to get it."));
+        ImGui::TextWrapped(
+            "%s",
+            tr("CD-Abbilder: .cue (+ .bin), .iso, .mds (+ .mdf), .ccd (+ .img); Disketten-Abbilder: .ima, .img, .vfd "
+               "(jede Diskette einzeln hinzufügen). Ein "
+               "installiertes Spiel (z. B. ein DOSBox-Laufwerk C:\\INFOGRAM\\A4) braucht bei "
+               "CD-Ausgaben zusätzlich die CD oder ihr Abbild (Karten, Videos, Musik). Die "
+               "Musik kann noch nicht direkt vom CD-Laufwerk gelesen werden: für die Musik ein "
+               "Abbild verwenden.",
+               "CD images: .cue (+ .bin), .iso, .mds (+ .mdf), .ccd (+ .img); floppy images: .ima, .img, .vfd "
+               "(add every disk). For a CD edition "
+               "an installed game (e.g. a DOSBox drive C:\\INFOGRAM\\A4) also needs the CD or "
+               "its image (maps, videos, music). The music cannot be read from a CD drive yet: "
+               "use an image to get it."));
         ImGui::TextDisabled("%s %s", tr("Ziel:", "Target:"), utf8(config_.target).c_str());
         ImGui::Spacing();
         ImGui::BeginDisabled(sources_.empty());

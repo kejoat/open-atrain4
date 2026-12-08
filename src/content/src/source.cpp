@@ -2,14 +2,17 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <fstream>
 #include <map>
+#include <tuple>
 #include <utility>
 
 #include "oa4/content/edition.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/sha256.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/formats/fat12.hpp"
 #include "oa4/formats/iso9660.hpp"
 
 namespace oa4::content {
@@ -63,6 +66,70 @@ private:
 
     formats::Iso9660 fs_;
     std::map<std::string, formats::IsoEntry, std::less<>> entries_;
+};
+
+class FloppySource final : public Source {
+public:
+    explicit FloppySource(std::vector<std::shared_ptr<const formats::ByteSource>> disks) {
+        std::vector<formats::Fat12> parsed;
+        for (const auto& d : disks) {
+            try {
+                parsed.push_back(formats::Fat12::open(d));
+            } catch (const formats::FormatError& e) {
+                throw ContentError("floppy image " + std::string(e.what()));
+            }
+        }
+        // Disk order does not matter for the result except for duplicates (first disk wins); label, then name.
+        std::ranges::stable_sort(parsed, [](const formats::Fat12& a, const formats::Fat12& b) {
+            return std::tie(a.volume_label(), a.name()) < std::tie(b.volume_label(), b.name());
+        });
+        name_ = parsed.front().name();
+        if (parsed.size() > 1) {
+            name_ += " (+" + std::to_string(parsed.size() - 1) + " more disk" + (parsed.size() > 2 ? "s)" : ")");
+        }
+        disks_ = std::move(parsed);
+        for (std::size_t d = 0; d < disks_.size(); ++d) {
+            for (std::size_t f = 0; f < disks_[d].files().size(); ++f) {
+                const formats::FatFile& file = disks_[d].files()[f];
+                const std::string path = normalize_path(file.path);
+                if (entries_.emplace(path, std::pair{d, f}).second) {
+                    files_.push_back({.path = path, .size = file.size});
+                } else {
+                    OA4_LOG_WARN("content", "{}: '{}' is on several disks; using the first ({})", name_, path,
+                                 disks_[entries_[path].first].name());
+                }
+            }
+        }
+        finish_listing();
+        OA4_LOG_INFO("content", "floppy source {}: {} disk(s), {} files", name_, disks_.size(), files_.size());
+    }
+
+    [[nodiscard]] std::string_view type() const noexcept override { return "floppy"; }
+
+    void read(const SourceFile& file, const ChunkSink& sink) const override {
+        const auto it = entries_.find(file.path);
+        if (it == entries_.end()) {
+            throw ContentError(name_ + ": file '" + file.path + "' is not on the disks");
+        }
+        const formats::Fat12& fs = disks_[it->second.first];
+        const formats::FatFile& entry = fs.files()[it->second.second];
+        std::vector<std::uint8_t> buf(std::min<std::size_t>(kChunk, entry.size));
+        try {
+            for (std::uint64_t done = 0; done < entry.size;) {
+                const std::size_t n = static_cast<std::size_t>(std::min<std::uint64_t>(buf.size(), entry.size - done));
+                const std::span<std::uint8_t> part(buf.data(), n);
+                fs.read_file_range(entry, done, part);
+                sink(part);
+                done += n;
+            }
+        } catch (const formats::FormatError& e) {
+            throw ContentError(std::string("floppy image ") + e.what());
+        }
+    }
+
+private:
+    std::vector<formats::Fat12> disks_;
+    std::map<std::string, std::pair<std::size_t, std::size_t>, std::less<>> entries_;
 };
 
 class FolderSource final : public Source {
@@ -157,6 +224,49 @@ std::unique_ptr<Source> open_folder_source(const std::filesystem::path& dir) {
     return std::make_unique<FolderSource>(dir);
 }
 
+bool is_floppy_image_path(const std::filesystem::path& path) {
+    std::string ext = path.extension().string();
+    std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (ext == ".ima" || ext == ".vfd") {
+        return true;
+    }
+    if (ext != ".img") {
+        return false;
+    }
+    std::filesystem::path ccd = path;
+    for (const char* e : {".ccd", ".CCD"}) {
+        ccd.replace_extension(e);
+        std::error_code ec;
+        if (std::filesystem::exists(ccd, ec)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::unique_ptr<Source> make_floppy_source(std::vector<std::shared_ptr<const formats::ByteSource>> disks) {
+    if (disks.empty()) {
+        throw ContentError("no floppy image given");
+    }
+    return std::make_unique<FloppySource>(std::move(disks));
+}
+
+std::unique_ptr<Source> open_floppy_source(const std::vector<std::filesystem::path>& images) {
+    std::vector<std::shared_ptr<const formats::ByteSource>> disks;
+    try {
+        for (const std::filesystem::path& p : images) {
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(p, ec)) {
+                throw ContentError("floppy image '" + log::path_str(p) + "' does not exist");
+            }
+            disks.push_back(std::make_shared<formats::FileSource>(p));
+        }
+    } catch (const formats::FormatError& e) {
+        throw ContentError(std::string("cannot open floppy image: ") + e.what());
+    }
+    return make_floppy_source(std::move(disks));
+}
+
 std::unique_ptr<Source> make_image_source(formats::DiscImage image) {
     return std::make_unique<ImageSource>(formats::Iso9660::open(std::move(image)));
 }
@@ -185,6 +295,9 @@ std::unique_ptr<Source> open_source(const std::filesystem::path& given) {
     }
     if (std::filesystem::is_directory(status)) {
         return open_folder_source(path);
+    }
+    if (is_floppy_image_path(path)) {
+        return open_floppy_source({path});
     }
     try {
         return make_image_source(formats::open_disc_image(path));

@@ -21,7 +21,7 @@ namespace {
 using oa4::content::ImportStatus;
 
 constexpr std::string_view kUsage =
-    "usage: import --source <cd image|drive|folder> [--source ...] --target <dir>\n"
+    "usage: import --source <cd image|floppy image(s)|drive|folder> [--source ...] --target <dir>\n"
     "              [--silent] [--json-log <file>] [--json-progress] [--no-audio] [--force] [--flac-level 0-8]\n"
     "              [--editions <dir>]\n"
     "       import --probe --source <src> [--source ...] [--silent | --json-progress] [--editions <dir>]\n"

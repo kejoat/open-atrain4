@@ -94,8 +94,8 @@ en.SourcesCaption=Your copy of the original game
 de.SourcesCaption=Ihre Kopie des Originalspiels
 en.SourcesDescription=Where should setup import the game data from?
 de.SourcesDescription=Woher soll das Setup die Spieldaten importieren?
-en.SourcesHelp=Add one or more sources; setup only reads them. Supported: German CD, US CD (C.E.O.), English floppy version.%n- Folder: the installed game (e.g. C:\INFOGRAM\A4 or a DOSBox drive C) or a folder with the files of the floppy version.%n- CD image: .iso, .cue + .bin, .mds + .mdf (Alcohol 120%), .ccd + .img (CloneCD). Only an image gives the CD music.%n- Drive: the CD in a CD/DVD drive or a mounted image.%nSources can be combined, e.g. an installed copy with the CD image, or the CD plus the floppy version for its two extra maps.
-de.SourcesHelp=Eine oder mehrere Quellen hinzufügen; das Setup liest sie nur. Unterstützt: deutsche CD, US-CD (C.E.O.), englische Diskettenversion.%n- Ordner: das installierte Spiel (z. B. C:\INFOGRAM\A4 oder ein DOSBox-Laufwerk C) oder ein Ordner mit den Dateien der Diskettenversion.%n- CD-Abbild: .iso, .cue + .bin, .mds + .mdf (Alcohol 120%), .ccd + .img (CloneCD). Nur ein Abbild liefert die CD-Musik.%n- Laufwerk: die CD in einem CD-/DVD-Laufwerk oder ein eingebundenes Abbild.%nQuellen lassen sich kombinieren, z. B. eine installierte Kopie mit dem CD-Abbild oder die CD plus die Diskettenversion für ihre zwei zusätzlichen Karten.
+en.SourcesHelp=Add one or more sources; setup only reads them. Supported: German CD, US CD (C.E.O.), English floppy version.%n- Folder: the installed game (e.g. C:\INFOGRAM\A4 or a DOSBox drive C) or a folder with the files of the floppy version.%n- CD image: .iso, .cue + .bin, .mds + .mdf (Alcohol 120%), .ccd + .img (CloneCD). Only an image gives the CD music.%n- Floppy images: .ima, .img or .vfd; add every disk of the floppy version one by one.%n- Drive: the CD in a CD/DVD drive or a mounted image.%nSources can be combined, e.g. an installed copy with the CD image, or the CD plus the floppy version for its two extra maps.
+de.SourcesHelp=Eine oder mehrere Quellen hinzufügen; das Setup liest sie nur. Unterstützt: deutsche CD, US-CD (C.E.O.), englische Diskettenversion.%n- Ordner: das installierte Spiel (z. B. C:\INFOGRAM\A4 oder ein DOSBox-Laufwerk C) oder ein Ordner mit den Dateien der Diskettenversion.%n- CD-Abbild: .iso, .cue + .bin, .mds + .mdf (Alcohol 120%), .ccd + .img (CloneCD). Nur ein Abbild liefert die CD-Musik.%n- Disketten-Abbilder: .ima, .img oder .vfd; jede Diskette der Diskettenversion einzeln hinzufügen.%n- Laufwerk: die CD in einem CD-/DVD-Laufwerk oder ein eingebundenes Abbild.%nQuellen lassen sich kombinieren, z. B. eine installierte Kopie mit dem CD-Abbild oder die CD plus die Diskettenversion für ihre zwei zusätzlichen Karten.
 en.AddFolder=Add &folder...
 de.AddFolder=&Ordner...
 en.AddImage=Add &image file...
@@ -106,8 +106,8 @@ en.RemoveSource=&Remove
 de.RemoveSource=&Entfernen
 en.BrowseFolderPrompt=Choose the folder of the installed game or of the floppy version:
 de.BrowseFolderPrompt=Den Ordner des installierten Spiels oder der Diskettenversion wählen:
-en.ImageFilter=CD images (*.iso, *.cue, *.bin, *.mds, *.mdf, *.ccd, *.img)|*.iso;*.cue;*.bin;*.mds;*.mdf;*.ccd;*.img|All files|*.*
-de.ImageFilter=CD-Abbilder (*.iso, *.cue, *.bin, *.mds, *.mdf, *.ccd, *.img)|*.iso;*.cue;*.bin;*.mds;*.mdf;*.ccd;*.img|Alle Dateien|*.*
+en.ImageFilter=CD and floppy images (*.iso, *.cue, *.bin, *.mds, *.mdf, *.ccd, *.img, *.ima, *.vfd)|*.iso;*.cue;*.bin;*.mds;*.mdf;*.ccd;*.img;*.ima;*.vfd|All files|*.*
+de.ImageFilter=CD- und Disketten-Abbilder (*.iso, *.cue, *.bin, *.mds, *.mdf, *.ccd, *.img, *.ima, *.vfd)|*.iso;*.cue;*.bin;*.mds;*.mdf;*.ccd;*.img;*.ima;*.vfd|Alle Dateien|*.*
 en.NoDrive=No CD/DVD drive with a disc was found. Insert the CD (or mount the image) and try again, or add an image file or a folder.
 de.NoDrive=Kein CD-/DVD-Laufwerk mit eingelegter Disc gefunden. Die CD einlegen (oder das Abbild einbinden) und erneut versuchen, oder eine Abbild-Datei oder einen Ordner hinzufügen.
 en.AlreadyImported=A game is already imported in %1. Add sources only to import another edition or to repair the import; the list may stay empty.
@@ -139,6 +139,8 @@ en.CheckInstalled=installed copy
 de.CheckInstalled=installierte Kopie
 en.CheckImage=CD image
 de.CheckImage=CD-Abbild
+en.CheckFloppy=floppy disk images
+de.CheckFloppy=Disketten-Abbilder
 en.CheckFolder=folder or drive
 de.CheckFolder=Ordner oder Laufwerk
 en.CheckNotKnown=Not a known edition of the game.
@@ -775,6 +777,7 @@ begin
       Line := FmtMessage(CustomMessage('CheckEdition'), [LanguageName(ProbeSources[I].Language),
                          MediumName(ProbeSources[I].Medium), ProbeSources[I].Name]);
       if ProbeSources[I].Kind = 'image' then Line := Line + '; ' + CustomMessage('CheckImage')
+      else if ProbeSources[I].Kind = 'floppy' then Line := Line + '; ' + CustomMessage('CheckFloppy')
       else if ProbeSources[I].Installed then Line := Line + '; ' + CustomMessage('CheckInstalled')
       else Line := Line + '; ' + CustomMessage('CheckFolder');
       if ProbeSources[I].ExeMatch then Line := Line + '; ' + CustomMessage('CheckExeMatch')

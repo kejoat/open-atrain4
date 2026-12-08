@@ -27,7 +27,7 @@ indem sie das Setup neu startet. Es importiert deine Kopie gleich beim Installie
 
 1. **Willkommen und Lizenz:** was OpenA4 ist, die Projektseite, die Sprache, dann die Lizenz AGPL-3.0 (zum Weitermachen akzeptieren).
 2. **Spielquellen:** das installierte Spiel oder die Dateien der Diskettenversion (*Ordner*), ein CD-Abbild
-   (*Abbilddatei*: `.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`) oder eine CD im Laufwerk (*Laufwerk*);
+   (*Abbilddatei*: `.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), Disketten-Abbilder (*Abbilddatei*: `.ima`, `.img`, `.vfd`, eines pro Diskette) oder eine CD im Laufwerk (*Laufwerk*);
    *Entfernen* nimmt einen Eintrag heraus. Mehrere Quellen lassen sich kombinieren. Bei leerer Liste installiert das
    Setup ohne Import (nach einer Rückfrage).
 3. **Prüfung:** das Setup prüft jede Quelle und zeigt je Quelle *wird importiert* oder *wird übersprungen*, mit Sprache,
@@ -74,7 +74,7 @@ openA4-cli import --source cd.cue --source C:\FLOPPY\A4 --target data      # meh
 openA4-cli identify <quelle>                                               # nur prüfen, was eine Quelle ist
 ```
 
-Eine Quelle kann ein CD-Abbild sein (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), die CD in einem
+Eine Quelle kann ein CD-Abbild sein (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), Disketten-Abbilder (`.ima`, `.img`, `.vfd`; jede Diskette hinzufügen), die CD in einem
 Laufwerk oder ein Ordner mit einem installierten Spiel. Jede Datei wird zuerst geprüft; fehlt etwas oder ist es
 verändert, wird **nichts kopiert**, und die Meldung nennt die Dateien. Quellen werden nur gelesen, nie verändert, und
 alles läuft offline.

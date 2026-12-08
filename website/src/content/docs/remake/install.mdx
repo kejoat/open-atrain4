@@ -26,7 +26,7 @@ installing:
 
 1. **Welcome and licence:** what OpenA4 is, the project page, the language, then the AGPL-3.0 licence (accept it to go on).
 2. **Game sources:** add the installed game or the floppy files (*Add folder*), a CD image (*Add image file*: `.iso`,
-   `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`) or a CD in a drive (*Add drive*); *Remove* drops an entry. Several
+   `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), floppy disk images (*Add image file*: `.ima`, `.img`, `.vfd`, one per disk) or a CD in a drive (*Add drive*); *Remove* drops an entry. Several
    sources can be combined. With an empty list the setup installs without importing (after a question). If a game is already imported, a note says so: add sources only to import another edition or to repair the import, the list may stay empty.
 3. **Check:** the setup checks every source and shows for each one *will be imported* or *will be skipped*, with the
    language, CD or floppy, the edition, missing files of an incomplete copy, and whether the CD music is converted.
@@ -71,7 +71,7 @@ openA4-cli import --source cd.cue --source C:\FLOPPY\A4 --target data      # sev
 openA4-cli identify <source>                                               # only check what a source is
 ```
 
-A source can be a CD image (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), the CD in a drive, or a folder
+A source can be a CD image (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), floppy disk images (`.ima`, `.img`, `.vfd`; add every disk), the CD in a drive, or a folder
 with an installed game. Every file is checked first; if something is missing or modified, **nothing is copied** and
 the message names the files. Sources are only read, never changed, and everything runs offline.
 

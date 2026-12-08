@@ -38,7 +38,8 @@ German (the Windows language; the welcome page switches it by restarting setup i
 1. **Welcome**: what OpenA4 is, the project page, the maintainer (the project owner, kejoat), the language.
 2. **Licence** (AGPL-3.0).
 3. **Game sources**: a list with *Add folder* (an installed game or the files of the floppy version), *Add image
-   file* (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), *Add drive* (every CD/DVD drive with a disc,
+   file* (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`, or one floppy disk image `.ima`/`.img`/`.vfd` per
+   disk), *Add drive* (every CD/DVD drive with a disc,
    mounted images included) and *Remove*. An empty list installs without importing (after a question; not asked when
    `%APPDATA%\OpenA4\data` already holds an import).
 4. **Check**: `openA4-cli import --probe` runs on the list (extracted from the setup, nothing is installed yet) with a
@@ -91,6 +92,11 @@ You need one supported edition of the original as a **source**:
 - a CD image file: `.iso`, `.cue` (+ `.bin`), `.mds` (+ `.mdf`, Alcohol 120%), `.ccd` (+ `.img`, CloneCD). MDS/MDF and CUE/BIN both give the 12 music tracks, but not bit-identical audio: the two rips of the
   same CD are offset by 667 samples and cut the tracks differently (an MDS track includes the next track's pregap);
   the MDS rip matches the edition's reference hashes, the CUE/BIN rip only produces a "differs from the reference" warning;
+- floppy disk images: `.ima`, `.img` or `.vfd` (raw FAT12, 720 KB / 1.44 MB), one per disk. Give every disk as its own
+  `--source`: the images are read directly (read-only FAT12 reader, 8.3 names, subfolders), ordered by volume label
+  then file name and merged into one tree, then detected and imported exactly like the folder with the copied files.
+  `.img` is a floppy image unless a `.ccd` of the same name sits next to it (CloneCD). A damaged, truncated or
+  non-FAT12 image is reported with its name and the reason; a file that sits on several disks is taken from the first;
 - the CD in a drive (`D:`) or a mounted image (the music cannot be read from a drive yet: use an image to get it);
 - a folder with the game files (an installed game such as `C:\INFOGRAM\A4`, or a floppy installation).
 
