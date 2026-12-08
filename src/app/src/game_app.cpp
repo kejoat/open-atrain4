@@ -2970,8 +2970,17 @@ void GameApp::show_next_message() {
     }
     const formats::IndexedImage* image = res_.ui.pictures != nullptr ? res_.ui.pictures->picture(n.picture) : nullptr;
     if (image == nullptr) {
-        // The original stops with a file error here; the remake goes on with the message.
-        OA4_LOG_ERROR("app", "news {:#04x}: picture {} is missing; only its message is shown", n.news, n.picture);
+        // The CD build stops with a file error here; the standalone build (its picture path is not at C:\ in a normal
+        // install) goes on with the message alone, as does the remake, Classic and Modern alike (#301). Logged once.
+        if (!news_picture_gap_logged_) {
+            news_picture_gap_logged_ = true;
+            OA4_LOG_INFO("app",
+                         "news {:#04x}: picture {} is not in the data folder (import a CD edition for the news "
+                         "pictures); news show their message only",
+                         n.news, n.picture);
+        } else {
+            OA4_LOG_DEBUG("app", "news {:#04x}: picture {} missing; message only", n.news, n.picture);
+        }
         if (n.message) {
             flow_.show_message(*desk_, *n.message);
         }

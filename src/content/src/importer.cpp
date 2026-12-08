@@ -600,10 +600,9 @@ private:
         }
         const std::size_t index = pick_audio_image(ids);
         if (index == kNoSource) {
-            warn(
-                std::format("{}: no CD image among the sources, so the CD music was not imported; add the CD image "
-                            "(a CD drive cannot be read as audio yet)",
-                            p.edition->id));
+            // One warning for the whole run (write_import_json): another edition may bring the CD music.
+            no_audio_.push_back(p.edition->id);
+            OA4_LOG_DEBUG("content", "{}: no CD image among its sources, no CD music from it", p.edition->id);
             return;
         }
         const formats::DiscImage& disc = *p.sources[index]->source->disc();
@@ -794,6 +793,16 @@ private:
                     break;
                 }
             }
+            if (!no_audio_.empty() && !res_.music.starts_with("cd-audio:")) {
+                std::string ids;
+                for (const std::string& id : no_audio_) {
+                    ids += (ids.empty() ? "" : ", ") + id;
+                }
+                warn(
+                    std::format("{}: no CD image among the sources, so there is no CD music; add a CD image of the "
+                                "game to the import (a CD drive cannot be read as audio yet)",
+                                ids));
+            }
         }
         collect_maps(present);
 
@@ -848,6 +857,7 @@ private:
     ImportResult res_;
     std::vector<std::unique_ptr<Opened>> opened_;
     std::vector<EditionPlan> plans_;
+    std::vector<std::string> no_audio_;  // CD editions imported without a CD image (one warning at the end)
 };
 
 // ---- probe (the setup wizard's check page) ------------------------------------------------------------------------

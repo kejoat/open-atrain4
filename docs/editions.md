@@ -143,9 +143,17 @@ starts from the imported data.
   `CURRENT.RST`, `END.DAT`, `EXEMPLE.VOC`, `PRE_INTR.LBM`, `A4.ICO` and four `.PIF` launcher files. From the CD root it
   carries only what the network game needs: `ACCRED.EXE`, `NETMUX.EXE`, the `MUXS*.CFG` files, `RE_001.FLC/.256`,
   `NEWS0141.256/.PAL`, `TIME.CD`, the readmes and `INSTALL.LOG` (the install's log, kind `extra`). It has no
-  `NEWS0001..` pictures, no videos and no CD audio. Same layout `us-cd`. OpenA4 asks for numbered news pictures and the
-  CD tracks; where they are missing it shows no picture and plays no music (log warning). Importing the CD image
-  together with it adds them (`us-cd-ceo` has priority 20, the standalone install 25).
+  `NEWS0001..` pictures, no videos and no CD audio. Same layout `us-cd`. **Standalone assets (#301):** the original
+  program there reads the fixed `C:\NEWS0141.256` for every news (headless-verified: with the file at the root of C: the
+  newspaper "Investor's Business Daily" showed for a news whose message was about something else; with the files only
+  in the game folder, or missing, the news showed no picture and the game went on without error or wait; its installer
+  does not copy `NEWS0141`/`RE_001` at all). OpenA4 (Classic and Modern alike) does what that normal install does: a news whose numbered picture is not in the
+  data folder shows its message only, without picture, animation, error or wait (one info log line; a lone `NEWS0141`
+  is deliberately not used as a stand-in, it would show a newspaper unrelated to the message). Classic uses only the
+  edition's own data. Importing a CD edition together with it brings the numbered pictures, the videos and the CD music:
+  lookups take each file from the preferred edition that has it (`us-cd-ceo` has priority 20, the standalone install
+  25) and the music from the first edition with CD tracks, so Modern players get the real pictures automatically.
+  Music cannot come from the standalone install: an import without a CD image warns once that there is no CD music.
 
 ## Code (game EXE)
 
@@ -207,8 +215,9 @@ Findings:
    a 142-byte table zeroed in the netplay build (0x6C7C6; it starts like a table of `FILE-00:` debug labels, purpose
    unknown) and the two news picture path strings: `%c:RE_%03i.256` (0x6E120) becomes the fixed `C:\RE_001.256` and
    `%c:\NEWS%04i.256` (0x6E14D) the fixed `C:\NEWS0141.256`. So the standalone program reads one fixed picture of each
-   kind from the root of drive C instead of the CD's numbered ones (hypothesis from the strings; the install carries
-   exactly `RE_001.*` and `NEWS0141.*`). No code differs.
+   kind from the root of drive C instead of the CD's numbered ones (verified headless for the news picture, see the
+   standalone-assets note above; the install carries exactly `RE_001.*` and `NEWS0141.*`; the animated variant did not
+   show with `RE_001` present, so the flag byte probably switches the video option off: hypothesis). No code differs.
 10. **`de-floppy-v106` (issue #302)** is the English floppy's code (same 5,770 relocations, same module layout; an
     instruction-by-instruction alignment matches all but about 900 of 151,000 instructions, the rest are jump tables
     and one added drive-detection helper) with German texts and **German money**: every site that divides by 10 in

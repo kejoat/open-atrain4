@@ -245,6 +245,19 @@ TEST_CASE("probe puts an edition together from several sources like the import",
     CHECK(imported.status == ImportStatus::ok);
 }
 
+// Issue #301: a CD edition imported from folders only has no music; the import says so once, in one warning.
+TEST_CASE("import without a CD image warns once that there is no CD music", "[content][import]") {
+    const TempDir dir("import-no-music");
+    write_tree(dir.path() / "installed", cd_files(), "HD/");
+    write_tree(dir.path() / "drive", cd_files());
+    const ImportResult imported = run_import(
+        {.sources = {dir.path() / "installed", dir.path() / "drive"}, .target = dir.path() / "data"}, fake_db());
+    REQUIRE(imported.status == ImportStatus::ok);
+    REQUIRE(imported.warnings.size() == 1);
+    CHECK_THAT(imported.warnings[0], ContainsSubstring("no CD music"));
+    CHECK_THAT(imported.warnings[0], ContainsSubstring("test-cd"));
+}
+
 TEST_CASE("probe: a floppy folder, an edition known by its EXE only, no sources", "[content][import][probe]") {
     const TempDir dir("probe-floppy");
     write_tree(dir.path() / "floppy", floppy_files(), "", true);
