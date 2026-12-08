@@ -1595,6 +1595,47 @@ TEST_CASE("news events: the newspaper with its palette and NEWS.VOC, then the se
     CHECK_FALSE(a.message_open());
 }
 
+// Issue #301: the US standalone install has only NEWS0141 (its program reads that one fixed picture for every news);
+// a data folder with the numbered picture of the event keeps that one; without any picture the message alone shows.
+TEST_CASE("news events: a standalone install's NEWS0141 stands in for the missing numbered pictures", "[app][news]") {
+    Fixture fx;
+    secretary_texts(fx);
+    fx.pics.add("NEWS0141.256", 640, 480, 81);
+    fx.pics.add("NEWS0014.256", 640, 480, 78);
+    fx.pics.add("RE_006.256", 640, 480, 82);  // would animate news 6 if the numbered set were there
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    while (a.message_open()) {
+        click(a, {300, 200});
+    }
+    a.handle_events({{sim::EventKind::news, 9, 0}, {sim::EventKind::news, 6, 0}, {sim::EventKind::news, 14, 0}});
+    REQUIRE(a.queued_notices().size() == 3);
+    for (const std::size_t i : {std::size_t{0}, std::size_t{1}}) {
+        CHECK(a.queued_notices()[i].picture == "NEWS0141.256");
+        CHECK(a.queued_notices()[i].palette == app::PaletteChoice{"NEWS0141.PAL", app::PaletteChoice::kPalFile});
+        CHECK(a.queued_notices()[i].animation.empty());
+    }
+    CHECK(a.queued_notices()[2].picture == "NEWS0014.256");  // a numbered picture wins
+
+    Fixture bare;  // nothing at all: the message alone, no error
+    secretary_texts(bare);
+    app::GameApp b(bare.resources(), bare.config(), settings);
+    b.set_canvas({640, 480});
+    REQUIRE(b.new_game(0));
+    b.frame(0);
+    while (b.message_open()) {
+        click(b, {300, 200});
+    }
+    b.handle_events({{sim::EventKind::news, 9, 0}});
+    REQUIRE(b.queued_notices().size() == 1);
+    CHECK(b.queued_notices().front().picture == "NEWS0009.256");
+    CHECK(b.queued_notices().front().message.has_value());
+}
+
 // Issue #121: after a news picture on a widescreen canvas the message box showed as a black rectangle, and closing it
 // (left or right click) left a black bar in the right panel. Pixel test against a run that shows the same message
 // without a picture (the picture file missing: the message alone, show_next_message): while the box is up and after

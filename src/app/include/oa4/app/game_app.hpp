@@ -821,6 +821,7 @@ private:
     std::deque<VideoStage> stages_;                  // what is still to come after the current video or form
     std::optional<VideoEvent> pending_video_;        // the game-end video, played once the title screen is back
     std::deque<Notice> notices_;
+    bool news_picture_gap_logged_ = false;  // the "no news pictures in the data folder" line is logged once (#301)
     ui::PictureShow picture_show_;
     std::unique_ptr<formats::Flic> picture_flic_;  // the running show's animation (kept until the next show)
     ui::VoiceHooks picture_voice_;

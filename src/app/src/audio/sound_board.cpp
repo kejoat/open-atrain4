@@ -420,7 +420,10 @@ void SoundBoard::start_track(int n) {
         return;
     }
     if (path == nullptr && !mod) {
-        if (bad_tracks_.insert(n).second) {
+        if (library_.tracks.empty()) {
+            // No CD audio at all (standalone install, #301): from_data_set logged that once; stay quiet.
+            OA4_LOG_DEBUG("audio", "music {}: no CD audio in the data folder; silent", n);
+        } else if (bad_tracks_.insert(n).second) {
             OA4_LOG_WARN("audio", "music {}: no CD track {:02} (audio/track{:02}.flac) in the data folder; silent", n,
                          n + 1, n + 1);
         }
