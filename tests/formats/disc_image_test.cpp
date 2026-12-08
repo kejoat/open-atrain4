@@ -151,6 +151,31 @@ TEST_CASE("Alcohol MDS/MDF with 2448-byte sectors", "[formats][mds]") {
     check_listing(image);
 }
 
+TEST_CASE("MDS with several audio tracks, contiguous in the MDF (#300)", "[formats][mds]") {
+    // Real layout: lead-in entries, data track, then audio tracks back to back; only the first audio track
+    // carries the 150-sector pregap. Both strides (2448 with subchannel, 2352 without) must give the same PCM.
+    for (const std::uint16_t stride : {std::uint16_t{2448}, std::uint16_t{2352}}) {
+        const Bytes mdf = concat(concat(to_raw(build_iso(), stride), audio_with_stride(6, 1, stride)),
+                                 concat(audio_with_stride(4, 2, stride), audio_with_stride(5, 3, stride)));
+        const std::uint64_t base = kIsoSectors * std::uint64_t{stride};
+        const Bytes mds = build_mds({
+            {0xA0, 0xA0, 0, 0, 0, 0, 0},
+            {0xA1, 0xA1, 0, 0, 0, 0, 0},
+            {0xAA, 1, stride, 0, 0, 150, kIsoSectors},
+            {0xA9, 2, stride, kIsoSectors + 150, base, 150, 6},
+            {0xA9, 3, stride, kIsoSectors + 156, base + 6 * stride, 0, 4},
+            {0xA9, 4, stride, kIsoSectors + 160, base + 10 * stride, 0, 5},
+        });
+        const auto image = read_mds(MemorySource("t.mds", mds), mem("t.mdf", mdf));
+        REQUIRE(image.tracks().size() == 4);
+        CHECK(image.read_audio(2, 0, 6) == audio_pattern(6, 1));
+        CHECK(image.read_audio(3, 0, 4) == audio_pattern(4, 2));
+        const Bytes last = audio_pattern(5, 3);
+        CHECK(image.read_audio(4, 1, 4) == Bytes(last.begin() + 2352, last.end()));
+        check_listing(image);
+    }
+}
+
 TEST_CASE("MDS errors", "[formats][mds]") {
     const Bytes mdf = to_raw(build_iso(), 2448);
     Bytes good = build_mds({{0xAA, 1, 2448, 0, 0, 150, kIsoSectors}});

@@ -88,7 +88,9 @@ one or a plain game folder) and skips the import screen.
 
 You need one supported edition of the original as a **source**:
 
-- a CD image file: `.iso`, `.cue` (+ `.bin`), `.mds` (+ `.mdf`, Alcohol 120%), `.ccd` (+ `.img`, CloneCD);
+- a CD image file: `.iso`, `.cue` (+ `.bin`), `.mds` (+ `.mdf`, Alcohol 120%), `.ccd` (+ `.img`, CloneCD). MDS/MDF and CUE/BIN both give the 12 music tracks, but not bit-identical audio: the two rips of the
+  same CD are offset by 667 samples and cut the tracks differently (an MDS track includes the next track's pregap);
+  the MDS rip matches the edition's reference hashes, the CUE/BIN rip only produces a "differs from the reference" warning;
 - the CD in a drive (`D:`) or a mounted image (the music cannot be read from a drive yet: use an image to get it);
 - a folder with the game files (an installed game such as `C:\INFOGRAM\A4`, or a floppy installation).
 
