@@ -100,7 +100,7 @@ TEST_CASE("placing and removing a train", "[transport]") {
     CHECK(v.state == static_cast<std::uint8_t>(VehicleState::running));
 
     CHECK(place_vehicle(l.net, l.state, 0, l.c[5].x, l.c[5].y, 3, false).refusal == Refusal::cell_occupied);
-    CHECK(place_vehicle(l.net, l.state, 0, 70, 70, 3, false).refusal == Refusal::wrong_piece);
+    CHECK(place_vehicle(l.net, l.state, 0, 70, 70, 3, false).refusal == Refusal::no_track);
     l.lay(8, test::kSlope);
     CHECK(place_vehicle(l.net, l.state, 0, l.c[8].x, l.c[8].y, 3, false).refusal == Refusal::slope_or_switch);
 

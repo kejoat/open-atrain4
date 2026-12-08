@@ -122,6 +122,9 @@ Result from_transport(const tr::ActionResult& r, bool bus_tool) {
         case Refusal::wrong_piece:
             out = refuse(Reason::wrong_piece, 0, 0x39);
             break;
+        case Refusal::no_track:
+            out = refuse(Reason::no_track, 0, 0x3F);
+            break;
         case Refusal::cell_occupied:
             out = refuse(Reason::cell_occupied, 0, 0x3C);
             break;
@@ -1493,6 +1496,8 @@ std::string_view reason_name(Reason r) noexcept {
             return "option_value";
         case Reason::rule_locked:
             return "rule_locked";
+        case Reason::no_track:
+            return "no_track";
     }
     return "unknown";
 }

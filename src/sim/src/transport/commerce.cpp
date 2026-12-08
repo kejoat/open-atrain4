@@ -185,6 +185,10 @@ ActionResult place_vehicle(Network& net, GameState& state, unsigned slot, int x,
     if (kind == kKindRailSlope || kind == kKindRoadSlope || t == 0x8E || (t >= 0x50 && t <= 0x5F)) {
         return refuse(Refusal::slope_or_switch, static_cast<int>(slot));
     }
+    if (t == kNoSprite && !bus_tool) {
+        // Original (verified, open water): "keine Eisenbahnlinie" (0x3F); the bus tool is not verified, keeps 0x39.
+        return refuse(Refusal::no_track, static_cast<int>(slot));
+    }
     if (!allowed_kind(net.rules, v.model, kind)) {
         return refuse(Refusal::wrong_piece, static_cast<int>(slot));
     }
