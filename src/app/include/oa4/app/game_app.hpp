@@ -270,7 +270,8 @@ public:
     void set_ctrl_held(bool held) noexcept { ctrl_held_ = held; }
     // An Alt key is held (Modern: the wheel over the map steps the view level instead of zooming, #210; the
     // building tools' reserve extra reads it at the click and the ghost, #230).
-    void set_alt_held(bool held) noexcept { alt_held_ = held; }
+    // Releasing Alt closes the EBENE window that Alt + wheel showed (#326).
+    void set_alt_held(bool held);
     void drag_begin(render::Point canvas);
     void drag_move(render::Point canvas);
     void drag_end();
@@ -917,7 +918,6 @@ private:
     FrameTimes times_{};
     float level_rest_ = 0;                             // wheel fractions of the Alt + wheel level step
     std::unique_ptr<LevelPeek> level_peek_;            // the EBENE window shown while the level steps (#210)
-    std::int64_t level_peek_left_us_ = 0;              // time until it closes again
     float zoom_rest_ = 0;                              // wheel fractions of the map zoom
     float modal_rest_ = 0;                             // wheel fractions of a window's list
     std::array<MapWindowView, kMaxMapViews> views_{};  // window 0's camera is camera_

@@ -2571,8 +2571,10 @@ level D: wheel up = one level up, wheel down = one down, clamped to 0 to 15, wit
 zoom and scrolling (`GameApp::wheel_level`; a tool steps through `MapToolWindow::on_level_wheel`, which is the Q / E
 step, and does nothing while a button is down). Without a tool the map window is set like the EBENE window's close does
 (`set_view_settings`). While it steps, the EBENE window is shown passively (`LevelPeek`: the window 22 picture, column
-and level in the title bar, no hit boxes) at its normal place; it closes about 1.5 s after the last notch, and releasing
-Alt does not close it early. If the EBENE window was open already (modal), it stays open and its column follows the
+and level in the title bar, no hit boxes) at its normal place; it stays while Alt is held and closes when Alt is released (#326; it replaces the separate level number of #210). The
+map repaint a level step causes draws the window again over the new map with a fresh saved background
+(`LevelPeek::refresh`), and opening any registered window first closes it, so no stale patch or number stays (#325). With a
+tool open the window still appears at its normal place on the right. If the EBENE window was open already (modal), it stays open and its column follows the
 wheel (`LevelWindow::on_level_wheel`, applied to the map when it is closed). Classic ignores Alt + wheel.
 
 **Stations without track** are not added in Modern either. The keys make choosing among stacked tracks fast (lower D

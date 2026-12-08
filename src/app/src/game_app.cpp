@@ -2069,6 +2069,9 @@ void GameApp::redraw_map_view() {
     }
     if (window_ctx_) {
         game_windows_.map_redrawn(*window_ctx_);  // non-modal windows over the map view (Umsatz, left sub-menus)
+        if (level_peek_) {
+            level_peek_->refresh(*window_ctx_);  // #325: the repaint wiped it and made its saved background stale
+        }
     }
     desk_->hover().resume(desk_->canvas(), hovered);  // a resting cursor keeps its button highlighted
 }
@@ -2168,9 +2171,6 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         draw_full_map_screen();
     }
     update_pick_view();
-    if (level_peek_ && (level_peek_left_us_ -= elapsed_us) <= 0) {
-        hide_level_peek();  // about 1.5 s after the last Alt + wheel notch (#210)
-    }
     reopen_settings_page();
     if (modal_open()) {
         armed_tool_ = 0;  // a pressed tool cell is dropped when something else takes the input
@@ -3422,8 +3422,14 @@ void GameApp::show_level_peek(int window, int level) {
         level_peek_->open(*window_ctx_);
     }
     level_peek_->set_level(*window_ctx_, level);
-    level_peek_left_us_ = 1'500'000;
     OA4_LOG_DEBUG("app", "level window shown for Alt + wheel: window {}, level {}", window, level);
+}
+
+void GameApp::set_alt_held(bool held) {
+    alt_held_ = held;
+    if (!held) {
+        hide_level_peek();  // #326: the level window stays while Alt is held
+    }
 }
 
 void GameApp::hide_level_peek() {
@@ -3609,6 +3615,9 @@ bool GameApp::open_registered(const WindowEntry& entry) {
             }
         }
     }
+    // #325: the passive level window goes first; a window opened over it would save its picture as background and
+    // bring it back (stale level number, old map patch) when it closes.
+    hide_level_peek();
     return game_windows_.open(*window_ctx_, entry);
 }
 
