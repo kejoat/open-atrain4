@@ -82,14 +82,14 @@ as Ö (more in [texts](/open-atrain4/reference/texts-and-messages/)).
 
 ### More slots, names, thumbnails and autosave (Modern)
 
-In the remake's Modern mode the *Save game* list has **40 slots** (scroll with the wheel); *Load game* lists only the slots that actually hold a save, so it stays short, and grows or scrolls only when the entries do not fit. Each row shows the name you gave the
-save, the date and the company value, with a small map picture in front. Clicking a slot in *Save game* asks for a name
+In the remake's Modern mode the *Save game* list starts with **10 slots** and adds five more whenever fewer than five of the shown ones are free, up to 40; the window grows with the list and gets a scroll bar only when it no longer fits; *Load game* lists only the slots that actually hold a save, so it stays short, and grows or scrolls only when the entries do not fit. Click the drive box ("C:") to switch the list: C: your saves, A: the autosaves, Q: the quick save. Both windows are a little wider where the screen allows. Each row shows the name you gave the
+save, the date and time it was saved (to the second), with a small map picture in front. Clicking a slot in *Save game* asks for a name
 first; Esc cancels. The first ten slots are the original's own save folders (`SAV01` to `SAV10`) and stay loadable by
 the original game; slots 11 to 40 are extra folders the original never looks at. The name and the picture are two small
 extra files in the slot's folder (`SLOT.JSON`, `THUMB.PNG`) that the original ignores.
 
 *Options → Autosave* saves automatically at the start of every game month or quarter into three rotating slots
-(`AUTO01` to `AUTO03`, the oldest is replaced). The switch is **off by default**: the button reads OFF until you set it to MONTHLY or QUARTERLY. They appear at the top of *Load game* under the heading AUTOSAVE (newest first, with date and game time) and the quick save under QUICK SAVE; both are never offered as save targets. **F5** quick-saves into its own
+(`AUTO01` to `AUTO03`, the oldest is replaced). The switch is **off by default**: the button reads OFF until you set it to MONTHLY or QUARTERLY. They appear in *Load game* under drive **A:** (newest first) and the quick save under **Q:**; both are never offered as save targets. **F5** quick-saves into its own
 `QUICK` slot, **F9** loads it (and asks first if the game you are playing has not been saved since it changed). Both
 keys can be changed in *Options → Keybindings*. None of these ever overwrites one of your own slots. Every save is
 written to a new folder first and swapped in, so a crash during saving cannot leave a half-written slot. Classic mode

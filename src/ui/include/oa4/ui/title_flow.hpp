@@ -59,7 +59,9 @@ inline constexpr ScrollColumn kListScrollColumn{list_scroll::up, list_scroll::do
 // The list window `window` (A4.FMT 0 / 1 / 2) grown to `rows` row boxes (remake extra, ui.md 5.4): the height grows by
 // 19 per extra row and the last `b` record is repeated 19 px further down for each; frame, fonts and look stay.
 // `rows` == 10 returns the window unchanged; fewer rows (>= 1) drop the last row records and 19 px of height each.
-[[nodiscard]] formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size_t rows);
+// `extra_width` (>= 0) also makes the window and its title bar and row boxes that much wider (#372, Modern lists).
+[[nodiscard]] formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size_t rows,
+                                                   std::int32_t extra_width = 0);
 // Rows a list window at height `window_y` shows when it may grow down to `bottom` (exclusive) and has `entries`
 // entries, at most `max_rows`: the original's ten unless the entries do not fit in ten. `shrink` (Modern load list):
 // fewer than ten entries get a shorter window of max(entries, list_min_rows) rows (Classic: max_rows == 10, never).
@@ -148,6 +150,10 @@ public:
     std::int32_t list_bottom = 480;
     // Remake extra (#334): the open list may be shorter than ten rows when it has fewer entries (Modern Spiel laden).
     bool list_shrink = false;
+    // Remake extra (#372): the open list window may be up to `list_widen` px wider than the original's 272 while it
+    // stays left of `list_right` (exclusive screen column); 0 = the original's width (Classic).
+    std::int32_t list_widen = 0;
+    std::int32_t list_right = 0;
     // Remake extra (Optionen): the message box closes on the first click, also while its voice clip plays.
     bool message_one_click = false;
     // Left edge of the System menu: the original's x 248, or the centred System button of a wide map screen
@@ -201,6 +207,8 @@ public:
     [[nodiscard]] std::size_t list_top() const noexcept { return list_top_; }
     // True while the open list window has more entries than rows and shows the scroll column.
     [[nodiscard]] bool list_scrolls() const noexcept { return list_scrolls_; }
+    // How many px wider than the original's 272 the open list window is (#372).
+    [[nodiscard]] std::int32_t list_extra_width() const noexcept { return list_extra_width_; }
     // Rows of the open list window: 10, or more when it grew (row boxes 1001 .. 1000 + list_visible_rows()).
     [[nodiscard]] std::size_t list_visible_rows() const noexcept { return list_visible_; }
     // Where the sub-window of menu item `id` opens (its row in the current menu; ui.md 5.3).
@@ -230,7 +238,8 @@ private:
     std::size_t list_top_ = 0;
     std::size_t list_visible_ = system_menu::list_rows;
     bool list_scrolls_ = false;
-    ScrollTrackDrag track_drag_;  // the mouse on the list's scroll track (#345)
+    std::int32_t list_extra_width_ = 0;  // the widening of the open list window
+    ScrollTrackDrag track_drag_;         // the mouse on the list's scroll track (#345)
     // The composed menu picture and what it was made of.
     formats::IndexedImage composed_;
     std::vector<MenuItem> composed_for_;

@@ -85,15 +85,15 @@ Der Kartenname wird mit der Schrift des Spiels gezeichnet, die keine Kleinbuchst
 
 ### Mehr Plätze, Namen, Vorschaubilder und Autosave (Modern)
 
-Im Modern-Modus des Remakes hat die Liste *Spiel sichern* **40 Plätze** (mit dem Mausrad scrollen); *Spiel laden* zeigt nur die Plätze, in denen wirklich ein Spielstand liegt, und wird nur höher oder scrollt, wenn die Einträge nicht passen. Jede Zeile zeigt den Namen, den
-du dem Spielstand gegeben hast, das Datum und den Firmenwert, davor ein kleines Kartenbild. Ein Klick auf einen Platz
+Im Modern-Modus des Remakes hat die Liste *Spiel sichern* beginnt mit **10 Plätzen** und fügt fünf weitere hinzu, sobald weniger als fünf der angezeigten frei sind, bis zu 40; das Fenster wächst mit der Liste und bekommt nur dann eine Bildlaufleiste, wenn es nicht mehr passt; *Spiel laden* zeigt nur die Plätze, in denen wirklich ein Spielstand liegt, und wird nur höher oder scrollt, wenn die Einträge nicht passen. Ein Klick auf das Laufwerksfeld ("C:") schaltet die Liste um: C: deine Spielstände, A: die automatischen, S: der Schnellspeicherstand. Beide Fenster sind etwas breiter, wenn der Bildschirm Platz hat. Jede Zeile zeigt den Namen, den
+du dem Spielstand gegeben hast, Datum und Uhrzeit des Speicherns (auf die Sekunde), davor ein kleines Kartenbild. Ein Klick auf einen Platz
 bei *Spiel sichern* fragt zuerst nach einem Namen; Esc bricht ab. Die ersten zehn Plätze sind die eigenen
 Speicherordner des Originals (`SAV01` bis `SAV10`) und bleiben vom Original ladbar; Platz 11 bis 40 sind zusätzliche
 Ordner, die das Original nie ansieht. Name und Bild sind zwei kleine Zusatzdateien im Ordner des Platzes (`SLOT.JSON`,
 `THUMB.PNG`), die das Original ignoriert.
 
 *Optionen → Autosave* speichert automatisch zu Beginn jedes Spielmonats oder -quartals in drei wechselnde Plätze
-(`AUTO01` bis `AUTO03`, der älteste wird ersetzt). Der Schalter steht **standardmäßig auf AUS**, bis du MONATLICH oder QUARTAL wählst. Die Autosaves stehen oben in *Spiel laden* unter der Überschrift AUTOMATISCH (neuester zuerst, mit Datum und Spielzeit), der Schnellspeicherstand unter SCHNELLSPEICHERSTAND; als Speicherziel werden sie nie angeboten. **F5** speichert schnell in einen eigenen
+(`AUTO01` bis `AUTO03`, der älteste wird ersetzt). Der Schalter steht **standardmäßig auf AUS**, bis du MONATLICH oder QUARTAL wählst. Die Autosaves stehen in *Spiel laden* unter Laufwerk **A:** (neuester zuerst), der Schnellspeicherstand unter **S:**; als Speicherziel werden sie nie angeboten. **F5** speichert schnell in einen eigenen
 Platz `QUICK`, **F9** lädt ihn (und fragt vorher, wenn das laufende Spiel seit der letzten Änderung nicht gesichert
 wurde). Beide Tasten lassen sich unter *Optionen → Tastenbelegung* ändern. Nichts davon überschreibt einen deiner
 eigenen Plätze. Jeder Spielstand wird zuerst in einen neuen Ordner geschrieben und dann ausgetauscht; ein Absturz beim

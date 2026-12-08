@@ -624,6 +624,10 @@ void GameApp::reset_flow() {
             settings_.extras.classic_canvas ? ui::system_menu::list_rows : ui::system_menu::list_max_rows;
         flow_.list_bottom = canvas_.size().h - 32;
         flow_.list_shrink = !settings_.extras.classic_canvas && item == ui::system_menu::load_game;  // #334
+        // #372: the Modern save and load windows are wider where the canvas has room (the name and the time fit).
+        flow_.list_widen = !settings_.extras.classic_canvas && item != ui::system_menu::new_game ? 160 : 0;
+        flow_.list_right = canvas_.size().w - 8;
+        load_view_ = LoadView::players;
     };
     flow_.on_quit = [this](ui::TitleFlow&, ui::Desktop&) { on_menu_item(ui::system_menu::quit); };
     flow_.has_game = screen_ == Screen::map && session_ != nullptr;
@@ -935,9 +939,8 @@ std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
         // Modern (#263): up to kModernSaveSlots player slots (scrolling), on the load list the quick save and the
         // autosaves after them; each row shows the name, the date and the company value, with the thumbnail beside it.
         const std::vector<SlotId> slots = list_slots(item);
-        // The load list has exactly its entries (#334: the window shrinks to them); the save list keeps ten at least.
-        rows.assign(item == ui::system_menu::load_game ? slots.size() : std::max(rows.size(), slots.size()),
-                    std::string{});
+        // Both lists have exactly their entries (#334 load: the window shrinks; #367 save: ten at least, then grows).
+        rows.assign(slots.size(), std::string{});
         for (std::size_t i = 0; i < slots.size(); ++i) {
             rows[i] = modern_slot_row(slots[i]);
         }
@@ -963,6 +966,12 @@ std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
 }
 
 char GameApp::list_drive(std::uint16_t item) const {
+    if (item == ui::system_menu::load_game && !settings_.extras.classic_canvas) {
+        return load_view_ == LoadView::players     ? 'C'
+               : load_view_ == LoadView::autosaves ? 'A'
+               : language() == Language::de        ? 'S'
+                                                   : 'Q';
+    }
     if (item != ui::system_menu::new_game) {
         return 'C';  // the save folder: the original saves on C:
     }
@@ -973,6 +982,13 @@ char GameApp::list_drive(std::uint16_t item) const {
 void GameApp::on_menu_item(std::uint16_t c) {
     namespace sm = ui::system_menu;
     if (const std::uint16_t item = flow_.list_item(); item != 0) {
+        if (c == sm::list_drive && item == sm::load_game && !settings_.extras.classic_canvas) {
+            // #372: the drive box switches the kind of saves listed: C: players, A: autosaves, Q / S: the quick save.
+            load_view_ = static_cast<LoadView>((static_cast<unsigned>(load_view_) + 1U) % 3U);
+            OA4_LOG_DEBUG("app", "load list: drive {}", list_drive(item));
+            flow_.refresh_list(*desk_, true);
+            return;
+        }
         if (c == sm::list_drive) {
             const std::size_t drives = item == sm::new_game ? map_drives().size() : 1;
             if (drives < 2) {
@@ -1004,9 +1020,6 @@ void GameApp::on_menu_item(std::uint16_t c) {
                 static_cast<void>(save_slot(static_cast<unsigned>(row + 1)));
             }
         } else if (const std::vector<SlotId> slots = list_slots(item); row < slots.size()) {
-            if (slots[row].index == 0) {
-                return;  // a section heading
-            }
             if (item == sm::load_game) {
                 static_cast<void>(load_from(slot_path(config_.dirs, slots[row]), "slot"));
             } else if (item == sm::save_game) {
@@ -1310,41 +1323,49 @@ void GameApp::begin_named_save(unsigned slot) {
 std::vector<SlotId> GameApp::list_slots(std::uint16_t item) const {
     std::vector<SlotId> slots;
     if (item == ui::system_menu::load_game) {
-        // Up front, where the player sees them (#334): the quick save, then the autosaves, newest first. A section
-        // appears only when it holds a save; index 0 is its heading (not loadable). Player slots follow.
+        // One kind at a time (#372, the drive box): the players' saves that hold one, the autosaves newest first, or
+        // the quick save. No headings.
         const auto used = [&](SlotId id) { return read_slot_info(slot_path(config_.dirs, id)).used; };
-        std::vector<std::pair<std::uint64_t, unsigned>> autos;
-        for (unsigned n = 1; n <= kAutosaveSlots; ++n) {
-            if (used({SlotKind::autosave, n})) {
-                const auto meta = read_slot_meta(slot_path(config_.dirs, {SlotKind::autosave, n}));
-                autos.emplace_back(meta ? meta->sequence : 0, n);
+        if (load_view_ == LoadView::quick) {
+            if (used({SlotKind::quick, 1})) {
+                slots.push_back({SlotKind::quick, 1});
             }
-        }
-        std::ranges::sort(autos, [](const auto& l, const auto& r) { return l.first > r.first; });
-        const bool quick = used({SlotKind::quick, 1});
-        if (quick) {
-            slots.push_back({SlotKind::quick, 0});
-            slots.push_back({SlotKind::quick, 1});
-        }
-        if (!autos.empty()) {
-            slots.push_back({SlotKind::autosave, 0});
+        } else if (load_view_ == LoadView::autosaves) {
+            std::vector<std::pair<std::uint64_t, unsigned>> autos;
+            for (unsigned n = 1; n <= kAutosaveSlots; ++n) {
+                if (used({SlotKind::autosave, n})) {
+                    const auto meta = read_slot_meta(slot_path(config_.dirs, {SlotKind::autosave, n}));
+                    autos.emplace_back(meta ? meta->sequence : 0, n);
+                }
+            }
+            std::ranges::sort(autos, [](const auto& l, const auto& r) { return l.first > r.first; });
             for (const auto& a : autos) {
                 slots.push_back({SlotKind::autosave, a.second});
             }
-        }
-        std::vector<SlotId> players;  // the load list shows only slots that hold a save (#334)
-        for (unsigned n = 1; n <= kModernSaveSlots; ++n) {
-            if (used({SlotKind::player, n})) {
-                players.push_back({SlotKind::player, n});
+        } else {
+            for (unsigned n = 1; n <= kModernSaveSlots; ++n) {  // only slots that hold a save (#334)
+                if (used({SlotKind::player, n})) {
+                    slots.push_back({SlotKind::player, n});
+                }
             }
         }
-        if ((quick || !autos.empty()) && !players.empty()) {
-            slots.push_back({SlotKind::player, 0});
-        }
-        slots.insert(slots.end(), players.begin(), players.end());
         return slots;
     }
-    for (unsigned n = 1; n <= kModernSaveSlots; ++n) {  // the save list: every slot is a target
+    // The save list (#367): every shown slot is a target. Ten at first; whenever fewer than five shown slots are free
+    // it grows by five, never hiding a used slot, up to kModernSaveSlots.
+    unsigned highest_used = 0;
+    unsigned used_count = 0;
+    for (unsigned n = 1; n <= kModernSaveSlots; ++n) {
+        if (read_slot_info(slot_path(config_.dirs, {SlotKind::player, n})).used) {
+            highest_used = n;
+            ++used_count;
+        }
+    }
+    unsigned shown = kSaveSlots;
+    while (shown < kModernSaveSlots && (shown < highest_used || shown - std::min(used_count, shown) < 5)) {
+        shown += 5;
+    }
+    for (unsigned n = 1; n <= shown; ++n) {
         slots.push_back({SlotKind::player, n});
     }
     return slots;
@@ -1352,17 +1373,6 @@ std::vector<SlotId> GameApp::list_slots(std::uint16_t item) const {
 
 std::string GameApp::modern_slot_row(SlotId id) const {
     const Language lang = language();
-    const bool de = lang == Language::de;
-    if (id.index == 0) {  // a section heading
-        switch (id.kind) {
-            case SlotKind::quick:
-                return de ? "SCHNELLSPEICHERSTAND" : "QUICK SAVE";
-            case SlotKind::autosave:
-                return de ? "AUTOMATISCH" : "AUTOSAVE";
-            case SlotKind::player:
-                return de ? "SPIELSTAENDE" : "SAVE SLOTS";
-        }
-    }
     const std::filesystem::path folder = slot_path(config_.dirs, id);
     std::string name;
     if (id.kind == SlotKind::quick) {
@@ -1372,22 +1382,27 @@ std::string GameApp::modern_slot_row(SlotId id) const {
     }
     const SlotInfo info = read_slot_info(folder);
     if (!info.used) {
-        return std::format("   {}", name.empty() ? "--" : name + " --");
+        return std::format("{}\v\v", name.empty() ? "--" : name + " --");  // the same layout as a used row
     }
-    if (id.kind != SlotKind::player) {  // date and game time instead of a name: which one is newest
-        // the section heading already names the kind: no name, so date, time and value fit the row
-        return std::format("\v{}-{:02}-{:02} {:02}:{:02}\v{}", info.year, info.month, info.day, info.hour, info.minute,
-                           compact_money(info.company_value));
-    }
-    {
-        const std::optional<SlotMeta> meta = read_slot_meta(folder);
+    const std::optional<SlotMeta> meta = read_slot_meta(folder);
+    name.clear();  // autosaves and the quick save: the drive box names the kind, the row shows the time only
+    if (id.kind == SlotKind::player) {
         name = meta && !meta->label.empty() ? meta->label : info.name;
         if (name.empty()) {
             name = std::format("MAP{}", info.scenario);
         }
     }
-    return std::format("{}\v{}-{:02}-{:02}\v{}", name, info.year, info.month, info.day,
-                       compact_money(info.company_value));
+    return slot_row_text(name, meta ? meta->saved_at : std::string{}, info);
+}
+
+std::string GameApp::slot_row_text(std::string_view name, std::string_view saved_at, const SlotInfo& info) {
+    // Name | "YYYY-MM-DD hh:mm:ss" in local time (#372; one place, so the stamp can change to the game date). A save
+    // of the original has no metadata: its game date stands in.
+    std::string stamp = local_timestamp(saved_at);
+    if (stamp.empty()) {
+        stamp = std::format("{}-{:02}-{:02} {:02}:{:02}", info.year, info.month, info.day, info.hour, info.minute);
+    }
+    return std::format("{}\v{}", name, stamp);
 }
 
 void GameApp::decorate_slot_list(ui::Desktop& desktop, std::uint16_t item, std::size_t first,
