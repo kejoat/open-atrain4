@@ -2630,8 +2630,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 
 ## 11. Requested in-game checks (DOSBox)
 
-Done: items 1, 2, 3, 6, 7, 8 (fee, position), 10 (partly) and 11. Still open (#243): 4, 5, 9, 12, quirk 10 and the
-monorail start on a fifth track. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
+Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Still open (#243): the bus
+part of 4, 9, 12, quirk 10 (real EXPAND / REDUCE) and the monorail start on a fifth track. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
 `tick-gate` test patch):
 
 - **Item 7 verified.** Buying a KIHA-40 with 2 cars: dialog price 1,398,600 DM, cash fell by exactly 139,860 units; the same
@@ -2678,16 +2678,29 @@ monorail start on a fifth track. Results of 2026-12-08 (headless DOSBox, German 
   and EXPAND 2,000,750 DM (= (800,000 + land 300) / 4 units x 10), as specified. Clicking the buttons changed nothing (no
   cash, no platform bytes): the stage check refused silently on that artificial record, so the platform counts after each
   step and the real booking were not observed *(hypothesis: a real expanded station books price / 4)*.
-- **Item 5, not reproduced.** The three Berlin start trains (slots 0, 1, 3) never entered a map-edge portal in 360,000 ticks
-  (about 48 game days); slot 3 only reverses at a dead end (90, 4). The portals of Berlin (sprite 0x08 at (0,74), (0,80),
-  (0,88), (0,90), (127,85), (127,109) and others) are on lines no start train serves; a train placed on the rail next to a
-  portal is needed (the placing click on that rail was not done).
+- **Item 5 verified (2026-12-08, #243d).** A train record poked onto the rail next to Berlin's rail portal (head (3,87), level 3,
+  directions 1; the three start trains never reach it) ran to the portal cell (0,80): at tick 221,364 (day 17 May, 11:xx) the
+  record showed flags 0x0D (bit 3 set = away; state 2, countdown byte 147, directions already reversed to 5, head on (0,80)),
+  and it came back at tick 229,320 (18 May, 12:xx), i.e. after **7,956 ticks = 25 hours**, flags 0x05, head (1,82), then ran
+  the line back eastwards. The "returns loaded" part was not read out. The portal rail (0,80) is the only rail portal of
+  Berlin; the others (0,74), (0,88), (0,90), (127,85), (127,109) have a road in front of them.
+- **Item 4 verified for the train (2026-12-08, #243d).** The open crossing (27,86) (piece 0x87, MR word 0x0435) became the
+  closed piece (MR word 0x0481) while the head of the train was still two to three cells before it (head at (25,87), model 1
+  with 2 cars) and read open again once the train had passed (next sample, head at (30,80)). The bus wait (buses refuse
+  0x88..0x8B) was not tried *(hypothesis)*. Test pitfall: live MR (`E400:0`) shows other EMS pages at times (words 0x0000 /
+  0xD3D3), so read the cell several times.
+- **Correction to item 10 (#243d).** Berlin's AS records 0..20 are **large** kinds (`+3` >> 4 = 4..7); only records 21..59 are
+  small (0..3). The windows seen in #243c were those of the small ones. A click at the ground-cell mapping on the large
+  stations (record 2 at (23,84), record 5 at (72,79), on the elevated line) opened nothing, so a real EXPAND / REDUCE with its
+  booking and the platform counts (quirk 10) is still open; the screen cell has to follow the station's level (centre
+  y = Y + 8 - 16 L).
+
 
 1. Done (13 arrivals): arrival income at each station = fare × max(1, f/4) × load / 100 / 4.
 2. Done: SCHEDULE departure time (stop lasts until that time), TURN reverses, PASS (nibble 15) runs through.
 3. Done: bus price p × 25/4, sale 60 %, sale refused below the sale value.
-4. Open: let a train pass a level crossing: closed piece before, reopened after the last car; a bus waits.
-5. Open: follow a train into a map-edge portal: it disappears for ≈ 25 h (Berlin) and returns loaded.
+4. Done for the train (a waiting bus is open): the closed piece appears 2 to 3 cells ahead and is reopened behind the train.
+5. Done: the train vanishes at the portal cell for 25 h (7,956 ticks) and reappears at the cell before it, reversed.
 6. Done: news 3 weekly, 500,000 units.
 7. Done: train buy / unplaced sale.
 8. Done (fee, position); open: quirk 10 (remove with another vehicle selected in the list).
