@@ -267,6 +267,13 @@ The game applies the same rules when it reads the data folder (`discover_game_da
 `viewer::DataSet` orders the editions by the manifest `priority` in `editions/<id>/manifest.tsv`, so every game file
 is taken from the preferred edition); it does not need `import.json` for that.
 
+**DIP.DAT is user data (#304).** The original rewrites its settings file `DIP.DAT` whenever the player changes an
+option, so an installed folder it has run from never matches the manifest's hash. The check therefore accepts any
+`DIP.DAT` of the manifest's size (a different size still counts as damage) and imports the file as it is, without the
+hash comparison; a re-import copies it again. Why the user's file and not the pristine one: the pristine bytes exist
+only on the disk images, and the player's own options (messages, toolbar, clock, day/night, music) are the better
+first-start defaults of the remake (`docs/spec/economy.md` 13.1); the remake never writes the file.
+
 **Making a manifest** (developers, from an own copy; never commit anything but the manifest):
 
 ```
@@ -293,7 +300,5 @@ A debug build needs about 6× longer (SHA-256 and FLAC without optimisation).
 - Reading CD audio from a physical drive (raw audio sector reads per platform) is not implemented: a CD in a drive
   imports everything except the music, with a warning.
 - Manifests for the French CD and the US standalone build are not recorded yet (both are recognised by their EXE).
-- An installed floppy game the original has run since rewrites `DIP.DAT` (its settings), which then differs from the
-  manifest, so such a folder is reported as modified; the disk images import cleanly.
 - The importer refuses a target inside a source folder, so the player data folder must not lie inside the game folder
   being imported (choose another `--user-dir` then).

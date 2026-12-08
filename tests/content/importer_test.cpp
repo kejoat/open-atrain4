@@ -269,3 +269,36 @@ TEST_CASE("probe: a floppy folder, an edition known by its EXE only, no sources"
 
     CHECK(probe_sources({}, db).status == ImportStatus::invalid_arguments);
 }
+
+TEST_CASE("import accepts a settings file the game rewrote (DIP.DAT is user data, #304)", "[content][import]") {
+    const TempDir dir("import-dip");
+    auto files = floppy_files();
+    files.push_back({"DIP.DAT", FileKind::game, pattern(16, 90)});
+    EditionDb db;
+    db.add(make_edition("test-floppy", "floppy", 40, "", "_.EXE", files));
+    // The original ran and rewrote its settings: same size, other content.
+    files.back().data = pattern(16, 91);
+    write_tree(dir.path() / "installed", files);
+    const fs::path target = dir.path() / "data";
+    const ImportResult r = run_import({.sources = {dir.path() / "installed"}, .target = target, .audio = false}, db);
+    INFO(r.message);
+    REQUIRE(r.status == ImportStatus::ok);
+    CHECK(r.sources[0].exe_match);
+    CHECK(r.sources[0].different == 0);
+    // The user's file is imported as it is; a second run copies it again without failing.
+    const fs::path dest = target / "editions" / "test-floppy" / "files" / "DIP.DAT";
+    CHECK(read_file(dest) == pattern(16, 91));
+    CHECK(run_import({.sources = {dir.path() / "installed"}, .target = target, .audio = false}, db).status ==
+          ImportStatus::ok);
+
+    // Another size is still damage.
+    write_file(dir.path() / "installed" / "DIP.DAT", pattern(15, 91));
+    CHECK(run_import({.sources = {dir.path() / "installed"}, .target = dir.path() / "data2", .audio = false}, db)
+              .status != ImportStatus::ok);
+    // Other files with a changed content stay a mismatch.
+    ManifestFile m;
+    m.path = "A4/dip.dat";
+    CHECK(is_user_data(m));
+    m.path = "A4/DIP.DAT.BAK";
+    CHECK_FALSE(is_user_data(m));
+}

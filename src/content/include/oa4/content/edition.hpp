@@ -59,6 +59,10 @@ struct ManifestFile {
     std::string sha256{};  // lower-case hex
 };
 
+// Files the original game rewrites while it runs (its settings, DIP.DAT): any content of the right size is accepted
+// and imported as it is (#304). The user's options then become the remake's first-start defaults.
+[[nodiscard]] bool is_user_data(const ManifestFile& f) noexcept;
+
 struct AudioTrack {
     int number = 0;
     std::uint32_t sectors = 0;  // from INDEX 01 to the end of the track

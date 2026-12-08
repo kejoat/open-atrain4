@@ -76,7 +76,8 @@ Differences by group:
   bytes, DE and FR only), `ACCRED.EXE` (231,037, identical), `NETMUX.EXE` (345,556, identical), `NETPLAY.EXE` (76,960,
   only `us-ceo-netplay`). The floppy has `CLEARDRV.EXE`, `SVIEW.EXE` (v1.122), `CRACK.EXE` (build A).
 - **Settings file `DIP.DAT`** (32 bytes) differs in every edition; it is a settings file written by the game, not
-  content.
+  content. The importer treats it as user data (any content of the right size is accepted and imported as it is,
+  #304; `docs/installer.md`).
 - `en-floppy-a` vs `en-floppy-v1122`: only the installer files, `DIP.DAT`, `VER` and `_.EXE` differ (see code).
 - `us-ceo-netplay` vs `us-cd-ceo`: the same game files; adds network files (`NETPLAY.*`, `MUXS*.CFG`, `RE_001.*`,
   `NEWS0141.*`, `CURRENT.RST`) and `_.EXE` differs by 164 bytes (see code).
