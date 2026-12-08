@@ -92,9 +92,6 @@ private:
         sys_->set_speed(speed);
         sys_->settings_changed();
         redraw(ctx);
-        if (!modern_) {
-            ctx.desktop().hold_hover_until_move();  // #258: the original draws the arrow plain until the pointer moves
-        }
     }
 
     void redraw(WindowContext& ctx) {

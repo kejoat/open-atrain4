@@ -90,12 +90,7 @@ PollResult Desktop::poll(const PollArgs& args) {
     PollResult result = input_.poll(args);
     const CursorPause pause(*this);
     cursor_.move(canvas_.framebuffer(), input_.position());
-    if (hover_hold_ && *hover_hold_ != input_.position()) {
-        hover_hold_.reset();
-    }
-    if (!hover_hold_) {
-        hover_.update(canvas_, result.hover, pause.was_visible());
-    }
+    hover_.update(canvas_, result.hover, pause.was_visible());
     if (result.code != 0 && result.hover &&
         ((result.hover->flags & kFlagReportInverted) != 0) == args.report_on_press) {
         hover_.clear(canvas_);
