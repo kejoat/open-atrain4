@@ -10,7 +10,7 @@ import Screenshot from '../../../components/Screenshot.astro';
 
 ## Screen layout
 
-The map fills the middle of the screen. Around it <Status kind="manual" />:
+The map fills the middle of the screen. Around it <Status kind="code" />:
 
 - **top:** the *System* menu and a status bar with the date and time,
 - **left:** the construction menus *Train & Bus*, *Build* and *Project*,
@@ -23,8 +23,8 @@ The map fills the middle of the screen. Around it <Status kind="manual" />:
 ## Mouse
 
 - **Left click** opens a menu or confirms; a click on a message closes it (as does any key or a right click).
-- **Right click** closes menus, sub-menus and most windows. <Status kind="verified" /> The three construction menus
-  on the left close only with a left click on their name. <Status kind="manual" />
+- **Right click** closes most windows and ends a running tool, but in the original it does **not** close an open menu or sub-menu (the remake's option *Right click closes menu* does, on by default in Modern). <Status kind="verified" /> The three construction menus
+  on the left close only with a left click on their name. <Status kind="hypothesis" />
 - **Click and drag** selects areas, for example when buying land.
 - The game uses one screen pixel per mouse step (no acceleration of its own), and the pointer's hotspot is one pixel
   below and right of the arrow's top-left corner. <Status kind="code" />
@@ -79,7 +79,7 @@ each view keeps its own camera, zoom, level and panel, and the single-view butto
 | Enter | remake (Modern): confirms a text or question window wherever the mouse is; the original's Enter is a left click at the pointer, so it only confirms while the pointer rests on OK / YES |
 | F11 | remake: full screen on/off |
 
-<Status kind="manual" />
+<Status kind="code" />
 
 :::tip[All keys in the game]
 In the OpenA4 remake (Modern), **F1** or **H** opens the key help: a window that lists every key and mouse action of
@@ -125,7 +125,7 @@ settings file as `openA4.json.bak-<timestamp>` next to it and starts with the de
 ## The *System* menu
 
 *New game*, *Load game*, *Save game*, *Options*, *Game info*, *Game speed*, *Pause set*, *Quit*. Opening it stops the
-clock. <Status kind="manual" />
+clock. <Status kind="code" />
 
 - **Options:** 24-hour or AM/PM clock, season music or silence, grid on the ground, quick menus (icon bars instead of
   text menus), advisor messages on/off, day and night colours on/off. In the remake (Modern), the last row holds **AUTOSAVE** (OFF, MONTHLY, QUARTERLY; default off) and **MESSAGE LOG**. *Mouse in window* keeps

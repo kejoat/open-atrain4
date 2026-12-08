@@ -32,7 +32,7 @@ the real-time pace also depends on how fast the PC or the DOSBox emulation is.) 
 about 44 ticks per second at speed 0 and about 88 at speed 40. <Status kind="verified" />
 
 The **high-speed mode** (hourglass icon) sets the speed to maximum until you end it; while it runs you cannot give
-commands. The manual says a right click ends it; the code also reacts to Esc. <Status kind="manual" /> <Status kind="code" />
+commands. The manual says a right click ends it; the code accepts both a right click and Esc; Esc was also tried in the running game <Status kind="verified" />. <Status kind="code" />
 
 **Every start begins at full speed.** The original sets the speed to the maximum (80) each time the program starts;
 what you set in *Game speed* then stays through new games and loads until you quit. <Status kind="verified" /> A fresh
@@ -49,7 +49,7 @@ window's own input loop **inside a single tick**: the simulation stands still un
 
 According to the manual these stop the clock: the *System* menu, the ten sub-menus of *Train & Bus*, *Report*,
 *Subsidiaries*, *Growth*, *Stock exchange* and *Bank*. The *Sales* window and the *Train & Bus* menu bar itself do
-**not** stop it, so you can watch your money while the game runs. <Status kind="manual" /> In the running game the clock
+**not** stop it, so you can watch your money while the game runs. <Status kind="code" /> In the running game the clock
 also stands still while a construction tool (track, land, buildings, projects) or the timetable window is open, and
 while a newspaper cover waits for its click. <Status kind="verified" />
 

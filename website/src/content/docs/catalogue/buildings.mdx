@@ -20,8 +20,8 @@ How a building affects your game:
 - **Income.** On the first of every month the game works out the yearly turnover of each building from its district, the size of the city, the season and the economy, and books a twelfth of it. Your income statement shows the whole turnover as income and the rest as expense, so what stays with you is the building's **margin**: from 10 % for a factory or a house to 42 % for a skyscraper. <Status kind="code" />
 - **Upkeep.** There is none, apart from tax: a building's book value is part of the base of the wealth tax, 5 % a year, and its profit is taxed at 50 %. <Status kind="code" />
 - **Cost.** The price in the list is the list price of the German CD; the land under the building is added at its land price (the tool window shows it; about 12,000 DM at most per block of land). The game also uses up **construction material** from the stock within 32 blocks, and refuses to build when there is not enough. **Removing a building costs the same as building it.** <Status kind="code" />
-- **The city.** Residences and the donations (parks, woods, churches, schools) help a city grow and raise the rent level of its districts; shops, hotels and offices follow the people you bring in with your stations. <Status kind="manual" />
-- **Limit.** At most **512 subsidiaries** at a time. <Status kind="manual" />
+- **The city.** Residences and the donations (parks, woods, churches, schools) help a city grow and raise the rent level of its districts; shops, hotels and offices follow the people you bring in with your stations. <Status kind="hypothesis" /> The manual's claim that they raise a district's standard and rents is not confirmed by the code: it has no separate standard value, so these buildings act only through the district scores ([growth guide](/open-atrain4/guides/city-growth/)).
+- **Limit.** At most **512 subsidiaries** at a time. <Status kind="verified" />
 
 **Demolish in OpenA4.** In the original you remove a building with its own tool: open the building's group in the
 Build menu, switch to *ENTFERNEN* (remove) and click exactly on the building. The remake adds one tool for every
@@ -124,22 +124,22 @@ The second monument of the culture group. Almost the same economics as the tower
 A big hall for trade fairs. It is the best earner of the culture group with a 38 % margin, and it only needs a developed district to fill it.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 6800000, "max": 7000000}, "margin": {"n": 36, "t": "36 %"}, "sizes": 3}} pics={["buildings-38_wohnungen_1", "buildings-39_wohnungen_2", "buildings-40_wohnungen_3"]} name="Apartments" kicker="Residence" facts={[["Price", "6,800,000 – 7,000,000 DM"], ["Margin", "36 %"], ["Site", "Free ground near a station or road"], ["Variants", "3 sizes"]]} pros={["36 % margin; helps the city grow; fairly cheap"]} cons={["Turnover weight is small, so volume matters"]}>
-Rental flats. The manual calls residences crucial for city growth and tells you to invest early. They have a 36 % margin, the best of the three residence types, and cost far less than commercial buildings.
+Rental flats. The manual calls residences crucial for city growth and tells you to invest early <Status kind="hypothesis" />. They have a 36 % margin, the best of the three residence types, and cost far less than commercial buildings.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 1400000, "max": 1800000}, "margin": {"n": 10, "t": "10 %"}, "sizes": 3}} pics={["buildings-41_haeuser_1", "buildings-42_haeuser_2", "buildings-43_haeuser_3"]} name="Houses" kicker="Residence" facts={[["Price", "1,400,000 – 1,800,000 DM"], ["Margin", "10 %"], ["Site", "Free ground"], ["Variants", "3 sizes"]]} pros={["Very cheap; starts a district"]} cons={["10 % margin; tiny turnover"]}>
 Single-family houses. The cheapest buildings of the game and a good way to seed a new development area, but with a 10 % margin they barely earn.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 2000000, "max": 2400000}, "margin": {"n": 10, "t": "10 %"}, "sizes": 3}} pics={["buildings-44_villen_1", "buildings-45_villen_2", "buildings-46_villen_3"]} name="Condos (villas)" kicker="Residence" facts={[["Price", "2,000,000 – 2,400,000 DM"], ["Margin", "10 %"], ["Site", "Free ground in a high-standard district"], ["Variants", "3 sizes"], ["Season", "Double turnover in June and July"]]} pros={["Cheap; summer bonus"]} cons={["10 % margin"]}>
-Luxury homes: the manual says parks, churches and schools allow luxury residences and higher rents. Margin is only 10 %, but they get a summer bonus.
+Luxury homes: the manual says parks, churches and schools allow luxury residences and higher rents <Status kind="hypothesis" />. Margin is only 10 %, but they get a summer bonus.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 14000000, "max": 15600000}, "margin": {"n": 38, "t": "38 %"}, "sizes": 5}} pics={["buildings-47_buero_mittel_1", "buildings-48_buero_mittel_2", "buildings-49_buero_mittel_3", "buildings-50_buero_mittel_4", "buildings-51_buero_mittel_5"]} name="Office building (medium)" kicker="Lease building" facts={[["Price", "14,000,000 – 15,600,000 DM"], ["Margin", "38 %"], ["Site", "Free ground; a tall building needs free space above it"], ["Variants", "5 sizes, 24 storeys"]]} pros={["38 % margin; scales with the size you choose"]} cons={["No income until finished; price grows with the number of storeys"]}>
-Medium office towers (24 storeys in the manual). A tower grows one storey at a time, and each storey takes 6 more units of material from the stock nearby, so a tower without material stands still. You earn rent only once it is complete. A 38 % margin is among the best.
+Medium office towers (24 storeys in the manual; the code limits it to 6 growth steps, which fits if a step is four storeys <Status kind="hypothesis" />). A tower grows one storey at a time, and each storey takes 6 more units of material from the stock nearby, so a tower without material stands still. You earn rent only once it is complete. A 38 % margin is among the best.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 20000000, "max": 21600000}, "margin": {"n": 41, "t": "41 %"}, "sizes": 5}} pics={["buildings-52_buero_hoch_1", "buildings-53_buero_hoch_2", "buildings-54_buero_hoch_3", "buildings-55_buero_hoch_4", "buildings-56_buero_hoch_5"]} name="High-rise (high)" kicker="Lease building" facts={[["Price", "20,000,000 – 21,600,000 DM"], ["Margin", "41 %"], ["Site", "Free ground with free space above it"], ["Variants", "5 sizes, 28 storeys"]]} pros={["41 % margin"]} cons={["Takes longer to finish; rent only when complete"]}>
-The high version (28 storeys in the manual) with a 41 % margin. It takes longer to finish and its list price is about 20 million DM at full height.
+The high version (28 storeys in the manual; 7 growth steps in the code <Status kind="hypothesis" />) with a 41 % margin. It takes longer to finish and its list price is about 20 million DM at full height.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": {"n": 30000000, "max": 31600000}, "margin": {"n": 42, "t": "42 %"}, "sizes": 5}} pics={["buildings-57_buero_gross_1", "buildings-58_buero_gross_2", "buildings-59_buero_gross_3", "buildings-60_buero_gross_4", "buildings-61_buero_gross_5"]} name="Skyscraper (large)" kicker="Lease building" facts={[["Price", "30,000,000 – 31,600,000 DM"], ["Margin", "42 %"], ["Site", "Free ground with free space above it"], ["Variants", "5 sizes, 32 storeys"]]} pros={["42 % margin, huge turnover weight"]} cons={["Needs a big city to fill; most expensive of the lease buildings"]}>
-The biggest tower (32 storeys in the manual) and the best margin of all, 42 %. A very large turnover weight makes it the best money maker in a big city, at a list price of about 30 million DM at full height.
+The biggest tower (32 storeys in the manual; 8 growth steps in the code <Status kind="hypothesis" />) and the best margin of all, 42 %. A very large turnover weight makes it the best money maker in a big city, at a list price of about 30 million DM at full height.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 1200000, "margin": null, "sizes": null}} pics={["buildings-27_stadtpark_1", "buildings-28_stadtpark_2", "buildings-29_stadtpark_3", "buildings-30_stadtpark_4"]} name="City park" kicker="Various" facts={[["Price", "1,200,000 DM"], ["Income", "none"], ["Owned", "no (donation)"]]} pros={["Raises the district standard, allows higher rents"]} cons={["Earns nothing itself"]}>
 Four layouts. A donation: no income, you do not own it, but it raises the standard of the district.
@@ -151,10 +151,10 @@ Two sizes, the cheapest buildings in the game. It improves the district around i
 Two buildings. They are donations as well: no income, but they allow luxury residences and higher rents and stimulate growth.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 160000000, "margin": null, "sizes": null}} pics={["projects-05_flughafen_1"]} name="Airport" kicker="Big Project" facts={[["Price", "160,000,000 DM + land"], ["Limit", "one per map"], ["Needs", "at least 128 free blocks"]]} pros={["The biggest building of the game", "A lasting landmark"]} cons={["Only one per map; once removed it cannot be bought back or sold", "Needs a very large free area and a huge amount of cash"]}>
-The biggest building: it needs at least 128 free blocks and exists only once per map. It counts in the airports row of the Growth window. <Status kind="manual" /> <Status kind="code" />
+The biggest building: it exists only once per map and counts in the airports row of the Growth window <Status kind="code" />. The manual adds that it needs at least 128 free blocks; we did not find that figure in the code <Status kind="hypothesis" />.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 16000000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Seaport" kicker="Big Project" facts={[["Price", "16,000,000 DM (a tenth of the airport)"], ["Limit", "5 per map"], ["Needs", "water next to the shore (3 x 3)"]]} pros={["Creates jobs and stimulates the local economy", "Receives raw material shipped in from outside the map"]} cons={["Cannot be sold", "Only on water next to the shore", "No more than 5"]}>
-A harbour that receives raw material from production centres outside the map, so it supplies the warehouse areas around it. The game adds a port ship when you build one. <Status kind="manual" /> <Status kind="code" />
+A harbour that receives raw material from production centres outside the map, so it supplies the warehouse areas around it. The game adds a port ship when you build one. <Status kind="code" />
 </CatalogItem>
 </CatalogList>
 
@@ -168,17 +168,17 @@ A harbour that receives raw material from production centres outside the map, so
 
 ## How to choose
 
-- **Residences first.** Apartments are the best-paid homes (36 %) and the manual calls residences crucial for city growth: invest early. <Status kind="manual" />
+- **Residences first.** Apartments are the best-paid homes (36 %) and the manual calls residences crucial for city growth: invest early. <Status kind="hypothesis" /> The code does not confirm this: it has no separate standard value, only district scores.
 - **Then add what the district needs:** lodging and shops in tourist and business areas, offices where the city is already big. Offices have the best margins but bring no rent until complete.
 - **Mind the season.** A golf club earns in March to November, a ski resort in January and February. The marina earns the same all year. Mix them or keep cash for the off months.
 - **Supply material first.** Build a factory (or run freight trains) near your stations, or nothing else gets built.
 - **Expensive is not always better.** The 40-million-DM golf club has a 33 % margin, only a little more than a far cheaper hotel at 27 %, but it needs far more turnover to pay off.
-- **Donations raise the standard** of a district without paying anything: a few parks and a school near apartments allow luxury residences and higher rents. <Status kind="manual" />
+- **Donations raise the standard** of a district without paying anything: a few parks and a school near apartments allow luxury residences and higher rents. <Status kind="hypothesis" /> Not confirmed by the code (see above).
 
 ## Donations (various)
 
-These are the donations of your group: no income, you do not own them, and they are not counted among the 512 subsidiaries. They raise the standard of the district, allow luxury residences and higher rents and stimulate growth. <Status kind="manual" /> The exact size and variant buttons were not checked in the running game. <Status kind="hypothesis" />
+These are the donations of your group: no income, you do not own them, and they are not counted among the 512 subsidiaries. They raise the standard of the district, allow luxury residences and higher rents and stimulate growth. <Status kind="hypothesis" /> The code has no separate standard value, so this is not confirmed. The exact size and variant buttons were not checked in the running game. <Status kind="hypothesis" />
 
 ## Big Projects
 
-Two buildings are not subsidiaries and do not earn rent. The Project menu builds them. The manual says both add much to a city. Prices read from the program and checked against the game's build window; both also need construction material nearby (airport 64 units, port 16). <Status kind="verified" />
+Two buildings are not subsidiaries and do not earn rent. The Project menu builds them. The manual says both add much to a city <Status kind="hypothesis" />. Prices read from the program and checked against the game's build window; both also need construction material nearby (airport 64 units, port 16). <Status kind="verified" />

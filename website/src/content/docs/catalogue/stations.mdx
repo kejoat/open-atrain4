@@ -27,19 +27,19 @@ feed the growth of the district around it. <Status kind="code" />
 
 <CatalogList kind="station">
 <CatalogItem kind="station" cols={{"price": 1200000, "upkeep": 30, "book": 1200000}} pics={["stations-01_bahnhof_1", "stations-02_bahnhof_2", "stations-03_bahnhof_3", "stations-04_bahnhof_4"]} name="Small station" kicker="Train station" facts={[["Price", "1,200,000 DM + land"], ["Upkeep", "30 DM per day"], ["Book value", "1,200,000 DM"], ["Orientations", "4"]]} pros={["Cheap", "Fits suburbs and villages"]} cons={["Cannot be expanded", "Cannot be elevated or underground"]}>
-The basic station: a platform beside a straight stretch of track of at least 5 blocks. Use it in villages and suburbs. In a growth area it holds the district back (only housing arrives), so replace it by a large station when you can afford it. Only large stations can be expanded, whatever the manual says about city stations. <Status kind="manual" /> <Status kind="code" />
+The basic station: a platform beside a straight stretch of track of at least 5 blocks. Use it in villages and suburbs. In a growth area it holds the district back (only housing arrives), so replace it by a large station when you can afford it. Only large stations can be expanded, whatever the manual says about city stations. <Status kind="code" />
 </CatalogItem>
 <CatalogItem kind="station" cols={{"price": 2400000, "upkeep": 50, "book": 2400000}} pics={["stations-05_bahnhof_5", "stations-06_bahnhof_6", "stations-07_bahnhof_7", "stations-08_bahnhof_8"]} name="Large station" kicker="Train station" facts={[["Price", "2,400,000 DM + land"], ["Upkeep", "50 DM per day"], ["Book value", "2,400,000 DM"], ["Orientations", "4, also elevated or underground"]]} pros={["Stimulates growth more than a small one", "Can be built on pillars or underground", "The only kind that can host a monorail"]} cons={["Twice the price and upkeep of a small station", "Needs a long straight track"]}>
-The city-centre station. It is the only kind that may stand above or below the ground, which is how you make room in a dense centre. It encourages the growth of the district more than a small station. <Status kind="manual" /> <Status kind="code" />
+The city-centre station. It is the only kind that may stand above or below the ground, which is how you make room in a dense centre. The manual says it encourages growth more than a small station; the growth code has no such size bonus (see [city growth](/open-atrain4/guides/city-growth/)) <Status kind="hypothesis" />. <Status kind="code" />
 </CatalogItem>
 <CatalogItem kind="station" cols={{"price": null, "upkeep": {"n": 30, "t": "+30"}, "book": null}} name="Expansion" kicker="Train station" facts={[["Price", "shown in the station window, plus land"], ["Reduce", "a fifth of the expansion price"], ["Upkeep", "+30 DM per day for every stage"], ["Limit", "twice, +2 platforms each"]]} pros={["More platforms for more trains at once", "Needed for a monorail"]} cons={["Every stage raises upkeep", "The station counts twice, then three times as much in your balance sheet, so the wealth tax grows"]}>
-Click your **large** station and the information box offers SIZE, REDUCE and EXPAND (small stations cannot be expanded). Expanding adds two platforms, at most twice, for up to five platforms. The station window also shows the passengers and freight of the month and the station's sales rank. <Status kind="manual" /> <Status kind="code" /> It has no window of its own: a station grows when you place more station pieces next to it.
+Click your **large** station and the information box offers SIZE, REDUCE and EXPAND (small stations cannot be expanded). Expanding adds two platforms, at most twice, for up to five platforms. The station window also shows the passengers and freight of the month and the station's sales rank. <Status kind="code" /> It has no window of its own: a station grows when you place more station pieces next to it.
 </CatalogItem>
 <CatalogItem kind="station" cols={{"price": 5000, "upkeep": 10, "book": 25750}} pics={["stations-09_haltestelle_1", "stations-10_haltestelle_2", "stations-11_haltestelle_3", "stations-12_haltestelle_4"]} name="Small bus stop" kicker="Bus stop" facts={[["Price", "5,000 DM + land"], ["Upkeep", "10 or 20 DM per day (set by the station with the same list number)"], ["Book value", "25,750 DM"], ["Orientations", "4"]]} pros={["Very cheap", "Fine for suburbs"]} cons={["No stops on slopes or elevated roads", "Best only for short trips (under 15 blocks)"]}>
-The stop for a bus line. Build it before the rail station is swamped. A road must be started first, and the stop cannot stand on a curve, a slope or an elevation. <Status kind="manual" /> <Status kind="code" />
+The stop for a bus line. Build it before the rail station is swamped. A road must be started first, and the stop cannot stand on a curve, a slope or an elevation. <Status kind="code" />
 </CatalogItem>
 <CatalogItem kind="station" cols={{"price": 25000, "upkeep": 20, "book": 25750}} pics={["stations-13_haltestelle_5", "stations-14_haltestelle_6", "stations-15_haltestelle_7", "stations-16_haltestelle_8"]} name="Large bus stop" kicker="Bus stop" facts={[["Price", "25,000 DM + land"], ["Upkeep", "10 or 20 DM per day (set by the station with the same list number)"], ["Book value", "25,750 DM"], ["Orientations", "4"]]} pros={["Stimulates growth more than a small stop", "Still very cheap compared to a station"]} cons={["Five times the price of the small stop", "No small underground version"]}>
-The same stop in the larger size for a city centre. It is not an expensive building: for the price of one small train station you can open dozens. <Status kind="manual" /> <Status kind="code" />
+The same stop in the larger size for a city centre. It is not an expensive building: for the price of one small train station you can open dozens. <Status kind="code" />
 </CatalogItem>
 </CatalogList>
 
@@ -47,8 +47,8 @@ The same stop in the larger size for a city centre. It is not an expensive build
 ## How to choose
 
 - **Small in the country, large in the city.** Only large stations can be expanded later; in a growth area build large from the start.
-- **Place stations on straight track.** A station needs a straight track of at least 5 blocks beside the platform: not on a curve, a switch, a slope or water, and not right in front of another station. <Status kind="manual" />
+- **Place stations on straight track.** A station needs a straight track of at least 5 blocks beside the platform: not on a curve, a switch, a slope or water, and not right in front of another station. <Status kind="code" />
 - **Expand before you buy longer trains.** Each expansion adds two platforms (up to five) and raises upkeep and wealth tax.
 - **Bus stops are the cheap way to feed a station:** a large bus stop costs about one hundredth of a large station. <Status kind="code" />
 - **Watch the upkeep.** A large, twice-expanded station costs 110 DM a day, and fifty such stations add up. <Status kind="code" />
-- **You keep the land** when you remove a station. <Status kind="manual" />
+- **You keep the land** when you remove a station. <Status kind="code" />
