@@ -39,9 +39,7 @@ file. <Status kind="code" />
 - The second digit marks good news (1) or warnings and refusals (0) and selects the voice variant.
 - The message box wraps text at **32 characters per line**, at most 4 lines.
 - There are no placeholders: messages with numbers in them (offers, amounts) are built by the program instead.
-- `H` and `F` most likely stand for addressing a male or female player (*homme*/*femme*). In the German and US
-  versions both files are identical, and the German version always reads `DIALH`; the French and English floppy
-  versions have real differences between them. <Status kind="hypothesis" />
+- `H` and `F` stand for addressing a male or female player (*homme*/*femme*): the program reads `DIALH` when the player's gender word in `NAME.DAT` is "masculin" and `DIALF` otherwise. <Status kind="code" /> In the English floppy files the two differ exactly there: `F` says "madam" where `H` says "sir", in about a hundred messages. <Status kind="verified" /> In the German and US versions both files are identical, and the German version always reads `DIALH`.
 
 ## The message box
 
@@ -61,7 +59,7 @@ the station manager or the bank clerk). Several roles share one portrait. <Statu
 
 On the CD versions each message can be spoken. The clip's file name is built from the portrait number and the
 message number: `1` + two-digit portrait + message index + `.CD` (for example `10034.CD`). The German CD has about 200 such
-files. <Status kind="code" /> That these numbers pair up exactly this way is still a <Status kind="hypothesis" />.
+files. <Status kind="code" /> The pairing was checked against the data: the number after the portrait is a message record (0 to 209), the clips of one portrait belong to one kind of message (for example the 141 to 169 range holds the accident and year-end news), and across the 134 clips with such a number the clip length grows with the text length (correlation about 0.45). <Status kind="verified" /> A few clips have numbers from 1000 up that match no record in these text files.
 
 ## Texts inside the program
 

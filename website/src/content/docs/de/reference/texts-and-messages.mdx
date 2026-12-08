@@ -39,9 +39,7 @@ Länge mit 82 Byte**: zwei Ziffern, der Text, Füllzeichen, Zeilenende. Das Spie
 - Die zweite Ziffer kennzeichnet gute Nachrichten (1) oder Warnungen und Absagen (0) und wählt die Sprachvariante.
 - Das Nachrichtenfenster bricht den Text nach **32 Zeichen pro Zeile** um, höchstens 4 Zeilen.
 - Es gibt keine Platzhalter: Nachrichten mit Zahlen (Angebote, Beträge) baut das Programm selbst zusammen.
-- `H` und `F` stehen höchstwahrscheinlich für die Anrede eines Spielers oder einer Spielerin (*homme*/*femme*). In
-  der deutschen und der US-Fassung sind beide Dateien gleich, und die deutsche Fassung liest immer `DIALH`; die
-  französische und die englische Diskettenfassung haben echte Unterschiede. <Status kind="hypothesis" />
+- `H` und `F` stehen für die Anrede eines Spielers oder einer Spielerin (*homme*/*femme*): Das Programm liest `DIALH`, wenn das Geschlechtswort des Spielers in `NAME.DAT` „masculin“ lautet, sonst `DIALF`. <Status kind="code" /> In den Dateien der englischen Diskettenfassung unterscheiden sich beide genau dort: `F` sagt „madam“, wo `H` „sir“ sagt, in rund hundert Nachrichten. <Status kind="verified" /> In der deutschen und der US-Fassung sind beide Dateien gleich, und die deutsche Fassung liest immer `DIALH`.
 
 ## Das Nachrichtenfenster
 
@@ -61,8 +59,7 @@ Beispiel Bahnhofsvorsteher oder Bankangestellter). Mehrere Rollen teilen sich ei
 
 In den CD-Fassungen kann jede Nachricht gesprochen werden. Der Dateiname des Clips wird aus Porträtnummer und
 Nachrichtennummer gebildet: `1` + zweistellige Porträtnummer + Nachrichtenindex + `.CD` (zum Beispiel `10034.CD`). Die
-deutsche CD hat rund 200 solcher Dateien. <Status kind="code" /> Dass die Nummern genau so zusammengehören, ist noch
-eine <Status kind="hypothesis" />.
+deutsche CD hat rund 200 solcher Dateien. <Status kind="code" /> Die Zuordnung wurde an den Daten geprüft: Die Zahl nach dem Porträt ist ein Nachrichtensatz (0 bis 209), die Clips eines Porträts gehören zu einer Art von Nachricht (zum Beispiel enthält der Bereich 141 bis 169 die Unfall- und Jahresendmeldungen), und über die 134 Clips mit solcher Nummer wächst die Clip-Länge mit der Textlänge (Korrelation etwa 0,45). <Status kind="verified" /> Einige Clips haben Nummern ab 1000, die zu keinem Satz dieser Textdateien passen.
 
 ## Texte im Programm
 

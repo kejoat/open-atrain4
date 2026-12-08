@@ -92,12 +92,11 @@ about every **25 hours**. <Status kind="code" />
    small houses, bigger building, then office tower or business building), and the budget pays 50 points.
 4. Budget **1 to 99**: nothing happens.
 5. Budget **0**: the area **declines**: houses fall back to empty lots, lots to fields, towers the town built are torn
-   down. (The names of these building stages are our reading of the sprites.) <Status kind="hypothesis" />
+   down. (The stages are the code's sprite numbers: bare lot 0, field 0xB3, small houses 0xBD, bigger building 0xBC; the field and town-house numbers were confirmed by buying such cells in the running game. The names are our descriptions.) <Status kind="code" />
 
 The more budget a site has, the bigger the buildings it picks; roads and road junctions nearby raise the land class
 and push it further. Each step needs at least one unit of building material within 16 blocks. Changes happen within
-about 15 blocks of the station, close ones first. <Status kind="code" /> Underground stations also build something
-below ground, probably shopping passages. <Status kind="hypothesis" />
+about 15 blocks of the station, close ones first. <Status kind="code" /> Underground stations also fill free cells at their own level with a special piece (track sprite 0x30). <Status kind="code" /> Calling it a shopping passage is our reading of the graphic, not a name from the game. <Status kind="hypothesis" />
 
 Passenger demand at a station comes from the 8 × 8-block city block where the train's front stands; that block's
 figures sum up the buildings in and slightly around it. <Status kind="code" />

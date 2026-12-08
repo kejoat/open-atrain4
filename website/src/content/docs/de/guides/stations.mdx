@@ -96,12 +96,12 @@ alle **25 Stunden** an der Reihe. <Status kind="code" />
    Häuser, größeres Gebäude, dann Bürohochhaus oder Geschäftsgebäude), und das Budget zahlt 50 Punkte.
 4. Budget **1 bis 99**: nichts passiert.
 5. Budget **0**: die Gegend **verfällt**: Häuser werden wieder leere Grundstücke, Grundstücke Felder, von der Stadt
-   gebaute Hochhäuser werden abgerissen. (Die Namen der Stufen sind unsere Deutung der Grafiken.) <Status kind="hypothesis" />
+   gebaute Hochhäuser werden abgerissen. (Die Stufen sind die Sprite-Nummern des Codes: leeres Grundstück 0, Feld 0xB3, kleine Häuser 0xBD, größeres Gebäude 0xBC; die Nummern von Feld und Stadthaus wurden durch den Kauf solcher Felder im laufenden Spiel bestätigt. Die Namen sind unsere Beschreibung.) <Status kind="code" />
 
 Je größer das Budget, desto größer die Gebäude; Straßen und vor allem Straßenkreuzungen in der Nähe heben die
 Landklasse und verstärken das. Jeder Schritt braucht mindestens eine Einheit Baumaterial im Umkreis von 16 Blöcken.
 Die Änderungen geschehen im Umkreis von etwa 15 Blöcken, nahe Blöcke zuerst. <Status kind="code" /> Unterirdische
-Bahnhöfe bauen zusätzlich etwas unter der Erde, vermutlich Einkaufspassagen. <Status kind="hypothesis" />
+Unterirdische Bahnhöfe füllen zusätzlich freie Felder auf ihrer Ebene mit einem besonderen Stück (Gleis-Sprite 0x30). <Status kind="code" /> Es „Einkaufspassage“ zu nennen, ist unsere Deutung der Grafik, kein Name aus dem Spiel. <Status kind="hypothesis" />
 
 Die Fahrgastnachfrage an einem Bahnhof stammt aus dem Stadtblock (8 × 8 Blöcke), in dem die Front des Zuges steht;
 seine Werte fassen die Bebauung in und knapp um diesen Block zusammen. <Status kind="code" />
