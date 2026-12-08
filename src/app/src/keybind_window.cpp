@@ -83,7 +83,7 @@ std::vector<KeybindLine> keybind_lines(Language language) {
             if (!heading) {
                 heading = true;
                 if (!first) {
-                    out.push_back({.kind = KeybindLine::Kind::blank});
+                    out.push_back({.kind = KeybindLine::Kind::blank, .row = 0, .text = {}});
                 }
                 first = false;
                 out.push_back(

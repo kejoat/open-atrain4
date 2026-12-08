@@ -309,7 +309,7 @@ TEST_CASE("speed window: Classic keeps the original's slider, a gap misses and h
     REQUIRE(r.ctx.open("speed"));
     const auto cell = [](int c) { return render::Point{240 + 38 + 4 * c + 1, 100 + 36}; };
     r.ctx.click({240 + 38 + 4 * 5 + 3, 100 + 36});  // a gap
-    CHECK(r.ctx.services.settings_.speed == 40);
+    CHECK(r.ctx.services.settings_.speed == app::kDefaultSpeed);
     press_at(r, cell(10));
     CHECK(r.ctx.services.settings_.speed == 20);
     move_to(r, cell(30));

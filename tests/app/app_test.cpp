@@ -4972,7 +4972,9 @@ TEST_CASE("wheel event path: window pixels reach the canvas pixel under the poin
 TEST_CASE("wheel event path: the Spieltakt row and the Spieltakt window's slider step the speed in Modern (#183)",
           "[app][wheel][ui][speed]") {
     Fixture fx;
-    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    app::Settings at40;
+    at40.speed = 40;  // room both ways (a new game starts at 80, the fastest, #208)
+    app::GameApp g(fx.resources(), fx.config(), at40);
     start_map_game(g);
     // The canvas at 2x in a window with bars, the event in window pixels: the same path as an SDL wheel event.
     app::PointerMapping m;

@@ -109,7 +109,7 @@ constexpr std::array kLabels{
     Label{"tweak.demolish_town", "Stadt abreißen", "Demolish the town"},
     Label{"tweak.monorail_any_platform", "S-Bahn an jedem Gleis", "Monorail any platform"},
     Label{"tweak.flexible_tunnels", "Einfachere Tunnel", "Easier tunnels"},
-    Label{"tweak.free_building_placement", "Gebäude frei setzen", "Place buildings freely"},
+    Label{"tweak.free_building_placement", "Gebäude frei setzen", "Free placement"},
     Label{"tweak.freight_stop_control", "Fracht je Halt", "Freight per stop"},
     Label{"tweak.larger_country_station", "Größerer Landbahnhof", "Larger rural station"},
     Label{"tweak.green_without_material", "Grün ohne Baumaterial", "Greenery: no material"},

@@ -219,6 +219,9 @@ render::Point cell_point_2x(sim::transport::Cell cell) {
 // Window 30 at (16, 16): the boxes of the capture (VERLEGEN 22..120 x 318..337, ENTFERNEN below, icons from y 48).
 const render::Point kBuild{16 + 6 + 50, 16 + 302 + 10};
 const render::Point kRemove{16 + 6 + 50, 16 + 322 + 10};
+// The tunnel tool's window 50 is shorter (228 rows): its VERLEGEN box is at y 174..193. kBuild lies below it, on the
+// map in Modern, where the map is picked below the tool window too (#222).
+const render::Point kTunnelBuild{16 + 6 + 50, 16 + 158 + 10};
 render::Point icon(int i) {
     constexpr std::array<std::int32_t, 5> kY{32, 82, 144, 190, 236};
     return {16 + 6 + 50, 16 + kY[static_cast<std::size_t>(i)] + 20};
@@ -669,7 +672,7 @@ TEST_CASE("track tools: tunnel drag directions - both axes, no vertical drag in 
         ctx.world.valley(20, 36, 10, 90);
         ctx.world.valley(40, 80, 10, 90);
         REQUIRE(ctx.open("tool_tunnel"));
-        ctx.click(kBuild);
+        ctx.click(kTunnelBuild);
         ctx.click(cell_point(start));
         ctx.move(cell_point(end_cell));
         ctx.click(cell_point(end_cell));
@@ -704,7 +707,7 @@ TEST_CASE("track tools: tunnel drag directions - both axes, no vertical drag in 
         CHECK_FALSE(classic.built);
         CHECK(classic.messages == std::vector<std::string>{"20/40"});
         const Outcome modern = drag(probe.world.step(start, d, 3), true);  // the nearest axis cell
-        CHECK(modern.messages.empty());
+        CHECK(modern.messages == std::vector<std::string>{});
         CHECK(modern.dir % 2 == 1);
         CHECK(modern.built);
     }
@@ -1152,7 +1155,7 @@ TEST_CASE("level keys: the tunnel tool works on the level the keys choose (#198)
     ToolContext ctx;
     ctx.modern_ui_on = true;
     REQUIRE(ctx.open("tool_tunnel"));
-    ctx.click(kBuild);
+    ctx.click(kTunnelBuild);
     press_key(ctx, 'q', 13);
     CHECK(ctx.deepest == 2);
     const render::Point a = cell_point({40, 40});

@@ -53,10 +53,12 @@ std::vector<HelpLine> help_lines(Language language) {
     for (const KeyBinding& b : key_bindings()) {
         if (b.group != group) {
             if (group) {
-                out.push_back({.kind = HelpLine::Kind::blank});
+                out.push_back({.kind = HelpLine::Kind::blank, .keys = {}, .text = {}});
             }
             group = b.group;
-            out.push_back({.kind = HelpLine::Kind::heading, .text = to_game_text(key_group_title(b.group, language))});
+            out.push_back({.kind = HelpLine::Kind::heading,
+                           .keys = {},
+                           .text = to_game_text(key_group_title(b.group, language))});
         }
         const std::vector<std::string> text = help_text_lines(to_game_text(de ? b.text_de : b.text_en));
         for (std::size_t i = 0; i < text.size(); ++i) {

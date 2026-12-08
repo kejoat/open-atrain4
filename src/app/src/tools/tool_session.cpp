@@ -1058,8 +1058,12 @@ void MapToolWindow::show_reservations(WindowContext& ctx) {
     reserved_.lift_picture(ctx);
     std::optional<GhostPlan> plan;
     if (picture) {
-        plan = GhostPlan{
-            .preview = std::move(*picture), .style = GhostStyle::place_faint, .clip = view, .exclude = window_rect_};
+        plan = GhostPlan{.preview = std::move(*picture),
+                         .style = GhostStyle::place_faint,
+                         .tint = {},
+                         .warn = {},
+                         .clip = view,
+                         .exclude = window_rect_};
     }
     reserved_.set(std::move(plan));
     reserved_.paint_picture(ctx);
