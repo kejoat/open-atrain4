@@ -102,6 +102,15 @@ constexpr std::array kBindings{
                "SATELLITENKARTE ZUKLAPPEN UND WIEDER AUFKLAPPEN",
                "FOLD THE SATELLITE MAP AWAY AND BACK",
                {chars('s', 0, m::ctrl)}},
+    KeyBinding{KeyAction::map_overlay,
+               G::map,
+               C::map_screen,
+               true,
+               "O",
+               "O",
+               "KARTEN-OVERLAY WEITERSCHALTEN: BODENWERT, DICHTE, NACHFRAGE, EINZUG, MATERIAL",
+               "CYCLE THE MAP OVERLAY: LAND VALUE, DENSITY, DEMAND, CATCHMENT, MATERIAL",
+               {chars('o')}},
     KeyBinding{KeyAction::wheel_map,
                G::map,
                C::map_screen,
@@ -1179,7 +1188,8 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "editor_pan",
                                                                    "quick_save",
                                                                    "quick_load",
-                                                                   "message_log"};
+                                                                   "message_log",
+                                                                   "map_overlay"};
 
 // The active overrides (the app sets them from the settings; empty = the table). One per action.
 std::array<std::optional<KeyChord>, kKeyActionCount> g_override{};
@@ -1268,6 +1278,7 @@ bool key_rebindable(KeyAction action) noexcept {
     switch (action) {
         case KeyAction::help:
         case KeyAction::message_log:
+        case KeyAction::map_overlay:
         case KeyAction::fullscreen:
         case KeyAction::diagnostics:
         case KeyAction::quick_save:

@@ -32,6 +32,7 @@
 #include "oa4/app/help_window.hpp"
 #include "oa4/app/keybind_window.hpp"
 #include "oa4/app/log_window.hpp"
+#include "oa4/app/map_overlay.hpp"
 #include "oa4/app/mod_dialog.hpp"
 #include "oa4/app/mods_page.hpp"
 #include "oa4/app/original_texts.hpp"
@@ -167,6 +168,7 @@ inline constexpr std::uint16_t rule_info = 0x1F2;    // the Patches page with an
 inline constexpr std::uint16_t help = 0x1F3;         // the in-game help (--press, Modern only)
 inline constexpr std::uint16_t keybindings = 0x1F4;  // the keybindings window (--press, Modern only)
 inline constexpr std::uint16_t message_log = 0x1F5;  // the message log window (--press, Modern only)
+inline constexpr std::uint16_t overlay = 0x1F6;      // the right panel's overlay button (#261, --press, Modern only)
 }  // namespace code
 
 class AppWindowContext;
@@ -214,6 +216,10 @@ public:
     // the identification form or a picture show is up, or when it could not open.
     bool open_help();
     [[nodiscard]] const HelpWindow& help() const noexcept { return help_; }
+    // The map overlay state (#261; tests).
+    [[nodiscard]] const MapOverlay& map_overlay() const noexcept { return overlay_; }
+    // The overlay button of window 0's panel (Modern, where the BMP button's neighbour space is free).
+    [[nodiscard]] render::Rect overlay_button_rect() const noexcept;
     // Optionen > TASTENBELEGUNG (#212, Modern only): the window to give the rebindable actions another key. False in
     // Classic, while a video, the form or a picture show is up, or when it could not open.
     bool open_keybindings();
@@ -543,6 +549,20 @@ private:
     // The label of the BMP button in the chosen format (Modern): "BMP" / "PNG" / "JPG", or the percent while a picture
     // is written. Drawn over the panel picture's own "BMP".
     void draw_picture_label(bool force = false);
+    // Map overlays (#261, Modern only; game_app_overlay.cpp): O or the panel's button steps to the next overlay, the
+    // levels are recomputed at most once per game hour (and when the catchment's station changes), the tint is drawn
+    // over every map view after the map picture, the legend over the map's bottom left corner.
+    void cycle_overlay();
+    [[nodiscard]] bool overlay_allowed() const noexcept;
+    // True when the levels changed and the map must be drawn again (frame()).
+    bool refresh_overlay();
+    void tint_overlay(render::Framebuffer8& fb, const render::MapViewport& view);
+    void draw_overlay_legend(render::Rect clip);
+    // The panel button under the movement index (window 0's panel): the name of the overlay on a bevelled grey box.
+    void draw_overlay_button();
+    MapOverlay overlay_;
+    std::optional<StationRef> overlay_station_;  // the catchment overlay's station: last one under the mouse
+    render::Point overlay_mouse_{-1, -1};        // where the mouse was when overlay_station_ was looked up
     std::unique_ptr<PictureJob> picture_job_;
     int picture_percent_ = -1;  // what the label shows now (-1 = the format)
     // Draws panel w's satellite part (unless `satellite` is false: 3df6:034e alone leaves the box empty), its

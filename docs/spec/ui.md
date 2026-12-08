@@ -3132,3 +3132,50 @@ in the original).
 | `58e8:0008` / `0054` | `milestone_message` / `milestone_window_stub` | 8.1 |
 | `3df6:1884` / `23b8` | `vehicle_panel_info_redraw` / `vehicle_panel_redraw` | 10 |
 | `4c42:043a` | `speak_number` | 18.1 |
+
+## 20. Remake: map overlays (issue #261, Modern only) *(remake; decided by Claude for the owner's request 2026-12-08)*
+
+Five switchable info layers over the map view. **Classic never shows or reads them** (no key, no button, no hit box,
+the map picture is the original's pixel for pixel).
+
+- **Open:** the key **O** (`KeyAction::map_overlay`, rebindable under Optionen > TASTENBELEGUNG, context `map_screen`,
+  help group *Map and view*) or the **overlay button** of window 0's right panel (event `0x1F6`, `--press overlay`,
+  `overlay2` .. `overlay5` press it that many times). Each press steps none -> land value -> population density ->
+  passenger demand -> station catchment -> material -> none. The button sits between the pad and the movement index
+  (box column + 6..40 x 257..277, the free part of the panel picture), shows the overlay's short name (5 characters at
+  most: DE AUS WERT DICHT NACHF EINZG MATER, EN OFF LAND DENS DEM AREA MATL) on a bevelled grey box filled with the
+  overlay's colour while one is on. It works while a map tool is open. The key is ignored while a window, message or
+  the help is open and while a name is typed.
+- **Picture:** after the map is drawn (every view: window 0, the dual and the third view, magnified or not, HD art on)
+  each map cell with a level 1..6 gets a tinted diamond: the cell's surface diamond (`render::cell_diamond`, so slopes
+  and the 180 degree view are right), every pixel blended 45 % with the overlay colour in RGB with the screen palette and
+  stored as the nearest palette entry (like the ghost preview and the 30 % disabled look, #209). Cells are visited
+  front to back and every pixel is tinted once (a cell with level 0 still hides the cells behind it). Buildings
+  that rise above their diamond keep their upper part. HD art: the tint is drawn into the 8-bit map picture *after* the
+  HD snapshot is taken, so the tinted canvas pixels differ from it and stay in front of the HD layer.
+- **Legend:** a grey box with black frame at the bottom left of the map view (above the bottom bar in the widescreen
+  layout), redrawn with every map repaint that touches it: title, note, a five-swatch colour bar with low / high
+  labels and single swatches for the markers. Texts in DE and EN (`overlay_legend`), upper case in the 8-pixel small
+  font.
+- **Levels** (all read from the running game; nothing new is stored, nothing is saved). Each cell gets level 0 (not
+  tinted) .. 5 (a band) or 6 (a marker). `band(v, max) = 0` for v = 0, else `1 + (min(v, max) - 1) * 5 / max`.
+
+  | Overlay | Per | Value v and max | Spec |
+  |---|---|---|---|
+  | Land value | cell | price class `min(15, (9 landclass + 2 c0 + c1 + 3 c2 + c3) / 16 + 1)`, max = the highest class on the map | [`city-and-market.md`](city-and-market.md) 2 |
+  | Population density | 8 x 8 block | `((c1 + c2 + c3) / 2 + c0) / 2` of the block nibbles (the hourly population index, 1.9, for one block), max = the densest block | 1.9 |
+  | Passenger demand | 8 x 8 block | `demand(x, y)` at the current hour and day type, negative = 0, max = the block with the most demand now | [`transport.md`](transport.md) 5.1 |
+  | Catchment | station | the block of the station's anchor: 5 (where demand is read); a *chosen* railway station also the cells within Chebyshev distance 18 of its anchor: 3 (the freight search radius, transport.md 5.3); the anchor cell: 6. A bus stop has no freight reach. No chosen station: every station's block and anchor | 5.1, 5.3 |
+  | Material | cell | units of the stock pieces `0xFB..0xFE` (1..4 each) summed over the cell's 12 track levels, max 8; the factories (subsidiary category 0, the producers) are marker 6 | city-and-market.md 1.8, transport.md 5.3 |
+
+  The station of the catchment overlay is the one under the mouse: the pick cell (`render::pick_cell` on the real
+  heights, the view under the mouse) and the nearest station anchor within 4 cells or bus stop within 1 cell
+  (`station_near`); leaving a station keeps it chosen, a new overlay starts again from "none chosen". The movement of
+  material by trains is not in the state, so "flow" is shown as the sources (factories) and the stock they leave.
+- **Speed:** the levels are recomputed only when something they read changed: the overlay or the chosen station, a
+  new game hour (the stamp is session, year, month, day, hour), or another game; never per frame. A paint costs one pass
+  over the cells in view with a per-palette lookup table; the map is redrawn only as often as without an overlay (the
+  levels changing sets the map dirty once).
+- **Code:** `render/overlay.hpp` (colours, bands, `OverlayTinter`), `app/map_overlay.hpp` (levels, legend, cycle,
+  `MapOverlay`), `app/game_app_overlay.cpp` (key, button, legend, refresh); tests `tests/app/map_overlay_test.cpp` and
+  the last cases of `tests/app/app_test.cpp`.

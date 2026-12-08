@@ -7101,10 +7101,15 @@ TEST_CASE("dual view (#185): scrolling in small steps never draws map pixels int
             const render::Rect right{l.satellite_x, ui::kTopBarHeight, size.w - l.satellite_x, size.h};
             const auto check = [&](int move) {
                 INFO("move " << move);
+                const render::Rect button = a.overlay_button_rect();
                 int in_panels = 0;
                 for (std::int32_t y = ui::kTopBarHeight; y < size.h; ++y) {
                     for (const render::Rect& r : {col, right}) {
                         for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                            if (button.contains({x, y})) {
+                                continue;  // the overlay button (#261) uses the UI's own indices, which look like map
+                                           // pixels here
+                            }
                             in_panels += ColumnPainter::is_map(a.framebuffer().at({x, y})) ? 1 : 0;
                         }
                     }
@@ -7367,10 +7372,15 @@ TEST_CASE("three views (#187): scrolling in small steps never draws map pixels i
             const render::Rect right{l.satellite_x, ui::kTopBarHeight, size.w - l.satellite_x, size.h};
             const auto check = [&](int move) {
                 INFO("move " << move);
+                const render::Rect button = a.overlay_button_rect();
                 int in_panels = 0;
                 for (std::int32_t y = ui::kTopBarHeight; y < size.h; ++y) {
                     for (const render::Rect& r : {col1, col2, right}) {
                         for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                            if (button.contains({x, y})) {
+                                continue;  // the overlay button (#261) uses the UI's own indices, which look like map
+                                           // pixels here
+                            }
                             in_panels += ColumnPainter::is_map(a.framebuffer().at({x, y})) ? 1 : 0;
                         }
                     }
@@ -9259,4 +9269,93 @@ TEST_CASE("message log (#262): recording changes neither the saved state nor the
     start_log_game(c);
     c.handle_events(kLogEvents);
     CHECK(save_hash(*c.session(), root / "SAV03") == after);
+
+// ---- Map overlays (#261) ----------------------------------------------------------------------------------------
+
+TEST_CASE("map overlays (#261): O and the panel button cycle them in Modern", "[app][overlay]") {
+    using render::OverlayKind;
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {960, 540});
+    const auto press_o = [&] {
+        a.key({.key = ui::Key::character, .ch = 'o'});
+        a.frame(0);
+    };
+    CHECK(a.map_overlay().kind() == OverlayKind::none);
+    const std::array expected{OverlayKind::land_value, OverlayKind::population, OverlayKind::demand,
+                              OverlayKind::catchment,  OverlayKind::material,   OverlayKind::none};
+    for (const OverlayKind k : expected) {
+        press_o();
+        CHECK(a.map_overlay().kind() == k);
+    }
+    // The panel button's event (--press overlay) steps the same cycle.
+    a.press(app::code::overlay);
+    CHECK(a.map_overlay().kind() == OverlayKind::land_value);
+    a.press(app::code::overlay);
+    CHECK(a.map_overlay().kind() == OverlayKind::population);
+    CHECK(app::key_binding(app::KeyAction::map_overlay).modern_only);
+    CHECK(app::key_rebindable(app::KeyAction::map_overlay));
+}
+
+TEST_CASE("map overlays (#261): the key is rebindable", "[app][overlay][keys]") {
+    app::Settings settings;
+    settings.key_overrides = {{"map_overlay", "p"}};
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    start_wide(a, {960, 540});
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    CHECK(a.map_overlay().kind() == render::OverlayKind::none);  // the default key is free now
+    a.key({.key = ui::Key::character, .ch = 'p'});
+    a.frame(0);
+    CHECK(a.map_overlay().kind() == render::OverlayKind::land_value);
+    CHECK(app::key_label(app::KeyAction::map_overlay, app::Language::en) == "P");
+}
+
+TEST_CASE("map overlays (#261): Classic is unchanged", "[app][overlay][classic]") {
+    app::Settings settings;
+    settings.extras.classic_canvas = true;
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    start_wide(a, {640, 480});
+    a.frame(0);
+    const render::Framebuffer8 before = a.framebuffer();
+    for (int i = 0; i < 3; ++i) {
+        a.key({.key = ui::Key::character, .ch = 'o'});
+        a.press(app::code::overlay);
+        a.frame(0);
+    }
+    CHECK(a.map_overlay().kind() == render::OverlayKind::none);
+    CHECK(std::ranges::equal(a.framebuffer().pixels(), before.pixels()));  // not a pixel differs
+    CHECK_FALSE(a.map_overlay().active());
+    CHECK(a.map_overlay().computations() == 0);
+}
+
+TEST_CASE("map overlays (#261): the levels are recomputed once per game hour, not per frame", "[app][overlay]") {
+    const fs::path root = temp_dir("overlay_hour");
+    const fs::path map = write_map(root);
+    auto s = app::GameSession::new_game(map, 1, nullptr);
+    REQUIRE(s != nullptr);
+    app::MapOverlay overlay;
+    CHECK_FALSE(overlay.refresh(*s, std::nullopt));  // off: nothing to compute
+    overlay.set_kind(render::OverlayKind::demand);
+    CHECK(overlay.refresh(*s, std::nullopt));
+    for (int i = 0; i < 50; ++i) {
+        CHECK_FALSE(overlay.refresh(*s, std::nullopt));
+    }
+    CHECK(overlay.computations() == 1);
+    s->state().hour = static_cast<std::uint16_t>((s->state().hour + 1) % 24);
+    CHECK(overlay.refresh(*s, std::nullopt));  // a new hour
+    CHECK(overlay.computations() == 2);
+    // The chosen station matters to the catchment overlay only.
+    overlay.set_kind(render::OverlayKind::catchment);
+    CHECK(overlay.refresh(*s, std::nullopt));
+    CHECK_FALSE(overlay.refresh(*s, std::nullopt));
+    CHECK(overlay.refresh(*s, app::StationRef{.bus = false, .index = 3}));
+    CHECK(overlay.station_picked());
+    CHECK_FALSE(overlay.refresh(*s, app::StationRef{.bus = false, .index = 3}));
+    // Another overlay keeps its levels when only the (unused) station differs.
+    overlay.set_kind(render::OverlayKind::land_value);
+    CHECK(overlay.refresh(*s, app::StationRef{.bus = false, .index = 1}));
+    CHECK_FALSE(overlay.refresh(*s, app::StationRef{.bus = true, .index = 2}));
 }

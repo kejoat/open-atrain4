@@ -97,6 +97,7 @@ export default defineConfig({
 							'guides/stock-market',
 							'guides/economy',
 							'guides/land',
+							'guides/map-overlays',
 						]),
 						'guides/time',
 					],

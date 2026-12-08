@@ -153,7 +153,8 @@ void print_usage(std::FILE* stream) {
         "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
         "                      options, bugfixes, tweaks, mods, info, speed, pause, new_game, load, save (the\n"
         "                      System menu's list windows, on the title or in a game), dual (split view on),\n"
-        "                      triple (Modern: three map views where they fit, #187), help (the key help of\n"
+        "                      triple (Modern: three map views where they fit, #187), overlay / overlay2 .. overlay5\n"
+        "                      (Modern: the map overlay button pressed 1..5 times, #261), help (the key help of\n"
         "                      Modern), keys (its keybindings window), or a window of the window registry by name\n"
         "                      (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
         "  --frames <n>        exit after n frames\n"
@@ -370,7 +371,11 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"log", c::message_log}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
-            if (v == "triple") {
+            // overlay, overlay2 .. overlay5 (Modern, #261): the map overlay button pressed 1..5 times in a row
+            if (error.empty() && v.starts_with("overlay") &&
+                (v.size() == 7 || (v.size() == 8 && v[7] >= '1' && v[7] <= '5'))) {
+                o.press.assign(v.size() == 7 ? 1U : static_cast<std::size_t>(v[7] - '0'), oa4::app::code::overlay);
+            } else if (v == "triple") {
                 o.press = {oa4::app::panel::dual_on, oa4::app::panel::split_left};  // then window 1's split button
             } else if (error.empty() && it == kNames.end() && oa4::app::find_window(v) != nullptr) {
                 o.press_window = v;

@@ -38,7 +38,7 @@ using app::KeyContext;
 namespace cm = app::chord_mods;
 
 constexpr std::array kLanguages{app::Language::de, app::Language::en};
-constexpr auto kLastAction = static_cast<int>(KeyAction::message_log);
+constexpr auto kLastAction = static_cast<int>(KeyAction::map_overlay);
 
 // Only characters the game's 16-pixel font has: upper-case letters, umlauts, digits and a few signs.
 bool drawable(std::string_view utf8) {

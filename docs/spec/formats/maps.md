@@ -507,6 +507,19 @@ Check *(emulated)*: the drawer run in the emulator equals this rule for Berlin, 
 with four scroll offsets each plus the rotated accessors (39 runs, 326,216 pixels, 0 different); with the marker the
 emulated panel equals the raw captures except the stale cells named above (Berlin start: 6 of 34,560 panel pixels).
 
+## Remake: map overlays (Modern, issue #261) *(remake)*
+
+A drawing layer that is not in the original: after the map picture of a view is finished (all of the above, the HD map
+layer's 8-bit snapshot included) the cells with an overlay level are tinted. Each tinted cell is its **surface
+diamond** (`render::cell_diamond`: corners at their heights from MH, the 180 degree view mirrored, half size scaled
+about the view origin; row and column 127 are never drawn). The cells are visited in the reverse of the draw order
+(rows from the bottom, in the 180 degree view in view coordinates) and every pixel of the clip is tinted at most once,
+so where a high cell covers a low one only the visible cell's level shows; a cell without a level also claims its
+pixels. A pixel becomes the palette entry nearest to `45 % tint + 55 % pixel` in RGB (the same 8-bit rule as the
+disabled look of #209 and the ghost preview), so the 8-bit picture stays the authority: picking, screenshots and the
+Classic picture are unchanged, and the tint is applied after `end_hd_map` takes its snapshot so that the HD layer does
+not show through the tinted pixels. What the levels mean is in [`../ui.md`](../ui.md) 20.
+
 ## Prototype status
 
 The local prototype (reimplementation of `152e:0330`/`057c`/`1cfe`/`2066`/`2a00`, the tower and terrain rules above)
