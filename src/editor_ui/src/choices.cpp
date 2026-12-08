@@ -98,10 +98,10 @@ std::string tool_name(int tool, Lang lang) {
     }
 }
 
-std::vector<editor::Command> paint_at(const editor::Brush& b) {
+std::vector<editor::Command> paint_at(const editor::Brush& b, std::optional<std::int32_t> level = std::nullopt) {
     // The thumbnail map is flat (no stacks yet), so paint_commands needs no real map: an empty layer set is enough.
     static const tr::MapLayers blank{};
-    return editor::paint_commands(b, blank, kThumbCell.x, kThumbCell.y, std::nullopt);
+    return editor::paint_commands(b, blank, kThumbCell.x, kThumbCell.y, level);
 }
 
 }  // namespace
@@ -345,7 +345,8 @@ std::vector<ChoiceGroup> building_groups(const ct::City& city, editor::Strictnes
     for (const editor::BuildingChoice& b : editor::building_choices(city)) {
         Choice c;
         c.value = static_cast<std::int32_t>(player.choices.size());
-        const int cat = ct::building_category(b.id);
+        // The port's id 1 is no ski slope: the subsidiary category table knows only the ids of real buildings.
+        const int cat = b.cls == ct::BuildingClass::port ? -1 : ct::building_category(b.id);
         c.name = cat >= 0 ? category_name(cat, lang) : tool_name(b.tool, lang);
         if (b.tool == 18) {
             c.name += std::format(" {}", b.variant + 1);
@@ -354,7 +355,14 @@ std::vector<ChoiceGroup> building_groups(const ct::City& city, editor::Strictnes
                              b.tool == 18 ? std::format(" g{}", b.group) : std::string{}, b.id);
         c.brush.kind = K::building;
         c.brush.building = b;
-        c.build = paint_at(c.brush);
+        // Ponds and slopes first: the water projects and the ski resort only stand on such ground (#309).
+        c.build = editor::site_commands(city, b, kThumbCell.x, kThumbCell.y);
+        // The ski slope's top cell lies above the blank map's ground; the click on a real slope resolves to this level.
+        const std::optional<std::int32_t> level =
+            b.cls == ct::BuildingClass::ski ? std::optional{editor::site_level(b)} : std::nullopt;
+        for (editor::Command& cmd : paint_at(c.brush, level)) {
+            c.build.push_back(std::move(cmd));
+        }
         player.choices.push_back(std::move(c));
     }
     // Same names get a running number so the tiles stay apart.

@@ -104,6 +104,14 @@ struct BuildingChoice {
 };
 [[nodiscard]] std::vector<BuildingChoice> building_choices(const sim::city::City& city);
 
+// The terrain a building of this choice needs under its click cell (x, y) on flat ground: a pond of the building's
+// size (aquarium 2 x 2, marina 4 x 4, port 3 x 3) or a slope of one level per cell (ski resort), so the picture of
+// the choice and the tests can show / place it (#309). Empty for the other classes. `y` is the map cell the click
+// resolves to (paint_commands passes it through paint_commands' own snap, so the cell is the anchor).
+[[nodiscard]] std::vector<Command> site_commands(const sim::city::City& city, const BuildingChoice& b, int x, int y);
+// The level the click on cell (x, y) of the prepared site resolves to (paint_commands' working level).
+[[nodiscard]] std::int32_t site_level(const BuildingChoice& b) noexcept;
+
 // What a paint click does.
 struct Brush {
     enum class Kind : std::uint8_t { stack, building, factory, pile, subsidiary_add, subsidiary_remove, tower };

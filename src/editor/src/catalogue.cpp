@@ -4,6 +4,7 @@
 #include <format>
 
 #include "oa4/core/log.hpp"
+#include "oa4/editor/terrain.hpp"
 #include "oa4/editor/tower.hpp"
 #include "oa4/save/catalogue_ext.hpp"
 
@@ -329,6 +330,57 @@ std::vector<BuildingChoice> building_choices(const ct::City& city) {
     return out;
 }
 
+namespace {
+
+constexpr std::int32_t kPondHeight = 8;  // the pond's corners, one level under the ground
+constexpr std::int32_t kSkiTopHeight =
+    24;  // the top row of the ski slope; the slope falls back to the ground (12) in three steps
+constexpr std::int32_t kSkiDirection[2] = {5, 3};  // walk direction of the slope of id 0 / 1 (2742, 255c)
+
+tr::Cell step_cell(const tr::Tables& tables, tr::Cell c, int dir, int n = 1) {
+    for (int i = 0; i < n; ++i) {
+        c = tr::neighbour(tables, c.x, c.y, dir);
+    }
+    return c;
+}
+
+}  // namespace
+
+std::vector<Command> site_commands(const ct::City& city, const BuildingChoice& b, int x, int y) {
+    std::vector<Command> out;
+    const tr::Tables& tables = city.net->tables;
+    const tr::Cell anchor{.x = x, .y = y};
+    if (b.cls == ct::BuildingClass::water_small || b.cls == ct::BuildingClass::water_large ||
+        b.cls == ct::BuildingClass::port) {
+        const int n = b.cls == ct::BuildingClass::water_small ? 2 : (b.cls == ct::BuildingClass::port ? 3 : 4);
+        // One water cell at a time (radius 0), the rows in direction 5 and the cells in direction 3 like the tool's
+        // area.
+        for (int r = 0; r < n; ++r) {
+            for (int k = 0; k < n; ++k) {
+                const tr::Cell c = step_cell(tables, step_cell(tables, anchor, 5, r), 3, k);
+                out.emplace_back(TerrainEdit{.tool = "water", .x = c.x, .y = c.y, .radius = 0, .height = kPondHeight});
+            }
+        }
+    } else if (b.cls == ct::BuildingClass::ski && (b.id == 0 || b.id == 1)) {
+        // Three rows of three cells, level across and one level lower per row (255c): the top corner of every cell.
+        const int d = kSkiDirection[b.id];
+        const int e = d == 3 ? 5 : 3;
+        for (int r = 0; r <= 3; ++r) {
+            for (int k = 0; k <= 3; ++k) {
+                const tr::Cell c = step_cell(tables, step_cell(tables, anchor, d, r), e, k);
+                const terrain::GridPoint top = terrain::cell_corners(c.x, c.y)[0];
+                out.emplace_back(
+                    TerrainEdit{.tool = "set", .x = top.x, .y = top.y, .radius = 0, .height = kSkiTopHeight - 4 * r});
+            }
+        }
+    }
+    return out;
+}
+
+std::int32_t site_level(const BuildingChoice& b) noexcept {
+    return b.cls == ct::BuildingClass::ski ? kSkiTopHeight / 4 - 1 : kWaterLevel;
+}
+
 std::vector<Command> paint_commands(const Brush& b, const tr::MapLayers& map, int x, int y,
                                     std::optional<std::int32_t> level) {
     std::vector<Command> out;
@@ -347,14 +399,19 @@ std::vector<Command> paint_commands(const Brush& b, const tr::MapLayers& map, in
             }
             break;
         case Brush::Kind::building: {
-            const tr::Cell at = ct::snap_cursor(x, y - 2 * l, b.building.snap);
+            // Water projects stand on the water surface (DB level 3), whatever the lowered ground beneath is (#309).
+            const bool on_water = b.building.cls == ct::BuildingClass::water_small ||
+                                  b.building.cls == ct::BuildingClass::water_large ||
+                                  b.building.cls == ct::BuildingClass::port;
+            const std::int32_t view = level.value_or(on_water ? kWaterLevel : l);
+            const tr::Cell at = ct::snap_cursor(x, y - 2 * view, b.building.snap);
             out.emplace_back(SimCommand{sim::cmd::BuildingPlace{.tool = b.building.tool,
                                                                 .variant = b.building.variant,
                                                                 .group = b.building.group,
                                                                 .storeys = b.storeys,
                                                                 .x = at.x,
                                                                 .ys = at.y,
-                                                                .view_level = l}});
+                                                                .view_level = view}});
             break;
         }
         case Brush::Kind::factory:
