@@ -1330,6 +1330,9 @@ std::optional<std::uint16_t> chord_key(ImGuiKey key) {
     if (key >= ImGuiKey_A && key <= ImGuiKey_Z) {
         return static_cast<std::uint16_t>('A' + (key - ImGuiKey_A));
     }
+    if (key >= ImGuiKey_0 && key <= ImGuiKey_9) {  // a rebound key can be a digit
+        return static_cast<std::uint16_t>('0' + (key - ImGuiKey_0));
+    }
     switch (key) {
         case ImGuiKey_F1:
             return Chord::f1;
@@ -2349,6 +2352,14 @@ void EditorShell::ui_shortcuts() {
     if (io.WantTextInput) {
         return;
     }
+    // #310: io.WantCaptureKeyboard is true for as long as any panel has the keyboard focus (the window enables
+    // keyboard navigation), which blocked every key after a click on a panel. Only a dialog, which owns the keyboard,
+    // or a widget being edited / dragged does.
+    const bool dialog = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    if (dialog) {
+        return;
+    }
+    const bool widget_busy = ImGui::IsAnyItemActive();
     for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END; ++k) {
         const auto key = static_cast<ImGuiKey>(k);
         if (!ImGui::IsKeyPressed(key, false)) {
@@ -2359,12 +2370,12 @@ void EditorShell::ui_shortcuts() {
             continue;
         }
         const Chord chord{.key = *code, .ctrl = io.KeyCtrl, .shift = io.KeyShift, .alt = io.KeyAlt};
-        if (io.WantCaptureKeyboard && !chord.ctrl) {
-            continue;  // a panel has the keyboard focus: only the Ctrl shortcuts stay global
+        if (widget_busy && !chord.ctrl) {
+            continue;  // a widget is in use: only the Ctrl shortcuts stay global
         }
         (void)key_press(chord);
     }
-    if (!io.WantCaptureKeyboard) {
+    if (!widget_busy && !io.NavVisible) {
         const std::array<std::pair<ImGuiKey, render::ScrollDir>, 4> arrows{
             {{ImGuiKey_UpArrow, render::ScrollDir::up},
              {ImGuiKey_DownArrow, render::ScrollDir::down},
