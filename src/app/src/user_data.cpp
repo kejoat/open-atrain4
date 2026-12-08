@@ -316,6 +316,7 @@ Settings load_settings(const fs::path& file, bool& found) {
             s.extras.better_menus = get_bool(*e, "better_menus", true);
             s.extras.auto_pause_messages = get_bool(*e, "auto_pause_messages", false);
             s.extras.colour_blind = get_bool(*e, "colour_blind", false);
+            s.extras.larger_text = get_bool(*e, "larger_text", false);
             s.extras.better_pictures = get_bool(*e, "better_pictures", false);
             if (const save::Json* f = e->find("picture_format");
                 f != nullptr && f->kind() == save::Json::Kind::string &&
@@ -516,6 +517,7 @@ void apply_classic_run(Extras& e) noexcept {
     e.right_click_closes_menu = false;  // sub-menus stay open on a right click
     e.auto_pause_messages = false;      // accessibility options are Modern only (#267)
     e.colour_blind = false;
+    e.larger_text = false;
     e.better_menus = false;                        // tool windows open over the menu, which is not clickable meanwhile
     e.picture_format = content::ImageFormat::bmp;  // the BMP button writes the original's 8-bit screen BMP
     e.better_pictures = false;
@@ -529,6 +531,7 @@ void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept
     to_store.better_menus = stored.better_menus;
     to_store.auto_pause_messages = stored.auto_pause_messages;
     to_store.colour_blind = stored.colour_blind;
+    to_store.larger_text = stored.larger_text;
     to_store.picture_format = stored.picture_format;
     to_store.better_pictures = stored.better_pictures;
 }
@@ -601,6 +604,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("better_menus", save::Json::boolean(s.extras.better_menus));
     e.set("auto_pause_messages", save::Json::boolean(s.extras.auto_pause_messages));
     e.set("colour_blind", save::Json::boolean(s.extras.colour_blind));
+    e.set("larger_text", save::Json::boolean(s.extras.larger_text));
     e.set("better_pictures", save::Json::boolean(s.extras.better_pictures));
     e.set("picture_format", save::Json::string(std::string{content::format_key(s.extras.picture_format)}));
     e.set("magnify", save::Json::number(s.extras.max_magnify));

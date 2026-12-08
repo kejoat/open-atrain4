@@ -181,6 +181,7 @@ enum class Text : std::uint8_t {
     auto_pause,     // Optionen caption (#267): after a message the game stays paused until a click
     colour_blind,   // Optionen caption (#267): colour-blind-friendly colours for the remake's overlays
     language_pack,  // Optionen caption (#269): a translation file of the remake's own texts
+    larger_text,    // Optionen caption (#286): dialogs that fit are shown twice as big
     count_,
 };
 

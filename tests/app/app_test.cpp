@@ -4455,9 +4455,14 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(auto_pause.x == 8);
     CHECK(colour_blind.y == auto_pause.y);
     CHECK(colour_blind.x == 206);
-    CHECK(pack.y == auto_pause.y + 37);
-    CHECK(pack.x == 8);
-    CHECK(pack.w == 2 * 194 + 4);
+    // LARGER TEXT (#286) left, LANGUAGE PACK right of it.
+    const render::Rect larger = opt_box(app::kOptionsLargerText);
+    CHECK(larger.y == auto_pause.y + 37);
+    CHECK(larger.x == 8);
+    CHECK(larger.w == 194);
+    CHECK(pack.y == larger.y);
+    CHECK(pack.x == 206);
+    CHECK(pack.w == 194);
     CHECK(pack.y + pack.h + 11 == app::kOptionsContentHeight);
     // The captions in the large label font with the real umlaut (composed from O and two dots, #146).
     const std::vector<formats::FmtRecord> de =
@@ -9565,6 +9570,11 @@ TEST_CASE("Optionen: AUTO-PAUSE, COLOUR-BLIND MODE and LANGUAGE PACK buttons (#2
     click(a, opt_at(o, app::kOptionsColourBlind, end));
     CHECK(a.settings().extras.colour_blind);
     CHECK(render::overlay_colour_blind());
+    CHECK_FALSE(a.settings().extras.larger_text);
+    click(a, opt_at(o, app::kOptionsLargerText, end));
+    CHECK(a.settings().extras.larger_text);
+    click(a, opt_at(o, app::kOptionsLargerText, end));
+    CHECK_FALSE(a.settings().extras.larger_text);
     // The pack steps through the files found: none -> fr -> pl -> none; the texts follow, the rest stays built in.
     CHECK(app::text(app::Text::options, app::Language::en) == "OPTIONS");
     click(a, opt_at(o, app::kOptionsLanguagePack, end));
@@ -9577,6 +9587,58 @@ TEST_CASE("Optionen: AUTO-PAUSE, COLOUR-BLIND MODE and LANGUAGE PACK buttons (#2
     click(a, opt_at(o, app::kOptionsLanguagePack, end));
     CHECK(a.settings().language_pack.empty());
     CHECK(app::text(app::Text::options, app::Language::en) == "OPTIONS");
+}
+
+TEST_CASE("larger text (#286): a dialog that fits is enlarged by two, Classic and the option off never",
+          "[app][i286]") {
+    const auto run = [](bool on, bool classic, render::Size canvas) {
+        Fixture fx;
+        app::Settings s;
+        s.extras.larger_text = on;
+        s.extras.classic_canvas = classic;
+        app::GameApp a(fx.resources(), fx.config(), s);
+        start_map(a);
+        a.set_canvas(canvas);
+        a.frame(0);
+        CHECK_FALSE(a.dialog_zoom());  // no dialog: nothing to enlarge
+        REQUIRE(a.open_game_window("report"));
+        a.frame(0);
+        return a.dialog_zoom();
+    };
+    const auto zoom = run(true, false, {1920, 1080});
+    REQUIRE(zoom);
+    CHECK(zoom->k == 2);
+    CHECK(zoom->dest.w == 2 * zoom->source.w);
+    CHECK(zoom->dest.h == 2 * zoom->source.h);
+    CHECK(zoom->dest.x >= 0);
+    CHECK(zoom->dest.y >= 0);
+    CHECK(zoom->dest.x + zoom->dest.w <= 1920);
+    CHECK(zoom->dest.y + zoom->dest.h <= 1080);
+    CHECK_FALSE(run(false, false, {1920, 1080}));  // off by default
+    CHECK_FALSE(run(true, true, {1920, 1080}));    // Classic: pixel-identical, never enlarged
+    CHECK_FALSE(run(true, false, {800, 600}));     // too large enlarged for this canvas: it stays as it is
+}
+
+TEST_CASE("larger text (#286): the canvas is the same with the option on until a dialog is enlarged",
+          "[app][i286][classic]") {
+    // Classic is untouched: the same frames with the option stored on and off.
+    std::vector<std::vector<std::uint8_t>> frames;
+    for (const bool on : {false, true}) {
+        Fixture fx;
+        app::Settings s;
+        s.extras.classic_canvas = true;
+        s.extras.larger_text = on;
+        app::GameApp a(fx.resources(), fx.config(), s);
+        a.set_canvas({640, 480});
+        a.frame(0);
+        frames.push_back(snapshot(a));
+        click(a, menu_item(0));
+        a.frame(0);
+        frames.push_back(snapshot(a));
+        CHECK_FALSE(a.dialog_zoom());
+    }
+    CHECK(frames[0] == frames[2]);
+    CHECK(frames[1] == frames[3]);
 }
 
 TEST_CASE("accessibility (#267, #269): Classic ignores the pack and the colours", "[app][classic][i267][i269]") {

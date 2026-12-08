@@ -120,6 +120,28 @@ std::size_t BackgroundStack::used() const noexcept {
     return static_cast<std::size_t>(std::ranges::count_if(slots_, [](const Slot& s) { return s.used; }));
 }
 
+render::Rect BackgroundStack::footprint_since(std::uint64_t sequence) const noexcept {
+    std::int32_t x0 = 0;
+    std::int32_t y0 = 0;
+    std::int32_t x1 = 0;
+    std::int32_t y1 = 0;
+    bool any = false;
+    for (std::size_t i = 0; i < kSlots; ++i) {
+        const Slot& s = slots_[i];
+        if (!s.used || s.sequence < sequence) {
+            continue;
+        }
+        const std::int32_t sx = origin_x_[i];
+        const std::int32_t sy = origin_y_[i];
+        x0 = any ? std::min(x0, sx) : sx;
+        y0 = any ? std::min(y0, sy) : sy;
+        x1 = any ? std::max(x1, sx + s.w) : sx + s.w;
+        y1 = any ? std::max(y1, sy + s.h) : sy + s.h;
+        any = true;
+    }
+    return any ? render::Rect{x0, y0, x1 - x0, y1 - y0} : render::Rect{};
+}
+
 bool BackgroundStack::has(std::int32_t id) const noexcept {
     return std::ranges::any_of(slots_, [id](const Slot& s) { return s.used && s.id == id; });
 }

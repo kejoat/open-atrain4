@@ -808,10 +808,15 @@ public:
                 end_pointer_overlay();
                 return kExitError;
             }
+            // Larger text (#286): the modal dialog enlarged in the converted frame; the next events map back.
+            dialog_zoom_ = app_.dialog_zoom();
+            if (dialog_zoom_) {
+                oa4::render::apply_dialog_zoom(rgba, *dialog_zoom_);
+            }
             // With HD layers: one opaque window picture, drawn again and uploaded only where it changed (the
             // canvas over the layers, as hd_layers.hpp describes).
-            const bool flat = hd_composed_ && !app_.video_playing() && !where_.smooth && where_.scale > 1 &&
-                              (composer_.has_map() || composer_.has_pictures());
+            const bool flat = hd_composed_ && !dialog_zoom_ && !app_.video_playing() && !where_.smooth &&
+                              where_.scale > 1 && (composer_.has_map() || composer_.has_pictures());
             if (flat) {
                 composer_.flatten(rgba, where_.scale, flat_changed_);
             }
@@ -1101,7 +1106,7 @@ private:
 
     // The canvas in the window this frame (pointer_input.hpp: the tests use the same mapping).
     oa4::app::PointerMapping pointer_mapping() const {
-        return {.where = where_, .focus_view = focus_view_, .focus = focus_};
+        return {.where = where_, .focus_view = focus_view_, .focus = focus_, .dialog_zoom = dialog_zoom_};
     }
 
     // Modern title: the pointer image reaches beyond the canvas, so the window draws it (also over the bars) and the
@@ -1187,8 +1192,9 @@ private:
     std::optional<DisplayRequest> applied_display_;     // the window's graphics as last set (nullopt = not yet)
     std::optional<oa4::render::FocusView> focus_view_;  // the part of the canvas shown alone this frame
     oa4::render::FocusPresentation focus_{};
-    oa4::render::Rgba32Image focus_rgba_;                        // that part, enlarged by focus_.prescale
-    oa4::render::EdgeFill edge_fill_;                            // title edge fill of the bars
+    std::optional<oa4::render::DialogZoom> dialog_zoom_;  // the enlarged dialog of this frame (larger text, #286)
+    oa4::render::Rgba32Image focus_rgba_;                 // that part, enlarged by focus_.prescale
+    oa4::render::EdgeFill edge_fill_;                     // title edge fill of the bars
     const oa4::render::Rgba32Image* edge_fill_shown_ = nullptr;  // this frame's fill, null = black bars
     // The game pointer drawn by the window where the canvas cursor cannot go (#150).
     oa4::render::Rgba32Image pointer_sprite_;

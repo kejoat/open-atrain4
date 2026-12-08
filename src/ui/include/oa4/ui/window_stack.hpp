@@ -26,6 +26,10 @@ public:
 
     [[nodiscard]] std::size_t used() const noexcept;
     [[nodiscard]] bool has(std::int32_t id) const noexcept;
+    // The sequence number the next save gets, and the union of the rectangles saved at or after `sequence` that are
+    // still held (the windows opened since then; larger text, #286). Empty when there are none.
+    [[nodiscard]] std::uint64_t next_sequence() const noexcept { return next_sequence_; }
+    [[nodiscard]] render::Rect footprint_since(std::uint64_t sequence) const noexcept;
 
 private:
     struct Slot {

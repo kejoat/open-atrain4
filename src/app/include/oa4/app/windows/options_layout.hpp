@@ -54,16 +54,20 @@ inline constexpr std::uint16_t kOptionsAutosave = 1052;
 inline constexpr std::uint16_t kOptionsLog = 1053;
 
 // Accessibility and translations (#267, #269): AUTO-PAUSE and COLOUR-BLIND MODE side by side in the row below
-// AUTOSAVE / LOG (each button shows EIN / AUS and a click flips it), LANGUAGE PACK in a full-width row below them (the
-// button shows the chosen pack's name, AUS without one; a click steps through the packs found in the languages folder).
+// AUTOSAVE / LOG (each button shows EIN / AUS and a click flips it), LARGER TEXT (#286, EIN / AUS) and LANGUAGE PACK
+// side by side in the row below them (the pack's button shows its name, AUS without one; a click steps through the
+// packs found in the languages folder).
 inline constexpr std::uint16_t kOptionsAutoPause = 1054;
 inline constexpr std::uint16_t kOptionsColourBlind = 1055;
-inline constexpr std::uint16_t kOptionsLanguagePack = 1056;
+inline constexpr std::uint16_t kOptionsLanguagePack = 1057;
+// LARGER TEXT (#286): the left cell of the last row (LANGUAGE PACK is its right cell since then); EIN / AUS.
+inline constexpr std::uint16_t kOptionsLargerText = 1056;
 
 // What the rows after NACHRICHTEN-LOG show.
 struct OptionsView {
     bool auto_pause = false;
     bool colour_blind = false;
+    bool larger_text = false;
     std::string language_pack_name;  // game encoding; empty = none
 };
 

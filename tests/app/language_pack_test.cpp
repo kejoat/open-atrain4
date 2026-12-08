@@ -141,6 +141,8 @@ TEST_CASE("accessibility settings (#267, #269): stored, off by default, dropped 
     CHECK(s.language_pack.empty());
     s.extras.auto_pause_messages = true;
     s.extras.colour_blind = true;
+    CHECK_FALSE(s.extras.larger_text);
+    s.extras.larger_text = true;
     s.language_pack = "fr";
     std::string error;
     REQUIRE(app::save_settings(dir / "openA4.json", s, &error));
@@ -151,10 +153,12 @@ TEST_CASE("accessibility settings (#267, #269): stored, off by default, dropped 
     app::apply_classic_run(run);
     CHECK_FALSE(run.extras.auto_pause_messages);
     CHECK_FALSE(run.extras.colour_blind);
+    CHECK_FALSE(run.extras.larger_text);
     app::Settings to_store = run;
     app::keep_stored_classic_choice(to_store, back);
     CHECK(to_store.extras.auto_pause_messages);
     CHECK(to_store.extras.colour_blind);
+    CHECK(to_store.extras.larger_text);
 }
 
 TEST_CASE("overlay colours (#267): the colour-blind set differs where red and green were used",

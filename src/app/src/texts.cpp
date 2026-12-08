@@ -201,6 +201,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"PAUSE NACH MELDUNG", "PAUSE AFTER MESSAGE"},  // #267
     {"FARBENBLIND-MODUS", "COLOUR-BLIND MODE"},     // #267
     {"SPRACHPAKET", "LANGUAGE PACK"},               // #269
+    {"GRÖSSERER TEXT", "LARGER TEXT"},              // #286
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -364,6 +365,7 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "auto_pause",
     "colour_blind",
     "language_pack",
+    "larger_text",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.

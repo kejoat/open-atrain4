@@ -154,10 +154,12 @@ Place rest_cell(int cell) {
 
 // GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK;
 // AUTOSAVE (4, #260) and NACHRICHTEN-LOG (5, #262) side by side in the row below FORMAT and AUFLÖSUNG; AUTO-PAUSE (6,
-// #267) and COLOUR-BLIND MODE (7) in the next row, LANGUAGE PACK (8, #269) alone in the last one, across both columns.
+// #267) and COLOUR-BLIND MODE (7) in the next row, LANGUAGE PACK (9, #269) right of LARGER TEXT (8, #286) in the last
+// one.
 Place graphics_place(int i) {
-    if (i == 8) {
-        return {kLeftX, kRestY + kRestPitch * (kGraphicsRow + 4), kRowW, kBarH + 2};
+    if (i == 8 || i == 9) {  // LARGER TEXT (#286) left, LANGUAGE PACK right
+        return {kLeftX + (i - 8) * (kColumnW + kColumnGap), kRestY + kRestPitch * (kGraphicsRow + 4), kColumnW,
+                kBarH + 2};
     }
     const int slot = i == 0   ? 2 * kGraphicsRow
                      : i == 3 ? 2 * kGraphicsRow + 1
@@ -400,8 +402,10 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
     };
     toggle(6, Text::auto_pause, view.auto_pause);
     toggle(7, Text::colour_blind, view.colour_blind);
-    // LANGUAGE PACK (#269): the whole row; the button shows the pack's name.
-    const Place lp = graphics_place(8);
+    // LARGER TEXT (#286): the left cell of the last row, EIN / AUS.
+    toggle(8, Text::larger_text, view.larger_text);
+    // LANGUAGE PACK (#269): the right cell of the last row; the button shows the pack's name.
+    const Place lp = graphics_place(9);
     const std::string lp_caption = to_small_text(text(Text::language_pack, lang));
     records.push_back(rec('D', {lp.x, lp.y, lp.w, kBarH}));
     records.push_back(rec('6', {lp.x + std::max(4, (lp.w - caption_width(lp_caption)) / 2), lp.y + 3}, lp_caption));
@@ -595,6 +599,10 @@ public:
             case kOptionsColourBlind:
                 s.extras.colour_blind = !s.extras.colour_blind;
                 OA4_LOG_INFO("app", "option COLOUR-BLIND MODE: {}", s.extras.colour_blind);
+                break;
+            case kOptionsLargerText:
+                s.extras.larger_text = !s.extras.larger_text;
+                OA4_LOG_INFO("app", "option LARGER TEXT: {}", s.extras.larger_text);
                 break;
             case kOptionsLanguagePack: {
                 // none -> the first pack -> ... -> the last -> none; a pack that vanished since is skipped.
@@ -1103,7 +1111,9 @@ private:
             chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + offset));
         }
         chosen_.push_back(static_cast<std::size_t>(s.fullscreen ? kOptionsFullscreen : kOptionsWindowed) - 1000);
-        OptionsView view{.auto_pause = s.extras.auto_pause_messages, .colour_blind = s.extras.colour_blind};
+        OptionsView view{.auto_pause = s.extras.auto_pause_messages,
+                         .colour_blind = s.extras.colour_blind,
+                         .larger_text = s.extras.larger_text};
         if (!s.language_pack.empty()) {
             const std::vector<LanguagePackInfo> packs = sys_->language_packs();
             const auto at = std::ranges::find(packs, s.language_pack, &LanguagePackInfo::code);

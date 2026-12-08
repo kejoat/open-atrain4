@@ -110,6 +110,9 @@ struct Extras {
     // apart for colour-blind players. The original's pictures are never recoloured.
     bool auto_pause_messages = false;
     bool colour_blind = false;
+    // Larger text (#286, Modern only, off by default): a dialog that fits twice as big on the canvas is shown
+    // enlarged by two (render/dialog_zoom.hpp); the canvas, the layout and the windows themselves stay as they are.
+    bool larger_text = false;
     // Pictures (issue #125, Modern only): the file format of the right panel's BMP button (Optionen BILDFORMAT; the
     // button shows it), and BESSERE BILDER: the button writes the whole map in true colour instead of the screen.
     // Classic keeps the original's 8-bit BMP of the screen whatever is stored. Off by default.

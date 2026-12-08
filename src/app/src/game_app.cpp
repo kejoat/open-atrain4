@@ -730,6 +730,17 @@ std::string_view GameApp::window_name() const noexcept {
     return game_windows_.top_name();
 }
 
+std::optional<render::DialogZoom> GameApp::dialog_zoom() const {
+    // Larger text (#286): Modern, on the map screen, a modal dialog (every window saved since the last frame without
+    // one) that fits twice as big; pictures and videos shown alone, and windows that are too large, stay as they are.
+    if (!settings_.extras.larger_text || settings_.extras.classic_canvas || !desk_ || screen_ != Screen::map ||
+        video_ || form_ || !modal_open() || focus_view()) {
+        return std::nullopt;
+    }
+    const render::Rect area = desk_->stack().footprint_since(modal_base_);
+    return render::plan_dialog_zoom(canvas_.size(), area, kLargerTextScale);
+}
+
 void GameApp::set_canvas(render::Size size) {
     size.w = std::max(size.w, ui::kClassicScreen.w);
     size.h = std::max(size.h, ui::kClassicScreen.h);
@@ -742,6 +753,7 @@ void GameApp::set_canvas(render::Size size) {
 }
 
 void GameApp::rebuild_desktop() {
+    modal_base_ = 1;  // the new desktop's stack counts from 1 again
     const render::Size size = canvas_.size();
     const render::Point cursor = desk_ ? desk_->input().position() : render::Point{420, 300};
     // A settings page sized for the old canvas opens again at the new size (#158); the rule page keeps its state.
@@ -1973,6 +1985,9 @@ void GameApp::frame(std::int64_t elapsed_us, bool mouse_inside) {
     const auto start = std::chrono::steady_clock::now();
     times_ = {};
     frame_inner(elapsed_us, mouse_inside);
+    if (desk_ && !modal_open()) {
+        modal_base_ = desk_->stack().next_sequence();  // the windows saved after this belong to a modal dialog
+    }
     times_.total_ns =
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
 }

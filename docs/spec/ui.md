@@ -2655,9 +2655,22 @@ ramps of the land value and demand overlays (`render::set_overlay_colour_blind`;
 green pair; the other overlays keep apart already); the original's pictures are never recoloured. **LANGUAGE PACK**: a
 text file of the remake's own texts (`app/language_pack.hpp`, docs/modding/translations.md), consulted by `text()` after
 a mod's replacement and before the built-in text, so a missing key stays German or English; the original game's texts
-are not part of it. **Larger UI text is not done**: the remake's windows draw with the fixed bitmap fonts (ASC08L, ASC16L)
-at pixel positions, so an integer font scale needs a layout pass over every window; follow-up issue. The height is
-700.
+are not part of it. **LARGER TEXT** *(issue #286)*: GRÖSSERER TEXT / LARGER TEXT (`kOptionsLargerText` 1056, EIN / AUS, the left cell of the
+last row; LANGUAGE PACK moved to its right cell, id 1057, so the height stays 700), `extras.larger_text`, off by default,
+off in a Classic run. The remake's windows draw with the fixed bitmap fonts (ASC08L, ASC16L) at pixel positions and hit
+tables in their own pixels, so no window is laid out again. Instead the **presentation** enlarges the open modal dialog as a
+whole (`render/dialog_zoom.hpp`, `GameApp::dialog_zoom()`): the dialog's footprint is the union of the background-stack
+slots saved since the last frame without a modal window (`BackgroundStack::footprint_since`, so the System menu, Optionen
+and a BEHALTEN? box on top count together), it is enlarged by the whole number 2 (nearest neighbour) in the converted
+frame, centred on the dialog and moved inside the canvas where it would stick out. A dialog (or chain) that is
+larger than half the canvas in width or height (e.g. Optionen on a 1080-pixel canvas, pictures, the Börse) is not enlarged,
+nothing is cut or scrolled half way; the map screen, the title canvas (640 x 480) and videos are never enlarged. The mouse position
+inside the enlarged picture maps back to the window's own pixels (`PointerMapping::dialog_zoom`, applied after the canvas
+mapping for motion, clicks and the wheel), so hit boxes, drags and the software pointer (drawn at the mapped place, so
+it appears twice as big) work unchanged; HD art falls back to the plain canvas picture while a dialog is enlarged. The
+canvas, its size and all logic stay as they are, so Classic is pixel-identical (test "larger text (#286)") and language packs
+need no extra room (the window is the same, only shown bigger). The enlarged picture is exactly `dest`, which always lies
+inside the canvas (test "dialog zoom"). The height is 700.
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in

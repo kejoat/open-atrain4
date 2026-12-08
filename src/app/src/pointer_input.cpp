@@ -12,7 +12,8 @@ render::Point window_to_canvas(const PointerMapping& m, float x, float y) noexce
     if (m.focus_view) {
         return render::focus_to_canvas(m.focus, *m.focus_view, px);
     }
-    return render::clamp_to_logical(m.where, render::window_to_logical(m.where, px));
+    const render::Point canvas = render::clamp_to_logical(m.where, render::window_to_logical(m.where, px));
+    return m.dialog_zoom ? render::dialog_zoom_to_source(*m.dialog_zoom, canvas) : canvas;
 }
 
 void wheel_event(GameApp& app, const PointerMapping& m, float dx, float dy, float x, float y, bool shift) {
