@@ -4370,7 +4370,7 @@ ModalWindow GameApp::info_window() {
     const sim::GameState& s = session_->state();
     const std::string month = s.month >= 1 && s.month <= 12 ? res_.clock_names.month[s.month - 1U] : "???";
     const std::string date = std::format("Y {:03} {} {:02}", s.year, month, s.day);
-    const std::string name = to_game_text(session_->name());
+    const std::string name = session_->name();  // already in the game encoding
     // The marker: shown whenever any rule option is on (a game with original rules says so too).
     const bool modified = !session_->rules().vanilla();
     const std::string rules = t(modified ? Text::modified_rules : Text::original_rules);
