@@ -2,6 +2,7 @@
 // the provenance guard (E5) and their import. Synthetic data only.
 #include "oa4/editor/export.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
@@ -22,6 +23,7 @@
 using namespace oa4::editor;
 namespace fs = std::filesystem;
 using oa4::save::SaveFile;
+namespace sc = oa4::sim::cmd;
 
 namespace {
 
@@ -79,6 +81,20 @@ oa4::mods::OriginalFiles no_originals() {
 }
 
 }  // namespace
+
+TEST_CASE("export: buses 21..30 are reported before and by a MAPnn export (#387)", "[editor][export][i387]") {
+    const fs::path dir = temp_dir("extra-bus");
+    auto doc = own_map(3);
+    const auto warned = [](const std::vector<Finding>& f) {
+        return std::ranges::any_of(f, [](const Finding& x) { return x.rule == "R-EXTRA-BUSES"; });
+    };
+    CHECK_FALSE(warned(validate(*doc)));
+    REQUIRE(doc->execute(SimCommand{sc::VehicleBuy{.slot = 52, .model = 44, .cars = 1}}).ok());
+    CHECK(warned(validate(*doc)));
+    const ExportResult r = export_map(*doc, dir / "MAP03");
+    REQUIRE(r.ok);  // a warning, not a refusal
+    CHECK_FALSE(r.notes.empty());
+}
 
 TEST_CASE("export: a MAPnn folder is byte-valid, loads in the remake and passes the validator", "[editor][export]") {
     const fs::path dir = temp_dir("map");
