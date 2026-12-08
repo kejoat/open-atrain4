@@ -8,6 +8,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/sim/city/buildings.hpp"
+#include "oa4/sim/city/goods.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/network.hpp"
 
@@ -104,6 +105,9 @@ Found find_transport(const tr::Network& net, int x, int ys, int view_level) {
             return {.kind = DemolishKind::bus_stop, .level = l, .cell = c, .record = *stop};
         }
         const std::uint8_t piece = net.map.track_sprite(c.x, c.y, l);
+        if (city::is_goods_pile(piece)) {
+            return {.kind = DemolishKind::goods, .level = l, .cell = c};
+        }
         if (piece != tr::kNoSprite) {
             const int kind = net.tables.track_kind(piece);
             return {.kind = kind == 4 || kind == 8 ? DemolishKind::slope : DemolishKind::track, .level = l, .cell = c};
@@ -235,6 +239,23 @@ void plan_transport(const tr::Network& net, const GameState& state, const Found&
                   f.cell.x, f.cell.y, f.level, candidates.size(), out.result.message_a, out.result.message_b);
 }
 
+// A material pile (#365): the click moves it to the nearest free cell, Ctrl + click (goods_delete) removes it. Free.
+void plan_goods(const tr::Network& net, const city::City* city, const Found& f, int x, int ys, int view_level,
+                const CommandCheck& check, DemolishPlan& out) {
+    out.kind = DemolishKind::goods;
+    out.level = f.level;
+    out.cells = {f.cell};
+    out.goods_delete = DemolishGoods{.x = x, .ys = ys, .view_level = view_level, .remove = 1};
+    const std::optional<city::GoodsPile> pile = city::find_goods(net, x, ys, view_level);
+    out.goods_target = pile ? city::goods_target(net, city, *pile) : std::nullopt;
+    if (!out.goods_target) {
+        out.result.reason = Reason::no_goods_room;
+        return;
+    }
+    out.command = DemolishGoods{.x = x, .ys = ys, .view_level = view_level, .remove = 0};
+    out.result = check(*out.command);
+}
+
 // Lowest level of an elevated line the bridge tools work on (transport.md 3.8.2).
 constexpr int kBridgeLevel = 4;
 
@@ -319,6 +340,13 @@ DemolishPlan plan_demolish(const transport::Network& net, const city::City* city
         if (building->target != city::DemolishTarget::none) {
             out.command = building_cmd;
         }
+        return out;
+    }
+    if (transport.kind == DemolishKind::goods) {
+        if (scope == DemolishScope::own_buildings) {
+            return DemolishPlan{};
+        }
+        plan_goods(net, city, transport, x, ys, view_level, check, out);
         return out;
     }
     if (transport.kind != DemolishKind::none) {

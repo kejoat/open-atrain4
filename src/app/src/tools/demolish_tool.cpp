@@ -60,9 +60,15 @@ protected:
         OA4_LOG_TRACE("app", "demolish tool: button {:#x} ignored", id);
     }
 
+    // Modern (#365): a held Ctrl is the delete mode for material piles (no button; the stored mode byte stays).
+    [[nodiscard]] bool ctrl_switches_mode() const noexcept override { return true; }
+    void on_mode(WindowContext& ctx) override { on_cursor(ctx, cursor_cell()); }
+
     void on_press(WindowContext& ctx, ScreenCell cell) override {
         const sim::cmd::DemolishPlan plan = removal_plan(ctx, cell, sim::cmd::DemolishScope::everything);
-        if (plan.command) {
+        if (plan.kind == sim::cmd::DemolishKind::goods) {
+            press_goods(ctx, plan, cell);
+        } else if (plan.command) {
             build(ctx, *plan.command);
         } else {
             OA4_LOG_INFO("app", "demolish tool at ({}, {}): nothing to remove ({}; message {:#x}, {:#x})", cell.x,
@@ -86,6 +92,10 @@ protected:
         if (cells.empty()) {
             cells.push_back(*cell);
         }
+        if (plan.kind == sim::cmd::DemolishKind::goods) {
+            hover_goods(ctx, plan, cells);
+            return;
+        }
         show_outline(ctx, cells);
         // The price also when the cash is short: the figure the player needs (as the build-over total, #78).
         const bool priced = plan.command &&
@@ -100,6 +110,41 @@ protected:
     }
 
 private:
+    // Material pile under the cursor (#365): free either way. Click = move to the nearest free cell (ghost there),
+    // Ctrl + click = delete (no ghost).
+    void hover_goods(WindowContext& ctx, const sim::cmd::DemolishPlan& plan, std::vector<ScreenCell> cells) {
+        if (remove_mode()) {
+            show_outline(ctx, cells);  // takes the ghost away
+            show_price_or_dash(ctx, 0);
+            return;
+        }
+        if (plan.goods_target && plan.command) {
+            cells.push_back({.x = plan.goods_target->x, .ys = plan.goods_target->y - 2 * plan.level});
+            show_outline(ctx, cells);
+            show_price_or_dash(ctx, 0);
+            show_ghost(ctx, *plan.command, false, cells);
+            return;
+        }
+        // No free cell: dash and the red mark of a refused removal.
+        show_outline(ctx, cells);
+        show_price_or_dash(ctx, std::nullopt);
+        show_ghost(
+            ctx,
+            sim::cmd::BuildingDemolish{.x = cells.front().x, .ys = cells.front().ys, .view_level = view_level(ctx)},
+            true, cells);
+    }
+
+    void press_goods(WindowContext& ctx, const sim::cmd::DemolishPlan& plan, ScreenCell cell) {
+        if (remove_mode() && plan.goods_delete) {
+            build(ctx, *plan.goods_delete);
+        } else if (plan.command) {
+            build(ctx, *plan.command);
+        } else {
+            OA4_LOG_INFO("app", "demolish tool at ({}, {}): no free cell for the goods", cell.x, cell.ys);
+            ctx.own_message(text(Text::goods_no_room, ctx.language()));
+        }
+    }
+
     std::int32_t id_;
 };
 

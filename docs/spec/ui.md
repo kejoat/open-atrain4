@@ -2464,6 +2464,13 @@ entry, so the vanilla screens stay pixel-identical.
   bus stop, `track_slope` remove for a slope, `track_drag` remove with `steps` 0 for a track, road, bridge or monorail
   piece (one connection: a straight goes whole without touching its neighbours, a switch loses one branch) and for a
   tunnel (the whole tunnel along its axis, from the underground view only). The Super Projects keep their own tools.
+- **Goods (#365).** On a cell with material (a pile of 1 to 4 units) the click **moves** the pile to the nearest free
+  cell of the same kind of ground within 6 rings (transport.md 3.8.5j; free of charge). The hover outlines the pile's
+  cell and the target cell, shows the price 0 and, with BAUVORSCHAU, a translucent ghost of the pile on the target
+  (the usual place ghost, 30 % blend like the build tools'). **Ctrl** (held: the mode switches without a mouse move;
+  the tool has no mode button, the stored mode byte stays) turns the click into **delete**: only the pile's cell is
+  outlined, no ghost. With no free cell the outline is red, the price `-`, and the click shows the hint *Kein freies
+  Feld in der Nähe für die Ware. Strg + Klick löscht sie.* / *No free cell nearby. Ctrl + click deletes the goods.* Commands `demolish_goods {x, ys, view_level, remove}`; Classic has no demolish tool.
 
 Code: `src/app/src/tools/demolish_tool.cpp` (window, cursor, price, ghost), `src/app/src/windows/left_panel.cpp`
 (BAUEN row), `ui::left_panel_hits` / `ui::draw_left_panels` (quick cell), `WindowContext::demolish_tool()` and

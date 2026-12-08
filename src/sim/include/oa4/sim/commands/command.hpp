@@ -667,13 +667,32 @@ struct BuildingReserve {
     }
 };
 
-using Command = std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove,
-                             VehicleReverse, ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy,
-                             LandSell, Demolish, SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward,
-                             SetViewLevel, TrackSlope, BuildingPlace, BuildingRemove, ReportOpen, SubsidiaryMarketOpen,
-                             GrowthOpen, SubsidiaryBuy, SubsidiarySell, SuperProjectStart, SetName, StockOpen,
-                             StockClose, ScheduleStop, VehicleRename, StationRename, BuildingReplace, SuperProjectPick,
-                             SuperProjectOpen, BuildingDemolish, PortalBuild, SetRule, FreightStop, BuildingReserve>;
+// Remake, Modern only (#365, transport.md 3.8.5j): the demolish tool on a material pile at screen cell (x, ys) of the
+// view level. remove = 0 moves the whole pile to the nearest free cell (city::goods_target), remove = 1 deletes it.
+// Both are free and keep the pile's units; refused for a cell without a pile and, when moving, when no cell is free.
+struct DemolishGoods {
+    static constexpr std::string_view kName = "demolish_goods";
+    std::int32_t x = 0;
+    std::int32_t ys = 0;
+    std::int32_t view_level = 3;
+    std::int32_t remove = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("x", s.x);
+        f("ys", s.ys);
+        f("view_level", s.view_level);
+        f("remove", s.remove);
+    }
+};
+
+using Command =
+    std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove, VehicleReverse,
+                 ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
+                 SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
+                 BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
+                 SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename,
+                 BuildingReplace, SuperProjectPick, SuperProjectOpen, BuildingDemolish, PortalBuild, SetRule,
+                 FreightStop, BuildingReserve, DemolishGoods>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals; set_rule shows its option's id ("option=tweak.no_tax").

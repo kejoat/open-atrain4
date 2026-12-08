@@ -1176,6 +1176,110 @@ TEST_CASE("demolish tool: the ghost shows what goes in green, a refusal in red",
     CHECK(ctx.world.sprite(40, 40) == 0xF0);  // only previews
 }
 
+// --- the demolish tool on material piles (#365) ---
+
+namespace {
+
+// Own land around (40, 40) and a pile of 4 units on it; Modern rules.
+void goods_land(ToolContext& ctx, bool land = true) {
+    ctx.world.net.rules.modern_construction = true;
+    if (land) {
+        for (int y = 34; y <= 46; ++y) {
+            for (int x = 34; x <= 46; ++x) {
+                REQUIRE(ctx.world.net.map.set_cell_sprite(x, y, 3, 1));
+            }
+        }
+    }
+    ctx.world.pile(40, 40);
+}
+
+}  // namespace
+
+TEST_CASE("demolish tool: a click on goods moves them to the nearest free cell, the hover ghosts the new place (#365)",
+          "[app][tools][g2c][demolish][goods]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    goods_land(ctx);
+    const tr::Cell to = ctx.world.step({40, 40}, 1);
+    REQUIRE(ctx.open("tool_demolish"));
+    ctx.move(cell_point({40, 40}));
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    CHECK(ctx.last.area.contains(cell_point(to)));  // the ghost reaches the cell they will land on
+    CHECK(ctx.world.piece(40, 40) == 0xFE);         // only previews
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* move = std::get_if<cmd::DemolishGoods>(&ctx.issued.front());
+    REQUIRE(move != nullptr);
+    CHECK(move->remove == 0);
+    CHECK(ctx.world.piece(40, 40) == tr::kNoSprite);
+    CHECK(ctx.world.piece(to.x, to.y) == 0xFE);
+    CHECK(ctx.messages.empty());
+}
+
+TEST_CASE("demolish tool: with Ctrl held the click deletes the goods and no ghost shows (#365)",
+          "[app][tools][g2c][demolish][goods][ctrl]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    goods_land(ctx);
+    const tr::Cell to = ctx.world.step({40, 40}, 1);
+    REQUIRE(ctx.open("tool_demolish"));
+    ctx.move(cell_point({40, 40}));
+    REQUIRE(ctx.last.has_picture());
+    ctx.last = {};
+    ctx.ctrl = true;
+    ctx.run();
+    CHECK_FALSE(ctx.last.has_picture());  // the ghost is gone and none is drawn
+    CHECK(app::tools::tool_mode(27) == 0);
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* del = std::get_if<cmd::DemolishGoods>(&ctx.issued.front());
+    REQUIRE(del != nullptr);
+    CHECK(del->remove == 1);
+    CHECK(ctx.world.piece(40, 40) == tr::kNoSprite);
+    CHECK(ctx.world.piece(to.x, to.y) == tr::kNoSprite);  // deleted, not moved
+    // Released: the click moves again.
+    ctx.ctrl = false;
+    ctx.run();
+    ctx.world.pile(40, 40);
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(std::get<cmd::DemolishGoods>(ctx.issued.back()).remove == 0);
+    CHECK(ctx.world.piece(to.x, to.y) == 0xFE);
+}
+
+TEST_CASE(
+    "demolish tool: goods with no free cell nearby show a red mark and a hint on the click, Ctrl deletes them (#365)",
+    "[app][tools][g2c][demolish][goods]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    goods_land(ctx, false);  // only the pile's own cell is land
+    REQUIRE(ctx.open("tool_demolish"));
+    ctx.move(cell_point({40, 40}));
+    CHECK(ink_at_cell(ctx, {40, 40}, kRefusedInk) > 20);
+    const auto before = ctx.world.snapshot();
+    ctx.click(cell_point({40, 40}));
+    CHECK(ctx.issued.empty());
+    REQUIRE(ctx.messages.size() == 1);
+    CHECK(ctx.messages.front() == app::text(app::Text::goods_no_room, app::Language::de));
+    CHECK(ctx.world.snapshot() == before);
+    ctx.ctrl = true;
+    ctx.run();
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(ctx.world.piece(40, 40) == tr::kNoSprite);
+}
+
+TEST_CASE("demolish tool: in a Classic game the goods stay", "[app][tools][g2c][demolish][goods]") {
+    ToolContext ctx;
+    goods_land(ctx);
+    ctx.world.net.rules.modern_construction = false;
+    REQUIRE(ctx.open("tool_demolish"));
+    const auto before = ctx.world.snapshot();
+    ctx.click(cell_point({40, 40}));
+    CHECK(ctx.world.snapshot() == before);
+}
+
 // --- better menus (#114) and the variant key (#115) ---
 
 namespace {

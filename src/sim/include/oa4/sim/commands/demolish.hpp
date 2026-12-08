@@ -29,6 +29,7 @@ enum class DemolishKind : std::uint8_t {
     bus_stop,  // station_tool remove (bus) of the stop on the cell
     track,     // track_drag remove, one connection of the piece (a whole straight, one branch of a switch)
     slope,     // track_slope remove of the slope the cell belongs to
+    goods,  // demolish_goods (#365): a material pile moves to the nearest free cell (`goods_target`); Ctrl deletes it
 };
 
 // Which objects a plan may pick.
@@ -47,6 +48,10 @@ struct DemolishPlan {
     // The build tool of the object's kind (event 0x100 + tool): an own building's tool, 3 for a station, 8 for a bus
     // stop; -1 for anything else. The build tools offer only objects of their own kind for removal (#226).
     int tool = -1;
+    // kind == goods: the cell the pile moves to (nullopt: none free, `result` is Reason::no_goods_room and `command`
+    // empty) and the command of the Ctrl click that deletes the pile instead.
+    std::optional<transport::Cell> goods_target{};
+    std::optional<Command> goods_delete{};
     [[nodiscard]] bool ok() const noexcept { return command.has_value() && result.ok(); }
 };
 
