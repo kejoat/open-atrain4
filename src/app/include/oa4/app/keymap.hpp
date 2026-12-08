@@ -93,7 +93,8 @@ enum class KeyAction : std::uint8_t {
     remove_click,
     build_over,
     reserve_click,  // #230: the building tools' reserve extra
-    level_keys,
+    level_up,       // #244: E / Q were one row
+    level_down,
     // Menus and windows
     menu_left,
     menu_bottom,
@@ -105,14 +106,18 @@ enum class KeyAction : std::uint8_t {
     message_close,
     text_type,
     question_answer,
-    entry_step,
+    entry_next,
+    entry_prev,
     rule_pin,
-    page_scroll,
+    rule_scroll_down,
+    rule_scroll_up,
     volume_effects,
     mod_toggle,
     mod_move,
     mod_buttons,
     mod_back,
+    mods_nav,      // fixed: the Mods window's own N / B / + / -
+    volume_music,  // fixed: + / - in Optionen
     video_skip,
     // Game speed
     fast_forward,
@@ -164,7 +169,7 @@ using KeyOverrideMap = std::map<std::string, std::string>;
 // True when `action` can be rebound: its handler asks the table (the others read the original's keys or the mouse and
 // are only listed).
 [[nodiscard]] bool key_rebindable(KeyAction action) noexcept;
-// A rebindable action that handles a character only (the poll's character codes): a plain letter or digit.
+// A rebindable action that handles a character only (the poll's character codes): one plain, unshifted key.
 [[nodiscard]] bool key_char_only(KeyAction action) noexcept;
 
 // A chord as text ("ctrl+shift+f5", "r", "pageup"), and back (nullopt = not a chord text).
@@ -211,5 +216,8 @@ void reset_all_keys(KeyOverrideMap& overrides);
 // The (first) character of `action`'s first character chord; 0 when it has none. For handlers that see the poll's
 // character codes (e.g. 'r' of a tool's variant key).
 [[nodiscard]] char key_char(KeyAction action) noexcept;
+// True when the poll's character code `code` (Shift gives the upper case) is a key of the character action `action`:
+// the rule pages, the tools' level keys and the like ask this instead of comparing with a letter (#244).
+[[nodiscard]] bool key_code_matches(KeyAction action, std::uint16_t code) noexcept;
 
 }  // namespace oa4::app

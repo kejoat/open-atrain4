@@ -2877,7 +2877,8 @@ video, the identification form and the news picture show keep the help shut. `--
 **One table** (`app/keymap.hpp`): every binding of the game, original and remake, with its keys and description in
 German and English, its topic, the context it acts in and whether it is Modern only, plus machine-readable chords.
 The help lists it; the executable's F11 and Ctrl+F1 (the diagnostics overlay, which F1 opened before #211), the help
-keys and the tools' R keys are matched through it (`key_matches`, `key_char`); `tests/app/keymap_test.cpp` checks that
+keys, the tools' R keys, E / Q and the rule pages' keys are matched through it (`key_matches`, `key_char`,
+`key_code_matches`); `tests/app/keymap_test.cpp` checks that
 the input router's Alt / Ctrl / Shift keys, the cursor keys and the rule pages' keys are exactly the table's, that no
 two bindings share a key where both act (H was free: no key of the original or the remake used it), and that every
 text fits the help's columns in both languages. The table also lists the input of other issues
@@ -2902,14 +2903,26 @@ and OK.
   waiting. A key that another action has **in the same context** (the context ÜBERALL, valid everywhere, shares every
   context; a binding's other chords count, "any key" and the mouse do not) is **refused**: the hint reads BELEGT /
   TAKEN with the other action's description, the row keeps waiting. Not accepted either: Esc, a key without a chord,
-  and for the two character actions (tool variant R, super-project turn R) anything but a plain letter or digit.
+  and for the character actions (tool variant, super-project turn, E / Q, N / B / I, + / -) anything but one plain
+  unshifted key (no Ctrl / Alt / Shift, no space, no function key). The check is per context: E may be N's key because
+  E acts in the tools and N in the rule pages, but not another rule page key.
   Choosing the table's own key again drops the override.
 - **Reset:** a changed row shows a ZURÜCK / RESET button at its right edge (one action back to the table's keys);
   ALLE ZURÜCK / RESET ALL clears every override.
-- **Which rows can be rebound:** those whose handler asks the table (`key_rebindable`): the help (F1 / H becomes the one
-  chosen key), full screen (F11), the diagnostics overlay (Ctrl+F1), the tools' variant key and the super project's turn
-  key. Every other row (the original's keys, which the input router reads itself, and mouse actions) is listed for
-  information; a click on it says FEST / FIXED. F2..F10 and F12 reach the table as `ui::Key::function` (number in `ch`).
+- **Which rows can be rebound (#244):** those whose handler asks the table (`key_rebindable`): the help (F1 / H becomes
+  the one chosen key), full screen (F11), the diagnostics overlay (Ctrl+F1), the tools' variant key, the super project's
+  turn key, **E / Q** (one row each: level up, level down), and the rule pages' (Patches, Spielregeln) **N / B** (next /
+  previous rule), **I** (pin) and **+ / -** (scroll the description; one row each, `=` is the default's second key for
+  +). Every other row is listed for information and says FEST / FIXED on a click, and each has a reason: the
+  original's keys (Alt menus, Ctrl+S, Right Shift + cursor keys, digits, Esc, Enter ...) are polled by the input router
+  with the original's codes and Classic must keep them; **Ctrl** (remove), **Shift** (build over), **Alt** (reserve) and
+  **Alt + wheel** are modifiers whose held state the executable tracks by scancode and that are combined with a mouse
+  button or the wheel, so a free choice of key would need a second input layer for no gain; the turbo's stop key is the
+  original's Esc and its speed-up is a click; the Mods window's own keys (N / B, + / -, Space, U / D, S, O, X, P, Q) and
+  Optionen's volume keys are listed as one fixed row each. The tools have no timetable keys (the timetable windows are
+  mouse only). Mouse actions are fixed. F2..F10 and F12 reach the table as `ui::Key::function` (number in `ch`).
+- **Old keys are free:** a rebound action no longer reacts to its old key; the handlers read the effective chords
+  (`key_code_matches` for the poll's character codes, Shift counts the same). The help (F1) shows the effective keys.
 - **Stored** in `openA4.json` as `"keys": {"<action id>": "<chord>"}` (e.g. `"help": "f2"`, `"fullscreen": "ctrl+f11"`),
   only what differs from the table. Unknown ids, non-rebindable actions and malformed chords are ignored with a warning.
   `key_matches`, `key_char` and the help (keys column and the hint's closing keys) read the effective bindings. While the

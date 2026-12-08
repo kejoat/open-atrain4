@@ -13,6 +13,7 @@
 #include "../../../src/app/src/tools/tool_session.hpp"
 #include "../../sim/build_test_util.hpp"
 #include "../../ui/ui_test_support.hpp"
+#include "oa4/app/keymap.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
@@ -682,6 +683,28 @@ TEST_CASE("level keys: Q / E step the view level of the tool's map window, clamp
     CHECK(ctx.level == 2);
     CHECK(ctx.issued.empty());
     CHECK(ctx.messages.empty());
+}
+
+TEST_CASE("level keys: the player's own keys replace E / Q, the old keys do nothing (#244)",
+          "[app][tools][g2b][level][keybindings]") {
+    struct Defaults {  // the key table is process-wide
+        Defaults() { app::set_key_overrides({}); }
+        ~Defaults() { app::set_key_overrides({}); }
+    } const defaults;
+    app::set_key_overrides({{"level_up", "x"}, {"level_down", "y"}});
+    StationContext ctx;
+    ctx.modern_ui_on = true;
+    open_fresh(ctx, "tool_station", 1);
+    ctx.move(cell_point(kSite));
+    press_key(ctx, 'y');
+    CHECK(ctx.level == 14);
+    press_key(ctx, 'q');  // the old keys: no effect
+    press_key(ctx, 'e');
+    CHECK(ctx.level == 14);
+    CHECK(ctx.level_redraws == 1);
+    press_key(ctx, 'x');
+    CHECK(ctx.level == 15);
+    CHECK(ctx.level_redraws == 2);
 }
 
 TEST_CASE("level keys: a Classic run keeps the original's keys only (#198)", "[app][tools][g2b][level]") {

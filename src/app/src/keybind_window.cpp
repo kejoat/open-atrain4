@@ -404,8 +404,8 @@ void KeybindWindow::draw(ui::Desktop& desk) {
                     tr(language_, {"DIESE TASTE GEHT NICHT, ANDERE TASTE DRÜCKEN", "NOT THIS KEY, PRESS ANOTHER"});
                 break;
             case KeybindStatus::bad_char_key:
-                message = tr(language_, {"HIER NUR BUCHSTABEN UND ZIFFERN, OHNE STRG/ALT",
-                                         "ONLY LETTERS AND DIGITS, NO CTRL/ALT"});
+                message = tr(language_,
+                             {"NUR EINE EINZELNE TASTE, OHNE STRG/ALT/UMSCH", "ONLY A SINGLE KEY, NO CTRL/ALT/SHIFT"});
                 break;
             case KeybindStatus::conflict: {
                 const std::string_view other_text = shown_ ? (de ? of(*shown_).text_de : of(*shown_).text_en) : "";

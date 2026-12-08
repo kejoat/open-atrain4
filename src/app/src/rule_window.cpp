@@ -7,6 +7,7 @@
 #include <span>
 #include <utility>
 
+#include "oa4/app/keymap.hpp"
 #include "oa4/app/windows/options_layout.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/ui/disabled.hpp"
@@ -727,32 +728,24 @@ RuleWindow::Action RuleWindow::key(std::uint16_t code) {
         layout();
         return Action::redraw;
     }
-    switch (code) {
-        case '+':
-        case '=':
-            scroll_stops(3);
-            return Action::redraw;
-        case '-':
-            scroll_stops(-3);
-            return Action::redraw;
-        case 'n':
-        case 'N':
+    // The player's own keys (#244): the table decides, Shift gives the upper case and counts the same.
+    if (key_code_matches(KeyAction::rule_scroll_down, code)) {
+        scroll_stops(3);
+    } else if (key_code_matches(KeyAction::rule_scroll_up, code)) {
+        scroll_stops(-3);
+    } else if (key_code_matches(KeyAction::entry_next, code)) {
+        step(1);
+    } else if (key_code_matches(KeyAction::entry_prev, code)) {
+        step(-1);
+    } else if (key_code_matches(KeyAction::rule_pin, code)) {
+        if (selected_ < 0) {
             step(1);
-            return Action::redraw;
-        case 'b':
-        case 'B':
-            step(-1);
-            return Action::redraw;
-        case 'i':
-        case 'I':
-            if (selected_ < 0) {
-                step(1);
-            }
-            pin(pinned_ == selected_ ? -1 : selected_);
-            return Action::redraw;
-        default:
-            return Action::keep;
+        }
+        pin(pinned_ == selected_ ? -1 : selected_);
+    } else {
+        return Action::keep;
     }
+    return Action::redraw;
 }
 
 }  // namespace oa4::app

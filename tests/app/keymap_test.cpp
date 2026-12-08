@@ -14,6 +14,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../test_tmp.hpp"
@@ -328,11 +329,11 @@ TEST_CASE("key overrides (#212): refused when another action of the context has 
     for (const char c : {'e', 'q'}) {
         const app::RebindOutcome r = app::rebind_key(map, KeyAction::tool_variant, ch(c));
         CHECK(r.result == app::RebindResult::conflict);
-        CHECK(r.other == KeyAction::level_keys);
+        CHECK(r.other == (c == 'e' ? KeyAction::level_up : KeyAction::level_down));
     }
     const app::RebindOutcome r = app::rebind_key(map, KeyAction::help, ch('e'));
     CHECK(r.result == app::RebindResult::conflict);
-    CHECK(r.other == KeyAction::level_keys);
+    CHECK(r.other == KeyAction::level_up);
     // Typing a name takes the letters, so the help (valid everywhere) may not use one.
     CHECK(app::rebind_key(map, KeyAction::help, ch('a')).result == app::RebindResult::conflict);
     // F1 with Ctrl is the diagnostics' key.
@@ -464,4 +465,63 @@ TEST_CASE("keybindings window: every binding is listed, every context has a titl
     CHECK_FALSE(app::key_rebindable(KeyAction::satellite));
     CHECK_FALSE(app::key_rebindable(KeyAction::wheel_map));
     CHECK(app::key_rebindable(KeyAction::help));
+}
+
+TEST_CASE("key overrides (#244): the rule pages follow the player's keys, the old keys do nothing",
+          "[app][keys][keybindings][rules]") {
+    const DefaultKeys defaults;
+    app::KeyOverrideMap map;
+    for (const auto& [action, c] : {std::pair{KeyAction::entry_next, 'k'}, std::pair{KeyAction::entry_prev, 'j'},
+                                    std::pair{KeyAction::rule_pin, 'p'}, std::pair{KeyAction::rule_scroll_down, '.'},
+                                    std::pair{KeyAction::rule_scroll_up, ','}}) {
+        REQUIRE(app::rebind_key(map, action, ch(c)).result == app::RebindResult::ok);
+    }
+    sim::RuleOptions opts;
+    app::RulePage page(opts, app::Language::en, false, app::RuleMode::tweaks);
+    app::RuleWindow w(page);
+    w.fit({640, 480});
+    std::set<char> handled;
+    for (int c = 0x20; c < 0x7F; ++c) {
+        if (w.key(static_cast<std::uint16_t>(c)) != app::RuleWindow::Action::keep) {
+            handled.insert(static_cast<char>(std::tolower(c)));
+        }
+    }
+    CHECK(handled == std::set<char>{'k', 'j', 'p', '.', ','});  // the old n, b, i, +, =, - are free
+    // The help shows the effective keys.
+    CHECK(app::key_label(KeyAction::entry_next, app::Language::en) == "K");
+    const std::vector<app::HelpLine> lines = app::help_lines(app::Language::en);
+    CHECK(std::ranges::find(lines, std::string{"K"}, &app::HelpLine::keys) != lines.end());
+    CHECK(std::ranges::find(lines, std::string{"N"}, &app::HelpLine::keys) == lines.end());
+}
+
+TEST_CASE("key overrides (#244): conflicts are checked per context, Classic's table has no overrides",
+          "[app][keys][keybindings]") {
+    const DefaultKeys defaults;
+    app::KeyOverrideMap map;
+    // N is the rule pages' next entry: B, I and - are taken there; E is free there (it steps levels in the tools).
+    CHECK(app::rebind_key(map, KeyAction::entry_next, ch('b')).other == KeyAction::entry_prev);
+    CHECK(app::rebind_key(map, KeyAction::entry_next, ch('i')).other == KeyAction::rule_pin);
+    CHECK(app::rebind_key(map, KeyAction::entry_next, ch('-')).other == KeyAction::rule_scroll_up);
+    CHECK(app::rebind_key(map, KeyAction::entry_next, ch('e')).result == app::RebindResult::ok);
+    // E / Q in the tools: R is the variant key.
+    CHECK(app::rebind_key(map, KeyAction::level_up, ch('r')).other == KeyAction::tool_variant);
+    CHECK(app::rebind_key(map, KeyAction::level_down, ch('z')).result == app::RebindResult::ok);
+    CHECK(app::rebind_key(map, KeyAction::level_up, ch('x', cm::shift)).result == app::RebindResult::bad_key);
+    // The fixed rows stay fixed.
+    for (const KeyAction a : {KeyAction::mods_nav, KeyAction::volume_music, KeyAction::remove_held,
+                              KeyAction::level_wheel, KeyAction::turbo, KeyAction::fast_forward_end}) {
+        CHECK_FALSE(app::key_rebindable(a));
+        CHECK(app::rebind_key(map, a, ch('x')).result == app::RebindResult::not_rebindable);
+    }
+    // A stored override of a fixed action is ignored; the Classic run clears all overrides (game_app.cpp).
+    app::set_key_overrides({{"mods_nav", "x"}});
+    CHECK_FALSE(app::key_overridden(KeyAction::mods_nav));
+    app::set_key_overrides({});
+    for (const KeyAction a : {KeyAction::level_up, KeyAction::level_down, KeyAction::entry_next, KeyAction::rule_pin}) {
+        CHECK_FALSE(app::key_overridden(a));
+    }
+    CHECK(app::key_code_matches(KeyAction::level_up, 'e'));
+    CHECK(app::key_code_matches(KeyAction::level_up, 'E'));
+    CHECK_FALSE(app::key_code_matches(KeyAction::level_up, 'q'));
+    CHECK(app::key_code_matches(KeyAction::rule_scroll_down, '='));
 }

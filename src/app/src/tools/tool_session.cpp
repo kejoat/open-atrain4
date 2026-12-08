@@ -284,10 +284,12 @@ Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
         }
         return Step::keep;
     }
-    if ((code == kLevelDownKey || code == kLevelUpKey) && ctx.modern_ui()) {
-        // #198: Q / E one level down / up, as a row of the EBENE window would set it (no key of the original).
+    const bool level_up = key_code_matches(KeyAction::level_up, code);
+    if ((level_up || key_code_matches(KeyAction::level_down, code)) && ctx.modern_ui()) {
+        // #198: E / Q one level up / down, as a row of the EBENE window would set it (no key of the original; the
+        // player's own keys, #244).
         if (!pressed_ && !button_held_) {
-            static_cast<void>(step_level(ctx, code == kLevelUpKey ? 1 : -1));
+            static_cast<void>(step_level(ctx, level_up ? 1 : -1));
         }
         return Step::keep;
     }

@@ -191,15 +191,24 @@ constexpr std::array kBindings{
                "GEBÄUDE AUF EIGENEM LAND NUR RESERVIEREN (WENN IN DEN OPTIONEN AN)",
                "ONLY RESERVE A BUILDING ON YOUR OWN LAND (WHEN ON IN THE OPTIONS)",
                {mouse(Pointer::left_click, m::alt)}},
-    KeyBinding{KeyAction::level_keys,
+    KeyBinding{KeyAction::level_up,
                G::tools,
                C::tools,
                true,
-               "E / Q",
-               "E / Q",
-               "EBENE HÖHER / TIEFER, WIE IM FENSTER EBENE",
-               "LEVEL UP / DOWN, AS IN THE LEVEL WINDOW",
-               {chars('e'), chars('q')}},
+               "E",
+               "E",
+               "EBENE HÖHER, WIE IM FENSTER EBENE",
+               "LEVEL UP, AS IN THE LEVEL WINDOW",
+               {chars('e')}},
+    KeyBinding{KeyAction::level_down,
+               G::tools,
+               C::tools,
+               true,
+               "Q",
+               "Q",
+               "EBENE TIEFER, WIE IM FENSTER EBENE",
+               "LEVEL DOWN, AS IN THE LEVEL WINDOW",
+               {chars('q')}},
 
     // Menus and windows.
     KeyBinding{KeyAction::menu_left,
@@ -292,15 +301,24 @@ constexpr std::array kBindings{
                "FRAGE MIT JA / NEIN BEANTWORTEN",
                "ANSWER A QUESTION YES / NO",
                {chars('j'), chars('y'), chars('n')}},
-    KeyBinding{KeyAction::entry_step,
+    KeyBinding{KeyAction::entry_next,
                G::windows,
                C::rule_pages,
                true,
-               "N / B",
-               "N / B",
-               "NÄCHSTER / VORIGER EINTRAG (REGELN, MODS)",
-               "NEXT / PREVIOUS ENTRY (RULES, MODS)",
-               {chars('n'), chars('b')}},
+               "N",
+               "N",
+               "NÄCHSTE REGEL WÄHLEN (PATCHES, SPIELREGELN)",
+               "SELECT THE NEXT RULE (PATCHES, GAME RULES)",
+               {chars('n')}},
+    KeyBinding{KeyAction::entry_prev,
+               G::windows,
+               C::rule_pages,
+               true,
+               "B",
+               "B",
+               "VORIGE REGEL WÄHLEN (PATCHES, SPIELREGELN)",
+               "SELECT THE PREVIOUS RULE (PATCHES, GAME RULES)",
+               {chars('b')}},
     KeyBinding{KeyAction::rule_pin,
                G::windows,
                C::rule_pages,
@@ -310,14 +328,32 @@ constexpr std::array kBindings{
                "BESCHREIBUNG DER REGEL FESTHALTEN",
                "PIN THE DESCRIPTION OF THE RULE",
                {chars('i')}},
-    KeyBinding{KeyAction::page_scroll,
+    KeyBinding{KeyAction::rule_scroll_down,
                G::windows,
                C::rule_pages,
                true,
+               "+",
+               "+",
+               "BESCHREIBUNG NACH UNTEN BLÄTTERN (PATCHES, SPIELREGELN)",
+               "SCROLL THE DESCRIPTION DOWN (PATCHES, GAME RULES)",
+               {chars('+'), chars('=')}},
+    KeyBinding{KeyAction::rule_scroll_up,
+               G::windows,
+               C::rule_pages,
+               true,
+               "-",
+               "-",
+               "BESCHREIBUNG NACH OBEN BLÄTTERN (PATCHES, SPIELREGELN)",
+               "SCROLL THE DESCRIPTION UP (PATCHES, GAME RULES)",
+               {chars('-')}},
+    KeyBinding{KeyAction::volume_music,
+               G::windows,
+               C::options,
+               true,
                "+ / -",
                "+ / -",
-               "BLÄTTERN (REGELN, MODS), MUSIK LAUTER / LEISER (OPTIONEN)",
-               "SCROLL (RULES, MODS), MUSIC LOUDER / QUIETER (OPTIONS)",
+               "MUSIK LAUTER / LEISER (OPTIONEN)",
+               "MUSIC LOUDER / QUIETER (OPTIONS)",
                {chars('+'), chars('='), chars('-')}},
     KeyBinding{KeyAction::volume_effects,
                G::windows,
@@ -364,6 +400,15 @@ constexpr std::array kBindings{
                "ZURÜCK ZUR MOD-LISTE",
                "BACK TO THE MOD LIST",
                {chars('q')}},
+    KeyBinding{KeyAction::mods_nav,
+               G::windows,
+               C::mods,
+               true,
+               "N / B, + / -",
+               "N / B, + / -",
+               "EINTRAG WÄHLEN, BESCHREIBUNG BLÄTTERN (MODS)",
+               "SELECT AN ENTRY, SCROLL THE DESCRIPTION (MODS)",
+               {chars('n'), chars('b'), chars('+'), chars('-')}},
     KeyBinding{KeyAction::video_skip,
                G::windows,
                C::video,
@@ -612,6 +657,17 @@ char key_char(KeyAction action) noexcept {
     return 0;
 }
 
+bool key_code_matches(KeyAction action, std::uint16_t code) noexcept {
+    if (code >= 0x80) {
+        return false;
+    }
+    const char c = static_cast<char>(std::tolower(static_cast<int>(code)));
+    return std::ranges::any_of(effective_chords(action), [c](const KeyChord& k) {
+        const char last = k.ch_last != 0 ? k.ch_last : k.ch;
+        return k.kind == ChordKind::characters && (k.mods == 0 || k.mods == m::shift) && c >= k.ch && c <= last;
+    });
+}
+
 namespace {
 
 constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_keys",
@@ -631,7 +687,8 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "remove_click",
                                                                    "build_over",
                                                                    "reserve_click",
-                                                                   "level_keys",
+                                                                   "level_up",
+                                                                   "level_down",
                                                                    "menu_left",
                                                                    "menu_bottom",
                                                                    "menu_system",
@@ -642,14 +699,18 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "message_close",
                                                                    "text_type",
                                                                    "question_answer",
-                                                                   "entry_step",
+                                                                   "entry_next",
+                                                                   "entry_prev",
                                                                    "rule_pin",
-                                                                   "page_scroll",
+                                                                   "rule_scroll_down",
+                                                                   "rule_scroll_up",
                                                                    "volume_effects",
                                                                    "mod_toggle",
                                                                    "mod_move",
                                                                    "mod_buttons",
                                                                    "mod_back",
+                                                                   "mods_nav",
+                                                                   "volume_music",
                                                                    "video_skip",
                                                                    "fast_forward",
                                                                    "turbo",
@@ -750,6 +811,13 @@ bool key_rebindable(KeyAction action) noexcept {
         case KeyAction::diagnostics:
         case KeyAction::tool_variant:
         case KeyAction::super_project_turn:
+        case KeyAction::level_up:
+        case KeyAction::level_down:
+        case KeyAction::entry_next:
+        case KeyAction::entry_prev:
+        case KeyAction::rule_pin:
+        case KeyAction::rule_scroll_down:
+        case KeyAction::rule_scroll_up:
             return true;
         default:
             return false;
@@ -757,7 +825,8 @@ bool key_rebindable(KeyAction action) noexcept {
 }
 
 bool key_char_only(KeyAction action) noexcept {
-    return action == KeyAction::tool_variant || action == KeyAction::super_project_turn;
+    return key_rebindable(action) && action != KeyAction::help && action != KeyAction::fullscreen &&
+           action != KeyAction::diagnostics;
 }
 
 std::string chord_to_text(const KeyChord& chord) {
@@ -973,7 +1042,8 @@ RebindOutcome rebind_key(KeyOverrideMap& overrides, KeyAction action, const ui::
     std::optional<KeyChord> chord = chord_from_input(input);
     // Esc cancels the capture; the character actions take a plain letter or digit only.
     const bool plain_char = chord && chord->kind == ChordKind::characters && chord->mods == 0 &&
-                            std::isalnum(static_cast<unsigned char>(chord->ch)) != 0;
+                            std::isgraph(static_cast<unsigned char>(chord->ch)) != 0 &&
+                            std::isupper(static_cast<unsigned char>(chord->ch)) == 0;
     if (!chord || (chord->kind == ChordKind::key && chord->key == ui::Key::escape) ||
         (key_char_only(action) && !plain_char)) {
         return {RebindResult::bad_key};

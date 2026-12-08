@@ -41,8 +41,6 @@ inline constexpr std::uint16_t kBuildButton = 0x3E8;   // 1000: VERLEGEN / BAUEN
 inline constexpr std::uint16_t kRemoveButton = 0x3E9;  // 1001: ENTFERNEN
 inline constexpr int kToolCount = 28;                  // 0..26 of the original, 27 the remake's demolish tool (#81)
 // #198 (Modern): the level keys of the map tools (poll codes of the plain letters; free in the original).
-inline constexpr std::uint16_t kLevelDownKey = 'q';
-inline constexpr std::uint16_t kLevelUpKey = 'e';
 inline constexpr int kDeepestLevel = 15;  // the EBENE window's rows: levels 0 (L-3) .. 15 (L12)
 
 // A screen cell of the tool cursor (the map cell at level L is (x, ys + 2L)).
