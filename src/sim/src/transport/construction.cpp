@@ -205,7 +205,8 @@ std::int32_t station_expand_price(const Network& net, std::size_t st, std::int32
         return 0;
     }
     // #220: a small station expands once, from stage 1; the price is the original's own for its size class (3.8.4e).
-    const unsigned word = net.stations.byte(st, kStationTrack) | (net.stations.byte(st, kStationTrack + 1) << 8U);
+    const unsigned word = static_cast<unsigned>(net.stations.byte(st, kStationTrack)) |
+                          (static_cast<unsigned>(net.stations.byte(st, kStationTrack + 1)) << 8U);
     if ((country_station_rule(net, st) && word != 0x0001U) ||
         (word == kCountryExpanded && net.stations.size_class(st) < 4)) {
         return 0;

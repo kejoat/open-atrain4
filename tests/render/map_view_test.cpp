@@ -919,7 +919,7 @@ TEST_CASE("map view, portal tunnels (Modern #218): the mouth on the portal cell,
             f.mr[2 * i + 1] = static_cast<std::uint8_t>(next_entry >> 8);
             ++next_entry;
         }
-        const unsigned entry = f.mr[2 * i] | (f.mr[2 * i + 1] << 8U);
+        const auto entry = static_cast<unsigned>(f.mr[2 * i] | (f.mr[2 * i + 1] << 8U));
         f.dr[static_cast<std::size_t>(entry) * 12 + 3] = piece;
     };
 
