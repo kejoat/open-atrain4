@@ -78,6 +78,16 @@ void book_drag(GameState& state, TrackTool tool, std::int32_t shown, int built, 
 // the station window expand or reduce.
 inline constexpr std::uint16_t kCountryExpanded = 0x0035;
 [[nodiscard]] bool country_station_rule(const Network& net, std::size_t st) noexcept;
+// Render-only (#312, 3.8.4e): the far platform of an expanded country station (word kCountryExpanded, rule on) shows
+// the near platform's building, point-mirrored along the station and in the building sprite of the opposite
+// orientation. One cell the picture draws differently; the map layers of the simulation and the saves are not changed.
+struct MirroredStationCell {
+    int x = 0;
+    int y = 0;
+    int level = 0;
+    std::uint8_t sprite = 0;
+};
+[[nodiscard]] std::vector<MirroredStationCell> country_station_mirror(const Network& net);
 // Land part of the EXPAND price: land_price(anchor, w, h) with (w, h) = (5, 1) when ((tool_variant mod 4) + 1) & 2 = 0,
 // else (1, 5); tool_variant is the variant of the construction tool opened last (5c31:DE6A, quirk), not the station's.
 [[nodiscard]] std::int32_t station_land(const Network& net, std::size_t st);

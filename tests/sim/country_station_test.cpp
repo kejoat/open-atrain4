@@ -266,3 +266,34 @@ TEST_CASE("larger country station: the expanded station and the switches survive
     CHECK(read == r);
     CHECK_FALSE(read.vanilla());
 }
+
+TEST_CASE("larger country station: the far platform shows the mirrored building, render-only (#312)",
+          "[transport][build][country]") {
+    BuildWorld w;
+    w.net.rules.tweak.larger_country_station = true;
+    build_station(w, 1);
+    CHECK(country_station_mirror(w.net).empty());  // stage 1: no far platform yet
+    REQUIRE(apply_station_stage(w.net, w.state, 0, true, 3).ok());
+
+    const std::vector<MirroredStationCell> cells = country_station_mirror(w.net);
+    REQUIRE(cells.size() == 3);  // the fixture's building covers cells 1..3 of row 0
+    const std::uint8_t far_before = w.sprite(row_cell(w, 3, 1).x, row_cell(w, 3, 1).y);
+    // Point symmetry along the station: cell j of the building row -> cell 4 - j of the new platform, same level.
+    for (const MirroredStationCell& c : cells) {
+        bool found = false;
+        for (int j = 1; j <= 3; ++j) {
+            const Cell dst = row_cell(w, 3, 4 - j);
+            if (dst.x == c.x && dst.y == c.y) {
+                found = true;
+                CHECK(c.level == 3);
+                CHECK(c.sprite == w.sprite(row_cell(w, 0, j).x, row_cell(w, 0, j).y));
+            }
+        }
+        CHECK(found);
+    }
+    // Nothing of the simulation changes: the layers still hold the bare platform.
+    CHECK(w.sprite(row_cell(w, 3, 1).x, row_cell(w, 3, 1).y) == far_before);
+
+    w.net.rules.tweak.larger_country_station = false;  // rule off (Classic): nothing is drawn differently
+    CHECK(country_station_mirror(w.net).empty());
+}
