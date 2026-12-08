@@ -29,6 +29,59 @@ constexpr std::array<std::uint8_t, 149> kDialog{
 
 }  // namespace
 
+std::string news_title(unsigned n, bool german) {
+    struct Title {
+        const char* de;
+        const char* en;
+    };
+    // By the event (effect in city-and-market.md 6.3, headline of its picture, 6.9); only ids that never fire
+    // (0x4B, 0x6D, 0x70) and ids without a picture-only show keep the plain report.
+    Title t{"ZEITUNGSMELDUNG", "NEWS REPORT"};
+    switch (n) {
+        case 0x17: t = {"UEBERNAHME DURCH EIN KONZERN", "TAKEOVER BY A CORPORATION"}; break;
+        case 0x20: t = {"BANK GESCHLOSSEN", "BANK CLOSED"}; break;
+        case 0x30: t = {"AKTIENKURSE STEIGEN", "SHARE PRICES RISE"}; break;
+        case 0x37: t = {"FROHE WEIHNACHTEN", "MERRY CHRISTMAS"}; break;
+        case 0x38: t = {"A-IV-KURS SPRINGT", "A IV SHARE PRICE SURGES"}; break;
+        case 0x3A: t = {"ZIEL ERREICHT", "GOAL REACHED"}; break;
+        case 0x3F: t = {"ALLE KURSE STEIGEN", "ALL SHARE PRICES RISE"}; break;
+        case 0x41: t = {"ZINSEN STEIGEN", "INTEREST RATES RISE"}; break;
+        case 0x49: t = {"KURSSPRUNG BEI DREI FIRMEN", "THREE SHARES JUMP"}; break;
+        case 0x63: t = {"UNERWARTETE EINNAHME", "UNEXPECTED INCOME"}; break;
+        case 0x73: t = {"PROSIT NEUJAHR", "HAPPY NEW YEAR"}; break;
+        case 0x7A: t = {"UNERWARTETE AUSGABE", "UNEXPECTED EXPENSE"}; break;
+        case 0x06: t = {"WINTEREINBRUCH", "WINTER ARRIVES"}; break;
+        case 0x08: t = {"MEHRHEIT ERWORBEN", "MAJORITY STAKE ACQUIRED"}; break;
+        case 0x0E: t = {"FINANZEN WERDEN GEPRUEFT", "FINANCES UNDER AUDIT"}; break;
+        case 0x0F: t = {"INSIDERVERDACHT", "INSIDER TRADING SUSPICION"}; break;
+        case 0x10: t = {"DIREKTOREN VOR GERICHT", "DIRECTORS ON TRIAL"}; break;
+        case 0x14: t = {"KORRUPTIONSERMITTLUNG", "CORRUPTION INVESTIGATION"}; break;
+        case 0x15: t = {"GEHEIME ABSPRACHE MIT RIVALEN", "SECRET DEAL WITH RIVALS"}; break;
+        case 0x16: t = {"KONKURSGERUECHTE", "BANKRUPTCY RUMOURS"}; break;
+        case 0x19: t = {"DIREKTOREN VERURTEILT", "DIRECTORS CONVICTED"}; break;
+        case 0x1D: t = {"BOERSENAUFSICHT ERMITTELT", "EXCHANGE WATCHDOG PROBE"}; break;
+        case 0x21: t = {"RUECKTRITT DER NUMMER 2", "NUMBER 2 RESIGNS"}; break;
+        case 0x2B: t = {"TODESFALL IM KONZERN", "DEATH OF A KEY MEMBER"}; break;
+        case 0x2C: t = {"OLYMPIA-AUFTRAG", "OLYMPICS CONTRACT"}; break;
+        case 0x32: t = {"UNERWARTETE SCHULDEN", "UNEXPECTED DEBT"}; break;
+        case 0x3C: t = {"STEUERTERMIN", "TAX DEADLINE"}; break;
+        case 0x3E: t = {"VERKEHRSCHAOS", "TRAFFIC CHAOS"}; break;
+        case 0x47: t = {"GOLF-MODEWELLE", "GOLF CRAZE"}; break;
+        case 0x59: t = {"OLYMPIA-ERFOLG", "OLYMPICS SUCCESS"}; break;
+        case 0x60: t = {"SKI-WM IN DER STADT", "SKI WORLD CHAMPIONSHIP IN TOWN"}; break;
+        case 0x71: t = {"RUECKTRITT DER NUMMER 3", "NUMBER 3 RESIGNS"}; break;
+        case 0x72: t = {"RUECKTRITT DER NUMMER 4", "NUMBER 4 RESIGNS"}; break;
+        case 0x74: t = {"SCHWERE VERLUSTE", "HEAVY LOSSES"}; break;
+        case 0x75: t = {"WIRTSCHAFT IN DER KRISE", "ECONOMY STILL IN CRISIS"}; break;
+        default:
+            if (n >= 0x85 && n <= 0x95) {
+                t = {"BRANCHENBOOM", "SECTOR BOOM"};
+            }
+            break;
+    }
+    return german ? t.de : t.en;
+}
+
 unsigned news_dialog(unsigned n) noexcept {
     return n >= 1 && n <= kDialog.size() ? kDialog[n - 1] : 0U;
 }

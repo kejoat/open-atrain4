@@ -41,6 +41,7 @@ struct LogEntry {
     std::string speaker;  // the box's title in the game encoding ("SEKRETAER:"), or the entry's type text
     std::string text;     // the lines of the box joined by one space, game encoding
     std::optional<LogSite> site;
+    std::uint8_t news = 0;  // the news event id behind a news entry (detail; 0 = none), sidecar key "news" (#313)
     friend bool operator==(const LogEntry&, const LogEntry&) = default;
 };
 

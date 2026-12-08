@@ -2591,8 +2591,9 @@ void GameApp::queue_news(unsigned n, ui::PortraitRemap remap) {
                                      .hour = static_cast<std::uint8_t>(now.hour),
                                      .kind = LogKind::news,
                                      .speaker = log_kind_name(LogKind::news, language()),
-                                     .text = std::format("{} {}", de ? "ZEITUNGSBILD" : "NEWSPAPER PICTURE", n),
-                                     .site = std::nullopt});
+                                     .text = news_title(n, de),
+                                     .site = std::nullopt,
+                                     .news = static_cast<std::uint8_t>(n)});
     }
     // 2767:08ae: with video on (not /NV) and n != 3, an existing RE_<n>.256 turns the show into the animated variant
     // (ui.md 3.2): that picture over PLTJ.COL bank 3 with RE_<n>.FLC playing inside it.

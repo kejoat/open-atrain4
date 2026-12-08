@@ -2,9 +2,12 @@
 #include "oa4/app/message_log.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
+#include <iterator>
 #include <string>
 
 #include "oa4/app/log_window.hpp"
+#include "oa4/app/news_notices.hpp"
 #include "oa4/save/json.hpp"
 #include "oa4/sim/commands/command.hpp"
 
@@ -86,6 +89,43 @@ TEST_CASE("message log: the sidecar form round-trips, bad entries are skipped", 
     CHECK_FALSE(back.entries().front().site.has_value());
     CHECK(back.from_json(save::Json::string("x")) == 0);  // not a list: an empty log
     CHECK(back.empty());
+}
+
+TEST_CASE("message log: picture-only entries get a name, old 'picture N' entries migrate (#313)", "[app][log][i313]") {
+    CHECK(app::news_title(0x20, false) == "BANK CLOSED");
+    CHECK(app::news_title(0x90, true) == "BRANCHENBOOM");
+    CHECK(app::news_title(0x4B, false) == "NEWS REPORT");  // never fires
+    CHECK(app::news_title(0x4B, true) == "ZEITUNGSMELDUNG");
+    for (unsigned n = 1; n <= 149; ++n) {  // every enabled picture-only id has its own name
+        static const unsigned off[] = {0x0C, 0x1E, 0x23, 0x24, 0x25, 0x2F, 0x34, 0x35, 0x3B, 0x4A, 0x4B, 0x4E, 0x56, 0x65,
+                                       0x68, 0x6B, 0x6C, 0x6D, 0x6E, 0x6F, 0x70, 0x76, 0x7B, 0x7E, 0x81, 0x82};
+        const bool disabled = std::find(std::begin(off), std::end(off), n) != std::end(off);
+        const bool picture_only = app::news_dialog(n) == 0 || app::news_dialog(n) == 0xA0;
+        if (picture_only && !disabled) {
+            CHECK(app::news_title(n, false) != "NEWS REPORT");
+            CHECK(app::news_title(n, true) != "ZEITUNGSMELDUNG");
+        }
+    }
+    save::Json list = save::Json::array();
+    for (const char* text : {"ZEITUNGSBILD 32", "NEWSPAPER PICTURE 56", "NEWSPAPER PICTURE x"}) {
+        save::Json o = save::Json::object();
+        o.set("date", save::Json::string("001-04-01 08"));
+        o.set("kind", save::Json::string("news"));
+        o.set("speaker", save::Json::string("NEWS"));
+        o.set("text", save::Json::string(text));
+        list.push_back(o);
+    }
+    app::MessageLog log;
+    REQUIRE(log.from_json(list) == 3);
+    CHECK(log.entries()[0].text == "BANK GESCHLOSSEN");
+    CHECK(log.entries()[0].news == 32);
+    CHECK(log.entries()[1].text == "A IV SHARE PRICE SURGES");
+    CHECK(log.entries()[1].news == 56);
+    CHECK(log.entries()[2].news == 0);
+    CHECK(log.entries()[2].text == "NEWSPAPER PICTURE x");
+    app::MessageLog back;  // the detail survives a round trip
+    REQUIRE(back.from_json(save::Json::parse(log.to_json().dump())) == 3);
+    CHECK(back.entries() == log.entries());
 }
 
 TEST_CASE("message log: a construction command's place is a map cell", "[app][log][i262]") {
