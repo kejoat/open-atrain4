@@ -30,8 +30,12 @@ TEST_CASE("exe layouts: known builds and lookup", "[formats][exe-layout]") {
             end = b.end;
         }
     }
-    CHECK(layouts == std::set<std::string_view>{"de-cd", "us-cd", "en-floppy"});
+    CHECK(layouts == std::set<std::string_view>{"de-cd", "us-cd", "en-floppy", "de-floppy"});
     CHECK(reference_exe_layout().is_reference());
+    // Only the English builds draw the date year first (#280); the German floppy keeps the German order (#302).
+    for (const KnownExe& k : known) {
+        CHECK(k.layout->english_date == (k.layout->id == "us-cd" || k.layout->id == "en-floppy"));
+    }
     CHECK(find_exe_layout(1000, std::string(64, '0')) == nullptr);
     const std::vector<std::uint8_t> other{'M', 'Z', 0, 0};
     CHECK(find_exe_layout(other) == nullptr);

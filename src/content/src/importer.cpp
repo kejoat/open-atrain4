@@ -558,7 +558,8 @@ private:
 
     // Returns false if the destination already held the verified file.
     bool copy_file(const ManifestFile& f, const Opened& from, const fs::path& dest) {
-        if (!opt_.force) {
+        const bool user_data = is_user_data(f);  // size is checked, the content is whatever the game wrote (#304)
+        if (!opt_.force && !user_data) {
             if (const auto sha = file_sha256(dest, f.size); sha && *sha == f.sha256) {
                 OA4_LOG_DEBUG("content", "{}: already present and verified", f.path);
                 return false;
@@ -575,16 +576,17 @@ private:
             out.write(chunk);
         });
         const std::string read_sha = to_hex(h.finish());
-        if (read_sha != f.sha256) {
+        if (read_sha != f.sha256 && !user_data) {
             throw ContentError(std::format("{}: '{}' changed while copying: sha256 {} (expected {})",
                                            from.source->name(), sf->path, read_sha, f.sha256));
         }
         out.commit([&](const fs::path& part) {
             // Verify what actually landed on the disk, not only what was read.
             const auto written = file_sha256(part, f.size);
-            if (!written || *written != f.sha256) {
+            const std::string& expected = user_data ? read_sha : f.sha256;
+            if (!written || *written != expected) {
                 throw ContentError(std::format("verification of '{}' failed after writing: sha256 {} (expected {})",
-                                               log::path_str(part), written.value_or("unreadable"), f.sha256));
+                                               log::path_str(part), written.value_or("unreadable"), expected));
             }
         });
         OA4_LOG_DEBUG("content", "{}: copied from {} ({} bytes)", f.path, from.source->name(), f.size);

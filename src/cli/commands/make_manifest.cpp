@@ -1,11 +1,12 @@
-// make-manifest <source> <edition-id> ...: writes an edition manifest (names, sizes, SHA-256) from an own copy.
-// Used by developers to fill data/editions/; see docs/installer.md.
+// make-manifest <source> [<disk image> ...] <edition-id> ...: writes an edition manifest (names, sizes, SHA-256) from
+// an own copy. Used by developers to fill data/editions/; see docs/installer.md.
 #include <array>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "args.hpp"
 #include "command.hpp"
@@ -29,12 +30,19 @@ bool is_map_folder(std::string_view path) {
            std::isdigit(static_cast<unsigned char>(path[4])) != 0 && path[5] == '/';
 }
 
+// The floppy installer's own files (docs/spec/formats/pak.md); the game is in its archives.
+bool is_floppy_installer(std::string_view name) {
+    return name == "DINSTALL.EXE" || name == "UNPAK.EXE" || name == "INSTALL.BAT" || name == "PAKINST.BAT" ||
+           name == "VER" || name.ends_with(".PIF") || name.ends_with(".ICO");
+}
+
 // Not needed by the remake (identification only): Windows version, demos of other games, installer, readme files.
 bool is_extra(std::string_view path) {
     const std::string_view name = path.substr(path.rfind('/') + 1);
     return path.starts_with("DEMO/") || path.starts_with("VFW/") || path.ends_with(".AVI") || path.ends_with(".WRI") ||
            name == "INSTALL.EXE" || name == "INSTALL.OPT" || name == "WINSTALL.EXE" || name == "HD_PRE_I.PCX" ||
-           name.starts_with("README") || name.starts_with("LIESMICH") || name.starts_with("LISEZMOI");
+           is_floppy_installer(name) || name.starts_with("README") || name.starts_with("LIESMICH") ||
+           name.starts_with("LISEZMOI");
 }
 
 // Kind rules (docs/installer.md): map folders, the install folder (or everything on a floppy edition), known extras,
@@ -42,6 +50,9 @@ bool is_extra(std::string_view path) {
 FileKind classify(std::string_view path, std::string_view install_prefix, bool cd) {
     if (is_map_folder(path)) {
         return FileKind::map;
+    }
+    if (!cd && is_extra(path)) {
+        return FileKind::extra;  // a floppy installer's own files and readme (the game comes out of its archives)
     }
     if (!install_prefix.empty() ? path.starts_with(install_prefix) : !cd) {
         return FileKind::game;
@@ -54,16 +65,32 @@ int run(const oa4::cli::Context& ctx) {
     constexpr std::array<std::string_view, 7> kValues{"--name",           "--language", "--medium", "--priority",
                                                       "--install-prefix", "--exe",      "--out"};
     const auto args = oa4::cli::parse_args(ctx.args, kValues, {}, error);
-    if (!args || args->positional.size() != 2 || !args->value("--name") || !args->value("--language")) {
+    if (!args || args->positional.size() < 2 || !args->value("--name") || !args->value("--language")) {
         OA4_LOG_ERROR("cli", "make-manifest: {}", error.empty() ? "missing arguments" : error);
         static_cast<void>(std::fwrite(kUsage.data(), 1, kUsage.size(), stderr));
         return oa4::cli::kExitUsage;
     }
-    OA4_LOG_SCOPE("MakeManifest", "source={} id={}", args->positional[0], args->positional[1]);
-    const auto source = oa4::content::open_source(std::filesystem::path(args->positional[0]));
+    const std::string& id = args->positional.back();
+    OA4_LOG_SCOPE("MakeManifest", "source={} id={}", args->positional[0], id);
+    std::unique_ptr<oa4::content::Source> source;
+    if (args->positional.size() == 2) {
+        source = oa4::content::open_source(std::filesystem::path(args->positional[0]));
+    } else {
+        // Several sources: the disk images of one floppy edition.
+        std::vector<std::filesystem::path> disks;
+        for (std::size_t i = 0; i + 1 < args->positional.size(); ++i) {
+            disks.emplace_back(args->positional[i]);
+            if (!oa4::content::is_floppy_image_path(disks.back())) {
+                OA4_LOG_ERROR("cli", "make-manifest: several sources must all be floppy disk images; '{}' is not",
+                              args->positional[i]);
+                return oa4::cli::kExitUsage;
+            }
+        }
+        source = oa4::content::open_floppy_source(disks);
+    }
 
     oa4::content::Edition ed;
-    ed.id = args->positional[1];
+    ed.id = id;
     ed.name = args->value("--name").value_or("");
     ed.language = args->value("--language").value_or("");
     ed.medium = args->value("--medium").value_or(source->disc() != nullptr ? "cd" : "floppy");

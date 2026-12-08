@@ -20,6 +20,7 @@ constexpr std::array<CurrencyRules, kCurrencyCount> kRules{{
      .factory_first_fee = 2,
      .factory_fee = 25,
      .share_price_start = 500,
+     .subsidiary_unit = 11,
      .subsidiary_base = 500,
      .subsidiary_growth = 30,
      .price_floor_random = 20,
@@ -39,6 +40,7 @@ constexpr std::array<CurrencyRules, kCurrencyCount> kRules{{
      .factory_first_fee = 1,
      .factory_fee = 16,
      .share_price_start = 333,
+     .subsidiary_unit = 22,
      .subsidiary_base = 333,
      .subsidiary_growth = 30,
      .price_floor_random = 13,
@@ -60,6 +62,7 @@ constexpr std::array<CurrencyRules, kCurrencyCount> kRules{{
      .factory_first_fee = 1,
      .factory_fee = 10,
      .share_price_start = 200,
+     .subsidiary_unit = 22,
      .subsidiary_base = 200,
      .subsidiary_growth = 150,
      .price_floor_random = 8,
@@ -73,6 +76,32 @@ constexpr std::array<CurrencyRules, kCurrencyCount> kRules{{
      .win_ends_game = false,
      .low_cash_warning = false,
      .learning_mode = true},
+    // German floppy v1.06 (#302): every money constant is the German CD's (the English floppy's code with D = 4), the
+    // floppy's rules stay; the subsidiary growth term keeps the floppy's 150 N.
+    {.id = Currency::dm_floppy,
+     .name = "DM (German floppy)",
+     .divisor = 4,
+     .project_multiplier = {2'500, 3'750},
+     .ship_unload = 30,
+     .plane_landing = 700,
+     .factory_first_fee = 2,
+     .factory_fee = 25,
+     .share_price_start = 500,
+     .subsidiary_unit = 11,
+     .subsidiary_base = 500,
+     .subsidiary_growth = 150,
+     .price_floor_random = 20,
+     .price_ceiling_random = 125,
+     .price_week_random = 25,
+     .bus_revenue_divisor = 100,
+     .end_code_first = 2'500'000,
+     .end_code_step = 3'750'000,
+     .interest_cap = false,
+     .loan_slot_dialog = true,
+     .win_ends_game = false,
+     .low_cash_warning = false,
+     .learning_mode = true,
+     .learning_tool_line = 0x79},
 }};
 
 // clang-format off
@@ -102,28 +131,33 @@ constexpr std::array kGbpKeys{
     CurrencyKey{"market.price.week_up", 100},
     CurrencyKey{"market.price.week_down", 80},
 };
+constexpr std::array kDmFloppyKeys{
+    CurrencyKey{"economy.currency", 3},
+};
 // clang-format on
 
 struct EventCash {
     unsigned n;
-    std::array<std::int32_t, kCurrencyCount> cash;  // DM, dollars, pounds
+    std::array<std::int32_t, kCurrencyCount> cash;  // DM, dollars, pounds, DM (German floppy)
 };
-// The US build left events 1 and 2 at the German amounts; the floppy divides them by 10 and has no cash effect for
-// event 0x78 (its case is empty there).
-constexpr std::array<EventCash, 13> kEventCash{{
-    {1, {-500'000, -500'000, -50'000}},
-    {2, {-1'000'000, -1'000'000, -100'000}},
-    {3, {-500'000, -333'333, -200'000}},
-    {4, {-500'000, -333'333, -200'000}},
-    {5, {-375'000, -250'000, -150'000}},
-    {0x28, {-25'000, -16'666, -10'000}},
-    {0x29, {-500'000, -333'333, -200'000}},
-    {0x48, {-250'000, -166'666, -100'000}},
-    {0x4F, {-50'000, -33'333, -20'000}},
-    {0x63, {2'500, 1'666, 1'000}},
-    {0x64, {12'500, 8'333, 5'000}},
-    {0x78, {-125'000, -83'333, 0}},
-    {0x7A, {-50'000, -33'333, -20'000}},
+// The US build left events 1 and 2 at the German amounts; the floppy builds divide them by 10 (English) or 4 (German:
+// a quarter of the CD's), and their case of event 0x78 is empty while event 0x79 carries the cash the CDs give 0x78
+// (the switch of the news handler, decoded per build, #302).
+constexpr std::array<EventCash, 14> kEventCash{{
+    {1, {-500'000, -500'000, -50'000, -125'000}},
+    {2, {-1'000'000, -1'000'000, -100'000, -250'000}},
+    {3, {-500'000, -333'333, -200'000, -500'000}},
+    {4, {-500'000, -333'333, -200'000, -500'000}},
+    {5, {-375'000, -250'000, -150'000, -375'000}},
+    {0x28, {-25'000, -16'666, -10'000, -25'000}},
+    {0x29, {-500'000, -333'333, -200'000, -500'000}},
+    {0x48, {-250'000, -166'666, -100'000, -250'000}},
+    {0x4F, {-50'000, -33'333, -20'000, -50'000}},
+    {0x63, {2'500, 1'666, 1'000, 2'500}},
+    {0x64, {12'500, 8'333, 5'000, 12'500}},
+    {0x78, {-125'000, -83'333, 0, 0}},
+    {0x79, {0, 0, -50'000, -125'000}},
+    {0x7A, {-50'000, -33'333, -20'000, -50'000}},
 }};
 
 std::size_t index_of(std::int32_t currency) noexcept {
@@ -132,14 +166,16 @@ std::size_t index_of(std::int32_t currency) noexcept {
     }
     static std::atomic<bool> warned{false};
     if (!warned.exchange(true)) {
-        OA4_LOG_WARN("sim", "economy.currency = {} is not 0 (DM), 1 (dollars) or 2 (pounds); DM is used", currency);
+        OA4_LOG_WARN(
+            "sim", "economy.currency = {} is not 0 (DM), 1 (dollars), 2 (pounds) or 3 (DM, German floppy); DM is used",
+            currency);
     }
     return 0;
 }
 
 }  // namespace
 
-int learning_refusal_line(std::uint16_t code) noexcept {
+int learning_refusal_line(std::uint16_t code, int tool_line) noexcept {
     switch (code) {
         case 0x98:
         case 0xCD:
@@ -156,17 +192,18 @@ int learning_refusal_line(std::uint16_t code) noexcept {
         case 0x118:
         case 0x119:
         case 0x11A:
-            return 0x7A;
+            return tool_line;
         default:
             return 0;
     }
 }
 
 int learning_refusal(std::int32_t currency, unsigned scenario, std::uint16_t code) noexcept {
-    if (scenario != kLearningScenario || !currency_rules(currency).learning_mode) {
+    const CurrencyRules& rules = currency_rules(currency);
+    if (scenario != kLearningScenario || !rules.learning_mode) {
         return 0;
     }
-    return learning_refusal_line(code);
+    return learning_refusal_line(code, rules.learning_tool_line);
 }
 
 const CurrencyRules& currency_rules(Currency c) noexcept {
@@ -183,6 +220,9 @@ Currency currency_of_layout(std::string_view layout_id) noexcept {
     }
     if (layout_id == "en-floppy") {
         return Currency::gbp;
+    }
+    if (layout_id == "de-floppy") {
+        return Currency::dm_floppy;
     }
     return Currency::dm;
 }
@@ -210,6 +250,8 @@ std::span<const CurrencyKey> currency_key_values(Currency c) noexcept {
             return kUsdKeys;
         case Currency::gbp:
             return kGbpKeys;
+        case Currency::dm_floppy:
+            return kDmFloppyKeys;
         case Currency::dm:
             break;
     }

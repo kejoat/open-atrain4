@@ -30,7 +30,8 @@ std::int32_t mul(std::int32_t v, std::int64_t k) {
 }
 
 // The monthly valuation's subsidiary term (408a:0b64): factor x V as a 64-bit product in the German code; the US
-// code takes the low 32 bits of V x 4 factor and divides by 6, the floppy code a 32-bit V x 4 factor / 10 (#274).
+// code takes the low 32 bits of V x 4 factor and divides by 6, the floppy code a 32-bit V x 4 factor / 10 (#274), the
+// German floppy the low 32 bits of factor x V (#302).
 std::int64_t subsidiary_asset(const RuleParams& p, std::int32_t v) {
     const std::int64_t f = p.value_subsidiary_factor;
     switch (currency_rules(p.currency).id) {
@@ -38,6 +39,8 @@ std::int64_t subsidiary_asset(const RuleParams& p, std::int32_t v) {
             return wrap32(4 * f * v) / 6;
         case Currency::gbp:
             return wrap32(4 * f * v / 10);
+        case Currency::dm_floppy:
+            return wrap32(f * v);
         case Currency::dm:
             break;
     }
@@ -290,10 +293,11 @@ std::int32_t value(const City& city, const GameState& state, int category, std::
     }
     const std::int32_t n = counter < 0 ? 1 : counter;
     const std::int32_t p = last_counter < 0 ? 0 : last_counter;
-    const std::int32_t u = city.tables.category_value(static_cast<unsigned>(category)) * 11 / 5;
-    const std::int32_t index = state.economy_index;
-    // The editions' own factors (#274): / 4 -> / 6, / 10; base 500 -> 333, 200; the floppy's g uses 150.
+    // The editions' own factors (#274): / 4 -> / 6, / 10; base 500 -> 333, 200; the floppy's g uses 150; the US CD and
+    // English floppy use u = 22 v / 5 (#303).
     const CurrencyRules& cur = currency_rules(city.net->rules.params.currency);
+    const std::int32_t u = city.tables.category_value(static_cast<unsigned>(category)) * cur.subsidiary_unit / 5;
+    const std::int32_t index = state.economy_index;
     std::int32_t v = 0;
     if (category == 16 || category == 17) {
         v = mul(u * 10, index) / cur.divisor;

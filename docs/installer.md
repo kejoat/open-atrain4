@@ -96,7 +96,11 @@ You need one supported edition of the original as a **source**:
   `--source`: the images are read directly (read-only FAT12 reader, 8.3 names, subfolders), ordered by volume label
   then file name and merged into one tree, then detected and imported exactly like the folder with the copied files.
   `.img` is a floppy image unless a `.ccd` of the same name sits next to it (CloneCD). A damaged, truncated or
-  non-FAT12 image is reported with its name and the reason; a file that sits on several disks is taken from the first;
+  non-FAT12 image is reported with its name and the reason; a file that sits on several disks is taken from the first.
+  The disks of a floppy **installer** (`UNPAK.EXE` and `*.PAK` archives: the English v1.122 and German v1.06
+  releases) are read as the folder the original installer leaves: OpenA4 unpacks the archives itself (an archive split
+  over several disks is joined in disk order) and places the files like `PAKINST.BAT`
+  ([`spec/formats/pak.md`](spec/formats/pak.md)); the same works for a folder with one sub folder per copied disk;
 - the CD in a drive (`D:`) or a mounted image (the music cannot be read from a drive yet: use an image to get it);
 - a folder with the game files (an installed game such as `C:\INFOGRAM\A4`, or a floppy installation).
 
@@ -109,20 +113,21 @@ Supported editions (recognised by the SHA-256 of the game program `_.EXE`):
 | `en-floppy-a` | A IV Network$, English floppy (build A) | yes | yes (alone, or adds Como and Vancouver to `de-cd`) |
 | `us-ceo-netplay` | C.E.O., US standalone install with `NETPLAY.EXE` (#299) | yes (594 files; no CD music, no videos, one news picture) | yes (alone; its program file is read like `us-cd-ceo`) |
 | `en-floppy-v1122` | A IV Network$, English floppy v1.122 (#298) | yes (556 files) | yes (alone, or adds Como and Vancouver to `de-cd`; the program is read like `en-floppy-a`) |
+| `de-floppy-v106` | A IV Network$, German floppy v1.06 | yes (disk images, or an installed folder) | yes (alone, or adds its Como and Vancouver to `de-cd`; German money with the floppy rules, issue #302) |
 | `fr-cd` | French CD | recognised only | no |
 
 **Which editions play (issues #164, #174):** the game reads its map, rule and window tables, the mouse pointer and
 some texts from `_.EXE`. They lie at other offsets in every build; OpenA4 knows the offsets of the German CD, the US CD
-and the English floppy builds ([`spec/formats/exe-layouts.md`](spec/formats/exe-layouts.md), `formats::known_exes()`,
+and the English and German floppy builds ([`spec/formats/exe-layouts.md`](spec/formats/exe-layouts.md), `formats::known_exes()`,
 `world::is_supported_exe`). Any of those editions can be imported alone and played: the tables, own texts, day and
 month names, vehicle names and the cursor then come from that edition's program file, the windows, messages and
-pictures from its files, and so does the money scale: the builds scale prices in their code (US ×2/3, floppy ×0.4
-against the German DM values) and Classic follows the edition that drives the game ([`spec/economy.md`](spec/economy.md)
-17, issue #274). An import with none of the three
+pictures from its files, and so does the money scale: the builds scale prices in their code (US ×2/3, English floppy
+×0.4 against the German DM values; the German floppy keeps DM) and Classic follows the edition that drives the game ([`spec/economy.md`](spec/economy.md)
+17, issue #274). An import with none of these
 (e.g. the French CD alone) succeeds, but the import screen notes that the game cannot be played with it alone, and
 starting the game shows a message that names the edition and what to import (`app::unsupported_exe_message`) instead
-of failing in the first table reader. The preferred edition (manifest `priority`: German CD 10, US CD 20, English
-floppy 40) drives the game with its program file and texts; the other imported editions add their maps.
+of failing in the first table reader. The preferred edition (manifest `priority`: German CD 10, German floppy 15, US
+CD 20, English floppy 40) drives the game with its program file and texts; the other imported editions add their maps.
 
 Import without a window (scripts, sandbox tests; the import screen calls the same importer):
 
@@ -228,7 +233,7 @@ diffs, trivially parsed.
 | `game` | the install folder of a CD (`HD/`, what the original installer copies to the hard disk), every file of a floppy edition | yes |
 | `map` | `MAP01`..`MAP99` folders of the medium | yes |
 | `media` | other files of a CD that the DOS game or its launcher reads from the CD (MUX videos, news pictures, `.FLC`, launcher configs) | yes |
-| `extra` | not needed: installer (`INSTALL.*`, `WINSTALL.EXE`), Windows version (`*.AVI`, `VFW/`), demos of other games (`DEMO/`), readme files | no (identification only) |
+| `extra` | not needed: installer (`INSTALL.*`, `WINSTALL.EXE`; on a floppy also `DINSTALL.EXE`, `UNPAK.EXE`, `PAKINST.BAT`, `VER`, icons and PIFs), Windows version (`*.AVI`, `VFW/`), demos of other games (`DEMO/`), readme files | no (identification only) |
 
 Plus the CD-audio tracks of CD editions (to FLAC). The EXE stays part of the import: the remake reads rule tables and
 texts from the player's own EXE.
@@ -264,15 +269,23 @@ The game applies the same rules when it reads the data folder (`discover_game_da
 `viewer::DataSet` orders the editions by the manifest `priority` in `editions/<id>/manifest.tsv`, so every game file
 is taken from the preferred edition); it does not need `import.json` for that.
 
+**DIP.DAT is user data (#304).** The original rewrites its settings file `DIP.DAT` whenever the player changes an
+option, so an installed folder it has run from never matches the manifest's hash. The check therefore accepts any
+`DIP.DAT` of the manifest's size (a different size still counts as damage) and imports the file as it is, without the
+hash comparison; a re-import copies it again. Why the user's file and not the pristine one: the pristine bytes exist
+only on the disk images, and the player's own options (messages, toolbar, clock, day/night, music) are the better
+first-start defaults of the remake (`docs/spec/economy.md` 13.1); the remake never writes the file.
+
 **Making a manifest** (developers, from an own copy; never commit anything but the manifest):
 
 ```
-openA4-cli make-manifest <image|folder> <edition-id> --name "<display name>" --language <xx> --priority <n> \
+openA4-cli make-manifest <image|folder|disk images...> <edition-id> --name "<display name>" --language <xx> --priority <n> \
     [--medium cd|floppy] [--install-prefix HD] [--exe HD/_.EXE] --out data/editions/<edition-id>.tsv
 ```
 
 CD manifests are made from the CD image (never from an installed copy: its `_.EXE` may be patched). The CD install
-folder `HD/` is detected automatically.
+folder `HD/` is detected automatically. Floppy manifests are made from all disk images of the release (several
+sources); they list the unpacked files and the installer's own files, not the archives.
 
 ## Measured (owner's machine, 2026-12-04, release build, files in the OS cache)
 
@@ -288,6 +301,6 @@ A debug build needs about 6× longer (SHA-256 and FLAC without optimisation).
 
 - Reading CD audio from a physical drive (raw audio sector reads per platform) is not implemented: a CD in a drive
   imports everything except the music, with a warning.
-- Manifests for the French CD and the German floppy v1.06 are not recorded yet (the French CD is recognised by its EXE).
+- Manifests for the French CD are not recorded yet (it is recognised by its EXE).
 - The importer refuses a target inside a source folder, so the player data folder must not lie inside the game folder
   being imported (choose another `--user-dir` then).

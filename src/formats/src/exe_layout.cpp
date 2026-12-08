@@ -64,6 +64,44 @@ constexpr std::array<DsMove, 10> kFloppyTexts{{
     {.reference = 0x5C69, .here = 0},  // no five-loan limit text in the floppy build
 }};
 
+// German floppy release v1.06: the English floppy's code and table order with German texts; DGROUP at file 0x68DE0
+// (issue #302). The blocks are the English floppy's, each with its own shift (content alignment of every 8-byte run
+// against both the reference and the English floppy, then the operands of the matched instructions).
+constexpr std::array<DsBlock, 10> kGermanFloppyBlocks{{
+    {.begin = 0x0000, .end = 0x0310, .delta = 0},
+    {.begin = 0x0EE0, .end = 0x1F08, .delta = 6},
+    {.begin = 0x32F0, .end = 0x33F4, .delta = 160},
+    {.begin = 0x3410, .end = 0x3EE0, .delta = 160},
+    {.begin = 0x4410, .end = 0x46E0, .delta = 260},
+    {.begin = 0x47B0, .end = 0x488E, .delta = 260},
+    {.begin = 0x488E, .end = 0x4B04, .delta = 296},
+    {.begin = 0x4B04, .end = 0x4B2E, .delta = 404},
+    {.begin = 0x4B2E, .end = 0x4C10, .delta = 1404},
+    {.begin = 0x5420, .end = 0x57C8, .delta = -1886},
+}};
+constexpr std::array<DsMove, 10> kGermanFloppyTexts{{
+    {.reference = 0x3222, .here = 0x327E},
+    {.reference = 0x3259, .here = 0x32B5},
+    {.reference = 0x52D3, .here = 0x5576},
+    {.reference = 0x5884, .here = 0x51E0},
+    {.reference = 0x58BB, .here = 0x5217},
+    {.reference = 0x5922, .here = 0x527E},
+    {.reference = 0x5B86, .here = 0x5852},
+    {.reference = 0x5BBC, .here = 0x5888},
+    {.reference = 0x5C26, .here = 0x52AC},
+    {.reference = 0x5C69, .here = 0},  // no five-loan limit text, like the English floppy
+}};
+// The German floppy keeps the vehicle-text pointer tables where the reference has them.
+constexpr std::array<DsMove, 7> kGermanPointerTables{{
+    {.reference = 0x034E, .here = 0x034E},
+    {.reference = 0x038C, .here = 0x038C},
+    {.reference = 0x07C0, .here = 0x07C0},
+    {.reference = 0x0A3C, .here = 0x0A3C},
+    {.reference = 0x0BB8, .here = 0x0BB8},
+    {.reference = 0x0BD4, .here = 0x0BD4},
+    {.reference = 0x0DB2, .here = 0x0DB2},
+}};
+
 // Vehicle-text pointer tables, the same in both English builds.
 constexpr std::array<DsMove, 7> kEnglishPointerTables{{
     {.reference = 0x034E, .here = 0x034E},  // vehicle states
@@ -82,17 +120,26 @@ constexpr ExeLayout kUsCd{.id = "us-cd",
                           .cursor_file = 0x26CCF,
                           .blocks = kUsBlocks,
                           .texts = kUsTexts,
-                          .pointer_tables = kEnglishPointerTables};
+                          .pointer_tables = kEnglishPointerTables,
+                          .english_date = true};
 constexpr ExeLayout kEnglishFloppy{.id = "en-floppy",
                                    .name = "English floppy",
                                    .ds_file = 0x68BE0,
                                    .cursor_file = 0x27175,
                                    .blocks = kFloppyBlocks,
                                    .texts = kFloppyTexts,
-                                   .pointer_tables = kEnglishPointerTables};
+                                   .pointer_tables = kEnglishPointerTables,
+                                   .english_date = true};
+constexpr ExeLayout kGermanFloppy{.id = "de-floppy",
+                                  .name = "German floppy",
+                                  .ds_file = 0x68DE0,
+                                  .cursor_file = 0x27191,
+                                  .blocks = kGermanFloppyBlocks,
+                                  .texts = kGermanFloppyTexts,
+                                  .pointer_tables = kGermanPointerTables};
 
 // Keep in sync with data/editions/<edition>.tsv (exe-size, exe-sha256).
-constexpr std::array<KnownExe, 5> kKnown{{
+constexpr std::array<KnownExe, 6> kKnown{{
     {.edition = "de-cd",
      .size = 463185,
      .sha256 = "1348329386524602ac2cec1674147d779dcaccf302ac3d82326a8b3b3f8f1ccd",
@@ -113,6 +160,10 @@ constexpr std::array<KnownExe, 5> kKnown{{
      .size = 455937,
      .sha256 = "ea9e941b34c337b1090dfc01a46c5a60370501ca2a36b99940ca1b5caceb7e14",
      .layout = &kEnglishFloppy},
+    {.edition = "de-floppy-v106",
+     .size = 456779,
+     .sha256 = "ca1d35a41695c19cf2da834bd3782a390dda1da128397f08d5692f4659c50658",
+     .layout = &kGermanFloppy},
 }};
 
 std::optional<std::uint32_t> find_move(const ExeLayout& layout, std::span<const DsMove> moves,

@@ -12,6 +12,17 @@
 
 namespace oa4::content {
 
+bool is_user_data(const ManifestFile& f) noexcept {
+    const std::string_view path = f.path;
+    const std::string_view name =
+        path.substr(path.find_last_of('/') == std::string_view::npos ? 0 : path.find_last_of('/') + 1);
+    constexpr std::string_view kSettings = "DIP.DAT";
+    return name.size() == kSettings.size() &&
+           std::equal(name.begin(), name.end(), kSettings.begin(), [](char a, char b) {
+               return (a >= 'a' && a <= 'z' ? static_cast<char>(a - 'a' + 'A') : a) == b;
+           });
+}
+
 namespace {
 
 std::vector<std::string_view> split_tabs(std::string_view line) {

@@ -26,7 +26,7 @@ struct DsMove {
 };
 
 struct ExeLayout {
-    std::string_view id;          // layout id: "de-cd", "us-cd", "en-floppy"
+    std::string_view id;          // layout id: "de-cd", "us-cd", "en-floppy", "de-floppy"
     std::string_view name;        // for messages
     std::size_t ds_file = 0;      // file offset of DGROUP offset 0
     std::size_t cursor_file = 0;  // file offset of the cursor image (ui.md 4.1)
@@ -34,6 +34,7 @@ struct ExeLayout {
     std::span<const DsBlock> blocks{};
     std::span<const DsMove> texts{};           // own message texts
     std::span<const DsMove> pointer_tables{};  // far-pointer tables of the vehicle texts
+    bool english_date = false;                 // the top bar draws YEAR y MON d (WDAY) (English builds, #280)
     [[nodiscard]] bool is_reference() const noexcept { return blocks.empty(); }
 };
 

@@ -65,7 +65,7 @@ ClockNames read_clock_names_from_exe(std::span<const std::uint8_t> exe) {
     };
     table(0x1ED4, 7, [&](std::size_t i, std::string s) { names.weekday[i] = std::move(s); });
     table(0x1F04, 12, [&](std::size_t i, std::string s) { names.month[i] = std::move(s); });
-    names.english_order = layout != nullptr && !layout->is_reference();
+    names.english_order = layout != nullptr && layout->english_date;
     return names;
 }
 

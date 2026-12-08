@@ -16,6 +16,7 @@ openA4_add_module(formats
         src/lbm.cpp
         src/mux.cpp
         src/opl2.cpp
+        src/pak.cpp
         src/palette.cpp
         src/png.cpp
         src/sprites.cpp

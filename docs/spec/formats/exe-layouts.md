@@ -17,13 +17,16 @@ Tags: *(data)* found by comparing the files, *(code)* confirmed at the instructi
 | `de-cd` | `de-cd` (reference) | 463,185 | 0x6A240 | 0x5E00 | 0x26CF7 |
 | `us-cd-ceo`, `us-ceo-netplay` | `us-cd` | 463,009 | 0x6A270 | 0x5E00 | 0x26CCF |
 | `en-floppy-a`, `en-floppy-v1122` | `en-floppy` | 455,937 | 0x68BE0 | 0x5C00 | 0x27175 |
+| `de-floppy-v106` | `de-floppy` | 456,779 | 0x68DE0 | 0x5C00 | 0x27191 |
 
 A build is recognised by size and SHA-256 (the hashes are in [`../../editions.md`](../../editions.md) and
 `data/editions/*.tsv`; `formats::known_exes()` must agree with them, a test checks that). The two US builds differ
 only in data ranges OpenA4 does not read (file offsets 0x6C796, 0x6C7C6..0x6C853, 0x6E120 and 0x6E14D..0x6E161, i.e.
 DS:0x2526, 0x2556..0x25E3, 0x3EB0 and 0x3EDD..0x3EF1 of the US CD layout: a flag byte, a 142-byte table zeroed in the
 NETPLAY install and the two news picture path strings; no read window of the US blocks touches them, #299); the two
-floppy builds differ only in one 28-byte code range at file 0x245DF, outside DGROUP (#298). Each pair therefore shares one layout *(data)*. DS:0 is where the
+floppy builds differ only in one 28-byte code range at file 0x245DF, outside DGROUP (#298). Each pair therefore shares one layout *(data)*. The German floppy
+(issue #302) has the English floppy's code and table order with German strings, so its blocks are the English
+floppy's with other shifts. DS:0 is where the
 runtime's copyright string starts 8 bytes later in every build *(data)*.
 
 ## Method
@@ -46,66 +49,70 @@ runtime's copyright string starts 8 bytes later in every build *(data)*.
 Reference range → shift (this build's DS = reference DS + shift). The blocks cover every range a reader uses (the
 windows in `src/world/src/exe_tables.cpp`, the clock and name-template pointers).
 
-| Reference DS | What (reference names) | `us-cd` | `en-floppy` |
-|---|---|---|---|
-| 0x0000..0x030F | car colours, model tables, towers, picture cells, name-template pointers | 0 | 0 |
-| 0x0EE0..0x1F07 | season shift, tool prices, storeys, turnover weights, shares, land class, track kind, clock pointers | −4 | +2 |
-| 0x32F0..0x33F3 | roofs, kind-continues, terrain ids | −120 | +16 |
-| 0x3410..0x3EDF | water rows, 180° remap, building pieces/modes/footprints, route and block tables, tool cursors, price counts, category values, picture boxes | −132 | +4 |
-| 0x4410..0x46DF | slope shapes and colours, walls, recolouring | −202 | +44 |
-| 0x47B0..0x488D | station geometry, templates, removal masks, stages | −206 | +40 |
-| 0x488E..0x4B03 | satellite stage bytes and colours | −206 | +88 |
-| 0x4B04..0x4B2D | distance factors, used slope signs | −206 | +206 |
-| 0x4B2E..0x4C0F | drag pieces, direction sets | −206 | +1206 |
-| 0x5420..0x57C7 | news tables (pool, A, CE init, CJ, CI, CE) | −220 | −2084 |
+| Reference DS | What (reference names) | `us-cd` | `en-floppy` | `de-floppy` |
+|---|---|---|---|---|
+| 0x0000..0x030F | car colours, model tables, towers, picture cells, name-template pointers | 0 | 0 | 0 |
+| 0x0EE0..0x1F07 | season shift, tool prices, storeys, turnover weights, shares, land class, track kind, clock pointers | −4 | +2 | +6 |
+| 0x32F0..0x33F3 | roofs, kind-continues, terrain ids | −120 | +16 | +160 |
+| 0x3410..0x3EDF | water rows, 180° remap, building pieces/modes/footprints, route and block tables, tool cursors, price counts, category values, picture boxes | −132 | +4 | +160 |
+| 0x4410..0x46DF | slope shapes and colours, walls, recolouring | −202 | +44 | +260 |
+| 0x47B0..0x488D | station geometry, templates, removal masks, stages | −206 | +40 | +260 |
+| 0x488E..0x4B03 | satellite stage bytes and colours | −206 | +88 | +296 |
+| 0x4B04..0x4B2D | distance factors, used slope signs | −206 | +206 | +404 |
+| 0x4B2E..0x4C0F | drag pieces, direction sets | −206 | +1206 | +1404 |
+| 0x5420..0x57C7 | news tables (pool, A, CE init, CJ, CI, CE) | −220 | −2084 | −1886 |
 
 The floppy's 0x4AB8..0x4B03 holds strings in this build (the reference has file names there); no reader uses it.
+`de-floppy` shifts were found by content alignment of every 8-byte run against both the reference and the English
+floppy (each block has one shift, also in 32-byte windows) and checked at the operands of the instructions matched
+between the two floppy builds *(code)*.
 
 **The values in these tables are the same in all three builds** *(data)*, with three exceptions: the name templates
 and their pointers (language), the per-category value and margin bytes DS:0x3E02..0x3E2B (US: 12 bytes differ,
-floppy: the margins of the last three categories), and the strings after the kind-continues table. In particular the
+floppy and German floppy: the margins of the last three categories, each with other values), and the strings after the kind-continues table. In particular the
 vehicle prices (DS:0x00EA), fares and tool prices (DS:0x0F02) are **not** scaled per currency; see "Currency" below.
 
 ## Own texts
 
-| Reference DS | Text (role) | `us-cd` | `en-floppy` |
-|---|---|---|---|
-| 0x3222 | Christmas greeting | 0x31C6 | 0x320C |
-| 0x3259 | New Year greeting | 0x31ED | 0x3233 |
-| 0x52D3 | secretary's greeting after the first new game | 0x5205 | 0x543E |
-| 0x5884 | takeover warning | 0x57B2 | 0x511A |
-| 0x58BB | broker's takeover offer (`%s`) | 0x57EE | 0x5156 |
-| 0x5922 | volume refusal (`%ld`) | 0x5831 | 0x5199 |
-| 0x5B86 | cash milestone (`%ld`) | 0x5A98 | 0x570C |
-| 0x5BBC | track milestone (`%ld`) | 0x5ACF | 0x5743 |
-| 0x5C26 | bank closed by a news event | 0x5B36 | 0x51C8 |
-| 0x5C69 | sixth loan refused | 0x5B95 | none |
+| Reference DS | Text (role) | `us-cd` | `en-floppy` | `de-floppy` |
+|---|---|---|---|---|
+| 0x3222 | Christmas greeting | 0x31C6 | 0x320C | 0x327E |
+| 0x3259 | New Year greeting | 0x31ED | 0x3233 | 0x32B5 |
+| 0x52D3 | secretary's greeting after the first new game | 0x5205 | 0x543E | 0x5576 |
+| 0x5884 | takeover warning | 0x57B2 | 0x511A | 0x51E0 |
+| 0x58BB | broker's takeover offer (`%s`) | 0x57EE | 0x5156 | 0x5217 |
+| 0x5922 | volume refusal (`%ld`) | 0x5831 | 0x5199 | 0x527E |
+| 0x5B86 | cash milestone (`%ld`) | 0x5A98 | 0x570C | 0x5852 |
+| 0x5BBC | track milestone (`%ld`) | 0x5ACF | 0x5743 | 0x5888 |
+| 0x5C26 | bank closed by a news event | 0x5B36 | 0x51C8 | 0x52AC |
+| 0x5C69 | sixth loan refused | 0x5B95 | none | none |
 
 The US build words the bank-closed message differently (a legal reason instead of "cannot receive you"). The floppy
-build has no sixth-loan text *(data)*; that the floppy has no five-loan limit at all is a *hypothesis* (see
+build has no sixth-loan text *(data)*, neither has the German floppy; that the floppy has no five-loan limit at all is a *hypothesis* (see
 [`../../editions.md`](../../editions.md) finding 5). OpenA4 shows no message where a build has no text.
 
 ## Pointers
 
-| Reference DS | What | `us-cd` | `en-floppy` |
-|---|---|---|---|
-| 0x034E | vehicle states (8 far pointers) | 0x034E | 0x034E |
-| 0x038C | speed names (3) | 0x038C | 0x038C |
-| 0x07C0 | type names (53) | 0x07BA | 0x07BA |
-| 0x0A3C | model names (53) | 0x0A36 | 0x0A36 |
-| 0x0BB8 | grid and load-box titles (7 of a 19-entry table) | 0x0BB4 | 0x0BB4 |
-| 0x0BD4 | info labels (entries 7.. of the same table) | 0x0BD0 | 0x0BD0 |
-| 0x0DB2 | stop column titles (2) | 0x0DAE | 0x0DAE |
-| 0x1ED4, 0x1F04 | weekday and month name pointers (near) | via block (−4) | via block (+2) |
-| 0x02FE, 0x0302, 0x0306 | station, stop and train name templates (far) | via block (0) | via block (0) |
+| Reference DS | What | `us-cd` | `en-floppy` | `de-floppy` |
+|---|---|---|---|---|
+| 0x034E | vehicle states (8 far pointers) | 0x034E | 0x034E | 0x034E |
+| 0x038C | speed names (3) | 0x038C | 0x038C | 0x038C |
+| 0x07C0 | type names (53) | 0x07BA | 0x07BA | 0x07C0 |
+| 0x0A3C | model names (53) | 0x0A36 | 0x0A36 | 0x0A3C |
+| 0x0BB8 | grid and load-box titles (7 of a 19-entry table) | 0x0BB4 | 0x0BB4 | 0x0BB8 |
+| 0x0BD4 | info labels (entries 7.. of the same table) | 0x0BD0 | 0x0BD0 | 0x0BD4 |
+| 0x0DB2 | stop column titles (2) | 0x0DAE | 0x0DAE | 0x0DB2 |
+| 0x1ED4, 0x1F04 | weekday and month name pointers (near) | via block (−4) | via block (+2) | via block (+6) |
+| 0x02FE, 0x0302, 0x0306 | station, stop and train name templates (far) | via block (0) | via block (0) | via block (0) |
 
 Far pointers are resolved with the build's own header size (0x5C00 on the floppy).
 
 ## Currency (issue #274)
 
 The builds scale money **in the code**, not in the tables above *(code)*: where the German code divides by 4, the US
-code divides by 6 and the floppy code by 10. Example: the station and bus-stop price (`3c1f:0ab8` in the reference)
+code divides by 6 and the English floppy code by 10; the German floppy divides by 4 like the German CD. Example: the station and bus-stop price (`3c1f:0ab8` in the reference)
 is `tool_price × 1000 / 4` in the German build, `/ 6` in the US build and `/ 10` in the floppy build. Every scaled
 site and constant, the few that were changed otherwise and the floppy's other rule differences are listed in
 [`../economy.md`](../economy.md) 17. OpenA4 takes the money scale from the imported build (`world::GameTables::layout_id`
-→ `sim::currency_of_layout`, rule key `economy.currency`).
+→ `sim::currency_of_layout`, rule key `economy.currency`; the German floppy is profile 3, German money with the floppy
+rules). The top bar's date order follows `ExeLayout::english_date` (the US and English floppy builds).

@@ -221,7 +221,11 @@ Identification identify(const Source& source, const EditionDb& db, const Identif
                 }
                 const std::string& sha = hashes.get(*sf);
                 done += f.size;
-                check.status = sha == f.sha256 ? CheckStatus::ok : CheckStatus::mismatch;
+                check.status = sha == f.sha256 || is_user_data(f) ? CheckStatus::ok : CheckStatus::mismatch;
+                if (sha != f.sha256 && check.status == CheckStatus::ok) {
+                    OA4_LOG_INFO("content", "{}: '{}' was changed by the game (user data); accepted", source.name(),
+                                 sp);
+                }
                 if (check.status == CheckStatus::mismatch) {
                     check.actual_sha256 = sha;
                 }
