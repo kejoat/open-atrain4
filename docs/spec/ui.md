@@ -872,8 +872,9 @@ polled); the Classic mode keeps that.
 
 **Turbo (Modern only, #204).** The cursor stays visible, and the poll during fast-forward has the hourglass boxes of the
 panels (0x9C, window 1's 0xD1; the hover starts at the button face as everywhere in Modern, #128) besides Esc and the
-right click. Each further click raises the time multiplier ×1 → ×1.5 → ×2 → ×3 → ×4 → ×5 (a click at ×5 does
-nothing); Esc or a right click ends fast-forward at once at any step and resets it to ×1. The multiplier is shown in
+right click. Each further left click raises the time multiplier ×1 → ×1.5 → ×2 → ×3 → ×4 → ×5 (a click at ×5 does
+nothing). #337: the click may be anywhere (the pointer can be hidden): a left click outside the boxes reports 0xFFFF and
+raises too, and nothing underneath is touched since only this table is polled; Esc or a right click ends fast-forward at once at any step and resets it to ×1. The multiplier is shown in
 a 56 × 40 box of the windows' look with a D field (8, 10, 40, 20) under the banner's middle, at banner + (148, 44)
 ("X1", "X1.5" ... in ASC16L; the banner text leaves no room: the English one has 38 characters in a 336-pixel field).
 The box is saved and restored with the banner. How the multiplier drives the ticks: [`main-loop.md`](main-loop.md)

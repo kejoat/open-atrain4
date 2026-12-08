@@ -2236,13 +2236,14 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         end_fast_forward();  // the game end cancelled it (economy.md 11)
     }
     // SCHNELLGANG: the empty table DS:0x0DF4, no shortcuts; Esc or a right click ends it. Modern (#204) polls the
-    // hourglass boxes too: a click there raises the time multiplier.
+    // hourglass boxes too: a click there, or anywhere (#337), raises the time multiplier.
     const ui::HitTable turbo_hits = fast_forward_ ? fast_forward_hits() : ui::HitTable{};
     const std::array<const ui::HitTable*, 1> turbo_tables{&turbo_hits};
     for (int i = 0; i < kPollsPerFrame && fast_forward_ && !modal_open(); ++i) {
         const std::uint16_t c =
             desk_
                 ->poll({.fast_forward = true,
+                        .any_left_click = !settings_.extras.classic_canvas,  // #337: the pointer may be hidden
                         .tables = turbo_hits.size() > 1 ? std::span<const ui::HitTable* const>{turbo_tables}
                                                         : std::span<const ui::HitTable* const>{}})
                 .code;

@@ -221,6 +221,9 @@ PollResult InputRouter::poll(const PollArgs& args) {
             result.entry_report_inverted = invert;
         }
     }
+    if (result.code == 0 && args.any_left_click && left_pressed) {
+        result.code = 0xFFFF;  // no box hit: still a click, wherever the (hidden) pointer is
+    }
     if (result.code != 0) {
         OA4_LOG_TRACE("ui", "event {:#x} at {},{} (press mode {})", result.code, position_.x, position_.y, on_press);
     }

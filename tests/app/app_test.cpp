@@ -7923,7 +7923,7 @@ TEST_CASE("turbo (#204): each click on the running hourglass raises the multipli
         CHECK(a.fast_forward());
         CHECK(a.turbo_step() == std::min(step, app::kTurboMaxStep));
     }
-    click(a, {300, 200});  // a click elsewhere does nothing
+    click(a, {300, 200});  // a click elsewhere steps too (#337), but the cap holds
     CHECK(a.turbo_step() == app::kTurboMaxStep);
     CHECK(a.fast_forward());
     // x5 at speed 80: 44 us per tick.
@@ -7935,6 +7935,28 @@ TEST_CASE("turbo (#204): each click on the running hourglass raises the multipli
     CHECK_FALSE(a.fast_forward());
     CHECK(a.turbo_step() == 0);
     CHECK(a.settings().speed == speed);
+}
+
+TEST_CASE("turbo (#337): a left click anywhere steps the multiplier and acts on nothing underneath", "[app][turbo]") {
+    Fixture fx("turbo-anywhere");
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_turbo_game(a);
+    click(a, kHourglass640);
+    REQUIRE(a.fast_forward());
+    const render::Point cam = a.camera().pixel();
+    int step = 0;
+    for (const render::Point p : {render::Point{300, 200}, {5, 5}, {620, 300}, {100, 440}, {320, 120}}) {
+        click(a, p);
+        step = std::min(step + 1, app::kTurboMaxStep);
+        CHECK(a.turbo_step() == step);
+        CHECK(a.fast_forward());
+        CHECK_FALSE(a.modal_open());
+        CHECK(a.camera().pixel().x == cam.x);
+        CHECK(a.camera().pixel().y == cam.y);
+    }
+    click(a, {300, 200}, ui::Button::right);
+    CHECK_FALSE(a.fast_forward());
 }
 
 TEST_CASE("turbo (#204): a right click or Esc ends fast-forward at once at every step", "[app][turbo]") {
@@ -8023,6 +8045,7 @@ TEST_CASE("turbo (#204): Classic keeps the original single fast-forward", "[app]
     REQUIRE(a.fast_forward());
     for (int i = 0; i < 3; ++i) {
         click(a, kHourglass640);  // the original polls the empty table: further clicks do nothing
+        click(a, {300, 200});     // #337 is Modern only
         a.press(app::panel::fast);
     }
     CHECK(a.fast_forward());
