@@ -26,6 +26,7 @@
 #include "oa4/sim/city/subsidiaries.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/rule_set.hpp"
+#include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/sim/transport/transport_world.hpp"
@@ -1007,19 +1008,29 @@ sim::Events GameSession::take_events() {
 }
 
 world::MapData network_map_data(const tr::Network& net, std::vector<std::uint8_t> av, const std::string& origin) {
-    world::MapFiles f;
-    f.mb = net.map.mb;
-    f.mr = u16_le(net.map.mr);
-    f.mh = net.map.mh;
-    f.ma = net.map.ma;
-    f.db = net.map.db;
-    f.dr = net.map.dr;
-    f.dc = u16_le(net.map.dc);
-    f.at = net.at_bytes();
-    if (net.map.extended()) {
-        f.mx = net.map.mx;  // DB above holds the rows >= 512 too
+    // #312: the far platform of an expanded country station shows the mirrored building; the picture only, on a copy.
+    const std::vector<tr::MirroredStationCell> mirror = tr::country_station_mirror(net);
+    std::optional<tr::MapLayers> shown;
+    if (!mirror.empty()) {
+        shown = net.map;
+        for (const tr::MirroredStationCell& c : mirror) {
+            (void)shown->set_cell_sprite(c.x, c.y, c.level, c.sprite);
+        }
     }
-    f.pieces = net.map.pieces;  // #195: the pieces of freely placed buildings
+    const tr::MapLayers& map = shown ? *shown : net.map;
+    world::MapFiles f;
+    f.mb = map.mb;
+    f.mr = u16_le(map.mr);
+    f.mh = map.mh;
+    f.ma = map.ma;
+    f.db = map.db;
+    f.dr = map.dr;
+    f.dc = u16_le(map.dc);
+    f.at = net.at_bytes();
+    if (map.extended()) {
+        f.mx = map.mx;  // DB above holds the rows >= 512 too
+    }
+    f.pieces = map.pieces;  // #195: the pieces of freely placed buildings
     f.av = std::move(av);
     return world::MapData::from_files(std::move(f), origin);
 }

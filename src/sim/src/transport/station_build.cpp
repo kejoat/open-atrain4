@@ -445,6 +445,43 @@ bool catalogue_nearly_full(const Network& net, Area area) {
 
 }  // namespace
 
+std::vector<MirroredStationCell> country_station_mirror(const Network& net) {
+    std::vector<MirroredStationCell> out;
+    if (!net.rules.tweak.larger_country_station) {
+        return out;
+    }
+    for (std::size_t st = 0; st < net.stations.count(); ++st) {
+        if (!country_station_rule(net, st) || platform_word(net, st) != kCountryExpanded) {
+            continue;
+        }
+        const Geometry g = station_geometry(net, st);
+        // The opposite orientation has the same row direction and the opposite track direction (0 <-> 3, 1 <-> 2).
+        const int other = (g.type & 4) | (3 - g.o);
+        const auto tpl = [&net](int type, int j) {
+            return static_cast<int>(net.tables.u8(kTemplates + static_cast<std::uint32_t>(5 * type + j)));
+        };
+        for (int j = 0; j < 5; ++j) {
+            const int here = tpl(g.type, j);
+            if (here < 0xC8 || here > 0xCF) {
+                continue;  // not a building cell of the template (the platform cells stay as they are)
+            }
+            const Cell src = row_cell(net, g, 0, j);
+            const Cell dst = row_cell(net, g, 3, 4 - j);
+            if (!MapLayers::inside(src.x, src.y) || !MapLayers::inside(dst.x, dst.y)) {
+                continue;
+            }
+            // The building as stamped, plain or with the entrance / end adjustment of stamp_row (+-2).
+            const int delta = net.map.cell_sprite(src.x, src.y, g.level) - here;
+            if (delta < -2 || delta > 2) {
+                continue;
+            }
+            out.push_back(
+                {.x = dst.x, .y = dst.y, .level = g.level, .sprite = static_cast<std::uint8_t>(tpl(other, j) + delta)});
+        }
+    }
+    return out;
+}
+
 int detail::top_track_level(const Network& net, int x, int ys, int view_level) {
     for (int l = std::min(view_level, kDrLevels - 1); l >= 0; --l) {
         const int y = ys + 2 * l;

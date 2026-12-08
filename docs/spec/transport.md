@@ -1008,6 +1008,12 @@ ROUTES next to the station rails (GEBÄUDE is full); Classic plays with vanilla 
   original's stage 4 would stamp row 4 without testing it). REDUCE brings it back to stage 1, from where it can be
   expanded again.
 - Large stations (T ≥ 4) are unchanged; with the switch off a small station keeps the original's behaviour.
+- **Rendering (#312, render-only):** the new platform (row 3) would be bare; the picture shows the near platform's
+  building on it, point-mirrored along the station (cell j of row 0 -> cell 4 - j of row 3) in the building sprite of
+  the opposite orientation (type T' = (T & 4) | (3 - o): same row direction, opposite track direction), so the light
+  direction stays right and no pixel is flipped. `sim::transport::country_station_mirror` lists the cells and
+  `app::network_map_data` applies them to the *copy* of the map layers that is drawn; the simulation's layers, saves,
+  lock-step and Classic (rule off) are untouched, and the HD art path follows by the sprite id.
 
 **What the original makes of 0x0035** *(code)*: every reader handles the word, so saves stay readable by DOSBox and are
 **not remake-only**: the stop test (4.6) counts the centres of rows 1 and 2 (both tracks; the timetable's platform mask
