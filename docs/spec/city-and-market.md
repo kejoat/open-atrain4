@@ -1081,6 +1081,35 @@ The disabled ids also have records in the table (0x0C 0x91, 0x1E 0xA8, 0x23–0x
 shown before news 0x38. The broker messages (4.7), the Börse majority hint (4.6) and the banker and accountant
 messages ([`economy.md`](economy.md) 7, 9) use `show_message` the same way.
 
+### 6.9 Names of the picture-only events *(read from the news pictures, 2026-12-08)*
+
+The message log (#313) names the events that show no secretary message by what their picture reports (own short
+words; the headline is not reproduced). Ids 0x0E, 0x0F, 0x10, 0x19, 0x1D, 0x20, 0x21, 0x2B, 0x32, 0x71, 0x72, 0x74
+have a record 0xA0 (never shown), the others record 0.
+
+| id | meaning | id | meaning |
+|---|---|---|---|
+| 0x06 | winter arrives (1 December) | 0x3A | goal reached (win) |
+| 0x08 | majority stake in the A IV share acquired | 0x3C | tax deadline |
+| 0x0E | finances of the group audited | 0x3E | traffic chaos |
+| 0x0F | insider trading suspicion | 0x3F | all share prices rise |
+| 0x10 | directors on trial (first hearing) | 0x41 | interest rates rise (loan +5) |
+| 0x14 | corruption investigation involves the group | 0x47 | golf craze (cash > 100 million, no category-9 subsidiary) |
+| 0x16 | bankruptcy rumours | 0x49 | three shares jump |
+| 0x17 | takeover of the player's group (game over) | 0x59 | Olympics a success |
+| 0x19 | directors convicted | 0x60 | ski world championship in town |
+| 0x1D | exchange watchdog investigates | 0x63 | unexpected income |
+| 0x20 | bank closed | 0x71 | number 3 of the group resigns |
+| 0x21 | number 2 of the group resigns | 0x72 | number 4 of the group resigns |
+| 0x2B | death of a key member | 0x73 | New Year |
+| 0x2C | Olympics contract awarded | 0x74 | heavy losses (annual report) |
+| 0x30 | share prices rise | 0x75 | economy still in crisis |
+| 0x32 | unexpected debt (big loan) | 0x7A | unexpected expense |
+| 0x37 | Christmas | 0x38 | A IV share price surges (first new game) |
+| 0x86…0x95 | sector booms (6.3) | 0x15 | secret deal with the rivals |
+
+Only the never-fired ids 0x4B, 0x6D, 0x70 keep the generic name.
+
 ## 7. Win, lose, goals *(code)*
 
 Win at cash ≥ 1,900,000,000 units, bankruptcy at cash ≤ 0, year 1000 — [`economy.md`](economy.md) 11. Additional
