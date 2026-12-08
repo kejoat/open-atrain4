@@ -8521,11 +8521,9 @@ namespace {
 class ScriptTestHost final : public app::GameScriptHost {
 public:
     ScriptTestHost(app::GameApp& a, render::Size canvas, std::int32_t scale = 1)
-        : app_(a),
-          input_(a),
-          where_{.logical = canvas, .dest = {0, 0, canvas.w * scale, canvas.h * scale}, .scale = scale} {}
+        : input_(a), where_{.logical = canvas, .dest = {0, 0, canvas.w * scale, canvas.h * scale}, .scale = scale} {}
     void inject(const platform::Event& e) override { input_.handle(e, mapping(), {}); }
-    app::PointerMapping mapping() override { return {.where = where_}; }
+    app::PointerMapping mapping() override { return {.where = where_, .focus_view = std::nullopt, .focus = {}}; }
     std::string shot(const fs::path& file, bool window) override {
         shots.emplace_back(file, window);
         return {};
@@ -8533,7 +8531,6 @@ public:
     std::vector<std::pair<fs::path, bool>> shots;
 
 private:
-    app::GameApp& app_;
     app::GameInput input_;
     render::Presentation where_;
 };
