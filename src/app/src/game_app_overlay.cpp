@@ -24,8 +24,8 @@ bool GameApp::overlay_allowed() const noexcept {
     return !settings_.extras.classic_canvas && screen_ == Screen::map && session_ != nullptr && desk_ != nullptr;
 }
 
-render::Rect GameApp::overlay_button_rect() const noexcept {
-    const PanelGeometry g = panel_geometry(0);
+render::Rect GameApp::overlay_button_rect(int window) const noexcept {
+    const PanelGeometry g = panel_geometry(window);
     return {g.column + kButtonFromColumn, kButtonTop, kButtonWidth, kButtonHeight};
 }
 
@@ -126,30 +126,39 @@ void GameApp::draw_overlay_legend(render::Rect clip) {
 
 // The button is the original's picture with the overlay's icon over its inside. `fresh`: the panel was just drawn, so
 // the pixels are the original's and become the base; else the base is put back first (icon change, overlay off).
-void GameApp::draw_overlay_button(bool fresh) {
+void GameApp::draw_overlay_button(bool fresh, int window) {
     if (!overlay_allowed()) {
         return;
     }
-    const render::Rect r = overlay_button_rect();
+    if (!fresh && window == 0) {  // an icon change reaches every shown panel (the overlay is one for all views)
+        for (int w = 1; w < map_views(); ++w) {
+            draw_overlay_button(false, w);
+        }
+    }
+    if (window < 0 || window > 2 || window >= map_views()) {
+        return;
+    }
+    std::vector<std::uint8_t>& base = overlay_base_[static_cast<std::size_t>(window)];
+    const render::Rect r = overlay_button_rect(window);
     const ui::CursorPause pause(*desk_);
     const bool hovered = desk_->hover().suspend(desk_->canvas());
     render::Framebuffer8& fb = desk_->canvas().framebuffer();
     if (fresh) {
-        overlay_base_.clear();
+        base.clear();
         for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
             for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
-                overlay_base_.push_back(fb.at({x, y}));
+                base.push_back(fb.at({x, y}));
             }
         }
-    } else if (overlay_base_.size() == static_cast<std::size_t>(r.w * r.h)) {
+    } else if (base.size() == static_cast<std::size_t>(r.w * r.h)) {
         std::size_t i = 0;
         for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
             for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
-                fb.put({x, y}, overlay_base_[i++]);
+                fb.put({x, y}, base[i++]);
             }
         }
     }
-    // The icon sits over the inside only (the original's frame stays); only window 0's panel shows it (#320).
+    // The icon sits over the inside only (the original's frame stays); every shown panel (#320, #327).
     if (overlay_.active()) {
         // The legend colours come from the screen palette; without one (tests) the marks are black and dark.
         std::uint8_t low = ui::colour::dark;
@@ -166,8 +175,8 @@ void GameApp::draw_overlay_button(bool fresh) {
         const std::int32_t x0 = r.x + (r.w - kOverlayIconW) / 2;
         const std::int32_t y0 = r.y + (r.h - kOverlayIconH) / 2;
         // The button's own ground (the picture's inside, next to its bevel) keeps the original's shade.
-        const std::uint8_t ground = overlay_base_.size() == static_cast<std::size_t>(r.w * r.h)
-                                        ? overlay_base_[static_cast<std::size_t>(2 * r.w + 2)]
+        const std::uint8_t ground = base.size() == static_cast<std::size_t>(r.w * r.h)
+                                        ? base[static_cast<std::size_t>(2 * r.w + 2)]
                                         : ui::colour::light_grey;
         fb.fill_rect({r.x + 1, r.y + 1, r.w - 2, r.h - 2}, ground);
         for (std::int32_t y = 0; y < kOverlayIconH; ++y) {

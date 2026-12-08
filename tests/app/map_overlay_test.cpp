@@ -261,6 +261,66 @@ TEST_CASE("overlay levels: station catchment, all stations or the chosen one", "
     CHECK_FALSE(grid.any());
 }
 
+TEST_CASE("overlay levels: a train station's area follows the head car, not the anchor", "[app][overlay]") {
+    tr::Network net;
+    // Direction 2 = one cell east, 6 = one cell west (both row parities).
+    for (int row = 0; row < 2; ++row) {
+        net.tables.set_u16(static_cast<std::uint32_t>(0x02A2 + 2 * (row * 9 + 2)), 1);
+        net.tables.set_u16(static_cast<std::uint32_t>(0x02A2 + 2 * (row * 9 + 6)), 0xFFFF);
+    }
+    // Eastbound station: anchor (44, 50), platform cells 45..51 (blocks x 40..47 and 48..55).
+    net.stations.set_byte(0, tr::kStopX, 44);
+    net.stations.set_byte(0, tr::kStopY, 50);
+    net.stations.set_byte(0, tr::kStopKind, 2);
+    net.stations.set_byte(0, tr::kStationTrack, 0x55);
+    net.stations.set_byte(0, tr::kStationTrack + 1, 0x55);
+    render::OverlayGrid grid;
+    app::compute_catchment(net, app::StationRef{.bus = false, .index = 0}, grid);
+    CHECK(grid.level[at(44, 50)] == render::kOverlayMarker);
+    CHECK(grid.level[at(41, 50)] == 5);  // the anchor's own block
+    CHECK(grid.level[at(52, 50)] == 5);  // the block to the right: the head stops there
+    CHECK(grid.level[at(56, 50)] != 5);
+    CHECK(grid.level[at(41, 48)] == 5);
+    CHECK(grid.level[at(41, 47)] != 5);
+    // The freight reach is centred on the first stopping cell (45, 50).
+    CHECK(grid.level[at(45 + 18, 50)] == 3);
+    CHECK(grid.level[at(45 + 19, 50)] == 0);
+
+    // Westbound station: anchor (60, 90), cells 59..53: the area lies to the left of it.
+    net.stations.set_byte(1, tr::kStopX, 60);
+    net.stations.set_byte(1, tr::kStopY, 90);
+    net.stations.set_byte(1, tr::kStopKind, 6);
+    net.stations.set_byte(1, tr::kStationTrack, 0x55);
+    net.stations.set_byte(1, tr::kStationTrack + 1, 0x55);
+    app::compute_catchment(net, app::StationRef{.bus = false, .index = 1}, grid);
+    CHECK(grid.level[at(60, 90)] == render::kOverlayMarker);
+    CHECK(grid.level[at(56, 90)] == 5);  // cells 59..53: block 56..63 and 48..55 (53..55)
+    CHECK(grid.level[at(50, 90)] == 5);
+    CHECK(grid.level[at(47, 90)] != 5);
+}
+
+TEST_CASE("overlay levels: a long train's head reaches the neighbouring block", "[app][overlay]") {
+    tr::Network net;
+    for (int row = 0; row < 2; ++row) {
+        net.tables.set_u16(static_cast<std::uint32_t>(0x02A2 + 2 * (row * 9 + 2)), 1);
+        net.tables.set_u16(static_cast<std::uint32_t>(0x02A2 + 2 * (row * 9 + 6)), 0xFFFF);
+    }
+    // One platform cell (48, 50) at a block's left edge; the anchor is (47, 50).
+    net.stations.set_byte(0, tr::kStopX, 47);
+    net.stations.set_byte(0, tr::kStopY, 50);
+    net.stations.set_byte(0, tr::kStopKind, 2);
+    net.stations.set_byte(0, tr::kStationTrack, 0x01);
+    render::OverlayGrid grid;
+    app::compute_catchment(net, app::StationRef{.bus = false, .index = 0}, grid);
+    CHECK(grid.level[at(44, 50)] != 5);  // no train yet: the head stands on the middle car
+    CHECK(grid.level[at(50, 50)] == 5);
+    net.vehicles[0].flags = tr::kFlagOnMap;
+    net.vehicles[0].cars_n = 5;  // 5 cars: the head is 2 cells before or behind the middle car
+    app::compute_catchment(net, app::StationRef{.bus = false, .index = 0}, grid);
+    CHECK(grid.level[at(44, 50)] == 5);  // head at (46, 50) in the block to the left
+    CHECK(grid.level[at(50, 50)] == 5);
+}
+
 TEST_CASE("overlay levels: the station under the mouse", "[app][overlay]") {
     tr::Network net;
     net.stations.set_byte(0, tr::kStopX, 40);

@@ -207,8 +207,36 @@ void compute_demand(const tr::Network& net, const sim::GameState& state, render:
     }
 }
 
+void mark_block(render::OverlayGrid& grid, int x, int y, std::uint8_t level) {
+    if (x < 0 || y < 0 || x > 127 || y > 127) {
+        return;
+    }
+    const std::size_t b = block_of(x, y);
+    const int bx = static_cast<int>(b) % kBlocks;
+    const int by = static_cast<int>(b) / kBlocks;
+    for (int cy = by * kBlockSide; cy < (by + 1) * kBlockSide; ++cy) {
+        for (int cx = bx * kBlockSide; cx < (bx + 1) * kBlockSide; ++cx) {
+            std::uint8_t& l = grid.level[cell_index(cx, cy)];
+            l = std::max<std::uint8_t>(l, level);
+        }
+    }
+}
+
+// The longest train's half length m = (n - 1) / 2: the stop test looks at the middle car, the demand at the head.
+int longest_half_train(const tr::Network& net) {
+    int m = 0;
+    for (unsigned s = 0; s < net.vehicles.size(); ++s) {
+        const tr::Vehicle& v = net.vehicles[s];
+        if (v.on_map() && !tr::is_bus_slot(s) && (v.flags & tr::kFlagFreight) == 0) {
+            m = std::max(m, static_cast<int>((v.n() - 1) / 2));
+        }
+    }
+    return m;
+}
+
 void compute_catchment(const tr::Network& net, std::optional<StationRef> station, render::OverlayGrid& grid) {
     reset(grid, render::OverlayKind::catchment);
+    const int half = longest_half_train(net);
     const auto one = [&](bool bus, std::size_t i) {
         const tr::StopTable& t = bus ? net.bus_stops : net.stations;
         if (i >= t.count() || !t.active(i)) {
@@ -216,21 +244,49 @@ void compute_catchment(const tr::Network& net, std::optional<StationRef> station
         }
         const int x = t.x(i);
         const int y = t.y(i);
-        if (!bus && station) {  // the freight reach of the chosen station, under the block
-            for (int cy = std::max(y - kCatchmentRadius, 0); cy <= std::min(y + kCatchmentRadius, 127); ++cy) {
-                for (int cx = std::max(x - kCatchmentRadius, 0); cx <= std::min(x + kCatchmentRadius, 127); ++cx) {
+        const int dir = t.orientation(i);
+        const tr::Cell first = tr::neighbour(net.tables, x, y, dir);  // the first stopping cell (4.6)
+        if (!bus && station) {  // the freight reach: a spiral from that cell (5.3, 4.6 freight exchange)
+            for (int cy = std::max(first.y - kCatchmentRadius, 0); cy <= std::min(first.y + kCatchmentRadius, 127);
+                 ++cy) {
+                for (int cx = std::max(first.x - kCatchmentRadius, 0); cx <= std::min(first.x + kCatchmentRadius, 127);
+                     ++cx) {
                     std::uint8_t& l = grid.level[cell_index(cx, cy)];
                     l = std::max<std::uint8_t>(l, 3);
                 }
             }
         }
-        const std::size_t b = block_of(std::min(x, 127), std::min(y, 127));
-        const int bx = static_cast<int>(b) % kBlocks;
-        const int by = static_cast<int>(b) / kBlocks;
-        for (int cy = by * kBlockSide; cy < (by + 1) * kBlockSide; ++cy) {
-            for (int cx = bx * kBlockSide; cx < (bx + 1) * kBlockSide; ++cx) {
-                std::uint8_t& l = grid.level[cell_index(cx, cy)];
-                l = std::max<std::uint8_t>(l, 5);
+        // Passengers: demand() reads the block of the HEAD car at the stop (4.6, 5.1). A bus stops with its head on the
+        // stop cell; a train stops with its middle car on a platform cell, so the head is up to half a train away
+        // along the axis, in either direction.
+        if (bus) {
+            mark_block(grid, first.x, first.y, 5);
+        } else {
+            bool any = false;
+            tr::Cell c{x, y};
+            for (int j = 0; j < 7; ++j) {
+                c = tr::neighbour(net.tables, c.x, c.y, dir);
+                const auto ju = static_cast<unsigned>(j);
+                const unsigned byte = t.byte(i, tr::kStationTrack + ju / 4);
+                const unsigned field =
+                    net.rules.fix.station_track_field ? (byte >> (2 * (ju % 4))) & 3U : byte >> (ju % 4);
+                if (field == 0) {
+                    break;
+                }
+                if (field == 3) {
+                    continue;
+                }
+                any = true;
+                for (const int d : {dir, (dir + 4) & 7}) {
+                    tr::Cell h = c;
+                    for (int k = 0; k <= half; ++k) {
+                        mark_block(grid, h.x, h.y, 5);
+                        h = tr::neighbour(net.tables, h.x, h.y, d);
+                    }
+                }
+            }
+            if (!any) {
+                mark_block(grid, first.x, first.y, 5);
             }
         }
         grid.level[cell_index(std::min(x, 127), std::min(y, 127))] = render::kOverlayMarker;

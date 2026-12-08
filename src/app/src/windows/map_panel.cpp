@@ -150,8 +150,8 @@ ui::HitTable panel_hit_table(int window, const PanelGeometry& g) {
         make_box(abs, w1 ? panel::step_plus + 2 : own(panel::step_plus), c + 6, 280, c + 21, 294, kHoverInvert));
     t.push_back(
         make_box(abs, w1 ? panel::step_minus + 2 : own(panel::step_minus), c + 25, 280, c + 40, 294, kHoverInvert));
-    if (window == 0) {
-        t.push_back(make_box(abs, panel::bmp, c + 6, 329, c + 40, 343, kHoverBmp));  // window 1: id 0, no box
+    if (window == 0 || g.bmp) {
+        t.push_back(make_box(abs, panel::bmp, c + 6, 329, c + 40, 343, kHoverBmp));  // Classic window 1: id 0, no box
     }
     if (g.edge_right) {
         // #311: the boxes of the right column's last pixel columns (c + 42 .. 47 are dead in the original) take the

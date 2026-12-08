@@ -55,7 +55,8 @@ formats::FmtWindow turbo_window(std::uint32_t id, const std::string& label) {
 
 // Window w's X for a window `width` wide (1177:0844: DS:0x0EA4 + 2w - 0x30 - width).
 std::int32_t panel_window_x(WindowContext& ctx, std::int32_t width) {
-    return ctx.panel_right_edge(ctx.panel_window()) - kPanelColumn - width;
+    // #336: a leftmost view's window must not leave the screen.
+    return std::max<std::int32_t>(0, ctx.panel_right_edge(ctx.panel_window()) - kPanelColumn - width);
 }
 
 // 2965:3918: within the rectangle every pixel `from` becomes `to`.

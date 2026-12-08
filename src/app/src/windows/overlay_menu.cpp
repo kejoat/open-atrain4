@@ -53,7 +53,8 @@ public:
             const auto kind = static_cast<render::OverlayKind>(i);
             window.records.push_back(row(kMargin + i * kRowH, to_game_text(overlay_name(kind, ctx.language()))));
         }
-        const std::int32_t x = ctx.panel_right_edge(ctx.panel_window()) - kPanelColumn - kWidth;
+        const std::int32_t x =
+            std::max<std::int32_t>(0, ctx.panel_right_edge(ctx.panel_window()) - kPanelColumn - kWidth);
         at_ = {x, std::max<std::int32_t>(16, kButtonBottom - kHeight)};
         window_ = window;
         set_hit_offset(at_);

@@ -939,6 +939,13 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
   canvas resize or a wider split panel that leaves no room for three closes the rightmost view and keeps the two
   leftmost (window 1's view and panel move into window 0, window 2's into window 1). The third view is remembered for
   the session only: AV.DAT keeps the original's two windows (dual flag set), a load starts with at most two.
+  **Panel parity (#336, Modern):** every control of window 0's panel works in the other views' panels on that view:
+  satellite and stage buttons, pad, movement index (each panel prints its own view's value, also window 0's in a split
+  layout), ANZEIGE / 180 degrees / EBENE (the window opens left of that panel's column, kept on the screen), the
+  overlay button with icon and menu (#320, #327), SCHNELLGANG, and the **BMP button** (code 0x42, one more box in
+  windows 1 and 2; the Classic dual view keeps window 1 without it; the export window opens left of the panel that
+  was pressed, the label shows the picture format like window 0's). Alt + wheel (#210) steps the level of the view
+  under the mouse and shows the EBENE window; the tool panel accepts the codes of all three windows.
 - **[changed 2026-12-06] Map clicks and tools work in window 1** *(code + verified in DOSBox, COMO)*: the cell under
   the mouse (`1e54:04a6`, and `1e54:05d4` back to the screen) uses the camera and zoom of window `5c31:0326`, which is
   1 in dual mode. The tool session polls window 1's panel table `DS:0x2DEE` in place of the empty table `DS:0x0DF4`
@@ -3327,7 +3334,7 @@ the map picture is the original's pixel for pixel).
   | Land value | cell | price class `min(15, (9 landclass + 2 c0 + c1 + 3 c2 + c3) / 16 + 1)`, max = the highest class on the map | [`city-and-market.md`](city-and-market.md) 2 |
   | Population density | 8 x 8 block | `((c1 + c2 + c3) / 2 + c0) / 2` of the block nibbles (the hourly population index, 1.9, for one block), max = the densest block | 1.9 |
   | Passenger demand | 8 x 8 block | `demand(x, y)` at the current hour and day type, negative = 0, max = the block with the most demand now | [`transport.md`](transport.md) 5.1 |
-  | Catchment | station | the block of the station's anchor: 5 (where demand is read); a *chosen* railway station also the cells within Chebyshev distance 18 of its anchor: 3 (the freight search radius, transport.md 5.3); the anchor cell: 6. A bus stop has no freight reach. No chosen station: every station's block and anchor | 5.1, 5.3 |
+  | Catchment | station | the block(s) of the HEAD car at its stopping positions: 5 (demand reads the head car's cell, transport.md 5.1, while the stop test uses the middle car, 4.6: a train's head is up to (n - 1) / 2 cells before or behind a platform cell along the axis, n of the longest train on the map; a bus stops with its head on the stop cell; so the area follows the fixed 8 x 8 grid and may lie left or right of the anchor, or span two blocks; #332); a *chosen* railway station also the cells within Chebyshev distance 18 of its FIRST TRACK CELL (anchor + 1 step, the start of the freight search, 5.3): 3; the anchor cell: 6. A bus stop has no freight reach. No chosen station: every station's block and anchor | 5.1, 5.3 |
   | Material | cell | units of the stock pieces `0xFB..0xFE` (1..4 each) summed over the cell's 12 track levels, max 8; the factories (subsidiary category 0, the producers) are marker 6 | city-and-market.md 1.8, transport.md 5.3 |
 
   The station of the catchment overlay is the one under the mouse: the pick cell (`render::pick_cell` on the real
