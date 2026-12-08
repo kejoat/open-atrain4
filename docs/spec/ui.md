@@ -2054,6 +2054,10 @@ and a diagonal rail drag, a land rectangle, XOR value read back through the pale
   axis by hand (axis tools: 1 <-> 3; rail bridge: through the four directions); the choice holds while the pointer stays
   on that cell and until the variant button or the tool changes. A press after R fixes the drag to the chosen axis (the sense
   follows the pointer); after the automatic pick the drag follows the pointer as before. Classic keeps the last drag's axis, R does nothing.
+  **Tunnel picture (Modern, #360)**: in the TUNNEL window the selected variant's picture (the icon box of entries 2-3) is drawn
+  horizontally mirrored while the preview axis is not the picture's own (axis 1), so it shows the direction the tunnel
+  will be built; it follows R and the automatic pick at once and returns to normal on axis 1, on the variant button and
+  in remove mode. Tunnel only (the bridge pictures stay); Classic never mirrors.
   **Clip and picking of the drag lines** *(verified in DOSBox 2026-12-06, BERLIN, track tool, headless; #61)*: the line is
 clipped to the whole map view (Classic x 32...479, y 16...448: the first and last pixel rows were drawn), **not** to
 the part right of the tool window: a cursor at x 100 over the window (edge x 128) drew the line to the end cell's

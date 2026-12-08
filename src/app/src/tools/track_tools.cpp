@@ -117,6 +117,8 @@ public:
 protected:
     [[nodiscard]] bool placeable() const noexcept override { return true; }
 
+    void on_window_drawn(WindowContext& /*ctx*/) override { mirrored_ = -1; }  // a fresh picture, not mirrored
+
     void draw_state(WindowContext& ctx) override {
         // Hook 454e:21c2: mode buttons, variant icons, the slope price.
         mark_buttons(ctx, mode_button(), 0, 1);
@@ -142,6 +144,7 @@ protected:
         }
         cancel(ctx);
         axis_override_.reset();
+        set_picture_mirror(ctx, false);  // the old variant's picture back to normal before the variant changes
         variant_of(tool()) = icon;
         OA4_LOG_DEBUG("app", "track tool {}: variant {}", tool(), icon);
         draw_state(ctx);
@@ -217,6 +220,11 @@ protected:
     }
 
     void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        cursor_body(ctx, cell);
+        sync_tunnel_picture(ctx, cell);
+    }
+
+    void cursor_body(WindowContext& ctx, std::optional<ScreenCell> cell) {
         if (skip_click_ && !ctx.desktop().input().left_down()) {
             skip_click_ = false;  // that press never reached the map
         }
@@ -300,6 +308,57 @@ protected:
     }
 
 private:
+    // #360 (Modern, tunnel tool only): the selected variant's picture in the window is drawn mirrored while the preview
+    // axis is the other one (kFirstHoverDir is the picture's own), so it shows the direction the tunnel will be built.
+    // `mirrored_` is the hit-table entry flipped now (-1 = none). The pointer off the map keeps the state.
+    void sync_tunnel_picture(WindowContext& ctx, std::optional<ScreenCell> cell) {
+        if (tool() != 20 || !ctx.modern_ui()) {
+            return;
+        }
+        if (remove_mode()) {
+            set_picture_mirror(ctx, false);
+            return;
+        }
+        if (!start_ && !cell) {
+            return;
+        }
+        const int dir = start_ ? last_dir_of(tool()) : hover_dir(ctx, *cell);
+        set_picture_mirror(ctx, ((dir % 4) + 4) % 4 != kFirstHoverDir);
+    }
+
+    void set_picture_mirror(WindowContext& ctx, bool want) {
+        const int entry = 2 + variant_of(tool());
+        if (mirrored_ >= 0 && (!want || mirrored_ != entry)) {
+            flip_entry(ctx, static_cast<std::size_t>(mirrored_));
+            mirrored_ = -1;
+        }
+        if (want && mirrored_ < 0) {
+            flip_entry(ctx, static_cast<std::size_t>(entry));
+            mirrored_ = entry;
+        }
+    }
+
+    void flip_entry(WindowContext& ctx, std::size_t entry) {
+        if (hit_tables().empty() || entry >= hit_tables().front().size()) {
+            return;
+        }
+        const ui::HitEntry& e = hit_tables().front()[entry];
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        const bool hovered = desk.hover().suspend(desk.canvas());
+        render::Framebuffer8& fb = desk.canvas().framebuffer();
+        const std::int32_t x1 = std::max(e.x1, 0);
+        const std::int32_t x2 = std::min(e.x2, fb.width() - 1);
+        for (std::int32_t y = std::max(e.y1, 0); y <= e.y2 && y < fb.height(); ++y) {
+            for (std::int32_t a = x1, b = x2; a < b; ++a, --b) {
+                const std::uint8_t t = fb.at({a, y});
+                fb.put({a, y}, fb.at({b, y}));
+                fb.put({b, y}, t);
+            }
+        }
+        desk.hover().resume(desk.canvas(), hovered);
+    }
+
     [[nodiscard]] bool bridge() const noexcept {
         return track_tool() == tr::TrackTool::bridge_rail || track_tool() == tr::TrackTool::bridge_road;
     }
@@ -678,6 +737,7 @@ private:
     std::optional<int> axis_override_{};  // #360: the preview axis (0..3) chosen with R at axis_override_cell_
     std::optional<ScreenCell> axis_override_cell_{};
     std::optional<int> drag_axis_{};  // #360: the axis the running drag is fixed to (0..3)
+    int mirrored_ = -1;               // hit-table entry whose picture is drawn mirrored (#360), -1 = none
     bool released_ = false;
     bool skip_click_ = false;                      // the press and release of the question's button (on_resume)
     std::optional<tr::PortalSite> portal_site_{};  // #133: the cell the open question is about

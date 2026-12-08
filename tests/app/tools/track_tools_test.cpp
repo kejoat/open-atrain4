@@ -1534,3 +1534,47 @@ TEST_CASE("track tools: the tunnel hover preview picks the axis that works; R tu
         CHECK(run.ghost().dir == 1);
     }
 }
+
+TEST_CASE("track tools: the tunnel window's picture is mirrored while the preview axis is the other one (#360)",
+          "[app][tools][g2a][tunnel]") {
+    namespace tr = sim::transport;
+    const tr::Cell start{38, 40};  // as above: the auto pick is axis 3, R turns it to axis 1
+    // The picture box of the first tunnel icon: x 22..120, y 48..103 (window 50 at (16, 16)).
+    constexpr std::int32_t kLeft = 24;
+    constexpr std::int32_t kMirror = 22 + 120 - kLeft;
+    constexpr std::int32_t kRow = 60;
+    constexpr std::uint8_t kMark = 0x55;
+    const auto run = [&](bool modern, auto&& body) {
+        app::reset_window_memory();
+        ToolContext ctx;
+        ctx.deepest = 2;
+        ctx.modern_canvas = modern;
+        ctx.ghost = true;
+        ctx.world.state.cash = 1'500'000'000;
+        ctx.world.valley(20, 34, 10, 70);
+        ctx.world.valley(42, 70, 10, 24);
+        REQUIRE(ctx.open("tool_tunnel"));
+        ctx.click(kTunnelBuild);
+        ctx.fb.put({kLeft, kRow}, kMark);  // an asymmetric spot in the (flat) test picture
+        body(ctx);
+    };
+    run(true, [&](ToolContext& ctx) {
+        CHECK(ctx.at(kLeft, kRow) == kMark);
+        ctx.move(cell_point(start));  // auto pick: axis 3 -> mirrored
+        CHECK(ctx.at(kMirror, kRow) == kMark);
+        CHECK(ctx.at(kLeft, kRow) != kMark);
+        press_key(ctx, 'r');  // axis 1: the picture's own
+        CHECK(ctx.at(kLeft, kRow) == kMark);
+        CHECK(ctx.at(kMirror, kRow) != kMark);
+        press_key(ctx, 'r');  // axis 3 again
+        CHECK(ctx.at(kMirror, kRow) == kMark);
+        ctx.click(icon(1));  // the other variant: its own picture, this one back to normal
+        CHECK(ctx.at(kMirror, kRow) != kMark);
+    });
+    run(false, [&](ToolContext& ctx) {  // Classic: never mirrored
+        ctx.move(cell_point(start));
+        press_key(ctx, 'r');
+        CHECK(ctx.at(kLeft, kRow) == kMark);
+        CHECK(ctx.at(kMirror, kRow) != kMark);
+    });
+}
