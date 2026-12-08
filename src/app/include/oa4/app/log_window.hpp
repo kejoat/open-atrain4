@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "oa4/app/message_log.hpp"
@@ -43,6 +44,10 @@ struct LogLine {
 [[nodiscard]] std::vector<std::string> log_hint(Language language);
 // The entry's kind as the list shows it when the speaker is empty (game encoding).
 [[nodiscard]] std::string log_kind_name(LogKind kind, Language language);
+
+// The speaker column text (game encoding, at most kLogSpeakerColumns): the known PNAME titles (German or English game
+// data) as a short label in the UI language, any other title cut with a trailing dot.
+[[nodiscard]] std::string log_speaker_label(std::string_view speaker, Language language);
 
 class LogWindow {
 public:

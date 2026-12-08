@@ -155,3 +155,16 @@ TEST_CASE("message log window: the lines wrap, the date reads YYY-MM-DD", "[app]
     CHECK_FALSE(lines[2].first);
     CHECK(app::log_date_text(log.entries()[0]) == "001-04-01");
 }
+
+TEST_CASE("message log window: the speaker column uses short labels in the UI language", "[app][log][i344]") {
+    using app::Language;
+    using app::log_speaker_label;
+    CHECK(log_speaker_label(app::to_game_text("PRIVATSEKRETÄR:"), Language::en) == app::to_game_text("SECRETARY"));
+    CHECK(log_speaker_label(app::to_game_text("PRIVATSEKRETÄR:"), Language::de) == app::to_game_text("SEKRETÄR"));
+    CHECK(log_speaker_label("PERSONAL ASSISTANT:", Language::de) == app::to_game_text("SEKRETÄR"));
+    CHECK(log_speaker_label("URBAN DEVELOPMENT SPECIALIST:", Language::en) == "PLANNER");
+    CHECK(log_speaker_label("SOME LONG UNKNOWN TITLE:", Language::en) == "SOME LONG U.");
+    for (const auto l : {Language::de, Language::en}) {
+        CHECK(log_speaker_label("BANKDIREKTOR:", l).size() <= app::kLogSpeakerColumns);
+    }
+}
