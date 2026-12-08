@@ -31,10 +31,6 @@ constexpr std::array<std::int32_t, 8> kDy{-2, -1, 0, 1, 2, 1, 0, -1};
 constexpr std::uint8_t kGrey = ui::colour::grey;  // 0x0B
 constexpr std::uint8_t kGreen = 0xCB;
 constexpr std::uint8_t kBlack = ui::colour::black;  // 0xBB
-// The modifier hint strip under the tool window (#196, #197): background save id ("CH"), 8 px per character.
-constexpr std::int32_t kHintSaveId = 0x4348;
-constexpr std::int32_t kHintCellW = 8;
-constexpr std::int32_t kHintRowH = 16;
 constexpr std::uint8_t kWhite = ui::colour::white;  // 0xBF
 
 // 1e54:0c40: the footprint's border is drawn with 2965:3c8f in colour 2, mode 8 (XOR; drawing it again erases it),
@@ -252,7 +248,6 @@ bool MapToolWindow::build_window(WindowContext& ctx) {
         OA4_LOG_ERROR("app", "tool {}: A4.FMT window {} not drawn ({}); tool not opened", tool_, window_id_, e.what());
         return false;
     }
-    open_hint(ctx);  // before the map's hit boxes: in Modern they leave the strip out (#222)
     if (ctx.map_viewport()) {
         ui::HitTable map;
         for (const render::Rect& r : pick_rects(ctx)) {
@@ -378,12 +373,6 @@ void MapToolWindow::release_window(WindowContext& ctx) {
     hide_outline(ctx);
     reserved_.lift_picture(ctx);  // the reservations (#230) are drawn again with the window (show_reservations)
     reserved_.set(std::nullopt);
-    if (!hint_.empty()) {
-        ui::Desktop& desk = ctx.desktop();
-        const ui::CursorPause pause(desk);
-        desk.stack().restore(desk.canvas(), kHintSaveId, hint_.x, hint_.y);
-        hint_ = {};
-    }
     close_fmt_windows(ctx);
 }
 
@@ -446,42 +435,6 @@ bool MapToolWindow::hover_removal_applies(WindowContext& ctx) const {
     // Only while Ctrl is held (#196): without it the hover shows the normal build cursor and a right click ends the
     // tool.
     return ctrl_removes() && remove_held_ && hover_removal_allowed() && !pressed_ && ctx.hover_removal();
-}
-
-void MapToolWindow::open_hint(WindowContext& ctx) {
-    const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
-    // Only what works here (#250): the Ctrl line where the removal applies, the Shift line for the building tools with
-    // the extra "build over" on. In the language of the tool window above it (#169).
-    std::vector<std::string> lines;
-    if (ctrl_removes() && ctx.hover_removal()) {
-        lines.push_back(ui_text(ctx, window_id_, "STRG + RECHTSKLICK: ENTFERNEN", "CTRL + RIGHT CLICK: REMOVE"));
-    }
-    if (supports_build_over() && ctx.build_over_enabled()) {
-        lines.push_back(ui_text(ctx, window_id_, "SHIFT: ÜBERBAUEN", "SHIFT: BUILD OVER"));
-    }
-    if (lines.empty() || font == nullptr) {
-        return;
-    }
-    std::int32_t w = window_rect_.w;
-    for (const std::string& l : lines) {
-        w = std::max(w, static_cast<std::int32_t>(l.size()) * kHintCellW + 8);
-    }
-    ui::Desktop& desk = ctx.desktop();
-    const ui::CursorPause pause(desk);
-    hint_ = {window_rect_.x, window_rect_.y + window_rect_.h, w,
-             static_cast<std::int32_t>(lines.size()) * kHintRowH + 6};
-    if (!desk.stack().save(desk.canvas(), kHintSaveId, hint_.x, hint_.y, hint_.w, hint_.h)) {
-        OA4_LOG_WARN("app", "tool {}: modifier hint not drawn (background not saved)", tool_);
-        hint_ = {};
-        return;
-    }
-    ui::Canvas& c = desk.canvas();
-    c.rect(hint_.x, hint_.y, hint_.x + hint_.w - 1, hint_.y + hint_.h - 1, kGrey, ui::DrawMode::box);
-    c.rect(hint_.x, hint_.y, hint_.x + hint_.w - 1, hint_.y + hint_.h - 1, kBlack, ui::DrawMode::outline);
-    for (std::size_t i = 0; i < lines.size(); ++i) {
-        ui::draw_text16(c, *font, lines[i], hint_.x + 4, hint_.y + 3 + static_cast<std::int32_t>(i) * kHintRowH,
-                        kBlack);
-    }
 }
 
 void MapToolWindow::update_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) {
@@ -638,11 +591,7 @@ std::vector<render::Rect> MapToolWindow::covered_rects(WindowContext& ctx) const
     if (!ctx.modern_ui()) {
         return {};  // Classic: map_clip already starts right of the window
     }
-    std::vector<render::Rect> out{window_rect_};
-    if (!hint_.empty()) {
-        out.push_back(hint_);
-    }
-    return out;
+    return {window_rect_};
 }
 
 std::vector<render::Rect> MapToolWindow::pick_rects(WindowContext& ctx) const {
@@ -1099,10 +1048,7 @@ void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& comm
     const render::Rect view = map_view_rect(ctx);
     std::optional<GhostPlan> plan = plan_ghost(ctx, command, remove, cell_pixels(ctx, footprint, true, view), view);
     if (plan) {
-        // The window and the hint strip under it (the strip starts at the window's x and is at least as wide).
-        plan->exclude = hint_.empty() ? window_rect_
-                                      : render::Rect{window_rect_.x, window_rect_.y, std::max(window_rect_.w, hint_.w),
-                                                     hint_.y + hint_.h - window_rect_.y};
+        plan->exclude = window_rect_;
         if (green_removal_ && plan->style == GhostStyle::remove) {
             plan->style = GhostStyle::remove_ok;
         }

@@ -1247,8 +1247,7 @@ TEST_CASE("track tools: straight and diagonal rail drags to every edge ask for a
 
 namespace {
 
-// Lowest row of ink in column 18 (the window's left part): the hint strip under the window extends it by
-// 16 px per line + 6 (#250).
+// Lowest row of ink in column 18 (the window's left part): a hint strip would extend it (none since #316).
 std::int32_t lowest_ink_row(const ToolContext& ctx) {
     for (std::int32_t y = 479; y >= 0; --y) {
         if (ctx.at(18, y) != kMapFill) {
@@ -1270,12 +1269,11 @@ std::int32_t hint_height(std::string_view tool, bool hover, bool extra) {
 
 }  // namespace
 
-TEST_CASE("track tools: the hint box names only the Ctrl removal, never SHIFT: BUILD OVER (#250)",
-          "[app][tools][g2a][hint]") {
+TEST_CASE("track tools: no hint box under the window, whatever the extras (#316)", "[app][tools][g2a][hint]") {
     for (const std::string_view tool : {"tool_rail", "tool_road", "tool_tunnel", "tool_bridge", "tool_monorail"}) {
         CAPTURE(tool);
-        CHECK(hint_height(tool, true, true) == 16 + 6);   // one line even with the extra on
-        CHECK(hint_height(tool, true, false) == 16 + 6);  // the rule off: the same
-        CHECK(hint_height(tool, false, true) == 0);       // no right-click removal: no box at all
+        CHECK(hint_height(tool, true, true) == 0);
+        CHECK(hint_height(tool, true, false) == 0);
+        CHECK(hint_height(tool, false, true) == 0);
     }
 }

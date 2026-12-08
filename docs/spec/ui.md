@@ -2459,9 +2459,13 @@ Code: `src/app/src/tools/tool_session.*`, the tools' `ctrl_removes`. Tests: `tes
 **Only while Ctrl is held (#196, #197).** Without a modifier a build tool never marks or changes existing objects: the
 hover shows the tool's normal build cursor and ghost (with the original's refusal where it refuses) and a right click
 ends the tool as in the original. Ctrl (16.8) shows the selector and enables the right-click removal, Shift builds over
-(#22, #78); releasing Ctrl hides the selector at once. Under the tool window a hint strip lists both keys: STRG +
-RECHTSKLICK: ENTFERNEN / SHIFT: ÜBERBAUEN (CTRL + RIGHT CLICK: REMOVE / SHIFT: BUILD OVER), drawn in the 16 px font
-on the window's grey, wider than the window where needed (`MapToolWindow::open_hint`); not in Classic.
+(#22, #78); releasing Ctrl hides the selector at once. There is no hint strip under the tool window (removed, #316); the keys are documented in the controls and
+building pages of the website.
+
+**Design rule (#316): extra panels are real window parts.** Any panel attached to a window (hint strip, side panel) must reserve
+its rect in the window manager for hit-testing and map clipping, the build ghost and map clicks must treat it like the
+window itself, and it must follow split views. If it cannot do all of that, do not add it (the removed hint strip
+failed this, like the tool window once did before #222).
 
 With Ctrl held (the tool is then in its remove mode, 16.8) the build tools of 16.8 look at what lies under the mouse
 with `sim::cmd::plan_demolish` in the scope `own_buildings` (transport.md 3.8.5h): the player's own buildings (a
