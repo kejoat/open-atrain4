@@ -324,10 +324,10 @@ TEST_CASE("vehicle placement and removal through commands (transport.md 6.2)", "
     f.lay(start, 5, 8, 0x41);
     REQUIRE(f.run(VehicleBuy{.slot = 0, .model = static_cast<std::int32_t>(test::kTrainModel), .cars = 2}).ok());
     const tr::Cell click = f.step(start, 5, 2);
-    // A slope/switch cell is refused with 0x37, an empty cell with 0x39.
+    // A slope/switch cell is refused with 0x37, a cell without any track with 0x3F.
     Result r = f.run(VehiclePlace{.slot = 0, .x = 10, .y = 10, .level = 3});
-    CHECK(r.reason == Reason::wrong_piece);
-    CHECK(r.message_b == 0x39);
+    CHECK(r.reason == Reason::no_track);
+    CHECK(r.message_b == 0x3F);
     const std::int64_t cash = f.state.cash;
     r = f.run(VehiclePlace{.slot = 0, .x = click.x, .y = click.y, .level = 3});
     REQUIRE(r.ok());

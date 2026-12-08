@@ -111,7 +111,7 @@ TEST_CASE("vehicle placement: refusals show the original's messages and change n
     CHECK(ctx.messages == std::vector<std::string>{"0/61"});  // 0x3D: no vehicle in the slot
     ctx.click(place_cell(2));
     ctx.click(cell_point(ctx.world.step(kStart, 3, 2)));  // no track
-    CHECK(ctx.messages.back() == "0/57");                 // 0x39
+    CHECK(ctx.messages.back() == "0/63");                 // 0x3F
     CHECK(ctx.world.snapshot() == before);
 }
 

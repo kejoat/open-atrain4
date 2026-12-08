@@ -61,6 +61,8 @@ std::string sim_reason(const editor::Result& r, Lang lang) {
             return say({"Platz belegt. Erst abreißen.", "The place is occupied. Demolish first."}, lang);
         case Reason::slope_or_switch:
             return say({"Nicht auf einer Rampe, Weiche oder Kreuzung.", "Not on a slope, switch or crossing."}, lang);
+        case Reason::no_track:
+            return say({"Hier liegt kein Gleis.", "There is no track here."}, lang);
         case Reason::wrong_piece:
             return say({"Hier liegt kein passendes Gleis.", "No fitting track here."}, lang);
         case Reason::start_refused:

@@ -93,6 +93,7 @@ enum class Reason : std::uint8_t {
     unknown_option,  // no option has the command's key
     option_value,    // a switch's value is not 0 / 1, a number's is outside its range
     rule_locked,     // the option cannot change now; Result::code = the RuleLock
+    no_track,        // message 0x3F: train tool, no track piece at all on the cell (issue #275)
 };
 [[nodiscard]] std::string_view reason_name(Reason r) noexcept;
 
