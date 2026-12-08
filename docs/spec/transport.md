@@ -2630,8 +2630,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 
 ## 11. Requested in-game checks (DOSBox)
 
-Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Done in #243e: 9; in #243f: 10 (real EXPAND / REDUCE) and most of 12. Known limits: the bus
-part of 4, the elevated / bridge / tunnel drag prices and the monorail start on a fifth track. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
+Done: items 1, 2, 3, 4 (closing and reopening), 5, 6, 7, 8 (fee, position), 10 (partly) and 11. Done in #243e: 9; in #243f: 10 (real EXPAND / REDUCE) and most of 12. Known limits (#243g, see the end of item 12): the bus
+part of 4, the elevated / bridge drag prices (L5 multiplier), the monorail start on a fifth track, station removal, road junction removal and a rail bridge over water. Results of 2026-12-08 (headless DOSBox, German CD, Berlin save, vanilla EXE plus the
 `tick-gate` test patch):
 
 - **Item 7 verified.** Buying a KIHA-40 with 2 cars: dialog price 1,398,600 DM, cash fell by exactly 139,860 units; the same
@@ -2746,3 +2746,13 @@ part of 4, the elevated / bridge / tunnel drag prices and the monorail start on 
     >= 4: the oracle's stage-4 station at level 5; this run's ground-level station could not be expanded to stage 4 again once
     other rails had been laid in its rows), the road junction removal and a rail bridge over water. They stay covered by the
     oracle runs (3.8.2 to 3.8.4, 3.8.2c) and the M9.1 comparisons *(hypothesis for the in-game confirmation)*.
+    **#243g (Berlin new game, headless, vanilla + `tick-gate`) - still not confirmed, reasons:** (a) Berlin has real rail pieces at level 4
+    (a viaduct of 0x43 / 0x7F pieces with rail slopes 0x73 / 0x72 around (104..111, 98..112), plus many elevated road pieces 0x8C / 0x8D / 0x7F at level 4;
+    no piece at level 5), so an elevated start exists, but a drag from it at L = 4 costs the same as on the ground (factor L - 3 = 1), so it cannot show
+    the multiplier; only a level-5 start (none on any stock map) or the bridge tool (needs a press exactly on the drawn track end, price field showed a dash
+    for every probed pixel) would. (b) The headless pointer helper slams the mouse into the top-left corner before every move; with the clock running
+    this edge-scrolls the map window (`DS:0x0E94` / `0x0E98` changed between calls, `vy` is clamped to 60), so a pixel computed from the cell formula of
+    maps.md was never reliably on the cell; a press has to be made with the gate stopped or the view read back immediately before it. (c) Slope click
+    geometry (from 3.8.3, not yet seen to work): with variant v = 3 the cursor cell is the first slope cell, i.e. one step beyond the rail end B in
+    direction d; the end B itself must hold a piece with a connection in direction d. Stage-4 station expansion, station removal and junction removal were
+    not repeated.
