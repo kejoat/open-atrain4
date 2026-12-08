@@ -83,6 +83,23 @@ Datum und Uhrzeit des Spielstands. Speichern auf einen belegten Platz überschre
 Der Kartenname wird mit der Schrift des Spiels gezeichnet, die keine Kleinbuchstaben hat; in Namen wird der Buchstabe
 `g` als Ö dargestellt (mehr bei [Texte](/open-atrain4/de/reference/texts-and-messages/)).
 
+### Mehr Plätze, Namen, Vorschaubilder und Autosave (Modern)
+
+Im Modern-Modus des Remakes haben die Listen **40 Plätze** (mit dem Mausrad scrollen). Jede Zeile zeigt den Namen, den
+du dem Spielstand gegeben hast, das Datum und den Firmenwert, davor ein kleines Kartenbild. Ein Klick auf einen Platz
+bei *Spiel sichern* fragt zuerst nach einem Namen; Esc bricht ab. Die ersten zehn Plätze sind die eigenen
+Speicherordner des Originals (`SAV01` bis `SAV10`) und bleiben vom Original ladbar; Platz 11 bis 40 sind zusätzliche
+Ordner, die das Original nie ansieht. Name und Bild sind zwei kleine Zusatzdateien im Ordner des Platzes (`SLOT.JSON`,
+`THUMB.PNG`), die das Original ignoriert.
+
+*Optionen → Autosave* speichert automatisch zu Beginn jedes Spielmonats oder -quartals in drei wechselnde Plätze
+(`AUTO01` bis `AUTO03`, der älteste wird ersetzt; am Ende der Ladeliste). **F5** speichert schnell in einen eigenen
+Platz `QUICK`, **F9** lädt ihn (und fragt vorher, wenn das laufende Spiel seit der letzten Änderung nicht gesichert
+wurde). Beide Tasten lassen sich unter *Optionen → Tastenbelegung* ändern. Nichts davon überschreibt einen deiner
+eigenen Plätze. Jeder Spielstand wird zuerst in einen neuen Ordner geschrieben und dann ausgetauscht; ein Absturz beim
+Speichern hinterlässt also keinen halb geschriebenen Platz. Der Classic-Modus behält die zehn Plätze des Originals und
+das einfache Speichern. <Status kind="code" />
+
 ## Gleiche Karten, verschiedene Fassungen
 
 Mehrere Karten gibt es in mehr als einer Fassung. Manche sind gleich, manche nicht:

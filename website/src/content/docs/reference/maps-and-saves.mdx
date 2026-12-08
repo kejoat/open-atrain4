@@ -80,6 +80,21 @@ date and time of the save. Saving into a used slot overwrites it for good. <Stat
 The map name is drawn with the game's own font, which has no lower-case letters; in names, the letter `g` is shown
 as Ö (more in [texts](/open-atrain4/reference/texts-and-messages/)).
 
+### More slots, names, thumbnails and autosave (Modern)
+
+In the remake's Modern mode the lists have **40 slots** (scroll with the wheel). Each row shows the name you gave the
+save, the date and the company value, with a small map picture in front. Clicking a slot in *Save game* asks for a name
+first; Esc cancels. The first ten slots are the original's own save folders (`SAV01` to `SAV10`) and stay loadable by
+the original game; slots 11 to 40 are extra folders the original never looks at. The name and the picture are two small
+extra files in the slot's folder (`SLOT.JSON`, `THUMB.PNG`) that the original ignores.
+
+*Options → Autosave* saves automatically at the start of every game month or quarter into three rotating slots
+(`AUTO01` to `AUTO03`, the oldest is replaced; shown at the end of the load list). **F5** quick-saves into its own
+`QUICK` slot, **F9** loads it (and asks first if the game you are playing has not been saved since it changed). Both
+keys can be changed in *Options → Keybindings*. None of these ever overwrites one of your own slots. Every save is
+written to a new folder first and swapped in, so a crash during saving cannot leave a half-written slot. Classic mode
+keeps the original's ten slots and plain saving. <Status kind="code" />
+
 ## Same maps, different editions
 
 Several maps exist in more than one edition. Some are identical, some differ:

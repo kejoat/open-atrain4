@@ -1045,7 +1045,7 @@ the label stays the picture's "BMP"):
    The arrows have the ids 1100 ▲ and 1101 ▼ (after any row id; hover style 2 like `C` boxes); each click moves one
    entry, the mouse wheel one entry per notch. Thumb: rows / count of the track (at least 3 px), top at 91 + track
    height × first / count, at the bottom when the last entry is shown. Row 1001 + i is entry first + i; every new
-   opening starts at the top. The Spiel laden / Sichern lists keep their ten slots.
+   opening starts at the top. Classic's Spiel laden / Sichern lists keep their ten slots; Modern has more (below).
 
    **Remake extra: taller lists** *(owner request 2026-12-06; numbers decided by Claude)*. Outside the Classic canvas a
    list with more than ten entries **grows downward** instead of showing only ten: rows = min(entries, 30, 10 +
@@ -1057,6 +1057,17 @@ the label stays the picture's "BMP"):
    fills the space between the arrows (`ui::list_scroll_column`). Ten entries or fewer, and every list in Classic,
    show the original's window unchanged; a drive change that needs another size closes the window (background
    restored) and draws it again. `TitleFlow::list_max_rows` / `list_bottom` (set by `GameApp` when a list opens).
+   **Remake extra: save slots in Modern** *(issues #260, #263; decided by Claude 2026-12-08)*. Outside Classic the Spiel
+   laden / Spiel sichern lists have `kModernSaveSlots` = 40 player slots (SAV01..SAV40; the original sees only the first
+   ten) and scroll like the taller lists above; Spiel laden adds the quick save and the three autosaves as rows 41..44
+   (names SCHNELL / QUICK and AUTO 1..3, saves.md 16). Each row is one text field, not the original's tab fields: three
+   blank characters (24 px) for the **map thumbnail** (`THUMB.PNG`, drawn 24 x 16 at row x + 4, y + 1 through the
+   nearest colours of the screen's palette, `TitleFlow::list_decorate`), then the name (the player's name, else the
+   map name; QUICK / AUTO n for those slots; at most 10 characters), the date `YYY-MM-DD` and the company value (the
+   equity, `K` / `M` / `B` suffix, right-aligned in 7). An empty slot shows `--`. A slot of the original's format has
+   no thumbnail and no name (map name). **Spiel sichern asks for a name** after a click on a slot: window 19
+   (text input, up to 17 characters, the old name preset); OK saves (an empty name keeps none), Esc leaves the slot
+   untouched. `GameApp::save_slot(slot, label)` saves without asking (tests, scripts).
 5. After a new game: fade to black, all saved backgrounds dropped, optional intro picture and the secretary message
    + newspaper (section 3); the System menu then gets event 0xFE/0xFD, draws the map screen (`ui_draw_frame(1)`), the
    map windows and the hourly palette.
@@ -2595,11 +2606,14 @@ again scrolled to the end with BEHALTEN? up. Every
 section caption is centred in its bar (#96). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE,
 ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN) are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is
 a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
-are always on in Modern. The content is 408 x 589 rows (515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
+are always on in Modern. The content is 408 x 626 rows (589 before #260, 515 before #180; the last row's buttons end 11 rows above the bottom). Ids:
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
 scrolling, build preview, one-click messages, right click, videos, news animations, better menus, mouse in window, pictures (the ids do not follow the place; the
 pictures row has four buttons, ids + 2 k + mode, so it must stay the last section), then the graphics rows 1047..1050
-(`kOptionsFullscreen` .. `kOptionsResolution`) and TASTENBELEGUNG 1051 (`kOptionsKeys`, #212).
+(`kOptionsFullscreen` .. `kOptionsResolution`), TASTENBELEGUNG 1051 (`kOptionsKeys`, #212) and AUTOSAVE 1052
+(`kOptionsAutosave`, #260): the row below FORMAT / AUFLÖSUNG, left column, bar AUTOSAVE and one button that shows the
+mode (AUS / OFF, MONATLICH / MONTHLY, QUARTAL / QUARTERLY) and steps to the next one per click; stored as
+`"autosave": "off" | "monthly" | "quarterly"` in openA4.json (Modern only, saves.md 16).
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in
