@@ -18,7 +18,7 @@
 namespace oa4::app::tools {
 
 inline constexpr int kTrainSlots = 30;
-inline constexpr int kBusSlots = 20;
+inline constexpr int kBusSlots = 20;                // the original's; 30 with tweak.more_buses (#377, bus_slots())
 inline constexpr std::uint16_t kGridEvent = 0x132;  // kind 60 grid: 60 + 246 + cell
 
 // Palette indices of the vehicle windows (captures tools/02, 03, 05).
@@ -42,11 +42,14 @@ struct VehicleGrid {
     int columns = 5;
     int rows = 6;
     bool buses = false;
+    int bus_count = kBusSlots;  // 30 with tweak.more_buses (#377): numbers 21..30 are slots 52..61
 
-    [[nodiscard]] int slots() const noexcept { return buses ? kBusSlots : kTrainSlots; }
-    [[nodiscard]] int first_slot() const noexcept {
-        return buses ? static_cast<int>(sim::transport::kFirstBusSlot) : 0;
+    [[nodiscard]] int slots() const noexcept { return buses ? bus_count : kTrainSlots; }
+    // Slot of grid cell `index` (0-based number) and the cell of a slot (-1 when it is not in this grid).
+    [[nodiscard]] int slot_at(int index) const noexcept {
+        return buses ? static_cast<int>(sim::transport::bus_slot(static_cast<unsigned>(index))) : index;
     }
+    [[nodiscard]] int index_of(int slot) const noexcept;
     [[nodiscard]] render::Rect cell(int index) const noexcept;
     // The kind-60 hit grid (ids 0x132 + cell), absolute coordinates, rows only as far as slots exist.
     [[nodiscard]] ui::HitEntry hit_entry() const noexcept;
@@ -54,9 +57,13 @@ struct VehicleGrid {
     [[nodiscard]] std::optional<int> slot_of(std::uint16_t id) const noexcept;
 };
 
+// Buses the game may hold (20, or 30 with tweak.more_buses, #377); 20 without a transport model.
+[[nodiscard]] int bus_slots(const sim::transport::Network* n) noexcept;
+
 // Draws the grid (1822:1ada) with `selected_slot` marked (no mark when it is not in the grid). Numbers are black
 // for vehicles on the map, light grey otherwise; bought vehicles get the model colour underline when the
-// executable's texts are loaded. All columns x rows cells are drawn: the bus grid's cells 21..30 show a dash.
+// executable's texts are loaded. All columns x rows cells are drawn: the bus grid's cells 21..30 show a dash unless
+// tweak.more_buses gives them slots.
 void draw_vehicle_grid(WindowContext& ctx, const VehicleGrid& grid, int selected_slot);
 
 // Text in the 16-pixel font as opaque cells on `background` (the inverse drawer of the info rows); stops at a code
@@ -89,7 +96,7 @@ void draw_info_frames(WindowContext& ctx, std::uint32_t fmt_id, render::Point wi
 // 1822:1362 on one box: grey 0x0B <-> green 0xCB and text black 0xBB <-> white 0xBF.
 void mark_box(WindowContext& ctx, render::Rect box, bool on);
 
-// The vehicle record of `slot`, null without a transport model or outside 0..51.
+// The vehicle record of `slot`, null without a transport model or outside 0..61.
 [[nodiscard]] const sim::transport::Vehicle* vehicle(WindowContext& ctx, int slot);
 // The vehicle name of the record (NUL-terminated, at most 18 characters).
 [[nodiscard]] std::string vehicle_name(const sim::transport::Vehicle& v);
@@ -111,13 +118,13 @@ struct VehicleSelections {
     int buy_cars = 2;        // DS:0x1086
     bool sell_mode = false;  // DS:0x1084
     bool bus_sell_mode = false;
-    std::array<bool, sim::transport::kFirstProjectSlot> reverse_marks{};  // DS:0xAD3E + slot
+    std::array<bool, sim::transport::kAllSlots> reverse_marks{};  // DS:0xAD3E + slot (52..61: buses 21..30, #377)
 };
 [[nodiscard]] VehicleSelections& selections() noexcept;
 
 // What the schedule window hands its child windows 23 and 28 (the original passes it in DGROUP too).
 struct ScheduleSelection {
-    int slot = 0;  // vehicle shown (0..49)
+    int slot = 0;  // vehicle shown (trains 0..29)
     int bus_slot = 30;
     int first_row = 0;  // scroll top DS:0x109C
     int row = 0;        // selected row DS:0x10A2

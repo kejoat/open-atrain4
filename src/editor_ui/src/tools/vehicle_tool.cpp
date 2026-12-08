@@ -52,10 +52,10 @@ std::string slot_label(const tr::Network& net, std::int32_t slot, Lang lang) {
     const auto s = static_cast<std::size_t>(slot);
     const tr::Vehicle& v = net.vehicles[s];
     const bool bus = editor::bus_slot(slot);
-    const std::int32_t number = bus ? slot - static_cast<std::int32_t>(tr::kFirstBusSlot) + 1 : slot + 1;
-    std::string out =
-        std::format("{} {:02}: ", slot >= editor::kEditableSlots ? "SP" : pick_text(bus ? kBus : kTrain, lang),
-                    slot >= editor::kEditableSlots ? slot - editor::kEditableSlots + 1 : number);
+    const bool project = tr::is_project_slot(static_cast<unsigned>(slot));
+    const std::int32_t number = bus ? static_cast<std::int32_t>(tr::bus_index(static_cast<unsigned>(slot))) + 1 : slot + 1;
+    std::string out = std::format("{} {:02}: ", project ? "SP" : pick_text(bus ? kBus : kTrain, lang),
+                                  project ? slot - static_cast<std::int32_t>(tr::kFirstProjectSlot) + 1 : number);
     if (v.model == 0) {
         return out + pick_text(kEmpty, lang);
     }
@@ -64,7 +64,7 @@ std::string slot_label(const tr::Network& net, std::int32_t slot, Lang lang) {
     if (v.on_map()) {
         out += std::format(", {}", pick_text(kOnMap, lang));
     }
-    if (slot >= editor::kEditableSlots) {
+    if (project) {
         out += std::format(" [{}]", pick_text(kProject, lang));
     }
     return out;
@@ -100,12 +100,12 @@ ToolCommand VehicleTool::command(const editor::Document& doc, render::Point cell
             out.label = "reverse vehicle";
         }
         if (!out.command) {
-            out.refusal = std::format("({}, {}) L{}: no vehicle of slots 0..49 there", c.x, c.y, level);
+            out.refusal = std::format("({}, {}) L{}: no vehicle of slots 0..49 / 52..61 there", c.x, c.y, level);
         }
         return out;
     }
     if (!editor::editable_slot(settings_.slot)) {
-        out.refusal = std::format("slot {}: the editor places slots 0..49 (50/51: Super Project, E10)", settings_.slot);
+        out.refusal = std::format("slot {}: the editor places slots 0..49 / 52..61 (50/51: Super Project, E10)", settings_.slot);
         return out;
     }
     out.command = editor::SimCommand{editor::place_command(settings_.slot, c, level)};
@@ -150,10 +150,17 @@ std::optional<editor::Command> VehicleTool::ui_panel(Lang lang, const editor::Do
         return out;
     }
     const tr::Network& net = doc->network();
-    settings_.slot = std::clamp(settings_.slot, 0, editor::kEditableSlots - 1);
+    if (!editor::editable_slot(settings_.slot)) {
+        settings_.slot = 0;
+    }
     const std::string current = slot_label(net, settings_.slot, lang);
     if (ImGui::BeginCombo(pick_text(kSlot, lang), current.c_str())) {
-        for (std::int32_t s = 0; s < static_cast<std::int32_t>(tr::kSlots); ++s) {
+        for (std::int32_t s = 0; s < static_cast<std::int32_t>(tr::kAllSlots); ++s) {
+            // Buses 21..30 (#377, #382) are listed with the switch on or while one stands there.
+            if (tr::is_extra_bus_slot(static_cast<unsigned>(s)) && !net.rules.tweak.more_buses &&
+                net.vehicles[static_cast<std::size_t>(s)].model == 0) {
+                continue;
+            }
             const std::string label = slot_label(net, s, lang);
             ImGui::BeginDisabled(!editor::editable_slot(s));
             if (ImGui::Selectable(label.c_str(), s == settings_.slot)) {

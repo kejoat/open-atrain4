@@ -109,7 +109,13 @@ ActionResult sell_train(Network& net, GameState& state, unsigned slot) {
 ActionResult buy_bus(Network& net, GameState& state, unsigned slot, unsigned model) {
     OA4_LOG_SCOPE("buy_bus", "slot={} model={} cash={}", slot, model, state.cash);
     if (!is_bus_slot(slot) || model < 43 || model > 52) {
-        OA4_LOG_ERROR("transport", "buy_bus: invalid slot {} / model {} (30..49, 43..52)", slot, model);
+        OA4_LOG_ERROR("transport", "buy_bus: invalid slot {} / model {} (30..49 or 52..61, 43..52)", slot, model);
+        return refuse(Refusal::invalid_argument, static_cast<int>(slot));
+    }
+    if (is_extra_bus_slot(slot) && !net.rules.tweak.more_buses) {
+        // Buses 21..30 exist only with tweak.more_buses (#377); the original's dialog has 20 bus buttons.
+        OA4_LOG_WARN("transport", "buy_bus: slot {} is bus {}, which needs tweak.more_buses", slot,
+                     bus_index(slot) + 1);
         return refuse(Refusal::invalid_argument, static_cast<int>(slot));
     }
     Vehicle& v = net.vehicles[slot];
@@ -125,7 +131,7 @@ ActionResult buy_bus(Network& net, GameState& state, unsigned slot, unsigned mod
     v.cars_n = 1;
     v.state = static_cast<std::uint8_t>(VehicleState::bought);
     v.speed_delay = net.tables.speed_delay(model);
-    set_name(v, std::format("BUS {:02}", slot - kFirstBusSlot + 1));
+    set_name(v, std::format("BUS {:02}", bus_index(slot) + 1));
     economy::book_expense(state, Category::buses, price);
     sync_economy(net, state);
     return {.refusal = Refusal::none, .amount = price, .slot = static_cast<int>(slot)};
@@ -154,7 +160,7 @@ ActionResult sell_bus(Network& net, GameState& state, unsigned slot) {
 }
 
 std::uint16_t place_fee(const Network& net, unsigned selected_slot, bool remove_mode) {
-    if (selected_slot >= kSlots) {
+    if (selected_slot >= kAllSlots) {
         return 0;
     }
     const Vehicle& v = net.vehicles[selected_slot];
@@ -167,8 +173,8 @@ std::uint16_t place_fee(const Network& net, unsigned selected_slot, bool remove_
 
 ActionResult place_vehicle(Network& net, GameState& state, unsigned slot, int x, int y, int level, bool bus_tool) {
     OA4_LOG_SCOPE("place_vehicle", "slot={} cell=({}, {}) level={} cash={}", slot, x, y, level, state.cash);
-    if (slot >= kFirstProjectSlot || is_bus_slot(slot) != bus_tool || !MapLayers::inside(x, y) || level < 0 ||
-        level >= kDrLevels) {
+    if (slot >= kAllSlots || is_project_slot(slot) || is_bus_slot(slot) != bus_tool || !MapLayers::inside(x, y) ||
+        level < 0 || level >= kDrLevels) {
         OA4_LOG_ERROR("transport", "place_vehicle: slot {} does not fit the {} tool or cell ({}, {}) L{} is invalid",
                       slot, bus_tool ? "bus" : "train", x, y, level);
         return refuse(Refusal::invalid_argument, static_cast<int>(slot));
@@ -234,7 +240,7 @@ ActionResult place_vehicle(Network& net, GameState& state, unsigned slot, int x,
     vehicle_step(net, state, slot);
     net.vehicles[slot].speed_delay = delay;
     const std::int32_t fee = place_fee(net, slot, false) / money_divisor(net.rules.params);
-    economy::book_expense(state, static_cast<Category>(slot / 30), fee);
+    economy::book_expense(state, is_bus_slot(slot) ? Category::buses : Category::trains, fee);
     OA4_LOG_DEBUG("transport", "placed slot {} at ({}, {}) L{}, fee {}", slot, x, y, level, fee);
     return {.refusal = Refusal::none, .amount = fee, .slot = static_cast<int>(slot)};
 }
@@ -260,7 +266,7 @@ ActionResult remove_vehicle(Network& net, GameState& state, int x, int y, int le
     if (bus_tool && !is_bus_slot(slot)) {
         return refuse(Refusal::train_in_bus_tool, found);
     }
-    if (slot >= kFirstProjectSlot) {
+    if (is_project_slot(slot)) {
         return refuse(Refusal::project_train, found);
     }
     Vehicle& v = net.vehicles[slot];
@@ -280,7 +286,7 @@ ActionResult remove_vehicle(Network& net, GameState& state, int x, int y, int le
     zero(0x18, 0x1B);
     zero(0x1E, 0x2D);
     v = Vehicle::from_bytes(bytes);
-    economy::book_expense(state, static_cast<Category>(slot / 30), fee);
+    economy::book_expense(state, is_bus_slot(slot) ? Category::buses : Category::trains, fee);
     OA4_LOG_DEBUG("transport", "removed slot {} from ({}, {}) L{}, fee {}", slot, x, y, level, fee);
     return {.refusal = Refusal::none, .amount = fee, .slot = found};
 }

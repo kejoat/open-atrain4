@@ -85,6 +85,9 @@ constexpr std::uint16_t kEvInfo = 0xDF;
 constexpr std::uint16_t kEvLastChoice = 0xE0;  // 0xDE..0xE0 belong to window 0 and change nothing
 constexpr std::int32_t kTrainKind = 110;       // 110 + 246 = 0x164: the first number event
 constexpr std::int32_t kBusKind = 140;         // buses continue at +30 (stored slot, ui.md 10)
+// Buses 21..30 of tweak.more_buses (#377): a grid of their own far above the others, since 140 + 20 would run into
+// window 1's train grid (kind 160).
+constexpr std::int32_t kExtraBusKind = 2800;
 
 // Geometry relative to the left edge of the satellite panel (ui.md 4.4, 10); y is absolute (the panels are top
 // anchored, the widescreen layout only lengthens them downwards).
@@ -108,7 +111,7 @@ constexpr std::int32_t train_button_right(int stage) noexcept {
 constexpr unsigned kToggleBlockedScenario = 1;
 
 constexpr int kTrainSlots = 30;
-constexpr int kBusSlots = 20;
+constexpr int kBusSlots = 20;  // the original's; tools::bus_slots() gives 30 with tweak.more_buses (#377)
 
 struct Geometry {
     std::int32_t x = 480;  // x_sat
@@ -145,7 +148,7 @@ struct Choice {
     int bus = 1;
     [[nodiscard]] int shown() const noexcept { return buses ? bus : train; }
     [[nodiscard]] int slot_of(int number) const noexcept {
-        return (buses ? static_cast<int>(net::kFirstBusSlot) : 0) + number - 1;
+        return buses ? static_cast<int>(net::bus_slot(static_cast<unsigned>(number - 1))) : number - 1;
     }
 };
 
@@ -203,6 +206,11 @@ public:
                 picked = true;
             } else if (code >= kBusKind + grid + 246 && code < kBusKind + grid + 246 + kBusSlots) {
                 c.bus = code - (kBusKind + grid + 246) + 1;
+                c.buses = true;
+                picked = true;
+            } else if (code >= kExtraBusKind + grid + 246 &&
+                       code < kExtraBusKind + grid + 246 + tools::bus_slots(ctx.network()) - kBusSlots) {
+                c.bus = kBusSlots + code - (kExtraBusKind + grid + 246) + 1;
                 c.buses = true;
                 picked = true;
             } else if (code != kEvInfo + choice) {
@@ -269,7 +277,7 @@ private:
         return g;
     }
 
-    void build_table(const Geometry& g, int w) {
+    void build_table(const Geometry& g, int w, int buses) {
         if (g.stage < 2) {
             return;
         }
@@ -295,6 +303,14 @@ private:
         grid.x0 = 1000 + g.x + 8;  // >= 1000: absolute coordinates, the poll's offset is not added (hit.hpp)
         grid.y0 = 1000 + kGridY;
         t.push_back(grid);
+        // Buses 21..30 (#377): the rows after bus 20 (5 and 2 columns both end a row there).
+        if (c.buses && buses > kBusSlots && grid.rows < 6) {
+            ui::HitEntry extra = grid;
+            extra.kind = kExtraBusKind + kinds;
+            extra.rows = std::min((buses - kBusSlots + g.columns - 1) / g.columns, 6 - grid.rows);
+            extra.y0 = grid.y0 + 16 * grid.rows;
+            t.push_back(extra);
+        }
         t.push_back(ui::HitEntry{});
         add_hit_table(std::move(t));
     }
@@ -304,7 +320,7 @@ private:
         close_fmt_windows(ctx);  // no A4.FMT window here: this only clears the old hit tables
         for (int w = 0; w < kPanels; ++w) {
             if (const std::optional<Geometry> g = geometry(ctx, w)) {
-                build_table(*g, w);
+                build_table(*g, w, tools::bus_slots(ctx.network()));
             }
         }
     }
@@ -332,7 +348,7 @@ private:
         const net::Network* network = ctx.network();
         const Choice& c = choice_[static_cast<std::size_t>(w)];
         draw_grid(desk, *g, c, network, ctx.vehicle_texts());
-        draw_marks(desk, *g, c);
+        draw_marks(desk, *g, c, tools::bus_slots(network));
         if (g->stage >= 3) {
             draw_info(desk, *g, c, network, ctx);
         }
@@ -344,7 +360,7 @@ private:
                           const VehicleTexts& texts) {
         ui::Canvas& canvas = desk.canvas();
         const formats::BitmapFont* digits = desk.resources().fonts.asc08l;
-        const int total = c.buses ? kBusSlots : kTrainSlots;
+        const int total = c.buses ? tools::bus_slots(network) : kTrainSlots;
         const int rows = 6;
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < g.columns; ++col) {
@@ -352,7 +368,7 @@ private:
                 const std::int32_t x = g.x + 8 + 20 * col;
                 const std::int32_t y = kGridY + 16 * row;
                 canvas.box(x, y, x + kCellW - 1, y + kCellH - 1, kCellBg);
-                if (n > total) {  // bus numbers 21..30: no slot, a dash in 0x0D (1822:1ada)
+                if (n > total) {  // bus numbers 21..30: no slot, a dash in 0x0D (1822:1ada); #377 gives them one
                     if (digits != nullptr && x < g.clip) {
                         canvas.glyph_transparent(*digits, '-', x + 6, y + 3, tools::vcolour::no_slot, 8);
                     }
@@ -383,14 +399,14 @@ private:
     }
 
     // 1822:1362 on the choice buttons and the number cells.
-    static void draw_marks(ui::Desktop& desk, const Geometry& g, const Choice& c) {
+    static void draw_marks(ui::Desktop& desk, const Geometry& g, const Choice& c, int buses) {
         render::Framebuffer8& fb = desk.canvas().framebuffer();
         mark(fb, {g.x + 8, kButtonY1, train_button_right(g.stage) - 8 + 1, kButtonY2 - kButtonY1 + 1}, !c.buses);
         if (g.stage >= 3) {
             mark(fb, {g.x + 58, kButtonY1, 49, kButtonY2 - kButtonY1 + 1}, c.buses);
         }
         const int n = c.shown() - 1;
-        const int total = c.buses ? kBusSlots : kTrainSlots;
+        const int total = c.buses ? buses : kTrainSlots;
         if (n >= 0 && n < total && g.columns > 0) {
             const int row = n / g.columns;
             const int col = n % g.columns;

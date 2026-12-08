@@ -460,6 +460,13 @@ std::map<std::string_view, Fixture> fixtures() {
         }
         return validate(*doc);
     };
+    m["R-EXTRA-BUSES"] = [](bool bad) {
+        auto doc = Document::create_blank(test_tables(), 3, "EXTRABUS");
+        if (bad) {
+            REQUIRE(doc->execute(SimCommand{sc::VehicleBuy{.slot = 52, .model = 44, .cars = 1}}).ok());
+        }
+        return validate(*doc);
+    };
     return m;
 }
 

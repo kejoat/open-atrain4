@@ -44,7 +44,7 @@ struct LoanRepay {  // early repayment: the original has none (economy.md 9.4); 
 };
 
 // --- vehicles (transport.md 6.1, 6.2, 4.1, 4.6) ---
-struct VehicleBuy {  // trains 0..29 (model 1..42, cars 2..5), buses 30..49 (model 43..52, cars ignored)
+struct VehicleBuy {  // trains 0..29 (model 1..42, cars 2..5), buses 30..49 / 52..61 (#377; model 43..52)
     static constexpr std::string_view kName = "vehicle_buy";
     std::int32_t slot = 0;
     std::int32_t model = 0;
@@ -104,7 +104,7 @@ struct VehicleReverse {  // a reversal mark executed when tool 1 / 6 closes (42b
 };
 struct ScheduleSet {  // one station of a vehicle's schedule: departure nibble, PM and TURN bits (4.6, 4.8)
     static constexpr std::string_view kName = "schedule_set";
-    std::int32_t slot = 0;        // 0..29 trains (AS), 30..49 buses (SB)
+    std::int32_t slot = 0;        // 0..29 trains (AS), 30..49 and 52..61 buses (SB, #377 ExtraBuses)
     std::int32_t stop = 0;        // AS / SB record
     std::int32_t departure = 14;  // 0..11 hour, 14 default one-hour stop, 15 pass (12 / 13 have no UI path: refused)
     std::int32_t pm = 0;          // 1 = departure hour + 12
@@ -133,7 +133,7 @@ struct ScheduleMonths {  // SPECIAL schedule: AT 0x23 month mask (bit m - 1 set 
 // trace, the edit applied like the window's handler (router for the station, platform and delete edits).
 struct ScheduleStop {
     static constexpr std::string_view kName = "schedule_stop";
-    std::int32_t slot = 0;  // 0..29 trains, 30..49 buses
+    std::int32_t slot = 0;  // 0..29 trains, 30..49 and 52..61 buses
     std::int32_t edit =
         0;  // transport::StopEdit: 0 action, 1 time, 2 time_all, 3 remove, 4/5 platform up/down, 6 station
     std::int32_t row = 0;      // row of the list (time_all: the first visible row)

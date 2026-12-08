@@ -84,7 +84,7 @@ constexpr std::array kRegistry{
     fn("oa4.bus_stops", kInBoth, "oa4.bus_stops() -> {{index, x, y, level, size, growth, ...}, ...}",
        "The bus stops in use (index 0..39), same fields as stations."),
     fn("oa4.vehicles", kInBoth, "oa4.vehicles() -> {{slot, model, cars, on_map, x, y, load, station}, ...}",
-       "The bought vehicles (slots 0..29 trains, 30..49 buses); x, y = head car."),
+       "The bought vehicles (slots 0..29 trains, 30..49 and 52..61 buses); x, y = head car."),
     fn("oa4.cell", kInBoth, "oa4.cell(x, y) -> {ground_level, height, landclass, track}",
        "One map cell (0..127); error without a map."),
     fn("oa4.stocks", kInBoth, "oa4.stocks() -> {{company, price, last_price, held}, ...}",

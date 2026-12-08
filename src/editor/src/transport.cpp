@@ -82,6 +82,10 @@ RepairCount repair_table(tr::Network& net, JunctionTable table) {
     std::vector<std::uint8_t>& bytes = junctions_of(net, table);
     std::vector<std::uint8_t> out(bytes.size(), 0);
     std::vector<std::array<std::uint8_t, 3>> kept;
+    tr::ExtraBuses extra = net.extra_buses;  // the PB fields of buses 21..30 (#377) follow their records
+    for (auto& row : extra.pb) {
+        row.fill(0);
+    }
     RepairCount n;
     bool ended = false;
     for (std::size_t i = 0; i < records; ++i) {
@@ -99,6 +103,9 @@ RepairCount repair_table(tr::Network& net, JunctionTable table) {
             continue;
         }
         std::copy_n(r, stride, out.begin() + static_cast<std::ptrdiff_t>(kept.size() * stride));
+        if (road) {
+            extra.pb[kept.size()] = net.extra_buses.pb[i];
+        }
         kept.push_back(key);
     }
     for (const auto& key : want) {
@@ -114,6 +121,9 @@ RepairCount repair_table(tr::Network& net, JunctionTable table) {
         ++n.added;
     }
     bytes = std::move(out);
+    if (road) {
+        net.extra_buses = std::move(extra);
+    }
     return n;
 }
 

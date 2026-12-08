@@ -158,6 +158,10 @@ struct TweakOptions {
     // (MidGame::unless_over_limit).
     bool more_ports = false;
     bool more_airports = false;
+    // #377 (transport.md 3.8.5j): up to 30 buses instead of 20. Buses 21..30 use the remake-only slots 52..61, each
+    // stepped right after slot 30..39 in the same tick, with their SB / PB fields in the save sidecar. Off only while
+    // none of them is bought (MidGame::unless_over_limit).
+    bool more_buses = false;
 
     bool operator==(const TweakOptions&) const = default;
 };
@@ -225,7 +229,8 @@ enum class MidGame : std::uint8_t {
     unless_planned,   // fix.construction.super_project_cost: not while a Super Project is picked but not accepted
     unless_over_cap,  // tweak.cash_64bit: off only while the money fits the lower cap
     unless_free_placed,  // tweak.free_building_placement: off only while no freely placed building stands (#195)
-    unless_over_limit,   // tweak.more_ports / more_airports: off only while the original's count is kept (#363)
+    unless_over_limit,   // tweak.more_ports / more_airports / more_buses: off only while the original's count is kept
+                         // (#363, #377)
 };
 [[nodiscard]] MidGame option_mid_game(std::string_view id) noexcept;
 // True for the options a running game never changes (new_game_only, random_source, price_base).

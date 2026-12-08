@@ -102,6 +102,10 @@ MapData MapData::from_files(MapFiles files, const std::string& origin) {
             fail(origin, "/", spec.name, ": expected ", spec.size, " bytes, found ", actual);
         }
     }
+    if (files.at_extra.size() % kVehicleRecordSize != 0) {
+        fail(origin, ": the extra vehicle records have ", files.at_extra.size(), " bytes, not whole records of ",
+             kVehicleRecordSize);
+    }
     if (!files.pieces.empty() && files.pieces.size() != kMapCells) {
         fail(origin, ": the piece layer has ", files.pieces.size(), " entries, expected ", kMapCells);
     }
@@ -162,8 +166,12 @@ std::vector<VehicleCar> MapData::vehicle_cars() const {
     if (files_.at.empty()) {
         return cars;
     }
-    for (std::size_t slot = 0; slot < kVehicleSlots; ++slot) {
-        const std::span<const std::uint8_t> r(files_.at.data() + slot * kVehicleRecordSize, kVehicleRecordSize);
+    const std::size_t extra = files_.at_extra.size() / kVehicleRecordSize;  // #377: the records after AT's 52
+    for (std::size_t slot = 0; slot < kVehicleSlots + extra; ++slot) {
+        const std::uint8_t* base = slot < kVehicleSlots
+                                       ? files_.at.data() + slot * kVehicleRecordSize
+                                       : files_.at_extra.data() + (slot - kVehicleSlots) * kVehicleRecordSize;
+        const std::span<const std::uint8_t> r(base, kVehicleRecordSize);
         if ((r[0] & 1U) == 0) {
             continue;
         }

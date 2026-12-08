@@ -689,6 +689,9 @@ RecordInsert junction_insert(Network& net, bool road, int x, int y, int level) {
             table[o + 1] = static_cast<std::uint8_t>(y);
             table[o + 2] = static_cast<std::uint8_t>(level);
             std::fill_n(table.begin() + static_cast<std::ptrdiff_t>(o + 3), stride - 3, std::uint8_t{0});
+            if (road) {
+                net.extra_buses.junction_created(i);  // the fields of buses 21..30 (#377)
+            }
             OA4_LOG_TRACE("transport", "{} record {} inserted for ({}, {}) L{}", road ? "PB" : "AP", i, x, y, level);
             return RecordInsert::inserted;
         }
@@ -719,6 +722,9 @@ bool junction_delete(Network& net, bool road, int x, int y, int level) {
                       table.begin() + static_cast<std::ptrdiff_t>((last + 1) * stride),
                       table.begin() + static_cast<std::ptrdiff_t>(o));
             std::fill_n(table.begin() + static_cast<std::ptrdiff_t>(last * stride), stride, std::uint8_t{0});
+            if (road) {
+                net.extra_buses.junction_deleted(i, last);  // the fields of buses 21..30 (#377) move along
+            }
             OA4_LOG_TRACE("transport", "{} record {} deleted for ({}, {}) L{}", road ? "PB" : "AP", i, x, y, level);
             return true;
         }

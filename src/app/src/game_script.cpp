@@ -740,8 +740,8 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
             if (s == nullptr || s->network() == nullptr) {
                 return "no game with a transport model is running";
             }
-            if (!slot || *slot < 0 || *slot >= static_cast<std::int64_t>(sim::transport::kSlots)) {
-                return "a vehicle query needs \"slot\" 0..51";
+            if (!slot || *slot < 0 || *slot >= static_cast<std::int64_t>(sim::transport::kAllSlots)) {
+                return "a vehicle query needs \"slot\" 0..61";
             }
             OA4_LOG_INFO("game_script", "{}", vehicle_text(*s->network(), s->state(), static_cast<unsigned>(*slot)));
             return {};
@@ -854,7 +854,7 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
                                    v_head_level || v_cars || v_load || v_countdown || v_last_x || v_last_y || v_state ||
                                    v_station || v_stops != nullptr;
         if (vehicle_check && !vehicle) {
-            return "a vehicle check needs \"vehicle\" (the slot 0..51)";
+            return "a vehicle check needs \"vehicle\" (the slot 0..61)";
         }
         const bool cell_data = water || height || ground_level || ground;
         const bool needs_game = cash || !change.empty() || delta != nullptr || piece || piece_not || sprite ||
@@ -1051,8 +1051,8 @@ std::string GameScriptRunner::run_step(const GameScriptStep& step) {
             if (net == nullptr) {
                 return "the game has no transport model (no executable tables)";
             }
-            if (*vehicle < 0 || *vehicle >= static_cast<std::int64_t>(sim::transport::kSlots)) {
-                return std::format("vehicle slot {} is outside 0..51", *vehicle);
+            if (*vehicle < 0 || *vehicle >= static_cast<std::int64_t>(sim::transport::kAllSlots)) {
+                return std::format("vehicle slot {} is outside 0..61", *vehicle);
             }
             namespace tr = sim::transport;
             const tr::Vehicle& v = net->vehicles[static_cast<std::size_t>(*vehicle)];

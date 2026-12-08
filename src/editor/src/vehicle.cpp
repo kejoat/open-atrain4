@@ -38,19 +38,21 @@ int junction_record(const std::vector<std::uint8_t>& bytes, std::size_t stride, 
     return -1;
 }
 
-// AT index of a slot in its stop table: trains = slot, buses = slot - 30 (transport.md 4.8).
+// Index of a slot in its stop table's per-vehicle fields: trains = slot, buses = bus number - 1 (transport.md 4.8; 20..29
+// for the buses 21..30 of tweak.more_buses, #377).
 unsigned stop_index(std::int32_t slot) noexcept {
-    return static_cast<unsigned>(bus_slot(slot) ? slot - static_cast<std::int32_t>(tr::kFirstBusSlot) : slot);
+    return bus_slot(slot) ? tr::bus_index(static_cast<unsigned>(slot)) : static_cast<unsigned>(slot);
 }
 
 }  // namespace
 
 bool editable_slot(std::int32_t slot) noexcept {
-    return slot >= 0 && slot < kEditableSlots;
+    // Trains 0..29, buses 30..49 and 52..61 (#377); 50 / 51 are the Super Project trains.
+    return slot >= 0 && (tr::is_train_slot(static_cast<unsigned>(slot)) || tr::is_bus_slot(static_cast<unsigned>(slot)));
 }
 
 bool bus_slot(std::int32_t slot) noexcept {
-    return slot >= static_cast<std::int32_t>(tr::kFirstBusSlot) && slot < kEditableSlots;
+    return slot >= 0 && tr::is_bus_slot(static_cast<unsigned>(slot));
 }
 
 std::array<std::int32_t, 2> model_range(std::int32_t slot) noexcept {
@@ -108,14 +110,9 @@ ScheduleEntry schedule_entry(const tr::Network& net, std::int32_t slot, std::siz
     if (!editable_slot(slot) || stop >= t.count()) {
         return {};
     }
-    const unsigned i = stop_index(slot);
-    const auto b = static_cast<unsigned>(t.byte(stop, tr::kStopNibbles + i / 2));
-    const auto bit = [&](std::size_t base) {
-        return ((static_cast<unsigned>(t.byte(stop, base + i / 8)) >> (i % 8U)) & 1U) != 0;
-    };
-    return {.departure = static_cast<std::int32_t>(i % 2 == 0 ? (b & 0x0FU) : (b >> 4U)),
-            .pm = bit(tr::kStopPm),
-            .turn = bit(tr::kStopTurn)};
+    // Buses 21..30 keep their fields in ExtraBuses; stop_fields picks the place.
+    const tr::StopFields f = tr::stop_fields(net, static_cast<unsigned>(slot), stop);
+    return {.departure = static_cast<std::int32_t>(f.nibble), .pm = f.pm != 0, .turn = f.turn != 0};
 }
 
 std::vector<JunctionChoiceRow> junction_choices(const tr::Network& net, std::int32_t slot) {
@@ -134,7 +131,7 @@ std::vector<JunctionChoiceRow> junction_choices(const tr::Network& net, std::int
         JunctionChoiceRow row{.record = i, .cell = {r[0], r[1]}, .level = r[2]};
         row.piece = net.map.track_sprite(r[0], r[1], r[2]);
         if (bus) {
-            const auto b = static_cast<unsigned>(r[3 + stop_index(slot)]);
+            const auto b = static_cast<unsigned>(tr::pb_field_byte(net, i, static_cast<unsigned>(slot)));
             for (unsigned f = 0; f < 4; ++f) {
                 row.values[f] = static_cast<std::int32_t>((b >> (2U * f)) & 3U);
             }
@@ -152,7 +149,7 @@ namespace detail {
 Result run_vehicle(const SetVehicleName& e, const sim::cmd::Target& t) {
     if (!editable_slot(e.slot)) {
         return refuse(Refusal::invalid_argument,
-                      std::format("set_vehicle_name slot {}: the editor edits slots 0..49 (50/51 are the Super "
+                      std::format("set_vehicle_name slot {}: the editor edits slots 0..49 and 52..61 (50/51 are the Super "
                                   "Project trains, E10)",
                                   e.slot));
     }
@@ -187,7 +184,7 @@ Result run_vehicle(const SetJunctionChoice& e, tr::Network& net) {
     if (!editable_slot(e.slot) || !tr::MapLayers::inside(e.x, e.y) || e.level < 0 || e.level >= tr::kDrLevels) {
         return refuse(Refusal::invalid_argument,
                       std::format("set_junction_choice ({}, {}) L{} slot {}: outside the map, levels 0..11 or slots "
-                                  "0..49 (50/51 are the Super Project trains, E10)",
+                                  "0..49 / 52..61 (50/51 are the Super Project trains, E10)",
                                   e.x, e.y, e.level, e.slot));
     }
     if (net.vehicles[static_cast<std::size_t>(e.slot)].model == 0) {
@@ -214,19 +211,26 @@ Result run_vehicle(const SetJunctionChoice& e, tr::Network& net) {
                                   e.x, e.y, e.level, what));
     }
     const unsigned i = stop_index(e.slot);
-    const std::size_t at = static_cast<std::size_t>(rec) * stride + 3 + (bus ? i : i / 8);
-    const std::uint8_t old = bytes[at];
+    std::uint8_t old = 0;
+    std::uint8_t now = 0;
     if (bus) {
+        // Buses 21..30 (#377) keep the byte in ExtraBuses; the accessors pick the place.
+        const auto slot = static_cast<unsigned>(e.slot);
+        old = tr::pb_field_byte(net, static_cast<std::size_t>(rec), slot);
         const unsigned shift = 2U * static_cast<unsigned>(e.field);
         const unsigned keep = static_cast<unsigned>(old) & ~(3U << shift);
-        bytes[at] = static_cast<std::uint8_t>(keep | (static_cast<unsigned>(e.value) << shift));
+        now = static_cast<std::uint8_t>(keep | (static_cast<unsigned>(e.value) << shift));
+        tr::set_pb_field_byte(net, static_cast<std::size_t>(rec), slot, now);
     } else {
+        const std::size_t at = static_cast<std::size_t>(rec) * stride + 3 + i / 8;
         const unsigned bit = 1U << (i % 8U);
+        old = bytes[at];
         const auto o = static_cast<unsigned>(old);
-        bytes[at] = static_cast<std::uint8_t>(e.value != 0 ? (o | bit) : (o & ~bit));
+        now = static_cast<std::uint8_t>(e.value != 0 ? (o | bit) : (o & ~bit));
+        bytes[at] = now;
     }
     OA4_LOG_DEBUG("editor.cmd", "set_junction_choice {} record {} slot {}: byte {:#04x} -> {:#04x}", what, rec, e.slot,
-                  old, bytes[at]);
+                  old, now);
     return {};
 }
 

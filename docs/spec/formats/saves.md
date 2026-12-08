@@ -547,7 +547,7 @@ top-level object `"history"` once the Modern run has recorded anything (a Classi
 - Reading keeps what is valid and skips malformed rows with a warning; a value that is not an object is ignored. The
   object is read in every mode but kept up to date only in a Modern run.
 
-## 14d. Remake ports and airports beyond the original's count (issue #363, `tweak.more_ports` / `tweak.more_airports`)
+## 14d. Remake ports, airports and buses beyond the original's count (issues #363, #377: `tweak.more_ports` / `more_airports` / `more_buses`)
 
 *Remake format; layout decided by Claude 2026-12-08.* The original has five ship records (AV `0x19B4`) and two plane
 records (AV `0x192C`), its port count `DS:0x16A2` (AV `0x0E84`) and its airport flag `DS:0x16A0` (AV `0x0E82`)
@@ -572,6 +572,38 @@ table is larger than the original's or the ship under way is a later record):
   are skipped with a warning; at most 1,000 ship and 512 plane records.
 - Such a game is remake-only (`"remake_extras": ["more_ports"]` / `["more_airports"]`); the replay state hash includes
   the object. Tests: `tests/save/count_limits_test.cpp`.
+
+**Buses 21..30** (issue #377, `tweak.more_buses`; layout decided by Claude 2026-12-08). AT.DAT keeps the original's 52
+records (slots 0..51: buses 1..20 in 30..49); buses 21..30 use the remake-only slots 52..61 and their per-bus fields,
+for which SB (TURN / PM bits, departure nibbles: room for 20 buses) and PB (one field byte per bus) have no place, live
+in the transport model's `ExtraBuses` ([`../transport.md`](../transport.md) 3.8.5j). OPENA4.JSON keeps them in the
+top-level object `"extra_buses"`, written by `SaveSet::write_network` only while a bus 21..30 is bought or one of their
+fields differs from a fresh record:
+
+```json
+"extra_buses": {"vehicles": [[52, [0, 45, 33, 20, 3, ...64 bytes of the AT record]], ...],
+                "stops": [[3, 52, 1, 0, 9], ...],
+                "junctions": [[0, 61, 8], ...],
+                "diagram_vehicle": 57}
+```
+
+- `vehicles`: `[slot 52..61, [64 bytes]]`, the record in AT layout; only bus models (43..52) are taken.
+- `stops`: `[SB record, slot, TURN 0/1, PM 0/1, nibble 0..15]` for the fields that differ from a fresh stop (TURN 0, PM
+  0, nibble 14 = one hour, like the `0xEE` bytes of `1f6e:1802`).
+- `junctions`: `[PB record, slot, field byte]` for the non-zero field bytes (the 2-bit fields of 3.5).
+- `diagram_vehicle` (optional): the bus 21..30 (slot 52..61) picked in the Spielinfo timetable (#383); the original's
+  AV word `0x131E` cannot name it and keeps the last original vehicle. Absent = none; a value outside 52..61 is skipped
+  with a warning.
+- **Stale parts**: a stop entry is taken only for an SB record in use, a junction entry only for a PB record in use
+  (the original may have removed stops or junctions since; it moves the later records down, which the remake cannot
+  follow, so a save the original changed may show buses 21..30 with shifted timetables). Malformed entries are skipped
+  with a warning.
+- The original sees 20 buses and a consistent AT / SB / PB (vehicles are AT records, not map pieces). Such a game is
+  remake-only (`"remake_extras": ["more_buses"]`); the replay state hash includes the object. **Do not edit such a
+  save with the original**: when it builds or deletes stops or junctions it moves the later SB / PB records down and
+  cannot move the timetables and junction choices of buses 21..30 along, so after that they can point to the wrong
+  stops (they are matched by record number only). Tests:
+  `tests/save/extra_buses_test.cpp`.
 
 ## 15. Remake piece layer of freely placed buildings (issue #195, `tweak.free_building_placement`)
 

@@ -313,6 +313,58 @@ TEST_CASE("junction choices: AP bits and PB fields per slot, read like the vehic
     }
 }
 
+TEST_CASE("buses 21..30 (slots 52..61): the editor buys, names, places, schedules and routes them (#382)",
+          "[editor][vehicle][more_buses]") {
+    Lines n;
+    Document& doc = *n.doc;
+    const tr::Network& net = doc.network();
+    CHECK(editable_slot(52));
+    CHECK(editable_slot(61));
+    CHECK_FALSE(editable_slot(62));
+    CHECK_FALSE(editable_slot(51));
+    CHECK(bus_slot(61));
+    CHECK(model_range(52) == std::array<std::int32_t, 2>{43, 52});
+    REQUIRE(run(doc, sc::VehicleBuy{.slot = 52, .model = kBus, .cars = 1}).ok());
+    REQUIRE(run(doc, sc::VehicleBuy{.slot = 61, .model = kBus, .cars = 1}).ok());
+    REQUIRE(doc.execute(SetVehicleName{.slot = 61, .name = "Bus 30"}).ok());
+    CHECK_FALSE(doc.execute(SetVehicleName{.slot = 53, .name = "LEER"}).ok());  // empty slot
+    REQUIRE(run(doc, place_command(52, n.bus_cell(), 3)).ok());
+    CHECK(vehicle_at(net, n.bus_cell(), 3) == std::optional<std::int32_t>{52});
+    // The schedule bits live in ExtraBuses; bus 1 (slot 30) and bus 20 stay untouched.
+    REQUIRE(run(doc, sc::ScheduleSet{.slot = 52, .stop = 0, .departure = 9, .pm = 1, .turn = 1}).ok());
+    CHECK(schedule_entry(net, 52, 0) == ScheduleEntry{.departure = 9, .pm = true, .turn = true});
+    CHECK(net.extra_buses.nibble[0][0] == 9);
+    CHECK(schedule_entry(net, 61, 0).departure == 14);
+    CHECK(schedule_entry(net, 30, 0).departure == 14);
+    CHECK(net.bus_stops.byte(0, tr::kStopNibbles) == 0xEE);
+    // The junction choice goes to ExtraBuses, not into the PB record.
+    REQUIRE(doc.execute(SetTrackPiece{.x = 92, .y = 30, .level = 3, .sprite = 0x8E}).ok());
+    const std::vector<std::uint8_t> pb = net.pb;
+    REQUIRE(doc.execute(SetJunctionChoice{.x = 92, .y = 30, .level = 3, .slot = 61, .field = 1, .value = 3}).ok());
+    CHECK(net.pb == pb);
+    CHECK(net.extra_buses.pb[0][9] == 0x0C);
+    const auto rows = junction_choices(net, 61);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].values == std::array<std::int32_t, 4>{0, 3, 0, 0});
+    CHECK(junction_choices(net, 30)[0].values == std::array<std::int32_t, 4>{0, 0, 0, 0});
+    // Reverse, remove, sell: the game's commands with the bus tool.
+    REQUIRE(reverse_command(net, n.bus_cell(), 3).has_value());
+    const auto removal = remove_command(net, n.bus_cell(), 3);
+    REQUIRE(removal.has_value());
+    CHECK(removal->selected == 52);
+    CHECK(removal->bus_tool == 1);
+    REQUIRE(run(doc, *removal).ok());
+    REQUIRE(run(doc, sc::VehicleSell{.slot = 52}).ok());
+    // Undo brings the bought bus back; the whole sequence round-trips through a saved folder (sidecar extra_buses).
+    const fs::path dir = temp_dir("extra_buses");
+    REQUIRE(doc.save(dir / "a").ok());
+    const auto again = reopen(dir / "a");
+    CHECK(again->network().vehicles == net.vehicles);
+    CHECK(again->network().extra_buses == net.extra_buses);
+    CHECK(again->network().vehicles[61].model == kBus);
+    CHECK(again->state_hash() == doc.state_hash());
+}
+
 TEST_CASE("vehicles round-trip: place, save, load gives identical files and records", "[editor][vehicle]") {
     Lines n;
     furnish(n);

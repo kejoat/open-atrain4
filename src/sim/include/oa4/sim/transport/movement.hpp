@@ -20,9 +20,6 @@ inline constexpr int kClassProject = 3;
 [[nodiscard]] constexpr bool is_freight_model(unsigned model) noexcept {
     return model >= 33 && model <= 42;
 }
-[[nodiscard]] constexpr bool is_bus_slot(unsigned slot) noexcept {
-    return slot >= kFirstBusSlot && slot < kFirstProjectSlot;
-}
 // Models that close level crossings: passenger trains 1..30 and freight trains 33..42.
 [[nodiscard]] constexpr bool uses_crossings(unsigned model) noexcept {
     return (model >= 1 && model <= 30) || is_freight_model(model);
@@ -67,9 +64,9 @@ struct Position {
 [[nodiscard]] Position head_position(const Vehicle& v);
 [[nodiscard]] int follow(const Network& net, unsigned slot, Position& p, FollowMode mode);
 
-// First vehicle slot (0..51, on the map) with a car j < n on (x, y) at level nibble `level`; -1 if none.
-// skip_slot (fix.transport.no_self_block): cars of that slot do not count.
-[[nodiscard]] int vehicle_at(const Network& net, int x, int y, int level, unsigned skip_slot = kSlots);
+// First vehicle slot (0..61, on the map; the extra buses 52..61 after the original's) with a car j < n on (x, y) at
+// level nibble `level`; -1 if none. skip_slot (fix.transport.no_self_block): cars of that slot do not count.
+[[nodiscard]] int vehicle_at(const Network& net, int x, int y, int level, unsigned skip_slot = kAllSlots);
 // AP choice bit of `slot` at (x, y, level); -1 when there is no record (3.5).
 [[nodiscard]] int ap_choice(const Network& net, int x, int y, int level, unsigned slot);
 // Train station whose platform track holds the car (station_at, 4.6); -1 if none.

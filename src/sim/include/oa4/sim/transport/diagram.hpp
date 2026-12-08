@@ -44,7 +44,7 @@ struct Diagram {
     int error = 0;
 };
 
-// The diagram of vehicle `slot` (0..29 trains, 30..49 buses) at clock hour:sub_tick (sub_tick 0..311).
+// The diagram of vehicle `slot` (0..29 trains, 30..49 and 52..61 buses) at clock hour:sub_tick (sub_tick 0..311).
 [[nodiscard]] Diagram schedule_diagram(const Network& net, int hour, int sub_tick, unsigned slot);
 
 }  // namespace oa4::sim::transport

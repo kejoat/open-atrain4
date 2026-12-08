@@ -472,6 +472,10 @@ bool SaveSet::read_network(sim::transport::Network& network) const {
         if (const Json* freight = sidecar_->unknown.find(kFreightStopsKey)) {
             (void)apply_freight_stops(*freight, network.freight);
         }
+        // Buses 21..30 (#377, saves.md 14d): their records and per-bus fields.
+        if (const Json* buses = sidecar_->unknown.find(kExtraBusesKey)) {
+            (void)apply_extra_buses(*buses, network);
+        }
     }
     return true;
 }
@@ -496,6 +500,12 @@ void SaveSet::write_network(const sim::transport::Network& network) {
         sidecar().unknown.set(std::string{kFreightStopsKey}, std::move(freight));
     } else if (sidecar_) {
         (void)sidecar_->unknown.erase(kFreightStopsKey);
+    }
+    Json buses = extra_buses_to_json(network);
+    if (buses.is_object()) {
+        sidecar().unknown.set(std::string{kExtraBusesKey}, std::move(buses));
+    } else if (sidecar_) {
+        (void)sidecar_->unknown.erase(kExtraBusesKey);
     }
 }
 

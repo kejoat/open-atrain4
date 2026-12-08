@@ -115,6 +115,7 @@ constexpr std::array kLabels{
     Label{"tweak.green_without_material", "Grün ohne Baumaterial", "Greenery: no material"},
     Label{"tweak.more_ports", "Mehr als 5 Häfen", "More than 5 ports"},
     Label{"tweak.more_airports", "Mehrere Flughäfen", "Several airports"},
+    Label{"tweak.more_buses", "Bis zu 30 Busse", "Up to 30 buses"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
@@ -144,7 +145,8 @@ constexpr std::array kTweakGroups{
     // docs/spec/transport.md 3.8.5j); a group of their own would make the page scroll on a 1200-row canvas.
     TweakGroup{"Spielablauf",
                "Game",
-               {"tweak.freight_stop_control", "tweak.real_time_rng", "tweak.more_ports", "tweak.more_airports"}},
+               {"tweak.freight_stop_control", "tweak.real_time_rng", "tweak.more_ports", "tweak.more_airports",
+                "tweak.more_buses"}},
     TweakGroup{"Mogeln",
                "Cheats",
                {"tweak.monthly_payment", "tweak.start_capital", "tweak.higher_loan_limit", "tweak.no_tax",
@@ -763,6 +765,13 @@ constexpr std::array kDetails{
            "ORIGINAL: There is only one airport.\n"
            "TWEAK: Several airports, each with its own two planes and their landing income. A game with more than "
            "one airport is for the remake only; the switch then stays on."},
+    Detail{"tweak.more_buses",
+           "ORIGINAL: Es gibt höchstens 20 Busse.\n"
+           "ÄNDERUNG: Bis zu 30 Busse. Bus 21 bis 30 fährt jeweils direkt nach Bus 1 bis 10, die ersten 20 fahren wie "
+           "im Original. Ein Spiel mit mehr als 20 Bussen ist nur für das Remake; der Schalter bleibt dann an.",
+           "ORIGINAL: There are at most 20 buses.\n"
+           "TWEAK: Up to 30 buses. Buses 21 to 30 each move right after buses 1 to 10; the first 20 run as in the "
+           "original. A game with more than 20 buses is for the remake only; the switch then stays on."},
 };
 
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {

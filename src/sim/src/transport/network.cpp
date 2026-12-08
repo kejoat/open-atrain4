@@ -162,6 +162,132 @@ void FreightStops::station_deleted(std::size_t i) noexcept {
     }
 }
 
+bool ExtraBuses::fresh() const noexcept {
+    return *this == ExtraBuses{};
+}
+
+void ExtraBuses::stop_created(std::size_t i) noexcept {
+    if (i < kBusStopCount) {
+        turn[i].fill(0);
+        pm[i].fill(0);
+        nibble[i].fill(kFreshNibble);
+    }
+}
+
+void ExtraBuses::stop_deleted(std::size_t i, std::size_t last) noexcept {
+    if (i >= kBusStopCount || last >= kBusStopCount || last < i) {
+        return;
+    }
+    for (auto* rows : {&turn, &pm, &nibble}) {
+        std::copy(rows->begin() + static_cast<std::ptrdiff_t>(i) + 1,
+                  rows->begin() + static_cast<std::ptrdiff_t>(last) + 1,
+                  rows->begin() + static_cast<std::ptrdiff_t>(i));
+    }
+    stop_created(last);
+}
+
+void ExtraBuses::junction_created(std::size_t i) noexcept {
+    if (i < kPbRecords) {
+        pb[i].fill(0);
+    }
+}
+
+void ExtraBuses::junction_deleted(std::size_t i, std::size_t last) noexcept {
+    if (i >= kPbRecords || last >= kPbRecords || last < i) {
+        return;
+    }
+    std::copy(pb.begin() + static_cast<std::ptrdiff_t>(i) + 1, pb.begin() + static_cast<std::ptrdiff_t>(last) + 1,
+              pb.begin() + static_cast<std::ptrdiff_t>(i));
+    pb[last].fill(0);
+}
+
+StopFields stop_fields(const Network& net, unsigned slot, std::size_t stop) {
+    const bool bus = is_bus_slot(slot);
+    const StopTable& t = bus ? net.bus_stops : net.stations;
+    if (stop >= t.count() || slot >= kAllSlots) {
+        return {};
+    }
+    if (is_extra_bus_slot(slot)) {
+        const std::size_t e = slot - kFirstExtraBusSlot;
+        const ExtraBuses& x = net.extra_buses;
+        return {.turn = x.turn[stop][e], .pm = x.pm[stop][e], .nibble = x.nibble[stop][e]};
+    }
+    const unsigned i = bus ? bus_index(slot) : slot;
+    const unsigned nib = t.byte(stop, kStopNibbles + i / 2);
+    return {.turn = (t.byte(stop, kStopTurn + i / 8) >> (i % 8)) & 1U,
+            .pm = (t.byte(stop, kStopPm + i / 8) >> (i % 8)) & 1U,
+            .nibble = (i % 2 == 0) ? (nib & 15U) : (nib >> 4U)};
+}
+
+bool set_stop_fields(Network& net, unsigned slot, std::size_t stop, int turn, int nibble, int pm) {
+    const bool bus = is_bus_slot(slot);
+    StopTable& t = bus ? net.bus_stops : net.stations;
+    if (stop >= t.count() || slot >= kAllSlots) {
+        return false;
+    }
+    if (is_extra_bus_slot(slot)) {
+        const std::size_t e = slot - kFirstExtraBusSlot;
+        ExtraBuses& x = net.extra_buses;
+        if (turn >= 0) {
+            x.turn[stop][e] = turn != 0 ? 1 : 0;
+        }
+        if (pm >= 0) {
+            x.pm[stop][e] = pm != 0 ? 1 : 0;
+        }
+        if (nibble >= 0) {
+            x.nibble[stop][e] = static_cast<std::uint8_t>(nibble & 15);
+        }
+        return true;
+    }
+    // Slots 50 / 51 index past the 30 train bits like the original's writes (they land in other bytes of the record).
+    const unsigned i = bus ? bus_index(slot) : slot;
+    const auto bit = static_cast<std::uint8_t>(1U << (i % 8));
+    if (turn >= 0) {
+        const std::uint8_t b = t.byte(stop, kStopTurn + i / 8);
+        t.set_byte(stop, kStopTurn + i / 8, static_cast<std::uint8_t>(turn != 0 ? (b | bit) : (b & ~bit)));
+    }
+    if (pm >= 0) {
+        const std::uint8_t b = t.byte(stop, kStopPm + i / 8);
+        t.set_byte(stop, kStopPm + i / 8, static_cast<std::uint8_t>(pm != 0 ? (b | bit) : (b & ~bit)));
+    }
+    if (nibble >= 0) {
+        const std::size_t off = kStopNibbles + i / 2;
+        const unsigned sh = (i % 2) * 4;
+        const std::uint8_t b = t.byte(stop, off);
+        t.set_byte(stop, off,
+                   static_cast<std::uint8_t>((b & ~(15U << sh)) | ((static_cast<unsigned>(nibble) & 15U) << sh)));
+    }
+    return true;
+}
+
+std::uint8_t pb_field_byte(const Network& net, std::size_t record, unsigned slot) {
+    if (record >= kPbRecords || !is_bus_slot(slot)) {
+        return 0;
+    }
+    if (is_extra_bus_slot(slot)) {
+        return net.extra_buses.pb[record][slot - kFirstExtraBusSlot];
+    }
+    return net.pb[record * kPbBytes + 3 + bus_index(slot)];
+}
+
+void set_pb_field_byte(Network& net, std::size_t record, unsigned slot, std::uint8_t value) {
+    if (record >= kPbRecords || !is_bus_slot(slot)) {
+        OA4_LOG_WARN("transport", "PB field of slot {} in record {} not written (no bus or outside the table)", slot,
+                     record);
+        return;
+    }
+    if (is_extra_bus_slot(slot)) {
+        net.extra_buses.pb[record][slot - kFirstExtraBusSlot] = value;
+    } else {
+        net.pb[record * kPbBytes + 3 + bus_index(slot)] = value;
+    }
+}
+
+bool Network::extra_buses_used() const noexcept {
+    return std::any_of(vehicles.begin() + kFirstExtraBusSlot, vehicles.end(),
+                       [](const Vehicle& v) { return v.model != 0; });
+}
+
 bool Network::load_records(std::span<const std::uint8_t> at, std::span<const std::uint8_t> as,
                            std::span<const std::uint8_t> sb, std::span<const std::uint8_t> ap_file,
                            std::span<const std::uint8_t> pb_file) {
@@ -173,6 +299,9 @@ bool Network::load_records(std::span<const std::uint8_t> at, std::span<const std
     for (std::size_t s = 0; s < kSlots; ++s) {
         vehicles[s] = Vehicle::from_bytes(at.subspan(s * kVehicleBytes).first<kVehicleBytes>());
     }
+    // The extra bus slots (#377) are not in AT.DAT: the save sidecar fills them after this.
+    std::fill(vehicles.begin() + kFirstExtraBusSlot, vehicles.end(), Vehicle{});
+    extra_buses = {};
     std::ranges::copy(as, stations.raw().begin());
     std::ranges::copy(sb, bus_stops.raw().begin());
     ap.assign(ap_file.begin(), ap_file.end());
@@ -183,8 +312,8 @@ bool Network::load_records(std::span<const std::uint8_t> at, std::span<const std
 std::vector<std::uint8_t> Network::at_bytes() const {
     std::vector<std::uint8_t> out;
     out.reserve(kSlots * kVehicleBytes);
-    for (const Vehicle& v : vehicles) {
-        const auto b = v.to_bytes();
+    for (std::size_t s = 0; s < kSlots; ++s) {  // AT.DAT: the extra bus slots (#377) go to the sidecar
+        const auto b = vehicles[s].to_bytes();
         out.insert(out.end(), b.begin(), b.end());
     }
     return out;

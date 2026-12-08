@@ -20,20 +20,21 @@
 namespace oa4::editor {
 
 // Model ranges of the purchase dialogs (transport.md 2.1, 6.1): trains, monorails and freight trains 1..42 in slots
-// 0..29 with 2..5 cars; buses 43..52 in slots 30..49 (one car).
+// 0..29 with 2..5 cars; buses 43..52 in slots 30..49 and 52..61 (one car).
 inline constexpr std::int32_t kFirstTrainModel = 1;
 inline constexpr std::int32_t kLastTrainModel = 42;
 inline constexpr std::int32_t kFirstBusModel = 43;
 inline constexpr std::int32_t kLastBusModel = 52;
 inline constexpr std::int32_t kMinTrainCars = 2;
 inline constexpr std::int32_t kMaxTrainCars = 5;
-// Slots the editor edits: 0..49. The Super Project trains in 50 / 51 are created by the project code (E10: a later
+// First slot the editor does not edit. It edits trains 0..29, buses 30..49 and the buses 21..30 of tweak.more_buses
+// in slots 52..61 (#377, #382). The Super Project trains in 50 / 51 are created by the project code (E10: a later
 // package, super-project.md) and stay read-only.
 inline constexpr std::int32_t kEditableSlots = 50;
 
 [[nodiscard]] bool editable_slot(std::int32_t slot) noexcept;
 [[nodiscard]] bool bus_slot(std::int32_t slot) noexcept;
-// The model range that fits `slot` (trains 1..42, buses 43..52); {0, 0} for slots outside 0..49.
+// The model range that fits `slot` (trains 1..42, buses 43..52); {0, 0} for slots that are not editable.
 [[nodiscard]] std::array<std::int32_t, 2> model_range(std::int32_t slot) noexcept;
 
 // The level of a vehicle click at `cell`: the working level when one is set (clamped to the track levels 0..11), else

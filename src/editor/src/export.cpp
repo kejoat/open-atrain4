@@ -322,6 +322,9 @@ ExportResult export_map(Document& doc, const fs::path& folder, const ExportOptio
                         "profile is {}",
                         leaf, slot, profile));
     }
+    if (std::ranges::any_of(validate(doc, options.validate), [](const Finding& f) { return f.rule == "R-EXTRA-BUSES"; })) {
+        r.notes.push_back("buses 21..30 (slots 52..61) are not part of the original map format and were dropped");
+    }
     r.message =
         std::format("'{}' written as map folder {} (hash {})", name_utf8(doc), log::path_str(folder), r.files_hash);
     OA4_LOG_INFO("editor.export", "{}", r.message);

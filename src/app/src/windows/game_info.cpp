@@ -70,7 +70,7 @@ constexpr std::uint16_t kHitHistory = 1006;
 constexpr std::uint16_t kHitTrainFirst = 0x132;
 constexpr std::uint16_t kHitBusFirst = 0x164;
 constexpr int kTrains = 30;
-constexpr int kBuses = 20;
+constexpr int kBuses = 20;  // the original's; 30 with tweak.more_buses (#377, bus_cells())
 
 // Page layout, relative to the page window (Classic: window at (32, 96), screen = +32, +96; captures system/10..15).
 constexpr std::int32_t kHatchX1 = 8, kHatchY1 = 40;
@@ -308,7 +308,7 @@ private:
             }
             diagram_vehicle_ = -1;
             first_row_ = 0;
-            add_grid_hits();
+            add_grid_hits(ctx);
         }
         draw_page_content(ctx);
     }
@@ -354,8 +354,9 @@ private:
                     first_row_ = next;
                 } else if (code >= kHitTrainFirst && code < kHitTrainFirst + kTrains) {
                     changed = choose_vehicle(ctx, code - kHitTrainFirst);
-                } else if (code >= kHitBusFirst && code < kHitBusFirst + kBuses) {
-                    changed = choose_vehicle(ctx, kTrains + (code - kHitBusFirst));
+                } else if (code >= kHitBusFirst && code < kHitBusFirst + bus_cells(ctx)) {
+                    changed = choose_vehicle(
+                        ctx, static_cast<int>(sim::transport::bus_slot(static_cast<unsigned>(code - kHitBusFirst))));
                 }
                 break;
         }
@@ -404,14 +405,21 @@ private:
         return std::clamp((thumb_x_ - kThumbHome) * 100 / kThumbScale, 0, kOverviewMaxColumn);
     }
 
-    void add_grid_hits() {
+    // Bus numbers with a slot: 20, or 30 with tweak.more_buses (#377; numbers 21..30 are slots 52..61).
+    [[nodiscard]] static int bus_cells(WindowContext& ctx) {
+        const GameSession* session = ctx.session();
+        const sim::transport::Network* net = session != nullptr ? session->network() : nullptr;
+        return net != nullptr ? static_cast<int>(sim::transport::bus_count(net->rules)) : kBuses;
+    }
+
+    void add_grid_hits(WindowContext& ctx) {
         ui::HitTable table;
         for (int n = 0; n < kTrains; ++n) {
             const render::Rect c = grid_cell(kGridX, kTrainCellsY, n);
             table.push_back(ui::make_box(ui::kHitOffset, kHitTrainFirst + n, c.x, c.y, c.x + c.w - 1, c.y + c.h - 1,
                                          ui::kFlagHoverGrey));
         }
-        for (int n = 0; n < kBuses; ++n) {
+        for (int n = 0; n < bus_cells(ctx); ++n) {
             const render::Rect c = grid_cell(kGridX, kBusCellsY, n);
             table.push_back(ui::make_box(ui::kHitOffset, kHitBusFirst + n, c.x, c.y, c.x + c.w - 1, c.y + c.h - 1,
                                          ui::kFlagHoverGrey));
@@ -706,7 +714,7 @@ private:
         const formats::BitmapFont& big = *fonts.asc16l;
         const std::int32_t ox = page_at_.x;
         const std::int32_t oy = page_at_.y;
-        const bool bus = vehicle_ >= kTrains;
+        const bool bus = sim::transport::is_bus_slot(static_cast<unsigned>(vehicle_));
         const sim::transport::Network* net = session != nullptr ? session->network() : nullptr;
         const sim::transport::Vehicle* vehicle =
             net != nullptr ? &net->vehicles[static_cast<std::size_t>(vehicle_)] : nullptr;
@@ -855,16 +863,17 @@ private:
         title(kBusTitleY, de ? "BUSSE" : "BUSES");
         const formats::BitmapFont* digits = ctx.desktop().resources().fonts.asc08l;
         const VehicleTexts& texts = ctx.vehicle_texts();
+        const int buses = bus_cells(ctx);
         for (int cell = 0; cell < 2 * kTrains; ++cell) {
             const bool bus = cell >= kTrains;
             const int n = bus ? cell - kTrains : cell;
             const render::Rect c = grid_cell(ox + kGridX, oy + (bus ? kBusCellsY : kTrainCellsY), n);
             canvas.box(c.x, c.y, c.x + c.w - 1, c.y + c.h - 1, kHatchLine);
-            if (bus && n >= kBuses) {
+            if (bus && n >= buses) {
                 canvas.line(c.x + 6, c.y + 6, c.x + 13, c.y + 6, kNoBus);
                 continue;
             }
-            const int slot = bus ? kTrains + n : n;
+            const int slot = bus ? static_cast<int>(sim::transport::bus_slot(static_cast<unsigned>(n))) : n;
             const sim::transport::Vehicle* v =
                 net != nullptr ? &net->vehicles[static_cast<std::size_t>(slot)] : nullptr;
             const int number = n + 1;

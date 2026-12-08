@@ -37,7 +37,7 @@ struct HistorySample {
     friend bool operator==(const HistorySample&, const HistorySample&) = default;
 };
 
-// What the ledger knows of one vehicle slot (0..51).
+// What the ledger knows of one vehicle slot (0..61; 52..61 = buses 21..30 of tweak.more_buses, #377).
 struct VehicleLedger {
     bool used = false;
     std::uint8_t model = 0;
@@ -85,8 +85,8 @@ private:
     };
 
     std::vector<HistorySample> samples_;
-    std::array<VehicleLedger, sim::transport::kSlots> ledgers_{};
-    std::array<Seen, sim::transport::kSlots> seen_{};
+    std::array<VehicleLedger, sim::transport::kAllSlots> ledgers_{};
+    std::array<Seen, sim::transport::kAllSlots> seen_{};
     std::uint32_t last_day_ = 0;   // (year << 9) | (month << 5) | day of the last observe(); 0 = none yet
     std::uint16_t last_year_ = 0;  // date of the last monthly sample or observe, for the fiscal rollover
     std::uint8_t last_month_ = 0;
@@ -98,7 +98,7 @@ enum class VehicleColumn : std::uint8_t { number, type, age, profit_year, profit
 inline constexpr std::size_t kVehicleColumnCount = 7;
 
 struct VehicleRow {
-    std::size_t slot = 0;  // 0..29 trains, 30..49 buses (50, 51 = Super Project trains)
+    std::size_t slot = 0;  // 0..29 trains, 30..49 and 52..61 buses (50, 51 = Super Project trains)
     bool bus = false;
     std::string name;  // the record's name, game encoding
     std::uint8_t model = 0;

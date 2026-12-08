@@ -901,6 +901,9 @@ void GameSession::sync_set() {
             list_extra("more_airports");
         }
     }
+    if (net_ && net_->extra_buses_used()) {
+        list_extra("more_buses");  // #377: buses 21..30, whose records only the sidecar knows
+    }
     if (net_ && net_->player_portals_used) {
         list_extra("player_portals");  // #133: a portal built or removed by the player
     }
@@ -966,6 +969,10 @@ std::string GameSession::state_hash() {
     // The ship and plane records beyond the original's tables live only in the sidecar (#363).
     if (const save::Json* limits = set_.sidecar().unknown.find(save::kCountLimitsKey)) {
         h.update(limits->dump(false));
+    }
+    // So do the buses 21..30 and their per-bus fields (#377).
+    if (const save::Json* buses = set_.sidecar().unknown.find(save::kExtraBusesKey)) {
+        h.update(buses->dump(false));
     }
     const std::string rng = std::format("rng {} {} {} ticks {}", sim_->rng().state(), sim_->rng().action_counter(),
                                         sim_->rng().session_ticks(), sim_->ticks());
@@ -1049,6 +1056,12 @@ world::MapData network_map_data(const tr::Network& net, std::vector<std::uint8_t
     f.dr = map.dr;
     f.dc = u16_le(map.dc);
     f.at = net.at_bytes();
+    if (net.extra_buses_used()) {  // #377: buses 21..30 are drawn after the AT records
+        for (unsigned slot = tr::kFirstExtraBusSlot; slot < tr::kAllSlots; ++slot) {
+            const auto b = net.vehicles[slot].to_bytes();
+            f.at_extra.insert(f.at_extra.end(), b.begin(), b.end());
+        }
+    }
     if (map.extended()) {
         f.mx = map.mx;  // DB above holds the rows >= 512 too
     }
@@ -1186,6 +1199,9 @@ int GameSession::satellite_stage() const {
 }
 
 int GameSession::diagram_vehicle() const {
+    if (net_ && net_->extra_buses.diagram_vehicle != 0) {
+        return net_->extra_buses.diagram_vehicle;
+    }
     const int slot = av_.word(kAvDiagramVehicle);
     if (slot >= kDiagramVehicles) {
         OA4_LOG_WARN("app", "AV 0x131E holds diagram vehicle {}, outside 0..49: train 1 is shown", slot);
@@ -1195,9 +1211,18 @@ int GameSession::diagram_vehicle() const {
 }
 
 void GameSession::set_diagram_vehicle(int slot) {
+    // Buses 21..30 (#377): the original's word would name a record past its table; the transport model keeps them
+    // (sidecar "extra_buses", #383) and the AV word keeps the last original vehicle.
+    if (slot >= 0 && sim::transport::is_extra_bus_slot(static_cast<unsigned>(slot)) && net_) {
+        net_->extra_buses.diagram_vehicle = static_cast<std::uint8_t>(slot);
+        return;
+    }
     if (slot < 0 || slot >= kDiagramVehicles) {
         OA4_LOG_ERROR("app", "set_diagram_vehicle: slot {} outside 0..49, not stored", slot);
         return;
+    }
+    if (net_) {
+        net_->extra_buses.diagram_vehicle = 0;
     }
     av_.set_word(kAvDiagramVehicle, static_cast<std::uint16_t>(slot));
 }

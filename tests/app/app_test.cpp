@@ -796,6 +796,35 @@ TEST_CASE("session: reservations are saved in the sidecar and mark the save rema
     CHECK(again->city()->state.reservations.empty());
 }
 
+// Issue #383: a bus 21..30 picked in the Spielinfo timetable (slot 52..61) is kept in the save's sidecar; the AV word
+// keeps the last original vehicle, so a game without the pick still reads it.
+TEST_CASE("session: a timetable vehicle bus 21..30 survives save and load", "[app][session][more_buses]") {
+    const fs::path root = temp_dir("session-diagram-extra-bus");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = synthetic_model_tables();
+    sim::RuleOptions rules;
+    rules.tweak.more_buses = true;
+    auto s = app::GameSession::new_game(map, 1, &tables, rules);
+    REQUIRE(s->network() != nullptr);
+    s->set_diagram_vehicle(31);
+    CHECK(s->diagram_vehicle() == 31);
+    s->set_diagram_vehicle(57);
+    CHECK(s->diagram_vehicle() == 57);
+    REQUIRE(s->save(root / "SAV01").ok());
+    auto loaded = app::GameSession::load(root / "SAV01", &tables);
+    REQUIRE(loaded->network() != nullptr);
+    CHECK(loaded->diagram_vehicle() == 57);
+    // An original vehicle replaces the pick, also in the next save.
+    loaded->set_diagram_vehicle(33);
+    CHECK(loaded->diagram_vehicle() == 33);
+    REQUIRE(loaded->save(root / "SAV02").ok());
+    CHECK(app::GameSession::load(root / "SAV02", &tables)->diagram_vehicle() == 33);
+    // The AV word of the first save still names the last original vehicle (the original reads a valid slot).
+    CHECK(s->diagram_vehicle() == 57);
+    s->set_diagram_vehicle(-1);  // refused (logged), the pick stays
+    CHECK(s->diagram_vehicle() == 57);
+}
+
 // Issue #199: S-Bahn track on a station track other than platform 5 marks the save remake-only; the mark survives a
 // load.
 TEST_CASE("session: S-Bahn on any platform marks the save remake-only", "[app][session][monorail]") {
@@ -8635,6 +8664,7 @@ constexpr std::array kClassicDefaults{
     ClassicDefault{"tweak.green_without_material", 0},
     ClassicDefault{"tweak.more_ports", 0},
     ClassicDefault{"tweak.more_airports", 0},
+    ClassicDefault{"tweak.more_buses", 0},
 };
 
 // SHA-256 over every file of a save folder except the sidecar (which names the run's options and extras).
@@ -9058,7 +9088,7 @@ TEST_CASE("game script (#278): vehicle and piece queries, drag end outside the v
     CHECK(wrong.find("expected vehicle 0 head_x 11, it is 10") != std::string::npos);
     CHECK(wrong.find("vehicle 0: model 7") != std::string::npos);  // the failure carries the whole record
     CHECK(run_game_script(*g.a, host, R"({"do":"expect","head_x":1})").find("needs \"vehicle\"") != std::string::npos);
-    CHECK(run_game_script(*g.a, host, R"({"do":"query","of":"vehicle","slot":52})").find("slot") != std::string::npos);
+    CHECK(run_game_script(*g.a, host, R"({"do":"query","of":"vehicle","slot":62})").find("slot") != std::string::npos);
     CHECK(run_game_script(*g.a, host, R"({"do":"expect","vehicle":0,"stops":[3]})").find("stops differ") !=
           std::string::npos);
 

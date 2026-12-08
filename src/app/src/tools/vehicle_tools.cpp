@@ -59,12 +59,20 @@ std::optional<MapClick> click_cell(const net::Network& n, ScreenCell c) {
     return std::nullopt;
 }
 
-// #214 (Modern): the first slot of the kind (trains 0..29, buses 30..49; separate numbering) that satisfies `want`.
+// The slots of the kind in number order: trains 0..29, buses 30..49 and with tweak.more_buses 52..61 (#377).
+std::vector<unsigned> class_slots(const net::Network& n, bool bus) {
+    std::vector<unsigned> out;
+    const unsigned count = bus ? net::bus_count(n.rules) : net::kFirstBusSlot;
+    for (unsigned i = 0; i < count; ++i) {
+        out.push_back(bus ? net::bus_slot(i) : i);
+    }
+    return out;
+}
+
+// #214 (Modern): the first slot of the kind (separate numbering) that satisfies `want`.
 template <class Pred>
 std::optional<int> first_slot(const net::Network& n, bool bus, Pred want) {
-    const unsigned first = bus ? net::kFirstBusSlot : 0U;
-    const unsigned last = bus ? net::kFirstProjectSlot : net::kFirstBusSlot;
-    for (unsigned s = first; s < last; ++s) {
+    for (const unsigned s : class_slots(n, bus)) {
         if (want(n.vehicles[s])) {
             return static_cast<int>(s);
         }
@@ -113,6 +121,7 @@ protected:
             }
         }
         grid_.at = {origin().x + kPlaceGridRel.x, origin().y + kPlaceGridRel.y};
+        grid_.bus_count = bus_slots(ctx.network());
     }
 
     void draw_state(WindowContext& ctx) override {
@@ -203,9 +212,7 @@ private:
         if (!at) {
             return out;
         }
-        const unsigned first = bus_ ? net::kFirstBusSlot : 0U;
-        const unsigned last = bus_ ? net::kFirstProjectSlot : net::kFirstBusSlot;
-        for (unsigned s = first; s < last; ++s) {
+        for (const unsigned s : class_slots(*n, bus_)) {
             const net::Vehicle& v = n->vehicles[s];
             if (v.model == 0 || !v.on_map()) {
                 continue;
@@ -364,6 +371,7 @@ public:
         try {
             at_ = window_origin(ctx, fmt_window_size(ctx, fmt_id_));
             grid_.at = {at_.x + (bus_ ? 117 : 421), at_.y + 33};
+            grid_.bus_count = bus_slots(ctx.network());
             draw_fmt(ctx, fmt_id_, at_);
             draw_model_pictures(ctx, fmt_id_, at_);
         } catch (const std::exception& e) {

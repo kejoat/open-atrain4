@@ -32,7 +32,7 @@ constexpr Severity kWarn = Severity::warning;
 constexpr Severity kInfo = Severity::info;
 
 // id, tier, severity, spec, summary, oddity, needs_tables
-constexpr std::array<RuleInfo, 45> kRules{{
+constexpr std::array<RuleInfo, 46> kRules{{
     {"F-FOLDER-FILES", F, kErr, "map-editor.md 4.10; saves.md 1",
      "all 13 files (16 for a save) are present with exactly their sizes", false, false},
     {"F-TERRAIN-SPREAD", F, kErr, "map-editor.md 4.1; maps.md Terrain",
@@ -160,6 +160,10 @@ constexpr std::array<RuleInfo, 45> kRules{{
     {"R-UNLIMITED-CATALOGUE", R, kInfo, "map-editor.md E7; saves.md 13; roadmap M9.16",
      "the map uses more than 511 cell stacks (unlimited catalogue): it is saved in the remake-only extension, the "
      "original lists it as an empty slot, and the DOSBox / package exports refuse it (an error for a folder)",
+     false, false},
+    {"R-EXTRA-BUSES", R, kWarn, "map-editor.md 4.8; transport.md 4.1; roadmap #377, #382",
+     "buses 21..30 (slots 52..61, Modern rule 'more buses') are in use: a plain original map (MAPnn export) has no "
+     "slots for them and drops them; they survive only in the remake's own formats",
      false, false},
 }};
 
@@ -542,6 +546,17 @@ void check_junction_cells(const tr::Network& net, Collector& c) {
     }
 }
 
+// #387: the MAPnn export writes the original's 20 bus slots only.
+void check_extra_buses(const tr::Network& net, Collector& c) {
+    for (std::size_t slot = 0; slot < net.vehicles.size(); ++slot) {
+        if (net.vehicles[slot].model != 0 && tr::is_bus_slot(static_cast<unsigned>(slot)) && slot >= 52) {
+            c.add("R-EXTRA-BUSES", -1, -1,
+                  std::format("slot {} (bus {}) is not part of the original map format: a MAPnn export drops it",
+                              slot, slot - 52 + 21));
+        }
+    }
+}
+
 void check_vehicles(const tr::Network& net, Collector& c) {
     std::map<std::pair<int, int>, std::size_t> occupied;
     for (std::size_t slot = 0; slot < net.vehicles.size(); ++slot) {
@@ -549,8 +564,8 @@ void check_vehicles(const tr::Network& net, Collector& c) {
         if (v.model == 0) {
             continue;
         }
-        const bool train = slot < 30;
-        const bool bus = slot >= 30 && slot < 50;
+        const bool train = tr::is_train_slot(static_cast<unsigned>(slot));
+        const bool bus = tr::is_bus_slot(static_cast<unsigned>(slot));  // 52..61: buses 21..30 (#377)
         const bool ok_model = train ? v.model <= 42
                               : bus ? (v.model >= 43 && v.model <= 52)
                                     : (v.model >= 53 && v.model <= 54);
@@ -627,8 +642,8 @@ void check_vehicle_track(const tr::Network& net, Collector& c) {
     }
 }
 
-// Flags and departure nibbles of the vehicles that exist (slots 0..49; the Super Project trains have no nibbles of
-// their own).
+// Flags and departure nibbles of the vehicles that exist (trains and buses; the Super Project trains have no nibbles
+// of their own).
 void check_vehicle_schedules(const tr::Network& net, Collector& c) {
     for (std::size_t slot = 0; slot < net.vehicles.size(); ++slot) {
         const tr::Vehicle& v = net.vehicles[slot];
@@ -641,15 +656,13 @@ void check_vehicle_schedules(const tr::Network& net, Collector& c) {
                   std::format("slot {}: model {} with flags {:#04x} (bit 5 is the freight bit of models 33..42)", slot,
                               v.model, v.flags));
         }
-        if (slot >= tr::kFirstProjectSlot) {
+        if (tr::is_project_slot(static_cast<unsigned>(slot))) {
             continue;
         }
-        const bool bus = slot >= tr::kFirstBusSlot;
+        const bool bus = tr::is_bus_slot(static_cast<unsigned>(slot));
         const tr::StopTable& t = bus ? net.bus_stops : net.stations;
-        const std::size_t index = bus ? slot - tr::kFirstBusSlot : slot;
         for (std::size_t rec = 0; rec < t.count() && t.active(rec); ++rec) {
-            const auto b = static_cast<unsigned>(t.byte(rec, tr::kStopNibbles + index / 2));
-            const unsigned nibble = index % 2 == 0 ? (b & 0x0FU) : (b >> 4U);
+            const unsigned nibble = tr::stop_fields(net, static_cast<unsigned>(slot), rec).nibble;
             if (nibble == 12 || nibble == 13) {
                 c.add(
                     "B-SCHEDULE-DEPARTURE", in_map(t.x(rec), t.y(rec)) ? t.x(rec) : -1,
@@ -855,6 +868,7 @@ std::vector<Finding> validate(const Document& doc, const ValidateOptions& option
         check_vehicle_track(doc.network(), c);
     }
     check_vehicle_schedules(doc.network(), c);
+    check_extra_buses(doc.network(), c);
     check_super_projects(doc.network(), doc.av().state, c);
     check_subsidiaries(doc.city().state.subs, c);
     check_scenario(doc, c);
