@@ -253,7 +253,13 @@ TEST_CASE("tunnel preview: the line between the extent ends, also where the walk
     CHECK_FALSE(open->valid);
     CHECK(open->ahead == flat.step({50, 20}, 5, 32));  // 32 tests and steps, still inside 8..120
     CHECK(open->back.y == 7);                          // the step that left the area (row 20 - 13)
-    CHECK(track_drag(flat.net, flat.state, f, true, false).refusal.b == 0x28);
+    const DragResult refused = track_drag(flat.net, flat.state, f, true, false);
+    CHECK(refused.refusal.b == 0x28);
+    // The preview still prices that line (#322: Goeteborg level 3, 192,375,000 DM = 57 steps): 32 + 13 steps here.
+    CHECK(refused.price.cost ==
+          drag_price(TrackTool::tunnel_rail, false, 45, 0, 2, false, false, flat.net.rules.params).cost);
+    CHECK(refused.price.shown() > 0);
+    CHECK(refused.booked == 0);
 }
 
 namespace {

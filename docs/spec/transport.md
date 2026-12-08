@@ -387,6 +387,19 @@ refuses level 3 in direction 3 (no portal within 31 cells); DOSBox shows the sam
 263,250,080 DM). The remake follows the rule above exactly in Classic and Modern; the owner's red line is one of
 these refusals (most likely a press in front of the hill, a level that has no portal within 31 cells, or the price).
 
+**One axis only (#322)** *(verified: oracle on the Göteborg grids; the remake's headless run gives the same results)*.
+The two axes (d = 1 / 5 and d = 3 / 7) are tested independently, each needing a portal within 32 tests on both sides
+(and no step leaving 8…120), so on a long ridge or near the map edge one axis builds and the other is refused
+(0x14, 0x28) in the original too. Oracle cases (level, click cell, d = 1 / 3 result): L3 (29, 76) built / refused (the
+d = 7 side has no exit in 32 cells); L4 (24, 36) built / refused (the d = 7 side leaves the area); L5 (20, 20) built /
+refused (area); L5 (34, 31) refused / built; L3 (72, 92) built / refused (d = 3 reaches row 121). d and d + 4 always give
+the same result. **The preview of a refused extent is priced:** the line between the walks' ends (the cell where a walk
+gave up included) costs steps = ahead count + back count (L3 (72, 92) d = 3: 29 + 28 = 57 steps = 192,375,000 DM, the
+value DOSBox showed in the #202 check); the build then refuses with (0x14, 0x28), nothing is booked. The remake shows
+that price too (`plan_drag` fills `price` before the refusal; `track_tools.cpp` shows it for the tunnel tool, #322).
+Classic and Modern run the same sim, so a hill without an exit on one axis offers only the other in both modes; the
+"easier tunnels" switch lifts the 31-cell limit (below), which is the remake's way past such a ridge.
+
 **Flexible tunnels** (Remake, Modern only, rule switch `tweak.flexible_tunnels`, off by default, issue #202;
 `flexible_tunnels_on()` = `RuleOptions::modern_construction` and the switch; Classic never). Three relaxations, each
 giving tunnels the original would build from some click (the same pieces 0x45/0x47/0x79/0x7B, price and booking), so
