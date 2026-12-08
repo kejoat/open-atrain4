@@ -45,12 +45,14 @@ std::int64_t subsidiary_asset(const RuleParams& p, std::int32_t v) {
 }
 
 // Base V of 1bba:0a3a: ((w (c5 + 10)) / 4 + c5) as a 16-bit factor x (S + 5), then / 6 x (I / 2) / 50.
-std::int32_t base_value(const City& city, const GameState& state, unsigned category, const Nibbles& n) {
+std::int32_t base_value(const City& city, const GameState& state, unsigned category, const Nibbles& n,
+                        bool learning = false) {
     const std::int32_t w = city.tables.turnover_weight(category);
     const auto first = static_cast<std::int16_t>((w * (n[5] + 10)) / 4 + n[5]);
     const std::int32_t s = city.net->city.size_class;
     std::int32_t v = mul(first, s + 5);
-    v = mul(v / 6, state.economy_index / 2) / 50;
+    // The floppy's learning mode in 1bba:135e: x 12 / 10 instead of the price-index term (#281).
+    v = learning ? mul(v / 6, 12) / 10 : mul(v / 6, state.economy_index / 2) / 50;
     return v;
 }
 
@@ -258,9 +260,13 @@ std::int32_t turnover(const City& city, const GameState& state, int x, int y, in
 
 // 1bba:135e (economy.md 4.1): no month, news-flag or size factor. The marina scales with c1 / 8; the large office
 // tower needs its MA built bits equal to the target bits, then c2 / (2 (24 - c)) and ((MA & 7) + 3) / 8, at 492 %.
+bool learning_mode(const City& city) noexcept {
+    return currency_rules(city.net->rules.params.currency).learning_mode && city.state.scenario == kLearningScenario;
+}
+
 std::int32_t turnover_fixed(const City& city, const GameState& state, int x, int y, unsigned category) {
     const Nibbles n = block_nibbles(city, x, y);
-    std::int32_t v = base_value(city, state, category, n);
+    std::int32_t v = base_value(city, state, category, n, learning_mode(city));
     std::int32_t factor = 100;
     if (category == 11) {
         v = mul(v, n[1]) / 8;

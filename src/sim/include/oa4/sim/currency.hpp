@@ -5,8 +5,9 @@
 // 10, and most money constants v became about v x 4 / D. A few constants were changed in another way (or not at all);
 // they are listed per currency here. The rule key economy.currency (RuleParams::currency) selects the profile; the
 // keys whose vanilla value depends on the edition (start cash, asset values, share price limits) get the edition's
-// value from RuleSet::vanilla. The profile also carries the edition's few code rules that are not money (#280). All values were read from the code of each build (static, see the spec), the important
-// ones checked in the running original.
+// value from RuleSet::vanilla. The profile also carries the edition's few code rules that are not money (#280). All
+// values were read from the code of each build (static, see the spec), the important ones checked in the running
+// original.
 
 #include <array>
 #include <cstdint>
@@ -20,29 +21,49 @@ inline constexpr std::int32_t kCurrencyCount = 3;
 
 struct CurrencyRules {
     Currency id = Currency::dm;
-    std::string_view name;           // for logs: "DM (German CD)", ...
-    std::int32_t divisor = 4;        // price-table value -> money: x ... / divisor (station, track, vehicles, fees, fares)
+    std::string_view name;     // for logs: "DM (German CD)", ...
+    std::int32_t divisor = 4;  // price-table value -> money: x ... / divisor (station, track, vehicles, fees, fares)
     std::array<std::int32_t, 2> project_multiplier{};  // super-project price per cost point (2,500 / 3,750 in DM)
-    std::int32_t ship_unload = 30;   // expense per unit a ship brings (city ships)
-    std::int32_t plane_landing = 700;  // income of a landing plane
-    std::int32_t factory_first_fee = 2;  // the factory's first expense of a production step
-    std::int32_t factory_fee = 25;       // the second one
-    std::int32_t share_price_start = 500;  // A IV's share price set on every load (events reset)
-    std::int32_t subsidiary_base = 500;    // subsidiary value: base = this x u
-    std::int32_t subsidiary_growth = 30;   // subsidiary value: g = this x N
-    std::int32_t price_floor_random = 20;    // a share price below the floor: floor - random(0..this)
-    std::int32_t price_ceiling_random = 125;  // above the ceiling: ceiling + random(0..this)
-    std::int32_t price_week_random = 25;      // the weekly change limits add random(0..this)
-    std::int32_t bus_revenue_divisor = 100;   // bus fare income = fare x q x load / this
-    std::int32_t end_code_first = 2'500'000;  // end code: profit band 1 below this
-    std::int32_t end_code_step = 3'750'000;   // then band i up to i x this
-    bool interest_cap = true;     // loan interest: 0 above the rich cash, capped at economy.bank.max_interest
+    std::int32_t ship_unload = 30;                     // expense per unit a ship brings (city ships)
+    std::int32_t plane_landing = 700;                  // income of a landing plane
+    std::int32_t factory_first_fee = 2;                // the factory's first expense of a production step
+    std::int32_t factory_fee = 25;                     // the second one
+    std::int32_t share_price_start = 500;              // A IV's share price set on every load (events reset)
+    std::int32_t subsidiary_base = 500;                // subsidiary value: base = this x u
+    std::int32_t subsidiary_growth = 30;               // subsidiary value: g = this x N
+    std::int32_t price_floor_random = 20;              // a share price below the floor: floor - random(0..this)
+    std::int32_t price_ceiling_random = 125;           // above the ceiling: ceiling + random(0..this)
+    std::int32_t price_week_random = 25;               // the weekly change limits add random(0..this)
+    std::int32_t bus_revenue_divisor = 100;            // bus fare income = fare x q x load / this
+    std::int32_t end_code_first = 2'500'000;           // end code: profit band 1 below this
+    std::int32_t end_code_step = 3'750'000;            // then band i up to i x this
+    bool interest_cap = true;       // loan interest: 0 above the rich cash, capped at economy.bank.max_interest
     bool loan_slot_dialog = false;  // a sixth loan is refused with dialogue line 0x5A (no own text in the build)
     // Code rules of the edition that are not money (issue #280, economy.md 17.1).
-    bool new_year_rest = true;      // calendar_day_type: day type 4 from 1 to 3 January and 26 to 31 December
+    bool new_year_rest = true;             // calendar_day_type: day type 4 from 1 to 3 January and 26 to 31 December
     bool holiday_music_slow_only = false;  // the holiday tune is only requested at speed <= 61 (US CD)
-    bool win_ends_game = true;      // cash >= economy.win_cash ends the game; the floppy shows news 0x3A and goes on
+    bool win_ends_game = true;  // cash >= economy.win_cash ends the game; the floppy shows news 0x3A and goes on
+    // The low-cash warning 1177:2f1a after a tool's price (#282); the floppy's routine is an empty stub.
+    bool low_cash_warning = true;
+    // The floppy's learning mode on map 1 (scenario word = 1, #281): refused events, tower turnover x 12 / 10 and one
+    // more sales-counter step a month.
+    bool learning_mode = false;
 };
+
+// Speaker (PNAME record) of the learning-mode refusals and of the low-cash warning.
+inline constexpr int kLearningSpeaker = 0x23;
+inline constexpr int kLowCashSpeaker = 0x21;
+inline constexpr int kLowCashLine = 0x35;
+// The scenario number that switches the learning mode on (map 1).
+inline constexpr unsigned kLearningScenario = 1;
+
+// Dialogue line (speaker kLearningSpeaker) the floppy's main loop refuses map-screen event `code` with while the
+// learning mode is on: 0x98 / 0xCD (level window of window 0 / 1) 0x79, the bus tools 0x106..0x109 and the satellite
+// bus buttons 0xDD / 0xE2 0x78, tunnel, bridge, S-Bahn, HGV and Maglev tools 0x7A. 0 = not refused.
+[[nodiscard]] int learning_refusal_line(std::uint16_t code) noexcept;
+// The same for a running game: 0 unless the currency (economy.currency) has the learning mode and `scenario` is
+// kLearningScenario.
+[[nodiscard]] int learning_refusal(std::int32_t currency, unsigned scenario, std::uint16_t code) noexcept;
 
 [[nodiscard]] const CurrencyRules& currency_rules(Currency c) noexcept;
 // The profile of a rule value (economy.currency); values outside 0..2 fall back to DM (logged once at WARN).

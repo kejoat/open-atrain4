@@ -85,6 +85,10 @@ void CityWorld::on_year_frozen(GameState& state) {
     }
 }
 
+bool CityWorld::learning_mode() const noexcept {
+    return oa4::sim::city::learning_mode(*city_);
+}
+
 void CityWorld::on_win_news(GameState& state) {
     last_state_ = &state;
     inner_->on_win_news(state);

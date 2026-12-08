@@ -73,8 +73,14 @@ missing from the remake: Como's lock-step run diverged on Monday 14 April year 1
   (section 11). The effective 20-billion-DM cap is the saturating add *(code)*.
 - **Affordability check** `1177:2ee0(price)`: if cash − price < 0, show message `0x0C` and refuse. Used before
   construction, purchases, station work (callers `2282`, `3465`, `3c1f`, `454e`, `5051`) *(code)*.
-- **Low-cash warning** `1177:2f1a(price)`: if cash − price < 100,000 units (1 million DM), message `0x35`
-  (a second branch for < 50,000 → `0x36` can never be reached) *(code)*. Caller `2142:0a9c`.
+- **Low-cash warning** `1177:2f1a(price)`: if cash − price < 100,000 units (1 million DM), message `0x35` (speaker
+  `0x21`; the signed 32-bit remainder, so a negative one warns too; a second branch for < 50,000 → `0x36` can never be
+  reached) *(code; German and US CD, the floppy's routine is an empty `retf`)*. Its only caller is `2142:0a9c`, which
+  `2142:000a` runs after **choosing a tool** (event `0x100 + k`, window drawn) for every tool but the two schedule
+  tools (4, 9): price = (sum of the tool's `DS:0x3DC4[k]` price words from `DS:0x0F02`) / count × 1000 (the **mean**
+  word × 1000, so it is not the price of the selected variant; 1 for a tool without words). The warning is a message
+  box, so it only shows with the NACHRICHT option on. OpenA4 (`city::low_cash_warning_due`, issue #282) does the
+  same for every edition except the English floppy (`CurrencyRules::low_cash_warning`).
 - Bankruptcy is decided only by cash ≤ 0 at the start of an hour (section 11).
 
 ## 3. Accounting data layout *(code; values verified: snapshot)*
@@ -689,8 +695,8 @@ Each item compared routine by routine (same method as above), the marked ones ch
 | lose sequence | OVER0x pictures, then `wait_any_event` `2965:006d` | as German | no wait after the pictures | not followed (OpenA4 shows its own closing text) |
 | end code `4c42:000c` | | bands only | other register allocation, **same digit formula** (the bands differ, section 17 table) **(verified: the three original routines run under an emulator against OpenA4's formula, 4,920 inputs each, 0 differences)** | follows (bands) |
 | save-game protection (floppy `check_game_end` + `1e24:0608`) | — | — | while flag `DS:0x2A70` ≠ 0 and cash ≥ 7,000,000, every game hour a question about the manual (an A IV share price of a past month); a wrong answer repeats it, a right one clears the flag ("WELCOME TO AIV NETWORKS...") **(verified)** | dropped (copy protection, ADR 0011) |
-| low-cash warning `1177:2f1a` (after the construction price `2142:0a9c`) | message 0x35 below 100,000 | as German | an empty routine: never | OpenA4 has no warning yet (#282) |
-| learning mode (scenario `DS:0x0FA4` = 1) | only the satellite train / bus toggle is blocked | as German | many tools and windows refused (dialogue lines 0x78–0x7A), other tower turnover, extra sales decay | #281 |
+| low-cash warning `1177:2f1a` (after the tool price `2142:0a9c`, section 2) | message 0x35 below 100,000 | as German | an empty routine: never | follows (`low_cash_warning`, #282) |
+| learning mode (scenario `DS:0x0FA4` = 1; floppy `DS:0x0FA6`) | only the satellite train / bus toggle is blocked at stages 1 and 2 (`3df6:1754`; not modelled) | as German | the main loop (floppy `0x2000`, speaker `0x23`) refuses events `0x98` / `0xCD` (level window) with line `0x79`, `0x106..0x109` (bus tools) with `0x78`, `0x114 0x115 0x118 0x119 0x11A` with `0x7A` and drops the event; `3df6:13c4` refuses `0xDD` / `0xE2` (the satellite BUS buttons) with `0x78`; the level window `0x79` again; `438a:0184` refuses `0x3EC..0x3EE` with `0x78` (only reachable for the bus schedule, which cannot open: not modelled); tower turnover `1bba:135e`: V / 6 × 12 / 10 instead of V / 6 × (index / 2) / 50; the monthly counter decay 4 instead of 3 **(verified 10 → 6)** | follows for the floppy profile on scenario 1 = Como (`learning_mode`, #281): the refusals in `GameApp::learning_refuses`, turnover and decay in the sim; not the German toggle block |
 
 The floppy's other "unmatched" routines (about 300 by the function matcher) were walked with the byte-window
 alignment of section 17: apart from the money sites, the items above and presentation (vehicle follow, options

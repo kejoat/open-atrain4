@@ -152,8 +152,8 @@ Findings:
    rest (type 4 for 1–3 January and 26–31 December), so 2–3 January and 27–31 December are working days there
    (verified in the running original, issue #280); it is identical in `en-floppy-*`. Both English builds draw the
    date year first (`YEAR 1 APR 2 (WED)`). Details: [spec/economy.md](spec/economy.md) 17.1.
-4. **Floppy builds** add a learning mode on map 1 (the main loop refuses event codes 152, 205, 262..265, 276..282
-   while the scenario is 1; issue #281), a save-game protection (a question about the manual once cash reaches
+4. **Floppy builds** add a learning mode on map 1 = Como (the main loop refuses event codes 152, 205, 262..265, 276..282
+   while the scenario is 1; Classic follows, issue #281), a save-game protection (a question about the manual once cash reaches
    7,000,000), no game end at the win cash (news 0x3A only), and a different module layout (the routines are the same
    apart from these and the money sites; [spec/economy.md](spec/economy.md) 17.1). The CD builds instead have
    CD-ROM/MSCDEX detection strings and "Digital Copy prohibited".
@@ -188,9 +188,9 @@ the windows, messages and pictures of its files, and (issue #274) its money scal
 [spec/economy.md](spec/economy.md) 17: Classic plays by the rules of the imported edition (rule key
 `economy.currency`), the floppy's newspaper pages are composed from its JOURNAL / TITRE / PHOTO pictures. Issue #280 added the
 code rules that are not money (the US calendar without New Year rest, the English date order, the floppy's win without
-ending; [spec/economy.md](spec/economy.md) 17.1). What does not follow it yet: the floppy's learning mode on map 1
-(#281), the floppy's AdLib music (#279) and the low-cash warning, which OpenA4 lacks in every edition (#282); the
-floppy's save-game protection is dropped (ADR 0011). See "Candidate options".
+ending; [spec/economy.md](spec/economy.md) 17.1). Issue #281 added the floppy's learning mode on its map 1 (Como) and #282 the low-cash warning (not in the floppy).
+What does not follow it yet: the floppy's AdLib music (#279); the floppy's save-game protection is dropped
+(ADR 0011). See "Candidate options".
 
 ## Candidate options (ADR 0011: differences become options, vanilla stays German CD)
 

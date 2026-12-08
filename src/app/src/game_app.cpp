@@ -170,6 +170,7 @@ public:
         return result;
     }
     void message(int speaker, int dialog) override { app_.queue_message(speaker, dialog); }
+    void tool_chosen(int tool) override { app_.tool_chosen(tool); }
     [[nodiscard]] std::string exe_text(std::uint32_t ds) const override { return app_.exe_text(ds); }
     void own_message(const std::string& text) override { own_message_as(GameApp::kAdvisor, text); }
     void own_message_as(int speaker, const std::string& text) override {
@@ -250,7 +251,7 @@ public:
     }
     void menu_click(std::uint16_t code) override {
         app_.note_left_panel_event(code);
-        if (!app_.game_windows_.offer(*this, code)) {
+        if (!app_.learning_refuses(code) && !app_.game_windows_.offer(*this, code)) {
             app_.dispatch(code);
         }
     }
@@ -1110,7 +1111,8 @@ void GameApp::press(std::uint16_t event_code) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
         note_left_panel_event(event_code);
-        if (!game_windows_.offer(*window_ctx_, event_code)) {  // like the poll: an open sub-menu takes its own toggle
+        if (!learning_refuses(event_code) &&
+            !game_windows_.offer(*window_ctx_, event_code)) {  // like the poll: an open sub-menu takes its own toggle
             dispatch(event_code);
         }
     }
@@ -1762,7 +1764,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         }
         const std::uint16_t c = release_tool_click(r);
         note_left_panel_event(c);
-        if (c != 0 && !game_windows_.offer(*window_ctx_, c)) {
+        if (c != 0 && !learning_refuses(c) && !game_windows_.offer(*window_ctx_, c)) {
             dispatch(c);
         }
     }
@@ -3642,6 +3644,26 @@ void GameApp::close_last_submenu() {
             static_cast<void>(game_windows_.close_one(*window_ctx_, *it));
             return;
         }
+    }
+}
+
+bool GameApp::learning_refuses(std::uint16_t code) {
+    if (!session_ || code == 0) {
+        return false;
+    }
+    const int line = sim::learning_refusal(session_->rules().params.currency, session_->scenario(), code);
+    if (line == 0) {
+        return false;
+    }
+    OA4_LOG_DEBUG("app", "learning mode: event {:#x} refused with line {:#x}", code, line);
+    queue_message(sim::kLearningSpeaker, line);
+    return true;
+}
+
+void GameApp::tool_chosen(int tool) {
+    const sim::city::City* city = session_ ? session_->city() : nullptr;
+    if (city != nullptr && sim::city::low_cash_warning_due(*city, session_->state(), tool)) {
+        queue_message(sim::kLowCashSpeaker, sim::kLowCashLine);
     }
 }
 

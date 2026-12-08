@@ -213,7 +213,7 @@ void assets_monthly_valuation(GameState& s, World& world, const RuleOptions& rul
     for (const VehicleSlot& v : s.vehicle_records) {
         if (v.model != 0) {
             vehicles = sat_add(vehicles, vehicle_book_value(world.vehicle_price(v.model), v.model, v.b, discount,
-                                                                 money_divisor(rules.params)));
+                                                            money_divisor(rules.params)));
         }
     }
     s.vehicles = vehicles;
@@ -474,8 +474,9 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
     if (first_of_month) {
         world.on_month_start(s);
         // DS:0x15FC, the subsidiary sales counter: -3, not below 0 (main-loop.md step 6); the same in every edition
-        // (verified in the floppy build, #280; its learning mode on map 1 takes one more, not modelled: #281).
-        s.subsidiary_sales = static_cast<std::int16_t>(std::max(0, s.subsidiary_sales - 3));
+        // (verified in the floppy build, #280); its learning mode on map 1 takes one more (verified 10 -> 6, #281).
+        s.subsidiary_sales =
+            static_cast<std::int16_t>(std::max(0, s.subsidiary_sales - (world.learning_mode() ? 4 : 3)));
         accounts_roll(s, kMonth);
         if (april_first) {
             accounts_roll(s, kYear);
@@ -532,7 +533,8 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules, W
         events.push_back({EventKind::game_lost, clamp_i32(s.cash), reason});
         return Outcome::lost;
     }
-    // The 2,000,000,000 clamp of check_game_end, unreachable where the win ends the game (economy.md 2); 1177:1c74, before the fast-forward test).
+    // The 2,000,000,000 clamp of check_game_end, unreachable where the win ends the game (economy.md 2); 1177:1c74,
+    // before the fast-forward test).
     if (!win_ends_game && !t.cash_64bit && s.cash >= kWinClampCash) {
         s.cash = kWinClampCash;
     }

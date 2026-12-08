@@ -16,6 +16,7 @@
 #include "oa4/sim/city/planes.hpp"
 #include "oa4/sim/city/ships.hpp"
 #include "oa4/sim/city/trading.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/rules.hpp"
 #include "oa4/sim/transport/commerce.hpp"
@@ -581,6 +582,40 @@ std::int32_t price_word(const City& city, int index) {
     return live ? city.state.building_prices[static_cast<std::size_t>(index)]
                 : i16(city.tables, kDsBuildingPrices + 2 * static_cast<std::uint32_t>(index));
 }
+
+}  // namespace
+
+std::int32_t tool_selection_price(const City& city, int tool) {
+    const transport::Tables& t = city.net->tables;
+    const int count = t.i16(transport::kDsToolPriceCounts + 2U * static_cast<std::uint32_t>(tool));
+    if (count == 0) {
+        return 1;
+    }
+    std::int32_t sum = 0;
+    const int first = t.tool_price_index(tool, 0);
+    for (int k = 0; k < count; ++k) {
+        sum += price_word(city, first + k);
+    }
+    // idiv, then imul by 1000 (32-bit wrap as in the original); a negative count leaves the sum at 0.
+    return count < 0 ? 0 : static_cast<std::int32_t>(static_cast<std::uint32_t>(sum / count) * 1000U);
+}
+
+bool low_cash_warning_due(const City& city, const GameState& state, int tool) {
+    // 2142:000a calls 2142:0a9c for every tool but the schedules (4, 9); the table has 30 tools, the remake's own
+    // demolish tool (0x11B) has none.
+    if (tool < 0 || tool > 0x1A || tool == 4 || tool == 9 ||
+        !currency_rules(city.net->rules.params.currency).low_cash_warning) {
+        return false;
+    }
+    const std::int64_t after = state.cash - tool_selection_price(city, tool);
+    const bool due = after < city.net->rules.params.low_cash_warning;
+    OA4_LOG_DEBUG("city", "low-cash check, tool {}: cash {} - price {} = {} (limit {}): {}", tool, state.cash,
+                  tool_selection_price(city, tool), after, city.net->rules.params.low_cash_warning,
+                  due ? "warn" : "ok");
+    return due;
+}
+
+namespace {
 
 // 2142:135e: used cell types + w x h > 511 (never with the unlimited catalogue).
 bool catalogue_nearly_full(const City& city, int w, int h) {
@@ -1759,9 +1794,8 @@ std::int32_t land_drag_price(const City& city, const GameState& state, const std
         sum = 100;
     }
     const auto n = static_cast<int>(cells.size());
-    return capped_price(
-        transport::filtered_price(*city.net, state, kLandTool, n, level, false,
-                                  capped_price(sum * 5 / money_divisor(city.net->rules.params))));
+    return capped_price(transport::filtered_price(*city.net, state, kLandTool, n, level, false,
+                                                  capped_price(sum * 5 / money_divisor(city.net->rules.params))));
 }
 
 // The removal part of a town house under tweak.demolish_town: the remove click's price (3.8.5c, 2 x word x 1000) of

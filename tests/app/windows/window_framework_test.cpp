@@ -44,6 +44,7 @@ public:
         messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
     }
     void own_message(const std::string& text) override { messages.push_back(text); }
+    void tool_chosen(int tool) override { tools.push_back(tool); }
     bool open_window(std::string_view name) override {
         const app::WindowEntry* e = app::find_window(name);
         return e != nullptr && manager != nullptr && manager->open(*this, *e);
@@ -67,6 +68,7 @@ public:
     app::WindowManager* manager = nullptr;
     std::vector<std::string> issued;
     std::vector<std::string> messages;
+    std::vector<int> tools;
     std::vector<app::LegacyWindow> legacy;
     std::vector<std::string> sounds;
     int map_redraws = 0;
@@ -128,6 +130,9 @@ std::unique_ptr<app::GameWindow> make_parent(const app::WindowEntry& /*e*/) {
 std::unique_ptr<app::GameWindow> make_child(const app::WindowEntry& /*e*/) {
     return std::make_unique<TestWindow>(g_log, 41, render::Point{150, 120});
 }
+
+const app::WindowEntry kToolEntry{
+    .name = "test_tool", .trigger = app::Trigger::tool, .event = 0x10A, .fmt_id = 40, .make = &make_parent};
 
 const app::WindowEntry kParent{
     .name = "test_parent", .fmt_id = 40, .open_command = sim::cmd::ReportOpen{}, .make = &make_parent};
@@ -466,4 +471,23 @@ TEST_CASE("window framework: the mouse wheel clicks the scroll arrows of the top
     CHECK(wm.wheel(ctx, 1, {120, 120}));
     CHECK(g_list_events.empty());
     CHECK(wm.size() == 1);
+}
+
+TEST_CASE("a tool window reports its tool for the low-cash check, on open and on the repeated event (#282)",
+          "[app][windows][lowcash]") {
+    FakeContext ctx;
+    app::WindowManager wm;
+    g_log = {};
+    g_modal = false;
+    REQUIRE(wm.open(ctx, kToolEntry));
+    REQUIRE(ctx.tools.size() == 1);
+    CHECK(ctx.tools[0] == 10);          // event 0x10A = tool 10
+    REQUIRE(wm.open(ctx, kToolEntry));  // the same event again: the window stays, the price check runs again
+    CHECK(ctx.tools == std::vector<int>{10, 10});
+    wm.close_all(ctx);
+    // Other windows (a bottom-bar window, a left sub-menu) never report a tool.
+    REQUIRE(wm.open(ctx, kParent));
+    CHECK(ctx.tools.size() == 2);
+    wm.close_all(ctx);
+    g_modal = true;
 }

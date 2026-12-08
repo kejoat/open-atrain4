@@ -96,6 +96,9 @@ public:
     virtual sim::cmd::Result issue(const sim::cmd::Command& command) = 0;
     // Queues a message box: DIAL text `dialog` of speaker `speaker` (ui.md 3).
     virtual void message(int speaker, int dialog) = 0;
+    // A tool window (event 0x100 + `tool`) was chosen: 2142:000a ends with the price check that may warn about low cash
+    // (1177:2f1a, #282). Test fakes do nothing.
+    virtual void tool_chosen(int /*tool*/) {}
     // Queues a message box with an own text (game encoding), always shown.
     virtual void own_message(const std::string& text) = 0;
     // The same with a speaker (PNAME record, e.g. kSiteManager); test fakes without speakers show it plainly.

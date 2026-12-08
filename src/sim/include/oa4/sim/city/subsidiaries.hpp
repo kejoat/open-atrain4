@@ -23,6 +23,8 @@ struct CategoryInfo {
 [[nodiscard]] CategoryInfo classify(const City& city, int x, int y);
 // Yearly turnover T of 1bba:0a3a for cell (x, y); `category` receives the category the building gives.
 [[nodiscard]] std::int32_t turnover(const City& city, const GameState& state, int x, int y, int& category);
+// The English floppy's learning mode (#281): its rules (CurrencyRules::learning_mode) and the scenario word 1.
+[[nodiscard]] bool learning_mode(const City& city) noexcept;
 // 1bba:135e for categories 11 and 20. PROVISIONAL: the spec gives only "same base, factor 100 / 492 and the
 // tower-complete term" (3.3, open); this uses V x factor / 100 (category 20 with the tower term), then / 4.
 [[nodiscard]] std::int32_t turnover_fixed(const City& city, const GameState& state, int x, int y, unsigned category);

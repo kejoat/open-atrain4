@@ -224,7 +224,7 @@ std::vector<Family> families() {
     f.push_back(one("economy.index.max", RT::i16, "economy.md 10", "highest economy index"));
     f.push_back(one("economy.index.drift_threshold", RT::i16, "economy.md 10",
                     "the 22:00 index drift moves only when the draw 1..99 is above this"));
-    f.push_back(one("economy.low_cash_warning", RT::i32, "economy.md 2", "low-cash warning below this after a price"));
+    f.push_back(one("economy.low_cash_warning", RT::i32, "economy.md 2", "the low-cash warning (message 0x35, issue #282) comes when the cash after a tool's price would be below this; not in the English floppy edition"));
     // --- transport (transport.md) ---
     f.push_back({.pattern = "transport.model.<m>.price",
                  .var1 = "m",

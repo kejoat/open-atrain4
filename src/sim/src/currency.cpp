@@ -70,7 +70,9 @@ constexpr std::array<CurrencyRules, kCurrencyCount> kRules{{
      .end_code_step = 1'500'000,
      .interest_cap = false,
      .loan_slot_dialog = true,
-     .win_ends_game = false},
+     .win_ends_game = false,
+     .low_cash_warning = false,
+     .learning_mode = true},
 }};
 
 // clang-format off
@@ -136,6 +138,36 @@ std::size_t index_of(std::int32_t currency) noexcept {
 }
 
 }  // namespace
+
+int learning_refusal_line(std::uint16_t code) noexcept {
+    switch (code) {
+        case 0x98:
+        case 0xCD:
+            return 0x79;
+        case 0xDD:
+        case 0xE2:
+        case 0x106:
+        case 0x107:
+        case 0x108:
+        case 0x109:
+            return 0x78;
+        case 0x114:
+        case 0x115:
+        case 0x118:
+        case 0x119:
+        case 0x11A:
+            return 0x7A;
+        default:
+            return 0;
+    }
+}
+
+int learning_refusal(std::int32_t currency, unsigned scenario, std::uint16_t code) noexcept {
+    if (scenario != kLearningScenario || !currency_rules(currency).learning_mode) {
+        return 0;
+    }
+    return learning_refusal_line(code);
+}
 
 const CurrencyRules& currency_rules(Currency c) noexcept {
     return kRules[static_cast<std::size_t>(c)];
