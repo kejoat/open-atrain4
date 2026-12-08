@@ -5,6 +5,7 @@
 #include <string>
 
 #include "oa4/app/log_window.hpp"
+#include "oa4/app/news_notices.hpp"
 #include "oa4/save/json.hpp"
 #include "oa4/sim/commands/command.hpp"
 
@@ -86,6 +87,32 @@ TEST_CASE("message log: the sidecar form round-trips, bad entries are skipped", 
     CHECK_FALSE(back.entries().front().site.has_value());
     CHECK(back.from_json(save::Json::string("x")) == 0);  // not a list: an empty log
     CHECK(back.empty());
+}
+
+TEST_CASE("message log: picture-only entries get a name, old 'picture N' entries migrate (#313)", "[app][log][i313]") {
+    CHECK(app::news_title(0x20, false) == "BANK CLOSED");
+    CHECK(app::news_title(0x90, true) == "BRANCHENBOOM");
+    CHECK(app::news_title(6, false) == "NEWS REPORT");
+    save::Json list = save::Json::array();
+    for (const char* text : {"ZEITUNGSBILD 32", "NEWSPAPER PICTURE 56", "NEWSPAPER PICTURE x"}) {
+        save::Json o = save::Json::object();
+        o.set("date", save::Json::string("001-04-01 08"));
+        o.set("kind", save::Json::string("news"));
+        o.set("speaker", save::Json::string("NEWS"));
+        o.set("text", save::Json::string(text));
+        list.push_back(o);
+    }
+    app::MessageLog log;
+    REQUIRE(log.from_json(list) == 3);
+    CHECK(log.entries()[0].text == "BANK GESCHLOSSEN");
+    CHECK(log.entries()[0].news == 32);
+    CHECK(log.entries()[1].text == "A IV SHARE PRICE SURGES");
+    CHECK(log.entries()[1].news == 56);
+    CHECK(log.entries()[2].news == 0);
+    CHECK(log.entries()[2].text == "NEWSPAPER PICTURE x");
+    app::MessageLog back;  // the detail survives a round trip
+    REQUIRE(back.from_json(save::Json::parse(log.to_json().dump())) == 3);
+    CHECK(back.entries() == log.entries());
 }
 
 TEST_CASE("message log: a construction command's place is a map cell", "[app][log][i262]") {

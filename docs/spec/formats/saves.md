@@ -512,6 +512,7 @@ Classic never writes it): the last 500 entries, oldest first.
 - `kind`: `news`, `advisor`, `bank`, `stock` or `construction` (the log window's filters, `ui.md` 17.8).
 - `speaker`, `text`: the box's title and its lines joined by one space, in the game's encoding at the time of the message
   (German or English as the menu language was then); at most 240 bytes of text.
+- `news` (optional, #313): the news event id 1…149 behind a news entry (the detail; picture-only events are named by `news_title`). Entries from before #313 with the text "ZEITUNGSBILD n" / "NEWSPAPER PICTURE n" get that name and id on load.
 - `at` (optional): `[x, y, level]`, the map cell and level of a construction refusal (the jump target; x 0…127).
 - Reading replaces the log; an entry with a missing field, an unknown kind or a bad date is skipped with a warning, a
   bad `at` only loses the place. A save without the key (older release, Classic, original game) loads with an empty log.

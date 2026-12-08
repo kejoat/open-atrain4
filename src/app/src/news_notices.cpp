@@ -29,6 +29,35 @@ constexpr std::array<std::uint8_t, 149> kDialog{
 
 }  // namespace
 
+std::string news_title(unsigned n, bool german) {
+    struct Title {
+        const char* de;
+        const char* en;
+    };
+    // By effect (city-and-market.md 6.3); every other id is a plain report.
+    Title t{"ZEITUNGSMELDUNG", "NEWS REPORT"};
+    switch (n) {
+        case 0x17: t = {"UEBERNAHME DURCH EIN KONZERN", "TAKEOVER BY A CORPORATION"}; break;
+        case 0x20: t = {"BANK GESCHLOSSEN", "BANK CLOSED"}; break;
+        case 0x30: t = {"AKTIENKURSE STEIGEN", "SHARE PRICES RISE"}; break;
+        case 0x37: t = {"FROHE WEIHNACHTEN", "MERRY CHRISTMAS"}; break;
+        case 0x38: t = {"A-IV-KURS SPRINGT", "A IV SHARE PRICE SURGES"}; break;
+        case 0x3A: t = {"ZIEL ERREICHT", "GOAL REACHED"}; break;
+        case 0x3F: t = {"ALLE KURSE STEIGEN", "ALL SHARE PRICES RISE"}; break;
+        case 0x41: t = {"ZINSEN STEIGEN", "INTEREST RATES RISE"}; break;
+        case 0x49: t = {"KURSSPRUNG BEI DREI FIRMEN", "THREE SHARES JUMP"}; break;
+        case 0x63: t = {"UNERWARTETE EINNAHME", "UNEXPECTED INCOME"}; break;
+        case 0x73: t = {"PROSIT NEUJAHR", "HAPPY NEW YEAR"}; break;
+        case 0x7A: t = {"UNERWARTETE AUSGABE", "UNEXPECTED EXPENSE"}; break;
+        default:
+            if (n >= 0x85 && n <= 0x95) {
+                t = {"BRANCHENBOOM", "SECTOR BOOM"};
+            }
+            break;
+    }
+    return german ? t.de : t.en;
+}
+
 unsigned news_dialog(unsigned n) noexcept {
     return n >= 1 && n <= kDialog.size() ? kDialog[n - 1] : 0U;
 }

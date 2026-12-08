@@ -3040,7 +3040,7 @@ wheel, arrows, Page Up / Down, Home / End and the scroll column; Esc, Delete, a 
 - **Rows:** per entry the date `YYY-MM-DD` (the game's year, month, day), the speaker (the box's title without its
   colon, 12 characters; for an entry without a speaker its kind) and the text of the box, its lines joined and wrapped
   to 46 columns, at most three lines. A thin grey rule separates the entries. A picture-only news event (no message of
-  its own in `kDialog`) is listed as NEWS "ZEITUNGSBILD n" / "NEWSPAPER PICTURE n".
+  its own in `kDialog`) is listed with a short own name from `news_title(n, german)` (`app/news_notices.hpp`: by known effect, e.g. BANK GESCHLOSSEN / BANK CLOSED, BRANCHENBOOM / SECTOR BOOM, takeover, Christmas / New Year, else ZEITUNGSMELDUNG / NEWS REPORT; own words, no game text, #313); the event id is kept as the entry's detail (`LogEntry::news`, sidecar key `"news"`). Entries of older saves with the text "ZEITUNGSBILD n" / "NEWSPAPER PICTURE n" are renamed on load.
 - **Filters:** five toggle buttons across the top, green = listed: NEWS, BERATER / ADVISORS, BANK, BÖRSE / STOCKS, BAU /
   BUILD. The kind of an entry is fixed when it is recorded: news events and the holiday greetings are NEWS, loan
   reminders and the banker's refusals BANK, the broker's messages and the takeover warning BÖRSE, refusals of the

@@ -7,6 +7,7 @@
 #include <string_view>
 #include <system_error>
 
+#include "oa4/app/news_notices.hpp"
 #include "oa4/core/log.hpp"
 
 namespace oa4::app {
@@ -42,6 +43,30 @@ std::optional<std::array<unsigned, 4>> parse_date(const std::string& text) {
         }
     }
     return p == end ? std::optional{out} : std::nullopt;
+}
+
+// Entries written before #313 name a picture-only event "ZEITUNGSBILD n" / "NEWSPAPER PICTURE n": give them the
+// descriptive name and keep the number as the detail.
+void migrate_picture_entry(LogEntry& e) {
+    constexpr std::array<std::pair<std::string_view, bool>, 2> kOld{
+        {{"ZEITUNGSBILD ", true}, {"NEWSPAPER PICTURE ", false}}};
+    if (e.kind != LogKind::news) {
+        return;
+    }
+    for (const auto& [prefix, german] : kOld) {
+        if (!e.text.starts_with(prefix)) {
+            continue;
+        }
+        unsigned n = 0;
+        const char* const first = e.text.data() + prefix.size();
+        const char* const last = e.text.data() + e.text.size();
+        const auto [end, ec] = std::from_chars(first, last, n);
+        if (ec == std::errc{} && end == last && n >= 1 && n <= 149) {
+            e.news = static_cast<std::uint8_t>(n);
+            e.text = news_title(n, german);
+        }
+        return;
+    }
 }
 
 }  // namespace
@@ -81,6 +106,9 @@ save::Json MessageLog::to_json() const {
         o.set("kind", save::Json::string(std::string{log_kind_id(e.kind)}));
         o.set("speaker", save::Json::string(e.speaker));
         o.set("text", save::Json::string(e.text));
+        if (e.news != 0) {
+            o.set("news", save::Json::number(e.news));
+        }
         if (e.site) {
             save::Json at = save::Json::array();
             at.push_back(save::Json::number(e.site->x));
@@ -124,6 +152,11 @@ std::size_t MessageLog::from_json(const save::Json& json) {
              .speaker = *speaker,
              .text = *text,
              .site = std::nullopt};
+        if (const save::Json* nw = o.find("news"); nw != nullptr) {
+            const std::int64_t id = nw->as_int(0);
+            e.news = id >= 1 && id <= 149 ? static_cast<std::uint8_t>(id) : std::uint8_t{0};
+        }
+        migrate_picture_entry(e);
         if (const save::Json* at = o.find("at"); at != nullptr && at->is_array() && at->items().size() == 3) {
             const std::int64_t x = at->items()[0].as_int(-1);
             const std::int64_t yy = at->items()[1].as_int(-1000);
