@@ -8,6 +8,7 @@
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/clock.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::economy {
@@ -161,10 +162,11 @@ void station_upkeep(GameState& s, const RuleOptions& rules) {
     OA4_LOG_DEBUG("sim", "station_upkeep stations={} stops={} cash={}", total_stations, total_stops, s.cash);
 }
 
-std::int32_t vehicle_book_value(std::uint16_t price, std::uint8_t model, std::uint8_t b, bool discount) noexcept {
+std::int32_t vehicle_book_value(std::uint16_t price, std::uint8_t model, std::uint8_t b, bool discount,
+                                std::int32_t divisor) noexcept {
     const std::int64_t f = model < 33 ? 3 : 6;
     std::int64_t v = static_cast<std::int64_t>(price) * (static_cast<std::int64_t>(b) - 2) / f;
-    v = (v + price) * 333 / 4;
+    v = (v + price) * 333 / divisor;
     if (discount) {
         v = v * 6 / 10;
     }
@@ -209,7 +211,8 @@ void assets_monthly_valuation(GameState& s, World& world, const RuleOptions& rul
     const bool discount = s.vehicle_value_discount && !rules.fix.vehicle_value_sell_mode;
     for (const VehicleSlot& v : s.vehicle_records) {
         if (v.model != 0) {
-            vehicles = sat_add(vehicles, vehicle_book_value(world.vehicle_price(v.model), v.model, v.b, discount));
+            vehicles = sat_add(vehicles, vehicle_book_value(world.vehicle_price(v.model), v.model, v.b, discount,
+                                                                 money_divisor(rules.params)));
         }
     }
     s.vehicles = vehicles;
@@ -469,8 +472,9 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
     }
     if (first_of_month) {
         world.on_month_start(s);
-        // DS:0x15FC, the subsidiary sales counter: -3, not below 0 (main-loop.md step 6).
-        s.subsidiary_sales = static_cast<std::int16_t>(std::max(0, s.subsidiary_sales - 3));
+        // DS:0x15FC, the subsidiary sales counter: -3, not below 0 (main-loop.md step 6); the floppy: -1 (#274).
+        const std::int32_t decay = currency_rules(rules.params.currency).sales_decay;
+        s.subsidiary_sales = static_cast<std::int16_t>(std::max(0, s.subsidiary_sales - decay));
         accounts_roll(s, kMonth);
         if (april_first) {
             accounts_roll(s, kYear);

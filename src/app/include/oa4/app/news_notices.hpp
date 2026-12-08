@@ -3,6 +3,7 @@
 // step 4 (NEWS<n>.256 with NEWS<n>.PAL and the clip NEWS.VOC) and the secretary's message of step 5 (speaker 0x23,
 // a DIAL record per event). The texts and pictures are the player's own files; only record numbers live here.
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -21,6 +22,24 @@ inline constexpr int kSecretary = 0x23;  // PNAME record of the private secretar
 [[nodiscard]] std::string news_animation_picture(unsigned n);
 [[nodiscard]] std::string news_animation(unsigned n);
 inline constexpr unsigned kNewsNeverAnimated = 3;
+
+// The English floppy has no NEWS<n>.256: its picture_show (#274, docs/spec/ui.md 3.1) draws the newspaper page
+// JOURNAL<k>.256 at (0, 0), the headline TITRE<n>.256 at (17, 111) and the photo PHOTO<m>.256 at (17, 243) (m = n,
+// but 8 for the events 0x1A, 0x3A and 0x79), with k = bit 7 of the event's A byte, over PLTJ.COL bank k. The remake
+// names that page "JOURNAL<k>+TITRE<n>+PHOTO<m>.256"; GameArt composes it from the three files.
+[[nodiscard]] std::string floppy_news_picture(unsigned n, unsigned k);
+struct FloppyNewsParts {
+    unsigned journal = 0;
+    unsigned titre = 0;
+    unsigned photo = 0;
+};
+[[nodiscard]] std::optional<FloppyNewsParts> parse_floppy_news_picture(std::string_view name);
+inline constexpr const char* kFloppyNewsPalette = "PLTJ.COL";
+inline constexpr const char* kFloppyNewsPage = "JOURNAL0.256";  // its presence marks the floppy's news pictures
+inline constexpr std::int32_t kFloppyTitreX = 17;
+inline constexpr std::int32_t kFloppyTitreY = 111;
+inline constexpr std::int32_t kFloppyPhotoX = 17;
+inline constexpr std::int32_t kFloppyPhotoY = 243;
 inline constexpr const char* kNewsAnimationPalette = "PLTJ.COL";
 inline constexpr int kNewsAnimationBank = 3;
 

@@ -94,7 +94,7 @@ DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, 
     } else if (tunnel) {
         v *= params.tunnel_value_factor;
     }
-    std::int32_t cost = v * 1000 / 4;
+    std::int32_t cost = v * 1000 / money_divisor(params);  // / 4 DM, / 6 dollars, / 10 pounds (#274)
     if (remove) {
         cost /= params.remove_divisor;
     }
@@ -136,7 +136,7 @@ std::int32_t slope_price(int level, bool remove, const RuleParams& params) noexc
     if (remove) {
         v /= params.remove_divisor;
     }
-    return v / 4;
+    return v / money_divisor(params);
 }
 
 int land_class_price(const Network& net, int x, int y) {
@@ -188,11 +188,12 @@ std::int32_t land_price(const Network& net, int x, int y, int a, int b) {
 
 std::int32_t station_build_price(std::int32_t tool_price, std::int32_t land, bool remove,
                                  const RuleParams& params) noexcept {
-    std::int32_t price = tool_price * 1000 / 4;
+    const std::int32_t d = money_divisor(params);
+    std::int32_t price = tool_price * 1000 / d;
     if (remove) {
         return price / params.remove_divisor;
     }
-    return price + land / 4;
+    return price + land / d;
 }
 
 bool country_station_rule(const Network& net, std::size_t st) noexcept {
@@ -234,7 +235,7 @@ int station_rank(const Network& net, std::size_t st) {
     return rank;
 }
 
-ProjectCost super_project_cost(int project, int n, int land, int terrain, bool wide) noexcept {
+ProjectCost super_project_cost(int project, int n, int land, int terrain, bool wide, Currency currency) noexcept {
     std::array<std::int32_t, 5> v{};
     if (project == 0) {
         v = {land + n, 15 * n, 50 * terrain + 30 * n, land + 40 * terrain + 50 * n, 0};
@@ -253,7 +254,8 @@ ProjectCost super_project_cost(int project, int n, int land, int terrain, bool w
         c.lines[k] = w16(v[k]);
         sum += v[k];
     }
-    c.total = cut(sum) * (project == 0 ? 2500 : 3750);  // vanilla: i16 sum (overflow quirk 2)
+    const std::int32_t multiplier = currency_rules(currency).project_multiplier[project == 0 ? 0 : 1];
+    c.total = cut(sum) * multiplier;  // vanilla: i16 sum (overflow quirk 2)
     return c;
 }
 

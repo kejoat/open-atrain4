@@ -350,12 +350,14 @@ private:
             }
             field(rank, y, 5);
             if (window_ == kLargeStation) {
-                // VERKL / VERGR prices: a quarter of the stage price, 0 when the button has nothing to do.
+                // VERKL / VERGR prices: a quarter of the stage price (a sixth / tenth in the US / floppy build,
+                // #274), 0 when the button has nothing to do.
+                const std::int32_t d = sim::money_divisor(net.rules.params);
                 const std::int32_t expand = tr::station_expand_price(net, i, tr::station_land(net, i));
                 const std::int32_t reduce = tr::station_reduce_price(net, i);
-                ui::draw_number(canvas, *font, expand / 4, x + 0xEC, origin_.y + 0x84, 10,
+                ui::draw_number(canvas, *font, expand / d, x + 0xEC, origin_.y + 0x84, 10,
                                 ui::number_format::box_signed);
-                ui::draw_number(canvas, *font, reduce / 4, x + 0x95, origin_.y + 0x84, 10,
+                ui::draw_number(canvas, *font, reduce / d, x + 0x95, origin_.y + 0x84, 10,
                                 ui::number_format::box_signed);
             }
         }

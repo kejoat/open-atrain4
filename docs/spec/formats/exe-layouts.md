@@ -99,13 +99,11 @@ build has no sixth-loan text *(data)*; that the floppy has no five-loan limit at
 
 Far pointers are resolved with the build's own header size (0x5C00 on the floppy).
 
-## Currency (open: issue #274)
+## Currency (issue #274)
 
 The builds scale money **in the code**, not in the tables above *(code)*: where the German code divides by 4, the US
 code divides by 6 and the floppy code by 10. Example: the station and bus-stop price (`3c1f:0ab8` in the reference)
-is `tool_price × 1000 / 4` in the German build, `/ 6` in the US build and `/ 10` in the floppy build. The same factor
-explains the constants listed in [`../../editions.md`](../../editions.md) finding 2 (2500 → 1666 / 1000, the stock
-price range 25..1525 → 16..1016 / 10..610, the vehicle income divisor 600 → 900): a value `v` of the German build is
-`v × 4 / D` with D = 4 (DM), 6 (dollars), 10 (pounds) *(hypothesis for every constant not listed here)*. OpenA4's
-simulation keeps the German constants for now, so a game started from an English edition alone uses that edition's
-tables, texts and pictures but the German money scale.
+is `tool_price × 1000 / 4` in the German build, `/ 6` in the US build and `/ 10` in the floppy build. Every scaled
+site and constant, the few that were changed otherwise and the floppy's other rule differences are listed in
+[`../economy.md`](../economy.md) 17. OpenA4 takes the money scale from the imported build (`world::GameTables::layout_id`
+→ `sim::currency_of_layout`, rule key `economy.currency`).

@@ -22,6 +22,7 @@
 #include <string_view>
 #include <vector>
 
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/rules.hpp"
 
 namespace oa4::sim {
@@ -34,7 +35,7 @@ class CityTables;
 }
 
 // Bump when keys, types, ranges or the canonical text change: every rules hash changes with it.
-inline constexpr unsigned kRulesCatalogueVersion = 2;  // 2: economy.milestone2.<n>.down
+inline constexpr unsigned kRulesCatalogueVersion = 3;  // 2: economy.milestone2.<n>.down, 3: economy.currency
 
 enum class RuleType : std::uint8_t { u8, i8, u16, i16, i32, bits };
 enum class RuleSource : std::uint8_t { spec, exe_transport, exe_city };
@@ -64,8 +65,10 @@ public:
     [[nodiscard]] static std::span<const RuleDef> catalogue();
     [[nodiscard]] static const RuleDef* find(std::string_view key);
 
-    // Vanilla values: spec constants, and the EXE fields from the tables (null tables: those keys stay unknown).
-    [[nodiscard]] static RuleSet vanilla(const transport::Tables* transport, const city::CityTables* city);
+    // Vanilla values: spec constants, and the EXE fields from the tables (null tables: those keys stay unknown). The
+    // money keys take the values of `currency`, the edition whose EXE the tables come from (currency.hpp, #274).
+    [[nodiscard]] static RuleSet vanilla(const transport::Tables* transport, const city::CityTables* city,
+                                         Currency currency = Currency::dm);
 
     [[nodiscard]] bool exe_loaded() const noexcept { return exe_loaded_; }
     // Value of `key`; nullopt for an unknown key or an EXE value without tables.
@@ -94,6 +97,7 @@ private:
 };
 
 // Hash of the vanilla rules of these tables with no options (what a game without options and mods records).
-[[nodiscard]] std::string vanilla_rules_hash(const transport::Tables* transport, const city::CityTables* city);
+[[nodiscard]] std::string vanilla_rules_hash(const transport::Tables* transport, const city::CityTables* city,
+                                             Currency currency = Currency::dm);
 
 }  // namespace oa4::sim

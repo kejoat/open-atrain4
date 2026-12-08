@@ -63,6 +63,9 @@ public:
 
     // ui::PictureSource: the picture as the game draws it (a mod's replacement or the original), loaded on first use.
     [[nodiscard]] const formats::IndexedImage* picture(std::string_view file_name) override;
+    // The English floppy's composed newspaper page of a name from floppy_news_picture(); nullopt for other names or
+    // without its JOURNAL page.
+    [[nodiscard]] std::optional<formats::IndexedImage> floppy_news_page(std::string_view key);
     [[nodiscard]] std::vector<std::uint8_t> data_file(std::string_view file_name) override;
     // Palette `bank` of a .COL file, or a .PAL file with bank < 0; nullptr when the data folder has none.
     [[nodiscard]] const formats::Palette* palette(std::string_view file, int bank) const;

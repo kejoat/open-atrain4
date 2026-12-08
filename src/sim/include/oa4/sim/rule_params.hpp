@@ -18,6 +18,7 @@ namespace oa4::sim {
 #define OA4_RULE_PARAM_SINGLES(X)                                  \
     X(newgame_cash, "economy.newgame.cash", 12'500'000)            \
     X(newgame_map_divisor, "economy.newgame.map_divisor", 4)       \
+    X(currency, "economy.currency", 0)                             \
     X(cash_max, "economy.cash.max", 2'000'000'000)                 \
     X(cash_min, "economy.cash.min", -1'000'000'000)                \
     X(win_cash, "economy.win_cash", 1'900'000'000)                 \
@@ -99,5 +100,9 @@ struct RuleParams {
 
     bool operator==(const RuleParams&) const = default;
 };
+
+// The money divisor of the currency (currency.hpp: 4 DM, 6 dollars, 10 pounds): where the German code divides a price
+// by 4, the edition's code divides by this.
+[[nodiscard]] std::int32_t money_divisor(const RuleParams& p) noexcept;
 
 }  // namespace oa4::sim

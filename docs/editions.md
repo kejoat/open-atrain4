@@ -145,10 +145,9 @@ Findings:
    tool prices) hold the **same values** in the German, US and floppy builds; the scaling is in the code, as a
    divisor 4 (DE) / 6 (US) / 10 (floppy) where the German code divides by 4 (e.g. the station price
    `tool_price × 1000 / D` at `3c1f:0ab8`; issue #174, [spec/formats/exe-layouts.md](spec/formats/exe-layouts.md)).
-   Unverified: where the currency sign is drawn, and whether loans, wages and prices in data files (`*.DAT`) are
-   scaled as well. Affected routines found so far: vehicle
-   step/income (`4390:00e4`), stock price update (`2696:0040`), several `5051:*`/`4d31:*`/`4fa9:*` cost/price functions,
-   `408a:0b64`, `2696:058a`.
+   Every scaled site and constant of the US and floppy builds (and the few changed otherwise, e.g. news events 1 and
+   2 unscaled in the US build) is listed in [spec/economy.md](spec/economy.md) 17 (issue #274); the start cash and
+   the new game's division of the map's figures were verified in the running original of both editions.
 3. **Calendar.** `calendar_day_type` (`1177:244c`) differs in `us-cd-ceo` and `fr-cd` (holiday/closing-day rules:
    the German rule for early January and the December range is replaced by a different test) and is identical in
    `en-floppy-*`. Likely localised public holidays.
@@ -157,7 +156,8 @@ Findings:
    a save-game protection ("saved game is protected by a secret code", "not the correct value"), a "bankrupt" message,
    a welcome message. The CD builds instead have CD-ROM/MSCDEX detection strings and "Digital Copy prohibited".
 5. **Loan limit.** `de-cd`, `us-cd-ceo`, `fr-cd` contain a "cannot raise more than 5 loans" message; the floppy builds
-   do not (no such string): the 5-loan limit is a CD-edition rule (hypothesis: not enforced on the floppy).
+   do not, but keep the limit: their `loan_take` refuses a sixth loan with the banker's dialogue line 0x5A (code,
+   [spec/economy.md](spec/economy.md) 17).
 6. **US CD** has two extra messages ("legal situation forces us to temporarily suspend relations", "thank you for
    playing"); the German equivalents were not located (string search only), so this may be a text difference.
 7. **Voice file naming:** `de-cd`/`us-cd-ceo` use `1%02i%i.CD`, `fr-cd` uses `%i%02i%i.CD` (language/gender prefix
@@ -182,16 +182,18 @@ does not start, and the game shows a message naming the edition (see [installer.
 
 What follows the imported edition: the DGROUP tables (their values are the same in all three builds except the
 per-category value and margin bytes), the own texts and vehicle names (English in the English builds), the cursor,
-the windows, messages and pictures of its files. What does not follow it yet: the money scale (finding 2 below, issue #274;
-the simulation keeps the German constants) and the code-rule differences (holidays, five-loan limit, the floppy's own
-news pictures and main-loop events), see "Candidate options".
+the windows, messages and pictures of its files, and (issue #274) its money scale and the rule differences listed in
+[spec/economy.md](spec/economy.md) 17: Classic plays by the rules of the imported edition (rule key
+`economy.currency`), the floppy's newspaper pages are composed from its JOURNAL / TITRE / PHOTO pictures. What does not
+follow it yet: the US holiday calendar and the floppy's other main-loop differences (issue #280) and the floppy's
+AdLib music (issue #279); see "Candidate options".
 
 ## Candidate options (ADR 0011: differences become options, vanilla stays German CD)
 
-1. **Economy scale / currency profile** (DM, USD x2/3, GBP x0.4, FRF x4). Needs a decision: the remake should keep
-   the reference (DM) rules and offer the others as profiles, or import the scale from the edition the player owns.
+1. **Economy scale / currency profile** (DM, USD x2/3, GBP x0.4, FRF x4). Decided in #274: the scale comes with the
+   imported edition (rule key `economy.currency`, a mod may change it); the French CD is not mapped yet.
 2. **Public-holiday calendar** (German, US, French rules in `calendar_day_type`).
-3. **Loan limit of 5** on/off (floppy builds have no limit).
+3. **Loan limit of 5**: in every build (the floppy only lacks the own text).
 4. **Scenario start states** for Berlin, Paris, London (German CD vs US/FR CD).
 5. **Gender-neutral vs F/H dialogue** (FR and English floppy have two variants).
 6. **Protection/UI items to drop**, not options: save-game protection and code questions, the "format and copy" dialog

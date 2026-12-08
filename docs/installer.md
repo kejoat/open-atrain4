@@ -107,9 +107,9 @@ some texts from `_.EXE`. They lie at other offsets in every build; OpenA4 knows 
 and the English floppy builds ([`spec/formats/exe-layouts.md`](spec/formats/exe-layouts.md), `formats::known_exes()`,
 `world::is_supported_exe`). Any of those editions can be imported alone and played: the tables, own texts, day and
 month names, vehicle names and the cursor then come from that edition's program file, the windows, messages and
-pictures from its files. Open: the money scale. The builds scale prices and money limits in their code (US ×2/3,
-floppy ×0.4 against the German DM values), and OpenA4's simulation still uses the German values
-([`editions.md`](editions.md) "What OpenA4 supports per edition", issue #274). An import with none of the three
+pictures from its files, and so does the money scale: the builds scale prices in their code (US ×2/3, floppy ×0.4
+against the German DM values) and Classic follows the edition that drives the game ([`spec/economy.md`](spec/economy.md)
+17, issue #274). An import with none of the three
 (e.g. the French CD alone) succeeds, but the import screen notes that the game cannot be played with it alone, and
 starting the game shows a message that names the edition and what to import (`app::unsupported_exe_message`) instead
 of failing in the first table reader. The preferred edition (manifest `priority`: German CD 10, US CD 20, English

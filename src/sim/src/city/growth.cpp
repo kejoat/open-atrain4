@@ -8,6 +8,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/land.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 #include "oa4/sim/transport/construction.hpp"
@@ -469,6 +470,8 @@ void factory_production(City& city, GameState& state) {
     city.state.factory_phase = static_cast<std::uint16_t>(phase);
     MapLayers& map = city.net->map;
     const transport::Tables& tt = city.net->tables;
+    // The editions' own amounts (#274): fees 2 / 25 in DM, 1 / 16 dollars, 1 / 10 pounds; income and counter / D.
+    const CurrencyRules& cur = currency_rules(city.net->rules.params.currency);
     constexpr std::uint8_t kYard =
         0x0B;  // factories set the deposit flag 5c31:DE8C = 1: piles go onto 0x0B cells (1.8)
     for (unsigned i = 0; i < 32; ++i) {
@@ -493,7 +496,7 @@ void factory_production(City& city, GameState& state) {
                 c = transport::neighbour(tt, c.x, c.y, 5);
                 remaining -= detail::material_cell(city, c.x, c.y, l, remaining, false, kYard, false);
             }
-            economy::book_expense(state, Category::subsidiaries, 2);
+            economy::book_expense(state, Category::subsidiaries, cur.factory_first_fee);
         } else {
             for (const int dir : {5, 5, 7, 7}) {
                 if (remaining == 0) {
@@ -502,12 +505,12 @@ void factory_production(City& city, GameState& state) {
                 c = transport::neighbour(tt, c.x, c.y, dir);
                 remaining -= detail::material_cell(city, c.x, c.y, l, remaining, false, kYard, false);
             }
-            economy::book_expense(state, Category::subsidiaries, 25);
+            economy::book_expense(state, Category::subsidiaries, cur.factory_fee);
         }
         const int placed = 4 - remaining;
         if (placed > 0) {
-            economy::book_income(state, Category::subsidiaries, 25 * placed);
-            city.state.subs.counter[j] = static_cast<std::uint16_t>(city.state.subs.counter[j] + placed / 4);
+            economy::book_income(state, Category::subsidiaries, 100 * placed / cur.divisor);
+            city.state.subs.counter[j] = static_cast<std::uint16_t>(city.state.subs.counter[j] + placed / cur.divisor);
             city.state.counters.factory_units += static_cast<std::uint64_t>(placed);
         }
         OA4_LOG_TRACE("city", "factory {} at ({}, {}) sprite {:#04x}: placed {}", j, fx, fy, sp, placed);

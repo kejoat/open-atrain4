@@ -295,6 +295,7 @@ GameTables read_exe_tables(std::span<const std::uint8_t> exe, const std::string&
     const auto ds = [](std::size_t v) { return static_cast<std::uint32_t>(v); };
 
     GameTables t;
+    t.layout_id = std::string{layout->id};
     for (std::size_t k = 0; k < kBuildingIdCount; ++k) {
         t.modes[k] = dg.u16(ds(kModeBase + 2 * (kBuildingFirstId + k)));
         t.footprints[k] = dg.u8(ds(kFootprints + k));

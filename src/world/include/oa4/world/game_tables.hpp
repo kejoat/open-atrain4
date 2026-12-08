@@ -86,6 +86,9 @@ struct TransportTables {
 };
 
 struct GameTables {
+    // formats::ExeLayout::id of the build the tables come from ("de-cd", "us-cd", "en-floppy"): selects the edition's
+    // money scale and rules (sim::currency_of_layout, issue #274).
+    std::string layout_id{"de-cd"};
     // Mode of id kBuildingFirstId + k (the original's word table is indexed by id; only these 24 entries matter).
     std::array<std::uint16_t, kBuildingIdCount> modes{};
     // Footprint byte of building k: low nibble = width, high nibble = height, 15 means 16 (a 0 nibble stays 0).

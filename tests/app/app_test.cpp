@@ -1509,6 +1509,17 @@ TEST_CASE("news tables: the secretary's record per event and the picture names",
     CHECK(app::news_dialog(150) == 0);
     CHECK(app::news_picture(0x38) == "NEWS0056.256");
     CHECK(app::news_palette(0x95) == "NEWS0149.PAL");
+    // English floppy (#274): JOURNAL<k> + TITRE<n> + PHOTO<m>, photo 8 for 0x1A / 0x3A / 0x79.
+    CHECK(app::floppy_news_picture(0x38, 1) == "JOURNAL1+TITRE56+PHOTO56.256");
+    CHECK(app::floppy_news_picture(0x1A, 0) == "JOURNAL0+TITRE26+PHOTO8.256");
+    const auto parts = app::parse_floppy_news_picture("JOURNAL1+TITRE121+PHOTO8.256");
+    REQUIRE(parts.has_value());
+    CHECK(parts->journal == 1);
+    CHECK(parts->titre == 121);
+    CHECK(parts->photo == 8);
+    CHECK_FALSE(app::parse_floppy_news_picture("NEWS0056.256").has_value());
+    CHECK_FALSE(app::parse_floppy_news_picture("JOURNAL0.256").has_value());
+    CHECK_FALSE(app::parse_floppy_news_picture("JOURNAL0+TITRE1+PHOTO.256").has_value());
 }
 
 TEST_CASE("news events: the newspaper with its palette and NEWS.VOC, then the secretary's message", "[app][news]") {

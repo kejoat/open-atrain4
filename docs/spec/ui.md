@@ -473,6 +473,14 @@ palette there (like the Börse, ADR 0007); on a wider screen the area outside it
 saved background; the cursor position is not changed. With video on, most news ids show the animated variant
 (3.2) instead.
 
+**English floppy** *(code of its picture show; page layout verified headless 2026-12-08, new game on Goteborg)*: the
+build has no `NEWS<n>.256`. Its routine loads `PLTJ.COL` (all 8 banks) once, then draws `JOURNAL<k>.256` at (0, 0) with
+k = bit 7 of the event's A byte (the second argument of the call; k > 1 draws nothing), the headline `TITRE<n>.256` at
+(17, 111) and the photo `PHOTO<m>.256` at (17, 243) (m = n, but 8 for the events 0x1A, 0x3A and 0x79), all opaque,
+and fades to bank k of `PLTJ.COL`. The newspaper of the first game is this page for news 0x38. **Remake** (#274):
+`news_notices.hpp floppy_news_picture`, composed by `GameArt` when the data folder has `JOURNAL0.256` but no
+`NEWS<n>.256`.
+
 **Game start: what the original shows** *(verified headless 2026-12-06, vanilla EXE, German CD, NACHRICHT on)*. After the
 map is chosen in *Neues Spiel* the title fades out; then the **first new game** of the run shows **only** `OVER05` over
 the whole 640 × 480 screen (the picture's palette, no map, no bottom bar, no side panels) with the secretary's message

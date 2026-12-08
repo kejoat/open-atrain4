@@ -269,8 +269,8 @@ render::Point follow_cell(render::Rect view, std::int32_t rows_h, int zoom, int 
     return {((32 - view.x) / 32) * zoom + x - (cols / 2) - 1, y - (2 * (level & 15)) - (rows / 2)};
 }
 
-std::int32_t end_code(unsigned scenario_word, bool lost, unsigned year, unsigned majorities,
-                      std::uint32_t profit) noexcept {
+std::int32_t end_code(unsigned scenario_word, bool lost, unsigned year, unsigned majorities, std::uint32_t profit,
+                      sim::Currency currency) noexcept {
     const unsigned d = (scenario_word & 0xFFU) % 10U;
     // Year value: up to 20 as it is, then 21..89 in steps of ten years, then 91..95 in steps of 50; 0 when lost.
     unsigned y = 0xFF;
@@ -307,13 +307,14 @@ std::int32_t end_code(unsigned scenario_word, bool lost, unsigned year, unsigned
         }
     }
     // Profit band: below 2,500,000 units 1, then steps of 3,750,000 up to 90, then 91..99 in steps of 70,000,000
-    // from 1,420,000,000; above that 0.
+    // from 1,420,000,000; above that 0. The US and floppy builds use 1,666,666 / 2,500,000 and 1,000,000 / 1,500,000.
+    const sim::CurrencyRules& cur = sim::currency_rules(currency);
     unsigned p = 0xFF;
-    if (profit < 2'500'000U) {
+    if (profit < static_cast<std::uint32_t>(cur.end_code_first)) {
         p = 1;
     } else {
         for (unsigned i = 2; i <= 0x5A; ++i) {
-            if (static_cast<std::uint64_t>(i) * 15'000'000U / 4U >= profit) {
+            if (static_cast<std::uint64_t>(i) * static_cast<std::uint64_t>(cur.end_code_step) >= profit) {
                 p = i;
                 break;
             }

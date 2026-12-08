@@ -476,7 +476,8 @@ private:
         const std::int64_t liabilities = s.liabilities.at(m);
         const auto profit = static_cast<std::uint32_t>(liabilities <= aktiva ? aktiva - liabilities : 0);
         const bool lost = s.year_overflow || s.takeover;
-        return end_code(session->end_code_word(), lost, s.year, majorities, profit);
+        return end_code(session->end_code_word(), lost, s.year, majorities, profit,
+                        sim::currency_rules(session->rules().params.currency).id);
     }
 
     render::Point o_{};

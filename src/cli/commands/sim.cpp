@@ -284,7 +284,7 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
         return oa4::cli::kExitError;
     }
     {
-        auto set = oa4::sim::RuleSet::vanilla(&net.tables, &cty.tables);
+        auto set = oa4::sim::RuleSet::vanilla(&net.tables, &cty.tables, oa4::sim::currency_of_layout(exe.layout_id));
         report_rules(args, set, rules);
         set.apply_to(net.tables, cty.tables);
     }

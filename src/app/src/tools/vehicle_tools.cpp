@@ -130,8 +130,11 @@ protected:
         draw_load_box(ctx, v, {origin().x + kLoadBoxRel.x, origin().y + kLoadBoxRel.y});
         draw_vehicle_info(ctx, v, origin().x + kInfoRelX, kInfoRow0, kInfoRow1);
         if (const net::Network* n = ctx.network()) {
-            // vehicle_place_fee (42b4:0890) of the selected slot, shown as c / 4.
-            show_price(ctx, net::place_fee(*n, static_cast<unsigned>(slot), remove_mode()) / 4, kFeeCells);
+            // vehicle_place_fee (42b4:0890) of the selected slot, shown as c / 4 (/ 6 dollars, / 10 pounds; #274).
+            show_price(ctx,
+                       net::place_fee(*n, static_cast<unsigned>(slot), remove_mode()) /
+                           sim::money_divisor(n->rules.params),
+                       kFeeCells);
         }
         ctx.desktop().hover().resume(ctx.desktop().canvas(), hovered);
     }
@@ -532,10 +535,10 @@ private:
             if (v.model == 0) {
                 return 0;
             }
-            return bus_ ? net::bus_sale_value(n->tables, v.model)
-                        : net::train_price(n->tables, v.model, v.cars_n, true);
+            return bus_ ? net::bus_sale_value(n->tables, v.model, n->rules.params)
+                        : net::train_price(n->tables, v.model, v.cars_n, true, n->rules.params);
         }
-        return bus_ ? net::bus_price(n->tables, static_cast<unsigned>(model()))
+        return bus_ ? net::bus_price(n->tables, static_cast<unsigned>(model()), n->rules.params)
                     : net::train_price(n->tables, static_cast<unsigned>(model()),
                                        static_cast<unsigned>(selections().buy_cars), false);
     }
@@ -602,7 +605,7 @@ private:
         } else {
             draw_field(ctx, n->tables.u8(0x01C6 + um), value_x, y + 19 + 2);
         }
-        draw_field(ctx, n->tables.u16(0x0158 + 2 * um) / 4, value_x, y + 38 + 2);
+        draw_field(ctx, n->tables.u16(0x0158 + 2 * um) / sim::money_divisor(n->rules.params), value_x, y + 38 + 2);
     }
 
     static void draw_field(WindowContext& ctx, std::int32_t value, std::int32_t x, std::int32_t y) {

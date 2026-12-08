@@ -40,9 +40,11 @@ struct ActionResult {
 [[nodiscard]] bool can_afford(const GameState& state, std::int32_t price) noexcept;
 
 // Train dialog price (vehicle_book_value, x 6/10 in sell mode) and bus prices (6.1).
-[[nodiscard]] std::int32_t train_price(const Tables& tables, unsigned model, unsigned cars, bool sell_mode);
-[[nodiscard]] std::int32_t bus_price(const Tables& tables, unsigned model) noexcept;
-[[nodiscard]] std::int32_t bus_sale_value(const Tables& tables, unsigned model) noexcept;
+// `params`: the currency's money divisor (economy.currency, #274).
+[[nodiscard]] std::int32_t train_price(const Tables& tables, unsigned model, unsigned cars, bool sell_mode,
+                                       const RuleParams& params = {});
+[[nodiscard]] std::int32_t bus_price(const Tables& tables, unsigned model, const RuleParams& params = {}) noexcept;
+[[nodiscard]] std::int32_t bus_sale_value(const Tables& tables, unsigned model, const RuleParams& params = {}) noexcept;
 
 // Trains, monorails, freight trains: slot 0..29, model 1..42, cars 2..5.
 ActionResult buy_train(Network& net, GameState& state, unsigned slot, unsigned model, unsigned cars);

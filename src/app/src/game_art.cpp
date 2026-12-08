@@ -6,6 +6,7 @@
 #include <format>
 
 #include "oa4/app/game_mods.hpp"
+#include "oa4/app/news_notices.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/hd_image.hpp"
@@ -191,21 +192,75 @@ void GameArt::replace_picture(PictureEntry& entry) {
     }
 }
 
+std::optional<formats::IndexedImage> GameArt::floppy_news_page(std::string_view key) {
+    const std::optional<FloppyNewsParts> parts = parse_floppy_news_picture(key);
+    if (!parts) {
+        return std::nullopt;
+    }
+    const auto load = [this, key](const std::string& name) -> std::optional<formats::IndexedImage> {
+        const viewer::AssetFile* f = data_.find(name);
+        if (f == nullptr) {
+            OA4_LOG_ERROR("app", "news page {}: {} is not in the data folder", key, name);
+            return std::nullopt;
+        }
+        try {
+            return viewer::load_image(*f).image;
+        } catch (const std::exception& e) {
+            OA4_LOG_ERROR("app", "news page {}: {} failed to load: {}", key, name, e.what());
+            return std::nullopt;
+        }
+    };
+    std::optional<formats::IndexedImage> page = load(std::format("JOURNAL{}.256", parts->journal));
+    if (!page) {
+        return std::nullopt;
+    }
+    // The floppy's picture_show blits the headline and the photo opaquely over the page (clipped to it).
+    const auto blit = [&page](const formats::IndexedImage& img, std::int32_t x, std::int32_t y) {
+        for (std::uint32_t r = 0; r < img.height; ++r) {
+            const std::int64_t py = y + static_cast<std::int64_t>(r);
+            if (py < 0 || py >= page->height) {
+                continue;
+            }
+            for (std::uint32_t c = 0; c < img.width; ++c) {
+                const std::int64_t px = x + static_cast<std::int64_t>(c);
+                if (px >= 0 && px < page->width) {
+                    page->pixels[static_cast<std::size_t>(py) * page->width + static_cast<std::size_t>(px)] =
+                        img.pixels[static_cast<std::size_t>(r) * img.width + c];
+                }
+            }
+        }
+    };
+    if (const auto titre = load(std::format("TITRE{}.256", parts->titre))) {
+        blit(*titre, kFloppyTitreX, kFloppyTitreY);
+    }
+    if (const auto photo = load(std::format("PHOTO{}.256", parts->photo))) {
+        blit(*photo, kFloppyPhotoX, kFloppyPhotoY);
+    }
+    OA4_LOG_DEBUG("app", "news page {} composed ({} x {})", key, page->width, page->height);
+    return page;
+}
+
 const formats::IndexedImage* GameArt::picture(std::string_view file_name) {
     const std::string key = viewer::to_upper(file_name);
     if (const auto it = pictures_.find(key); it != pictures_.end()) {
         return &it->second.shown;
     }
     const viewer::AssetFile* file = data_.find(key);
-    if (file == nullptr) {
-        return nullptr;
-    }
     viewer::LoadedImage loaded;
-    try {
-        loaded = viewer::load_image(*file);
-    } catch (const std::exception& e) {
-        OA4_LOG_ERROR("app", "picture {} failed to load: {}", key, e.what());
-        return nullptr;
+    if (file == nullptr) {
+        // The English floppy's newspaper page is composed from three files (news_notices.hpp, #274).
+        std::optional<formats::IndexedImage> page = floppy_news_page(key);
+        if (!page) {
+            return nullptr;
+        }
+        loaded.image = std::move(*page);
+    } else {
+        try {
+            loaded = viewer::load_image(*file);
+        } catch (const std::exception& e) {
+            OA4_LOG_ERROR("app", "picture {} failed to load: {}", key, e.what());
+            return nullptr;
+        }
     }
     PictureEntry& entry = pictures_[key];
     entry.key = key;

@@ -14,6 +14,10 @@
 #include "oa4/app/windows/vehicle_texts.hpp"
 #include "oa4/content/edition.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/tables.hpp"
+#include "oa4/sim/rule_set.hpp"
+#include "oa4/sim/transport/construction.hpp"
+#include "oa4/sim/transport/tables.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/exe_layout.hpp"
 #include "oa4/ui/clock.hpp"
@@ -85,6 +89,7 @@ TEST_CASE("real exe of every known edition (A4_TEST_EXE_<EDITION>)", "[app][real
         REQUIRE(layout != nullptr);
         CHECK(oa4::world::is_supported_exe(exe));
         const oa4::world::GameTables t = oa4::world::read_exe_tables(exe, edition);
+        CHECK(t.layout_id == layout->id);
         // Values maps.md states, the same in every build.
         CHECK(t.view.wall_left == std::array<std::int16_t, 5>{24, 20, 16, 12, 8});
         CHECK(t.view.season_shift == 4);
@@ -156,5 +161,42 @@ TEST_CASE("real exe of every known edition (A4_TEST_EXE_<EDITION>)", "[app][real
                 CHECK(a == b);
             }
         }
+    }
+}
+
+// Issue #274: the edition's money scale with its own tables. The tool prices are the same in every build; the station
+// price divides them by 4 / 6 / 10, and the new game starts with 12,500,000 / 8,333,333 / 5,000,000 units (both
+// verified in the running original of each edition).
+TEST_CASE("real exe: the money scale of every known edition (A4_TEST_EXE_<EDITION>)", "[app][real][currency]") {
+    std::size_t tested = 0;
+    for (const oa4::formats::KnownExe& k : oa4::formats::known_exes()) {
+        std::string path = env(env_name(k.edition));
+        if (path.empty() && k.edition == "de-cd") {
+            path = env("A4_TEST_EXE");
+        }
+        if (path.empty()) {
+            continue;
+        }
+        INFO("edition " << k.edition);
+        const oa4::world::GameTables t = oa4::world::read_exe_tables(read_file(path), std::string{k.edition});
+        oa4::sim::transport::Tables tt;
+        for (const oa4::world::DgroupWindow& w : t.transport.windows) {
+            tt.load(w.ds, w.bytes);
+        }
+        oa4::sim::city::CityTables ct;
+        for (const oa4::world::DgroupWindow& w : t.city_windows) {
+            ct.load(w.ds, w.bytes);
+        }
+        const oa4::sim::Currency currency = oa4::sim::currency_of_layout(t.layout_id);
+        const oa4::sim::RuleParams p = oa4::sim::RuleSet::vanilla(&tt, &ct, currency).params();
+        const std::int32_t d = oa4::sim::currency_rules(currency).divisor;
+        CHECK(d == (k.edition == "de-cd" ? 4 : (t.layout_id == "us-cd" ? 6 : 10)));
+        CHECK(p.newgame_cash == (d == 4 ? 12'500'000 : (d == 6 ? 8'333'333 : 5'000'000)));
+        const std::int32_t tool = tt.tool_price(3, 0);  // the station tool, type 0
+        CHECK(oa4::sim::transport::station_build_price(tool, 0, false, p) == tool * 1000 / d);
+        ++tested;
+    }
+    if (tested == 0) {
+        SKIP("no A4_TEST_EXE_<EDITION> set");
     }
 }

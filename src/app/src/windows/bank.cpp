@@ -179,6 +179,10 @@ private:
                 }
                 break;
             case sim::cmd::Reason::no_loan_slot:
+                if (out.message_a != 0) {  // English floppy: the banker's dialogue line (#274)
+                    ctx.message(out.message_a, out.message_b);
+                    break;
+                }
                 ctx.message_buffer(kLoanSlotsText);                         // 58ff:0850 (#160)
                 ctx.own_message(text(Text::no_loan_slot, ctx.language()));  // original message 0x404, not in the spec
                 break;

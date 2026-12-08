@@ -11,6 +11,7 @@
 #include <span>
 #include <vector>
 
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/transport/commerce.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -51,8 +52,8 @@ void book_drag(GameState& state, TrackTool tool, std::int32_t shown, int built, 
 
 // Slope piece price (3.8.3) and the quirky affordability amount (cost / 4).
 [[nodiscard]] std::int32_t slope_price(int level, bool remove, const RuleParams& params = {}) noexcept;
-[[nodiscard]] constexpr std::int32_t slope_afford_amount(std::int32_t cost) noexcept {
-    return cost / 4;
+[[nodiscard]] inline std::int32_t slope_afford_amount(std::int32_t cost, const RuleParams& params = {}) noexcept {
+    return cost / money_divisor(params);
 }
 
 // land_class_price(x, y) (2142:0a06): 1..15 from the city blocks and the landclass of the cell.
@@ -272,7 +273,8 @@ struct ProjectCost {
     std::int32_t total = 0;
 };
 // project 0 = HGV, 1 = Schwebebahn; n = survey cells, land / terrain = low words of the survey sums.
-[[nodiscard]] ProjectCost super_project_cost(int project, int n, int land, int terrain, bool wide = false) noexcept;
+[[nodiscard]] ProjectCost super_project_cost(int project, int n, int land, int terrain, bool wide = false,
+                                             Currency currency = Currency::dm) noexcept;
 // A stored cost line as a number: i16 in vanilla, u16 with the fix (whose lines are 0..65,535).
 [[nodiscard]] constexpr std::int32_t project_line_value(std::int16_t word, bool wide) noexcept {
     return wide ? static_cast<std::int32_t>(static_cast<std::uint16_t>(word)) : static_cast<std::int32_t>(word);

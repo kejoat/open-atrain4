@@ -622,3 +622,49 @@ Only item 4 is done (marked); the rest is open, tracked in #243.
 6. Cash milestones: set cash to 100,000,001 units with the trainer and wait for the next full hour (message "1
    Milliarde"); set ≥ 1,900,000,000 → win sequence; set 0 → bankruptcy at the next full hour.
 7. DIP.DAT: toggle each option and diff the file to confirm the table in 13.1.
+
+## 17. Money scale of the editions (issue #274) *(code; marked items verified in DOSBox)*
+
+The US CD (*C.E.O.*, dollars) and the English floppy (pounds) keep the German price tables (vehicle prices
+`DS:0x00EA`, fares `0x0158`, tool prices `0x0F02`, [`formats/exe-layouts.md`](formats/exe-layouts.md)) and scale money
+in their code. Where the German code divides by **4**, the US code divides by **6** and the floppy code by **10**
+(D below); most money constants v became `v × 4 / D` (rounded down), a few were changed otherwise. Found by aligning
+every routine of the three builds instruction by instruction (immediates and division forms compared); German
+addresses, the other builds have the same routine elsewhere. OpenA4: `sim/currency.hpp`, rule key
+`economy.currency` (0 DM, 1 dollars, 2 pounds), selected by the imported `_.EXE` (Classic = the imported edition).
+
+| What (German site) | DM | dollars | pounds |
+|---|---|---|---|
+| divisor D: station / stop price and land `3c1f:0ab8`, its afford test and EXPAND / REDUCE `3c1f:0f8a`, track and tunnel / bridge drag `2282:17a6`, slope `454e:0b3c` / `454e:22f8`, building price `(p << 3) / D` and land `2282:17a6`, land tool `× 5 / D` `2282:291a`, train price `× 333 / D` `1177:386e`, bus price and sale value `3465:04f4`, placement fee `42b4:0890` and its booking, freight and passenger income of trains, boarding and loading cost, the trains' running cost `4n / D` `4390:00e4`, fare display `33d2:05e0`, subsidiary turnover `T = V / D` `1bba:0a3a` / `135e`, trade window figures `5388:13d2`, value of categories 16 / 17 `2142:11f4`, factory income `100 × units / D` and counter `units / D` `1b60:0046` | 4 | 6 | 10 |
+| start cash of a new game `4917:000c` **(verified: new game on Goteborg)** | 12,500,000 | 8,333,333 | 5,000,000 |
+| map Stammkapital, profit and loans at a new game `÷` **(verified: 100,234,878 → 16,705,813 / 10,023,487)** | 4 | 6 | 10 |
+| station / stop asset values `408a:0b64` (small, large, plain stop, stop with building) | 120,000 / 240,000 / 575 / 2,575 | 80,000 / 160,000 / 383 / 1,716 | 48,000 / 96,000 / 230 / 1,030 |
+| subsidiary assets `408a:0b64` | `25 V` (64-bit) | `low32(100 V) / 6` | `low32(10 V)` |
+| subsidiary value base / growth term `2142:11f4` | 500 u / 30 N | 333 u / 30 N | 200 u / 150 N |
+| share price floor, ceiling, weekly up / down `2696:0040`, random spreads | 25, 1525, 250 / 200; 20, 125, 25 | 16, 1016, 166 / 133; 13, 83, 16 | 10, 610, 100 / 80; 8, 50, 10 |
+| A IV share price set on every load `4d31:00aa` | 500 | 333 | 200 |
+| super project price per cost point `5051:003c` / `0918` | 2,500 / 3,750 | 1,666 / 2,500 | 1,000 / 1,500 |
+| plane landing income `4fa9:0696` | 700 | 466 | 280 |
+| ship unloading cost per unit `41ce:06ee` (loading income 90 unchanged) | 30 | 20 | 12 |
+| factory production fees `1b60:0046` | 2, 25 | 1, 16 | 1, 10 |
+| bus fare income `fare × q × load / x` `4390:00e4` (buses book it undivided) | 100 | 100 | 130 |
+| end code profit bands `4c42:000c`: first band, step | 2,500,000, 3,750,000 | 1,666,666, 2,500,000 | 1,000,000, 1,500,000 |
+| news event cash 1 / 2 / 3, 4, 0x29 / 5 / 0x28 / 0x48 / 0x4F, 0x7A / 0x63 / 0x64 / 0x78 | −500,000 / −1,000,000 / −500,000 / −375,000 / −25,000 / −250,000 / −50,000 / +2,500 / +12,500 / −125,000 | −500,000 / −1,000,000 / −333,333 / −250,000 / −16,666 / −166,666 / −33,333 / +1,666 / +8,333 / −83,333 | −50,000 / −100,000 / −200,000 / −150,000 / −10,000 / −100,000 / −20,000 / +1,000 / +5,000 / none |
+
+Not scaled in any build: the cash limits (−1,000,000,000 / 2,000,000,000), the win cash, the cash milestones, the
+loan rich-cash test (1,000,000,000), the station upkeep, the bus running cost (4n), the ship loading income, the
+other share-price news effects (2,000, +100, +500), the monthly subsidiary booking (100 m), taxes and the deposit
+interest. The US build forgot events 1 and 2 (German amounts), the floppy divides them by 10 and has an empty case
+for event 0x78.
+
+Other rule differences of the **English floppy** (not money):
+
+- Loans `58ff:0788`: the order of the tests is amount 0 (0x59), five slots in use, rich cash, limit (0x58); a sixth
+  loan and a loan above 1,000,000,000 cash both get the banker's dialogue line **0x5A** (the build has no own text for
+  the sixth loan, so the five-loan limit stays). The interest `58ff:0710` is a plain 32-bit `amount / 100 × rate ×
+  term`: no 0 above the rich cash, no 999,999,999 cap.
+- The subsidiary sales counter `DS:0x15FC` decays by **1** a month, not 3 (sim_daily).
+- Newspaper pictures: see [`ui.md`](ui.md) 3.1 (JOURNAL / TITRE / PHOTO instead of `NEWS<n>.256`).
+- Not modelled yet: the music (AdLib `NW<n>.ADD`, issue #279); the missing low-cash warning routine, the end code's
+  digit formula, the save-game protection question, the extra main-loop events and the US build's holiday calendar
+  (`1177:244c`) (issue #280).
