@@ -44,6 +44,9 @@ struct Cell {
 [[nodiscard]] bool road_can_enter(const Network& net, int x, int y, int level, int d, int cls);
 // Passenger demand of the city block around (x, y) at the current hour (5.1).
 [[nodiscard]] std::int16_t demand(const Network& net, const GameState& state, int x, int y);
+// The same before its integer divisions (factor * s, about 80 times demand()): the map overlay's relative levels use it
+// so that the small night values do not truncate to 0 and blank the overlay (#335). Not a game value.
+[[nodiscard]] std::int32_t demand_fine(const Network& net, const GameState& state, int x, int y);
 
 // Path follower (4.3).
 inline constexpr int kMoved = 0;

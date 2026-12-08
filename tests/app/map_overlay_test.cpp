@@ -221,6 +221,25 @@ TEST_CASE("overlay levels: demand follows the hourly profile and is relative to 
     CHECK(std::ranges::all_of(grid.level, [](std::uint8_t l) { return l == 0; }));
 }
 
+TEST_CASE("overlay levels: the small night demand still tints (#335)", "[app][overlay]") {
+    tr::Network net;
+    sim::GameState state;
+    state.day_type = 0;
+    state.economy_index = 0;
+    state.hour = 3;                    // night: the profile values are 1..2, demand() truncates to 0
+    net.tables.set_u8(0x395E + 3, 1);  // H1; H2 stays 0
+    net.city.b[0] = 0x04;              // block 0: c2 = 4
+    net.city.b[1] = 0x02;              // block 1: c2 = 2
+    REQUIRE(tr::demand(net, state, 0, 0) == 0);
+    render::OverlayGrid grid;
+    app::compute_demand(net, state, grid);
+    CHECK(grid.any());
+    CHECK(grid.level[at(0, 0)] == 5);  // the busiest block is the top band, as by day
+    CHECK(grid.level[at(8, 0)] > 0);
+    CHECK(grid.level[at(8, 0)] < 5);
+    CHECK(grid.level[at(100, 100)] == 0);
+}
+
 TEST_CASE("overlay levels: station catchment, all stations or the chosen one", "[app][overlay]") {
     tr::Network net;
     net.stations.set_byte(0, tr::kStopX, 40);

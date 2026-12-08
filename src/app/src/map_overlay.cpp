@@ -199,9 +199,11 @@ void compute_demand(const tr::Network& net, const sim::GameState& state, render:
     for (int b = 0; b < kBlocks * kBlocks; ++b) {
         const int x = (b % kBlocks) * kBlockSide;
         const int y = (b / kBlocks) * kBlockSide;
-        d[static_cast<std::size_t>(b)] = std::max<int>(tr::demand(net, state, x, y), 0);
+        d[static_cast<std::size_t>(b)] = std::max<int>(tr::demand_fine(net, state, x, y), 0);
         peak = std::max(peak, d[static_cast<std::size_t>(b)]);
     }
+    OA4_LOG_DEBUG("app", "demand overlay: hour={} day_type={} economy={} peak={}", state.hour, state.day_type,
+                  state.economy_index, peak);
     for (std::size_t b = 0; b < d.size(); ++b) {
         fill_block(grid, b, render::overlay_band(static_cast<std::uint32_t>(d[b]), static_cast<std::uint32_t>(peak)));
     }
