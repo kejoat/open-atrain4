@@ -145,16 +145,20 @@ constexpr std::array<std::int32_t, kPictureModes> kPictureButtonW{158, 78, 78, 7
 // drop-down button each) side by side in the row below.
 constexpr int kLastRestSlot = kRestCells - 1 < kCellsAbovePictures ? kRestCells - 1 : kRestCells + 1;
 constexpr int kGraphicsRow = kLastRestSlot / 2 + 1;
-static_assert(kRestY + kRestPitch * (kGraphicsRow + 1) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
+static_assert(kRestY + kRestPitch * (kGraphicsRow + 2) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
 
 Place rest_cell(int cell) {
     const int slot = cell < kCellsAbovePictures ? cell : cell + 2;  // the pictures row takes slots 6 and 7
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
 
-// GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK.
+// GRAFIK (0) and the FORMAT (1) and AUFLÖSUNG (2) drop-down buttons (#180); TASTENBELEGUNG (3, #212) right of GRAFIK;
+// NACHRICHTEN-LOG (4, #262) in the row below FORMAT and AUFLÖSUNG.
 Place graphics_place(int i) {
-    const int slot = i == 0 ? 2 * kGraphicsRow : i == 3 ? 2 * kGraphicsRow + 1 : 2 * (kGraphicsRow + 1) + i - 1;
+    const int slot = i == 0   ? 2 * kGraphicsRow
+                     : i == 3 ? 2 * kGraphicsRow + 1
+                     : i == 4 ? 2 * (kGraphicsRow + 2)
+                              : 2 * (kGraphicsRow + 1) + i - 1;
     return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
 
@@ -353,6 +357,14 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
         rec('6', {keys.x + std::max(4, (keys.w - caption_width(keys_caption)) / 2), keys.y + 3}, keys_caption));
     records.push_back(rec('B', {keys.x, keys.y + keys.buttons, keys.w, kButtonH},
                           to_game_text(lang == Language::de ? "TASTENBELEGUNG" : "KEYBINDINGS")));
+    // NACHRICHTEN-LOG (#262): the left cell of the last row (kOptionsLog).
+    const Place logp = graphics_place(4);
+    const std::string log_caption = to_small_text(to_game_text("LOG"));
+    records.push_back(rec('D', {logp.x, logp.y, logp.w, kBarH}));
+    records.push_back(
+        rec('6', {logp.x + std::max(4, (logp.w - caption_width(log_caption)) / 2), logp.y + 3}, log_caption));
+    records.push_back(rec('B', {logp.x, logp.y + logp.buttons, logp.w, kButtonH},
+                          to_game_text(lang == Language::de ? "NACHRICHTEN-LOG" : "MESSAGE LOG")));
     return records;
 }
 
@@ -527,6 +539,10 @@ public:
             case kOptionsKeys:
                 OA4_LOG_INFO("app", "option TASTENBELEGUNG pressed");
                 sys_->open_keybindings();
+                return Step::keep;
+            case kOptionsLog:
+                OA4_LOG_INFO("app", "option NACHRICHTEN-LOG pressed");
+                sys_->open_message_log();
                 return Step::keep;
             default:
                 if (code >= kMusicFirst && code <= kMusicLast) {

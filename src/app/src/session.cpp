@@ -580,6 +580,9 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     sim::Rng rng{1, sim::kGameTermSource};
     bool have_ticks = false;
     if (const auto& sc = s->set_.sidecar_opt()) {
+        if (const save::Json* log = sc->unknown.find("message_log"); log != nullptr) {
+            s->message_log_.from_json(*log);  // #262: a save without the key starts with an empty log
+        }
         if (const save::Json* r = sc->unknown.find("rng"); r != nullptr && r->is_object()) {
             if (const save::Json* st = r->find("state")) {
                 rng.set_state(static_cast<std::uint32_t>(st->as_int(1)));
@@ -800,6 +803,12 @@ void GameSession::sync_set() {
     rng.set("ticks", save::Json::number(static_cast<std::int64_t>(sim_->rng().session_ticks())));
     sc.unknown.set("rng", std::move(rng));
     sc.version = std::max(sc.version, save::kSidecarVersion);
+    // The message log (#262): only while it holds entries, so a Classic game's sidecar is as before.
+    if (save::Json log = message_log_.to_json(); log.is_array()) {
+        sc.unknown.set("message_log", std::move(log));
+    } else {
+        static_cast<void>(sc.unknown.erase("message_log"));
+    }
     if (mods_) {
         mods_->write(sc, sim_->state());
     }

@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "oa4/app/game_mods.hpp"
+#include "oa4/app/message_log.hpp"
 #include "oa4/app/windows/map_panel.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/save/save_set.hpp"
@@ -119,6 +120,11 @@ public:
     // runs into the tool area and the subsidiary x table (sim::city::write_message_buffer, issue #160). Call it
     // wherever the original writes the buffer, whether messages are on or not. No effect without the city model.
     void message_text(std::string_view text);
+
+    // The message log of this game (#262, Modern only): filled by the app, saved in the sidecar's "message_log". It is
+    // not part of the simulation state (no effect on the state, the random generator or the message buffer).
+    [[nodiscard]] MessageLog& message_log() noexcept { return message_log_; }
+    [[nodiscard]] const MessageLog& message_log() const noexcept { return message_log_; }
 
     sim::Outcome tick();
     // Events of the simulation and of the transport model since the last call (new game: those of the start).
@@ -234,6 +240,7 @@ private:
     std::unique_ptr<sim::city::CityWorld> city_world_;  // wraps world_
     std::unique_ptr<sim::Simulation> sim_;
     sim::Events pending_;
+    MessageLog message_log_;
     std::uint64_t ticks_ = 0;
     std::string name_;
     unsigned scenario_ = 0;

@@ -16,7 +16,7 @@ namespace oa4::app {
 
 inline constexpr std::int32_t kOptionsWidth = 408;          // the original's width
 inline constexpr std::int32_t kOptionsScrollWidth = 428;    // with the scroll column at x 407
-inline constexpr std::int32_t kOptionsContentHeight = 589;  // the Modern content (last row's buttons + 11)
+inline constexpr std::int32_t kOptionsContentHeight = 626;  // the Modern content (last row's buttons + 11)
 // The settings pages outside Classic (Optionen, Patches, Spielregeln; #158): as tall as their content, at most the
 // room the canvas leaves between the top menu bar (16 rows) and the bottom bar (32 rows; the original's windows never
 // cover it), centred like every window and moved up where that would reach the bottom bar; a taller content scrolls
@@ -46,6 +46,8 @@ inline constexpr std::uint16_t kOptionsFormat = 1049;
 inline constexpr std::uint16_t kOptionsResolution = 1050;
 // TASTENBELEGUNG / KEYBINDINGS (#212): the right cell of the GRAFIK row, the last button of the page.
 inline constexpr std::uint16_t kOptionsKeys = 1051;
+// NACHRICHTEN-LOG / MESSAGE LOG (#262): the left cell of the last row, below FORMAT; the last button of the page.
+inline constexpr std::uint16_t kOptionsLog = 1052;
 
 // Window 93 of the German CD's A4.FMT (ui.md 17), the copy used when the player's file has none.
 [[nodiscard]] std::vector<formats::FmtRecord> options_builtin_records();

@@ -83,6 +83,7 @@ public:
     void settings_changed() override { app_.settings_changed(); }
     void set_speed(int speed) override { app_.set_speed(speed); }
     void open_keybindings() override { static_cast<void>(app_.open_keybindings()); }
+    void open_message_log() override { static_cast<void>(app_.open_message_log()); }
     SystemUiState& ui_state() override { return app_.system_state_; }
     [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const override {
         namespace sm = ui::system_menu;
@@ -168,7 +169,11 @@ public:
         app_.drain_events();  // e.g. news 8 of a majority purchase: shown over the window, like the original
         return result;
     }
-    void message(int speaker, int dialog) override { app_.queue_message(speaker, dialog); }
+    void message(int speaker, int dialog) override {
+        app_.queue_message(speaker, dialog);
+        app_.pending_site_.reset();
+    }
+    void note_site(int x, int y, int level) override { app_.pending_site_ = LogSite{.x = x, .y = y, .level = level}; }
     [[nodiscard]] std::string exe_text(std::uint32_t ds) const override { return app_.exe_text(ds); }
     void own_message(const std::string& text) override { own_message_as(GameApp::kAdvisor, text); }
     void own_message_as(int speaker, const std::string& text) override {
@@ -670,7 +675,7 @@ ui::InputRouter& GameApp::input() {
 }
 
 bool GameApp::modal_open() const noexcept {
-    return help_.is_open() || keybind_.is_open() || flow_.active() || windows_.is_open() ||
+    return help_.is_open() || keybind_.is_open() || log_window_.is_open() || flow_.active() || windows_.is_open() ||
            game_windows_.modal_open() || !notices_.empty() || picture_show_.is_open() || !mod_dialogs_.empty();
 }
 
@@ -737,6 +742,7 @@ void GameApp::rebuild_desktop() {
     }
     windows_ = WindowHost{};
     help_.drop();
+    log_window_.drop();
     keybind_.drop();
     game_windows_.drop();
     level_peek_.reset();
@@ -802,6 +808,7 @@ void GameApp::enter_title_screen() {
     }
     windows_ = WindowHost{};
     help_.drop();
+    log_window_.drop();
     keybind_.drop();
     game_windows_.drop();
     level_peek_.reset();
@@ -1082,6 +1089,8 @@ void GameApp::press(std::uint16_t event_code) {
     }
     if (event_code == code::help) {
         static_cast<void>(open_help());
+    } else if (event_code == code::message_log) {
+        static_cast<void>(open_message_log());
     } else if (event_code == code::keybindings) {
         static_cast<void>(open_keybindings());
     } else if (event_code == code::rule_info) {
@@ -1112,8 +1121,13 @@ void GameApp::press(std::uint16_t event_code) {
 void GameApp::key(const ui::KeyInput& key) {
     // H types a letter into a name, so there only F1 opens the help (the mods' number fields take digits only).
     const bool typing = game_windows_.top_name() == "text_input";
-    if (!help_.is_open() && !keybind_.is_open() && !settings_.extras.classic_canvas &&
+    if (!help_.is_open() && !keybind_.is_open() && !log_window_.is_open() && !settings_.extras.classic_canvas &&
         key_matches(KeyAction::help, key) && (key.key != ui::Key::character || !typing) && open_help()) {
+        return;
+    }
+    // L, or the player's own key, opens the message log (#262); not while a name is being typed.
+    if (!help_.is_open() && !keybind_.is_open() && !log_window_.is_open() && !settings_.extras.classic_canvas &&
+        key_matches(KeyAction::message_log, key) && (key.key != ui::Key::character || !typing) && open_message_log()) {
         return;
     }
     input().key(key);
@@ -1134,6 +1148,35 @@ bool GameApp::open_help() {
     }
     armed_tool_ = 0;
     return help_.open(*desk_, language());
+}
+
+bool GameApp::open_message_log() {
+    if (!desk_ || !session_ || screen_ != Screen::map || settings_.extras.classic_canvas || video_ || form_ ||
+        picture_show_.is_open()) {
+        OA4_LOG_DEBUG("app", "message log not opened (game {}, classic {}, video {}, picture show {})",
+                      session_ != nullptr, settings_.extras.classic_canvas, video_ != nullptr || form_ != nullptr,
+                      picture_show_.is_open());
+        return false;
+    }
+    if (log_window_.is_open()) {
+        return true;
+    }
+    if (help_.is_open()) {
+        help_.close(*desk_);
+    }
+    if (screen_ == Screen::map && full_redraw_) {
+        draw_full_map_screen();
+    }
+    armed_tool_ = 0;
+    return log_window_.open(*desk_, language(), session_->message_log(),
+                            [this](const LogSite& site) { jump_to_site(site); });
+}
+
+void GameApp::jump_to_site(const LogSite& site) {
+    if (!window_ctx_ || screen_ != Screen::map) {
+        return;
+    }
+    window_ctx_->centre_map(site.x, site.y, site.level);
 }
 
 bool GameApp::open_keybindings() {
@@ -1619,6 +1662,10 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
         help_.update(*desk_);  // the help takes every input; nothing else runs meanwhile
         return;
     }
+    if (log_window_.is_open()) {
+        log_window_.update(*desk_);  // so does the message log
+        return;
+    }
     if (const Language menu = language(); res_.art != nullptr && text_language_ != menu) {
         // The mods' replacements of the game's texts follow the menu language (the remake's own texts switch alone).
         text_language_ = menu;
@@ -1923,14 +1970,17 @@ void GameApp::handle_events(const sim::Events& events) {
         OA4_LOG_INFO("app", "event {} (a {}, b {})", static_cast<int>(e.kind), e.a, e.b);
         switch (e.kind) {
             case sim::EventKind::loan_reminder:
+                log_kind_ = LogKind::bank;
                 queue_message(kAdvisor, 9);  // economy.md 9.4
                 break;
             case sim::EventKind::annual_report:
+                log_kind_ = LogKind::advisor;
                 queue_message(kAdvisor, e.b);  // economy.md 7: text 0x6D / 0x6E / 0x6F
                 break;
             case sim::EventKind::market_message:
                 // city-and-market.md 4.7: a = broker text id, b = speaker (PNAME 0x1F). An id outside DIAL is logged
                 // with its values by queue_message and shows nothing.
+                log_kind_ = LogKind::stock;
                 queue_message(e.b, e.a);
                 break;
             case sim::EventKind::news: {
@@ -1944,6 +1994,7 @@ void GameApp::handle_events(const sim::Events& events) {
             }
             case sim::EventKind::takeover_warning:
                 // 4.5: 403b:04d6(0x23, 4, text DS:0x5884), an own text of the EXE.
+                log_kind_ = LogKind::stock;
                 if (const std::string text = exe_text(kTakeoverWarningText); !text.empty()) {
                     session_->message_text(text);
                     queue_message(kTakeoverSpeaker, kTakeoverDialog, text);
@@ -1954,6 +2005,7 @@ void GameApp::handle_events(const sim::Events& events) {
                 // economy.md 11: 58e8:0008(kind, n) prints n into the EXE format and shows it as an own text. The
                 // track machine prints the threshold it passed (200, 500, 1000, 2000).
                 const bool cash = e.kind == sim::EventKind::milestone;
+                log_kind_ = LogKind::advisor;
                 std::int64_t value = e.a;
                 if (!cash) {
                     const sim::RuleParams params = session_ ? session_->rules().params : sim::RuleParams{};
@@ -1975,6 +2027,7 @@ void GameApp::handle_events(const sim::Events& events) {
             case sim::EventKind::holiday_greeting: {
                 // ui.md 3.3: 403b:04d6(0x87, dialog, text) copies the text into the message buffer (also with
                 // messages off), then show_message(0x87 + 1000, dialog + 10) with the flags of that moment.
+                log_kind_ = LogKind::news;
                 const std::uint32_t ds = e.a == 2 ? kChristmasText : kNewYearText;
                 const std::string text = exe_text(ds);
                 if (text.empty()) {
@@ -1995,6 +2048,7 @@ void GameApp::handle_events(const sim::Events& events) {
                 // message in the specs yet.
                 break;
         }
+        log_kind_.reset();
     }
 }
 
@@ -2004,8 +2058,30 @@ void GameApp::queue_news(unsigned n, ui::PortraitRemap remap) {
     notice.picture = news_picture(n);
     notice.palette = {.file = news_palette(n), .bank = PaletteChoice::kPalFile};
     notice.clip = std::string{audio::clip::news};
-    if (const unsigned dialog = news_dialog(n); dialog != 0) {
-        notice.message = resolve(kSecretary, static_cast<int>(dialog), {}, false, remap);
+    const unsigned dialog = news_dialog(n);
+    bool logged = false;
+    if (dialog != 0) {
+        auto m = resolve(kSecretary, static_cast<int>(dialog), {}, settings_.messages || log_active(), remap);
+        if (m && log_active()) {
+            record_log(*m, LogKind::news);
+            logged = true;
+        }
+        if (settings_.messages) {
+            notice.message = std::move(m);
+        }
+    }
+    if (!logged && log_active()) {
+        // A picture-only event: the log names it, the picture shows the rest.
+        const sim::GameState& now = session_->state();
+        const bool de = language() == Language::de;
+        session_->message_log().add({.year = now.year,
+                                     .month = static_cast<std::uint8_t>(now.month),
+                                     .day = static_cast<std::uint8_t>(now.day),
+                                     .hour = static_cast<std::uint8_t>(now.hour),
+                                     .kind = LogKind::news,
+                                     .speaker = log_kind_name(LogKind::news, language()),
+                                     .text = std::format("{} {}", de ? "ZEITUNGSBILD" : "NEWSPAPER PICTURE", n),
+                                     .site = std::nullopt});
     }
     // 2767:08ae: with video on (not /NV) and n != 3, an existing RE_<n>.256 turns the show into the animated variant
     // (ui.md 3.2): that picture over PLTJ.COL bank 3 with RE_<n>.FLC playing inside it.
@@ -2027,7 +2103,13 @@ void GameApp::queue_intro() {
     notice.palette = {.file = "PLTI.COL", .bank = 3};
     notice.wait = false;
     if (const std::string text = exe_text(kIntroText); !text.empty()) {
-        notice.message = resolve(kIntroSpeaker, kIntroDialog, text, false, std::nullopt);
+        notice.message = resolve(kIntroSpeaker, kIntroDialog, text, settings_.messages || log_active(), std::nullopt);
+        if (notice.message && log_active()) {
+            record_log(*notice.message, LogKind::advisor);
+        }
+        if (!settings_.messages) {
+            notice.message.reset();
+        }
     }
     if (!notice.message) {
         return;  // messages off: the picture would only flash before the newspaper
@@ -2350,10 +2432,60 @@ std::optional<ui::ResolvedMessage> GameApp::resolve(int speaker, int dialog, con
     }
 }
 
+bool GameApp::log_active() const noexcept {
+    return session_ != nullptr && !settings_.extras.classic_canvas;
+}
+
+void GameApp::record_log(const ui::ResolvedMessage& m, std::optional<LogKind> kind) {
+    const sim::GameState& now = session_->state();
+    std::string text;
+    for (const std::string& line : m.lines) {
+        text += (text.empty() ? "" : " ") + line;
+    }
+    if (!kind) {
+        kind = log_kind_;
+    }
+    if (!kind) {
+        // Not named by an event handler: the window the player works in, else the advisor.
+        const std::string_view top = game_windows_.top_name();
+        if (top == "bank") {
+            kind = LogKind::bank;
+        } else if (top == "stock_market") {
+            kind = LogKind::stock;
+        } else if (top.starts_with("tool_")) {
+            kind = LogKind::construction;
+        } else {
+            kind = m.portrait == 0x1C ? LogKind::bank : LogKind::advisor;
+        }
+    }
+    LogEntry entry{.year = now.year,
+                   .month = static_cast<std::uint8_t>(now.month),
+                   .day = static_cast<std::uint8_t>(now.day),
+                   .hour = static_cast<std::uint8_t>(now.hour),
+                   .kind = *kind,
+                   .speaker = m.title,
+                   .text = std::move(text),
+                   .site = std::nullopt};
+    if (*kind == LogKind::construction) {
+        entry.site = pending_site_;
+    }
+    pending_site_.reset();
+    OA4_LOG_DEBUG("app", "message log: {:03}-{:02}-{:02} {} '{}'{}", entry.year, entry.month, entry.day,
+                  log_kind_id(entry.kind), entry.text, entry.site ? " with a place" : "");
+    session_->message_log().add(std::move(entry));
+}
+
 void GameApp::queue_message(int speaker, int dialog, const std::string& own_text, bool force,
                             std::optional<ui::PortraitRemap> remap) {
-    if (auto m = resolve(speaker, dialog, own_text, force, remap)) {
-        notices_.push_back({.message = std::move(m)});
+    // The log records the message whether the box is shown or not (Optionen NACHRICHT off); Classic has no log.
+    const bool shown = force || settings_.messages;
+    if (auto m = resolve(speaker, dialog, own_text, shown || log_active(), remap)) {
+        if (log_active()) {
+            record_log(*m);
+        }
+        if (shown) {
+            notices_.push_back({.message = std::move(m)});
+        }
     }
 }
 
@@ -2611,7 +2743,7 @@ void GameApp::apply_scroll_options() {
 }
 
 void GameApp::scroll_key_held(render::ScrollDir dir, bool held) {
-    if (held && (help_.is_open() || keybind_.is_open())) {
+    if (held && (help_.is_open() || keybind_.is_open() || log_window_.is_open())) {
         return;  // the arrows scroll the help; a release still reaches the scroller
     }
     scroller_.set_key_held(dir, held);
@@ -2625,9 +2757,10 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
     if (!desk_) {
         return;
     }
-    if (help_.is_open() || keybind_.is_open()) {
+    if (help_.is_open() || keybind_.is_open() || log_window_.is_open()) {
         if (const int notches = ui::take_wheel_notches(modal_rest_, dy); notches != 0) {
             help_.wheel(*desk_, notches);
+            log_window_.wheel(*desk_, notches);
             keybind_.wheel(*desk_, notches);
         }
         return;

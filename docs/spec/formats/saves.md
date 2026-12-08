@@ -497,6 +497,26 @@ or a pick-up place (removed again when none has):
 - Reading replaces the settings; entries out of range or of the wrong shape are skipped with a message. The object is
   kept (and still read) while the switch is off; the switch itself is in `options`.
 
+## 14b. Remake message log (issue #262, Modern only)
+
+*Remake format; layout decided by Claude 2026-12-08.* AV.DAT and the other 12 files have no place for the messages of
+the game. OPENA4.JSON gets the top-level array `"message_log"` while the log holds entries (removed again when empty;
+Classic never writes it): the last 500 entries, oldest first.
+
+```json
+"message_log": [{"date": "001-04-12 08", "kind": "bank", "speaker": "BANKIER:", "text": "WIR DRUECKEN DEN ZINS ...",
+                 "at": [40, 52, 3]}]
+```
+
+- `date`: `YYY-MM-DD HH` (year 0…999, month, day, hour), the game clock when the message came.
+- `kind`: `news`, `advisor`, `bank`, `stock` or `construction` (the log window's filters, `ui.md` 17.8).
+- `speaker`, `text`: the box's title and its lines joined by one space, in the game's encoding at the time of the message
+  (German or English as the menu language was then); at most 240 bytes of text.
+- `at` (optional): `[x, y, level]`, the map cell and level of a construction refusal (the jump target; x 0…127).
+- Reading replaces the log; an entry with a missing field, an unknown kind or a bad date is skipped with a warning, a
+  bad `at` only loses the place. A save without the key (older release, Classic, original game) loads with an empty log.
+  The log is not part of the game state: it does not mark the save remake-only and does not enter any hash.
+
 ## 15. Remake piece layer of freely placed buildings (issue #195, `tweak.free_building_placement`)
 
 *Remake format, not the original's; layout decided by Claude 2026-12-07.* With the Modern rule option

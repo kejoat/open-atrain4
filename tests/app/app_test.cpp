@@ -32,6 +32,7 @@
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/hd_layers.hpp"
+#include "oa4/app/message_log.hpp"
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/pointer_input.hpp"
@@ -4408,7 +4409,12 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(format.w == 194);
     CHECK(res.w == 194);
     CHECK(format.y == res.y);
-    CHECK(format.y + format.h + 11 == app::kOptionsContentHeight);
+    // NACHRICHTEN-LOG (#262): the left cell of the last row, below FORMAT; its buttons end the page.
+    const render::Rect log_button = opt_box(app::kOptionsLog);
+    CHECK(log_button.y == format.y + 37);
+    CHECK(log_button.x == 8);
+    CHECK(log_button.w == 194);
+    CHECK(log_button.y + log_button.h + 11 == app::kOptionsContentHeight);
     // The captions in the large label font with the real umlaut (composed from O and two dots, #146).
     const std::vector<formats::FmtRecord> de =
         app::options_modern_records(app::options_builtin_records(), app::Language::de,
@@ -8463,4 +8469,235 @@ TEST_CASE("right panel with and without a tool (#245): each control, Classic and
             }
         }
     }
+}
+
+// ---- The message log (#262)
+// ------------------------------------------------------------------------------------------
+namespace {
+
+// A new game with the intro and the newspaper dismissed; `a` is on the map screen with nothing modal open.
+void start_log_game(app::GameApp& a) {
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    for (int i = 0; i < 20 && a.modal_open(); ++i) {
+        click(a, {300, 200});
+    }
+    REQUIRE(a.session() != nullptr);
+    REQUIRE_FALSE(a.modal_open());
+}
+
+// news 1 (a message of the secretary), news 6 (a picture only), the loan reminder, a broker's message.
+const sim::Events kLogEvents{{sim::EventKind::news, 1, 0},
+                             {sim::EventKind::news, 6, 0},
+                             {sim::EventKind::loan_reminder, 0, 0},
+                             {sim::EventKind::market_message, 0x0B, 0x1F}};
+
+// The filter button k of the open log window and list row `row` (canvas pixels).
+render::Point log_filter_point(const app::LogWindow& w, int k) {
+    return {w.rect().x + 16 + 116 * k + 50, w.rect().y + 28 + 10};
+}
+render::Point log_row_point(const app::LogWindow& w, int row) {
+    return {w.rect().x + 40, w.rect().y + 58 + 16 * row + 8};
+}
+
+}  // namespace
+
+TEST_CASE("message log (#262): news and messages are recorded with date, speaker and text", "[app][log][i262]") {
+    for (const bool messages : {true, false}) {
+        CAPTURE(messages);
+        Fixture fx;
+        secretary_texts(fx);
+        app::Settings settings;
+        settings.messages = messages;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        start_log_game(a);
+        const app::MessageLog& log = a.session()->message_log();
+        const std::size_t base = log.size();
+        const std::size_t boxes = a.pending_messages();
+        a.handle_events(kLogEvents);
+        REQUIRE(log.size() == base + 4);
+        CHECK(a.pending_messages() == boxes + (messages ? 3 : 0));  // the log never changes the boxes
+        const sim::GameState& now = a.session()->state();
+        const app::LogEntry& news = log.entries()[base];
+        CHECK(news.kind == app::LogKind::news);
+        CHECK(news.speaker == "SEKRETAER:");
+        CHECK(news.text == "TEXT");
+        CHECK(news.year == now.year);
+        CHECK(news.month == now.month);
+        CHECK(news.day == now.day);
+        CHECK(news.hour == now.hour);
+        CHECK_FALSE(news.site.has_value());
+        const app::LogEntry& picture = log.entries()[base + 1];
+        CHECK(picture.kind == app::LogKind::news);  // a picture-only event is named by the log
+        CHECK(picture.text.find('6') != std::string::npos);
+        CHECK(log.entries()[base + 2].kind == app::LogKind::bank);
+        CHECK(log.entries()[base + 3].kind == app::LogKind::stock);
+    }
+}
+
+TEST_CASE("message log (#262): L opens the window, the filters and the scroll column work", "[app][log][i262]") {
+    Fixture fx;
+    secretary_texts(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_log_game(a);
+    for (int i = 0; i < 12; ++i) {
+        a.handle_events(kLogEvents);
+    }
+    const std::size_t entries = a.session()->message_log().size();
+    press_key(a, {.key = ui::Key::character, .ch = 'l'});
+    const app::LogWindow& w = a.message_log_window();
+    REQUIRE(w.is_open());
+    CHECK(a.modal_open());
+    CHECK(w.line_count() >= entries);
+    CHECK(w.scrolls());
+    CHECK(w.top() == 0);
+    a.wheel(0, -1, false, {300, 200});
+    CHECK(w.top() == 1);
+    press_key(a, {.key = ui::Key::end});
+    CHECK(w.top() == w.line_count() - w.visible());
+    press_key(a, {.key = ui::Key::home});
+    CHECK(w.top() == 0);
+    // Filters: news off removes the news entries, all off leaves nothing, bank only the 12 loan reminders.
+    const std::size_t all = w.line_count();
+    click(a, log_filter_point(w, 0));
+    CHECK(w.filter() == (app::kLogAll & ~app::log_bit(app::LogKind::news)));
+    CHECK(w.line_count() < all);
+    for (const int k : {1, 2, 3, 4}) {
+        click(a, log_filter_point(w, k));
+    }
+    CHECK(w.filter() == 0);
+    CHECK(w.line_count() == 0);
+    click(a, log_filter_point(w, 2));
+    CHECK(w.filter() == app::log_bit(app::LogKind::bank));
+    CHECK(w.line_count() == 12);
+    // L closes it again, so does Esc.
+    press_key(a, {.key = ui::Key::character, .ch = 'l'});
+    CHECK_FALSE(w.is_open());
+    press_key(a, {.key = ui::Key::character, .ch = 'l'});
+    REQUIRE(w.is_open());
+    press_key(a, {.key = ui::Key::escape});
+    CHECK_FALSE(w.is_open());
+}
+
+TEST_CASE("message log (#262): a click on an entry with a place jumps the map there", "[app][log][i262]") {
+    Fixture fx;
+    secretary_texts(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_log_game(a);
+    a.handle_events(kLogEvents);  // the entries without a place are older
+    a.session()->message_log().add({.year = 1,
+                                    .month = 4,
+                                    .day = 2,
+                                    .hour = 9,
+                                    .kind = app::LogKind::construction,
+                                    .speaker = "BAUAMT:",
+                                    .text = "NICHT GENUG MATERIAL",
+                                    .site = app::LogSite{.x = 100, .y = 100, .level = 0}});
+    const render::Camera before = a.camera();
+    REQUIRE(a.open_message_log());
+    const app::LogWindow& w = a.message_log_window();
+    REQUIRE(w.line_at(0) != nullptr);
+    CHECK(w.line_at(0)->first);
+    click(a, log_row_point(w, 0));
+    CHECK_FALSE(w.is_open());  // the jump closes the log
+    a.frame(0);
+    CHECK(a.camera().cell_x > before.cell_x);
+    CHECK(a.camera().cell_y > before.cell_y);
+}
+
+TEST_CASE("message log (#262): an entry without a place stays put when clicked", "[app][log][i262]") {
+    Fixture fx;
+    secretary_texts(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_log_game(a);
+    a.handle_events(kLogEvents);
+    const render::Camera before = a.camera();
+    REQUIRE(a.open_message_log());
+    click(a, log_row_point(a.message_log_window(), 0));
+    CHECK(a.message_log_window().is_open());
+    CHECK(a.camera() == before);
+}
+
+TEST_CASE("message log (#262): it survives saving and loading, an old save loads with an empty log",
+          "[app][log][i262]") {
+    Fixture fx;
+    secretary_texts(fx);
+    {
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        start_log_game(a);
+        a.handle_events(kLogEvents);
+        a.session()->message_log().add({.year = 1,
+                                        .month = 5,
+                                        .day = 6,
+                                        .hour = 7,
+                                        .kind = app::LogKind::construction,
+                                        .speaker = "BAUAMT:",
+                                        .text = "ANLAGE ERRICHTET",
+                                        .site = app::LogSite{.x = 40, .y = 50, .level = 3}});
+        REQUIRE(a.save_slot(1));
+        const std::deque<app::LogEntry> saved = a.session()->message_log().entries();
+        app::GameApp b(fx.resources(), fx.config(), app::Settings{});
+        b.set_canvas({640, 480});
+        REQUIRE(b.load_slot(1));
+        REQUIRE(b.session() != nullptr);
+        CHECK(b.session()->message_log().entries() == saved);
+        REQUIRE(b.session()->message_log().entries().back().site.has_value());
+        CHECK(b.session()->message_log().entries().back().site->level == 3);
+    }
+    // A save without the key (made before the log existed, or in Classic): an empty log.
+    {
+        app::Settings classic;
+        classic.extras.classic_canvas = true;
+        app::GameApp c(fx.resources(), fx.config(), classic);
+        start_log_game(c);
+        c.handle_events(kLogEvents);
+        REQUIRE(c.save_slot(2));
+        app::GameApp d(fx.resources(), fx.config(), app::Settings{});
+        d.set_canvas({640, 480});
+        REQUIRE(d.load_slot(2));
+        CHECK(d.session()->message_log().empty());
+    }
+}
+
+TEST_CASE("message log (#262): Classic records nothing, saves no key and has no window", "[app][log][classic][i262]") {
+    Fixture fx;
+    secretary_texts(fx);
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(fx.resources(), fx.config(), classic);
+    start_log_game(a);
+    const std::size_t boxes = a.pending_messages();
+    a.handle_events(kLogEvents);
+    CHECK(a.session()->message_log().empty());
+    CHECK(a.pending_messages() == boxes + 3);  // the boxes are the original's
+    press_key(a, {.key = ui::Key::character, .ch = 'l'});
+    CHECK_FALSE(a.message_log_window().is_open());
+    CHECK_FALSE(a.open_message_log());
+    REQUIRE(a.save_slot(1));
+    const fs::path sidecar = fx.config().dirs.saves / "SAV01" / "OPENA4.JSON";
+    REQUIRE(fs::exists(sidecar));
+    const std::vector<std::uint8_t> bytes = read_bytes(sidecar);
+    CHECK(std::string(bytes.begin(), bytes.end()).find("message_log") == std::string::npos);
+}
+
+TEST_CASE("message log (#262): recording changes neither the saved state nor the message buffer", "[app][log][i262]") {
+    Fixture fx;
+    secretary_texts(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_log_game(a);
+    const fs::path root = fx.root / "log-hash";
+    fs::create_directories(root);
+    const std::string before = save_hash(*a.session(), root / "SAV01");
+    a.handle_events(kLogEvents);
+    REQUIRE_FALSE(a.session()->message_log().empty());
+    const std::string after = save_hash(*a.session(), root / "SAV02");
+    CHECK(after == before);  // AV.DAT and the other files: the sidecar alone holds the log
+    // The same events in a game without a log (Classic) leave the same files.
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fx.resources(), fx.config(), classic);
+    start_log_game(c);
+    c.handle_events(kLogEvents);
+    CHECK(save_hash(*c.session(), root / "SAV03") == after);
 }
