@@ -34,6 +34,14 @@ about 44 ticks per second at speed 0 and about 88 at speed 40. <Status kind="ver
 The **high-speed mode** (hourglass icon) sets the speed to maximum until you end it; while it runs you cannot give
 commands. The manual says a right click ends it; the code accepts both a right click and Esc; Esc was also tried in the running game <Status kind="verified" />. <Status kind="code" />
 
+**Turbo steps (remake, Modern).** In OpenA4 the hourglass has more steps: while high-speed mode runs, every further
+left click (anywhere; the pointer stays hidden) makes time run faster, ×1.5, ×2, ×3, ×4 and ×5. A small box under the
+high-speed banner shows the step. Only more of the same game time passes per second, so the results stay the same; a
+right click or Esc stops it at once. Classic keeps the original's single step
+([controls](/open-atrain4/start/controls/#mouse)).
+
+<Screenshot shot="r-turbo" scale={1} alt="The banner HIGH-SPEED MODE (NO COMMANDS POSSIBLE) over the map and below it a small box with X2." caption="High-speed mode after two more clicks: the box under the banner shows the turbo step X2 (OpenA4, Modern)." />
+
 **Every start begins at full speed.** The original sets the speed to the maximum (80) each time the program starts;
 what you set in *Game speed* then stays through new games and loads until you quit. <Status kind="verified" /> A fresh
 game therefore races until you lower the speed. The remake starts at 80 too.

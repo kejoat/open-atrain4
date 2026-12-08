@@ -11,8 +11,8 @@ import Status from '../../../components/Status.astro';
 <AtAGlance>
 - **No download or installer yet.** Ready-made setups for Windows and Linux are planned for version 1.0; until then
   you build OpenA4 from source.
-- **You need your own copy** of the original: the **German CD**, the **US CD** (*C.E.O.*) or the **English floppy
-  release**; each plays alone, and several can be imported together to add their maps (the floppy's Como and Vancouver).
+- **You need your own copy** of the original: the **German CD**, the **US CD** (*C.E.O.*), the **English floppy
+  release** or the **German floppy release**; each plays alone, and several can be imported together to add their maps (the floppy's Como and Vancouver).
 - Three steps: **build**, **import** your copy once, **play**.
 </AtAGlance>
 
@@ -26,7 +26,8 @@ installing:
 
 1. **Welcome and licence:** what OpenA4 is, the project page, the language, then the AGPL-3.0 licence (accept it to go on).
 2. **Game sources:** add the installed game or the floppy files (*Add folder*), a CD image (*Add image file*: `.iso`,
-   `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), floppy disk images (*Add image file*: `.ima`, `.img`, `.vfd`, one per disk) or a CD in a drive (*Add drive*); *Remove* drops an entry. Several
+   `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), floppy disk images (*Add image file*: `.ima`, `.img`, `.vfd`, one per disk) or a CD in a drive (*Add drive*); *Remove* drops an entry. A folder
+   that holds a single CD image is read as that image, and a folder of floppy images counts as one disk set. Several
    sources can be combined. With an empty list the setup installs without importing (after a question). If a game is already imported, a note says so: add sources only to import another edition or to repair the import, the list may stay empty.
 3. **Check:** the setup checks every source and shows for each one *will be imported* or *will be skipped*, with the
    language, CD or floppy, the edition, missing files of an incomplete copy, and whether the CD music is converted.

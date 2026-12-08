@@ -11,8 +11,8 @@ import Status from '../../../../components/Status.astro';
 <AtAGlance>
 - **Noch kein Download und kein Installer.** Fertige Setups für Windows und Linux sind für Version 1.0 geplant; bis
   dahin baust du OpenA4 aus dem Quellcode.
-- **Du brauchst deine eigene Kopie** des Originals: die **deutsche CD**, die **US-CD** (*C.E.O.*) oder die
-  **englische Diskettenfassung**; jede spielt allein, mehrere lassen sich zusammen importieren und bringen ihre Karten
+- **Du brauchst deine eigene Kopie** des Originals: die **deutsche CD**, die **US-CD** (*C.E.O.*), die
+  **englische** oder die **deutsche Diskettenfassung**; jede spielt allein, mehrere lassen sich zusammen importieren und bringen ihre Karten
   mit (von der Diskette Como und Vancouver).
 - Drei Schritte: **bauen**, deine Kopie einmal **importieren**, **spielen**.
 </AtAGlance>
@@ -28,7 +28,8 @@ indem sie das Setup neu startet. Es importiert deine Kopie gleich beim Installie
 1. **Willkommen und Lizenz:** was OpenA4 ist, die Projektseite, die Sprache, dann die Lizenz AGPL-3.0 (zum Weitermachen akzeptieren).
 2. **Spielquellen:** das installierte Spiel oder die Dateien der Diskettenversion (*Ordner*), ein CD-Abbild
    (*Abbilddatei*: `.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), Disketten-Abbilder (*Abbilddatei*: `.ima`, `.img`, `.vfd`, eines pro Diskette) oder eine CD im Laufwerk (*Laufwerk*);
-   *Entfernen* nimmt einen Eintrag heraus. Mehrere Quellen lassen sich kombinieren. Bei leerer Liste installiert das
+   *Entfernen* nimmt einen Eintrag heraus. Ein Ordner mit genau einem CD-Abbild wird als dieses Abbild gelesen, ein
+   Ordner mit Disketten-Abbildern zählt als ein Diskettensatz. Mehrere Quellen lassen sich kombinieren. Bei leerer Liste installiert das
    Setup ohne Import (nach einer Rückfrage).
 3. **Prüfung:** das Setup prüft jede Quelle und zeigt je Quelle *wird importiert* oder *wird übersprungen*, mit Sprache,
    CD oder Diskette, Fassung, fehlenden Dateien einer unvollständigen Kopie und ob die CD-Musik umgewandelt wird.

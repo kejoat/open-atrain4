@@ -26,6 +26,9 @@ The map fills the middle of the screen. Around it <Status kind="code" />:
 - **Right click** closes most windows and ends a running tool, but in the original it does **not** close an open menu or sub-menu (the remake's option *Right click closes menu* does, on by default in Modern). <Status kind="verified" /> The three left menus (trains and buses, build, project) close only with a left click on their own name: the program's only code that clears them is the toggle behind those three buttons (opening the other lower menu closes the first, loading a game closes all), and choosing an entry leaves them open while the tool runs. <Status kind="code" />
 - **Screen edges** (Modern only): the buttons also react with the pointer pushed right against the edge (System button at the top, menus on the left, report buttons at the bottom including the corners; the view buttons on the right keep their own click areas); Classic keeps the original's smaller click areas.
 - **Click and drag** selects areas, for example when buying land.
+- **Scroll bars** of the remake's lists and pages (key help, message log, key bindings, the lists, the rule pages,
+  Options, the title lists) follow the mouse: drag the thumb, or click the track above or below it to move a page;
+  the wheel scrolls as before. While you hold the thumb it gets a yellow frame.
 - The game uses one screen pixel per mouse step (no acceleration of its own), and the pointer's hotspot is one pixel
   below and right of the arrow's top-left corner. <Status kind="code" />
 - **Hourglass** (high-speed mode, bottom of the right panel): a click lets time run at full speed; no commands are
@@ -75,7 +78,7 @@ buttons (their windows open beside that panel). Alt + mouse wheel steps the leve
 | Ctrl (hold) | remake only: while a build tool is open, Ctrl turns it into a remove tool; **Ctrl + right click** removes your own building, station or bus stop under the mouse; **Ctrl + click** removes any of your objects of the open tool's menu, whichever variant is selected (also tunnels, bridges and ramps); in the land tool Ctrl switches buying to selling while held; in the train and bus windows Ctrl switches placing to removing and buying to selling while held; in the Demolish tool **Ctrl + click** deletes the goods on a cell instead of moving them |
 | Shift + click | remake only: with the rule *Build over (Shift)* on, the building tool replaces buildings that are not yours |
 | Alt + click | remake only: with the rule *Reserve buildings* on, the building tool puts a faint placeholder on your own land; a normal click builds it later |
-| R / Shift + R | remake only: while a build tool is open, next / previous variant of the selected item (station and bus stop orientation, building variants); the selection and the ghost follow |
+| R / Shift + R | remake only: while a build tool is open, next / previous variant of the selected item (station and bus stop orientation, building variants); the selection and the ghost follow. Coming soon: in the tunnel and bridge tools R turns the previewed axis <Status kind="planned" /> |
 | Alt + mouse wheel | remake only (not in Classic mode): over the map, wheel up / down steps the level up / down like *E* / *Q*, with or without a tool; the *Level* window shows on the right as long as Alt is held and closes when you release Alt (it stays open if you had opened it) |
 | E / Q | remake only (not in Classic mode): while a build or vehicle tool is open, one level up / down, like a row of the *Level* window (L−3 to L12, no wrap-around); map, price and ghost follow at once, a line you started is dropped ([levels](/open-atrain4/guides/levels/)) |
 | F1 / H | remake only (not in Classic mode): the key help, see below (H not while you type a name) |
@@ -83,7 +86,7 @@ buttons (their windows open beside that panel). Alt + mouse wheel steps the leve
 | O | remake only (not in Classic mode): next [map overlay](/open-atrain4/guides/map-overlays/): land value, population density, passenger demand, station catchment, material, off (the small button above the movement index on the right panel does the same; the key can be rebound) |
 | I | remake only (not in Classic mode): opens the *INFORMATION* menu (overview map, line map, timetables, message log, vehicle list, station list, history); I again closes it (the key can be rebound) |
 | V / T / G | remake only (not in Classic mode): vehicle list / station list / history graphs, see [lists and history](/open-atrain4/remake/lists-and-history/) (also buttons of the *INFORMATION* menu; the keys can be changed under Options) |
-| F5 / F9 | remake only (not in Classic mode): quick save into its own slot / quick load (asks first if the game changed since the last save); a small grey note below the System menu confirms it for a moment; see [saving and loading](/open-atrain4/reference/maps-and-saves/#more-slots-names-thumbnails-and-autosave-modern) |
+| F5 / F9 | remake only (not in Classic mode): quick save into its own slot / quick load (asks first if the game changed since the last save); a short note in the style of the turbo message, just below the System menu, confirms it for a moment; see [saving and loading](/open-atrain4/reference/maps-and-saves/#more-slots-names-thumbnails-and-autosave-modern) |
 | Enter | remake (Modern): confirms a text or question window wherever the mouse is; the original's Enter is a left click at the pointer, so it only confirms while the pointer rests on OK / YES |
 | F11 | remake: full screen on/off |
 

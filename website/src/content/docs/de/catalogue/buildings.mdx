@@ -47,7 +47,7 @@ Werkzeug es dir; Strg + Klick geht trotzdem. Nicht in *Klassisch*.
 
 **Stadt abreißen (Spielregel).** Normalerweise lehnt das Werkzeug ab, was der Stadt gehört und nie zum Verkauf steht:
 die Wohnhäuser, die das Stadtwachstum baut (kleine Häuser und das größere Gebäude), ihre Felder und Gebäude der Karte,
-die niemandem gehören (eine Fabrik, ein großes Bürohochhaus). Schalte **Stadt abreißen** ein (Seite Spieltweaks,
+die niemandem gehören (eine Fabrik, ein großes Bürohochhaus). Schalte **Stadt abreißen** ein (Seite Spielregeln,
 Gruppe Gebäude; standardmäßig aus, auch im laufenden Spiel umschaltbar), und das Werkzeug reißt auch diese ab, ein großes
 Gebäude ganz, von jedem seiner Felder aus. Du zahlst den **Grundstückspreis** seiner Felder (was das Bauland-Werkzeug
 verlangen würde) plus den **Abriss**: bei einem Wohnhaus so viel wie der Abbau deines eigenen Hauses dieser Größe,
@@ -59,7 +59,7 @@ mit Gleis darauf bleibt stehen. Ein Spiel, in dem du das nutzt, gilt als Remake-
 **Strg halten zum Entfernen.** In OpenA4 (nicht in *Klassisch*) schaltet jedes Bauwerkzeug auf *ENTFERNEN*, solange
 du Strg gedrückt hältst: die Schaltfläche ENTFERNEN wird grün, und Umriss, Preis und Bauvorschau zeigen sofort das
 Entfernen. Klicken entfernt, Strg loslassen baut wieder. Das gilt für Gleise, Straßen, Tunnel, Brücken, die
-Einschienenbahn, Bahnhöfe, Bushaltestellen und jedes Gebäudewerkzeug; das Bauland-Werkzeug kauft weiter.
+Einschienenbahn, Bahnhöfe, Bushaltestellen und jedes Gebäudewerkzeug; im Bauland-Werkzeug schaltet Strg vom Kaufen aufs Verkaufen.
 
 **Rechtsklick entfernt dein eigenes Gebäude.** Ist ein Bauwerkzeug offen, halte Strg und zeig auf eines deiner eigenen
 Gebäude, Bahnhöfe oder Bushaltestellen: es wird umrandet (mit *Bauvorschau* grün) und das Werkzeug zeigt, was das Entfernen
@@ -161,10 +161,10 @@ Zwei Größen, die billigsten Gebäude des Spiels. Er verbessert das Gebiet ring
 <CatalogItem kind="building" cols={{"price": 21600000, "margin": null, "sizes": null}} pics={["buildings-33_kirch_schul_1", "buildings-34_kirch_schul_2"]} name="Kirche und Schule" kicker="Verschiedenes" facts={[["Preis", "21.600.000 DM"], ["Einkommen", "keines"], ["Besitz", "nein (Spende)"]]} pros={["Hebt den Standard des Gebiets, erlaubt höhere Mieten"]} cons={["Bringt selbst kein Geld"]}>
 Zwei Gebäude. Auch sie sind Spenden: kein Einkommen, aber sie ermöglichen Luxuswohnungen und höhere Mieten und regen das Wachstum an.
 </CatalogItem>
-<CatalogItem kind="building" cols={{"price": 160000000, "margin": null, "sizes": null}} pics={["projects-05_flughafen_1"]} name="Flughafen" kicker="Großprojekt" facts={[["Preis", "160.000.000 DM + Land"], ["Grenze", "einer pro Karte"], ["Braucht", "mindestens 128 freie Blöcke"]]} pros={["Das größte Gebäude des Spiels", "Ein bleibendes Wahrzeichen"]} cons={["Nur einer pro Karte; nach dem Abbau nicht wieder kaufbar oder verkäuflich", "Braucht eine sehr große freie Fläche und eine Menge Bargeld"]}>
+<CatalogItem kind="building" cols={{"price": 160000000, "margin": null, "sizes": null}} pics={["projects-05_flughafen_1"]} name="Flughafen" kicker="Großprojekt" facts={[["Preis", "160.000.000 DM + Land"], ["Grenze", "einer pro Karte (Remake: Regel Mehrere Flughäfen)"], ["Braucht", "mindestens 128 freie Blöcke"]]} pros={["Das größte Gebäude des Spiels", "Ein bleibendes Wahrzeichen"]} cons={["Nur einer pro Karte; nach dem Abbau nicht wieder kaufbar oder verkäuflich", "Braucht eine sehr große freie Fläche und eine Menge Bargeld"]}>
 Das größte Gebäude: es existiert nur einmal pro Karte und zählt in der Zeile Flughäfen des Wachstumsfensters <Status kind="code" />. Laut Handbuch braucht es mindestens 128 freie Blöcke, und das stimmt: Seine Grundfläche sind 8 Reihen zu 16 Feldern, genau 128 Blöcke, die alle frei sein müssen <Status kind="code" />.
 </CatalogItem>
-<CatalogItem kind="building" cols={{"price": 16000000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Hafen" kicker="Großprojekt" facts={[["Preis", "16.000.000 DM (ein Zehntel des Flughafens)"], ["Grenze", "5 pro Karte"], ["Braucht", "Wasser am Ufer (3 x 3)"]]} pros={["Schafft Arbeitsplätze und belebt die örtliche Wirtschaft", "Empfängt Rohmaterial, das von außerhalb der Karte angeliefert wird"]} cons={["Nicht verkäuflich", "Nur auf Wasser am Ufer", "Höchstens 5"]}>
+<CatalogItem kind="building" cols={{"price": 16000000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Hafen" kicker="Großprojekt" facts={[["Preis", "16.000.000 DM (ein Zehntel des Flughafens)"], ["Grenze", "5 pro Karte (Remake: Regel Mehr als 5 Häfen)"], ["Braucht", "Wasser am Ufer (3 x 3)"]]} pros={["Schafft Arbeitsplätze und belebt die örtliche Wirtschaft", "Empfängt Rohmaterial, das von außerhalb der Karte angeliefert wird"]} cons={["Nicht verkäuflich", "Nur auf Wasser am Ufer", "Höchstens 5"]}>
 Ein Hafen, der Rohmaterial von Produktionszentren außerhalb der Karte empfängt und so die Lagerflächen ringsum versorgt. Das Spiel setzt beim Bau ein Hafenschiff ein. <Status kind="code" />
 </CatalogItem>
 </CatalogList>

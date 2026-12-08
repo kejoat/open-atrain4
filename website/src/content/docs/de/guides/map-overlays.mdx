@@ -8,13 +8,15 @@ sidebar:
 
 import Status from '../../../../components/Status.astro';
 import AtAGlance from '../../../../components/AtAGlance.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
 
 <AtAGlance>
 - **Nur im Remake** (Modern-Modus): die Taste **O** schaltet durch fünf Overlays und zurück auf *aus*; der
   **quadratische Knopf** unten im rechten Feld (der früher die geteilte Ansicht beendete) zeigt das Overlay als
   kleines Symbol und öffnet ein Menü zur Auswahl.
 - Ein Overlay **färbt die Bodenfelder** der Karte ein; zeigst du auf den quadratischen Knopf, erscheint eine kleine **Legende**, die sagt, was die
-  Farben bedeuten.
+  Farben bedeuten. In geteilten Ansichten hat **jede Ansicht ihr eigenes Overlay** (eigener Knopf, eigenes Symbol,
+  eigene Legende); O schaltet die Ansicht unter der Maus.
 - Die Zahlen kommen direkt aus dem Spiel, nichts ist erfunden: Preisklassen, Stadtblöcke, das Stundenprofil der
   Nachfrage, die Stationen und die Materialhaufen.
 - Die Overlays werden **einmal pro Spielstunde** aufgefrischt (und wenn du auf eine andere Station zeigst), sie kosten
@@ -36,19 +38,31 @@ Der Classic-Modus hat keine Overlays: das Bild bleibt genau das des Originals.
 ## Bedienung
 
 - Drücke **O** einmal je Overlay; nach *Material* schaltet der nächste Druck das Overlay aus. Die Taste schaltet
-  direkt weiter, ohne Menü.
+  direkt weiter, ohne Menü, und wirkt auf die Ansicht unter der Maus.
 - Oder klicke den **quadratischen Knopf** unten im rechten Feld: daneben öffnet sich ein kleines Menü (wie das
   Ebenen-Menü) mit *AUS* und den fünf Overlays samt Legendenfarben; das aktuelle ist grün. Eine Zeile anklicken
-  schaltet um und schließt das Menü; Esc oder ein Rechtsklick schließt es unverändert.
-- Bei ausgeschaltetem Overlay sieht der Knopf genau wie im Original aus. Mit Overlay zeigt er ein kleines Symbol:
+  schaltet um und schließt das Menü; Esc oder ein Rechtsklick schließt es unverändert. Es geht auch, während ein
+  Bauwerkzeug offen ist.
+- **Die Legende erscheint nur, solange du auf den quadratischen Knopf zeigst** (einer Ansicht mit eingeschaltetem
+  Overlay): ein kleiner grauer Kasten neben dem Feld mit dem Namen des Overlays, einem Farbbalken in fünf Stufen von
+  wenig bis viel und den Farben der Markierungen. Nimmst du den Zeiger weg, ist sie verschwunden; beim Bauen verdeckt
+  sie also nie die Karte.
+- Bei ausgeschaltetem Overlay sieht der Knopf genau wie im Original aus. Mit Overlay zeigt er den kleinen
+  quadratischen Rahmen des Originals mit einem Symbol darin und darunter einen Balken in den fünf Farben des Overlays:
   ein Währungszeichen (DM, $ oder Pfund, passend zur Ausgabe) für den Bodenwert, kleine Häuser für die
   Bevölkerungsdichte, eine Person mit Pfeil für die Nachfrage, einen Kreis mit Radius für das Einzugsgebiet und eine
   Kiste für das Material.
+- **Jede Kartenansicht hat ihr eigenes Overlay**, wenn die Ansicht geteilt ist: der quadratische Knopf jedes Feldes
+  öffnet das Menü seiner Ansicht und zeigt sein eigenes Symbol; die Stadt kann also in einer Ansicht die Nachfrage und
+  in der anderen den Bodenwert zeigen. Eine neue Ansicht übernimmt das Overlay der Ansicht, von der sie abgeteilt wird.
+  Overlays werden nicht mit dem Spiel gespeichert.
 - Der Knopf teilt die Ansicht nicht mehr: dafür gibt es den **Teilen-Knopf** darüber (siehe *Steuerung*).
 - Beim **Einzugsgebiet**: bewege die Maus über einen Bahnhof oder eine Haltestelle, dann erscheint sein Gebiet sofort
   und bleibt stehen, wenn du die Station verlässt. Ohne Station zeigen alle Stationen ihren Block.
 - Die Färbung bedeckt Gebäude nur innerhalb der Raute ihres Feldes, hohe Türme bleiben also lesbar.
 - Die Taste kannst du unter *Optionen > TASTENBELEGUNG* neu belegen.
+
+<Screenshot shot="r-overlay-legend" scale={1} alt="Das Overlay Fahrgastnachfrage im OpenA4-Remake: die Stadt in fünf Grüntönen eingefärbt, der Zeiger auf dem quadratischen Knopf unten im rechten Feld und links davon der Legendenkasten FAHRGASTNACHFRAGE mit einem Farbbalken von WENIG bis SPITZE." caption="Das Nachfrage-Overlay mit seiner Legende, die erscheint, solange der Zeiger auf dem quadratischen Overlay-Knopf ruht (OpenA4, Modern)." />
 
 ## Tipps
 

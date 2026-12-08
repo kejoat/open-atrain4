@@ -9,6 +9,7 @@ sidebar:
 import { LinkCard, CardGrid } from '@astrojs/starlight/components';
 import AtAGlance from '../../../components/AtAGlance.astro';
 import Screenshot from '../../../components/Screenshot.astro';
+import Status from '../../../components/Status.astro';
 
 **OpenA4** is a new program that plays *A IV Network$* on current Windows and Linux PCs, with your own copy of the
 game. It keeps the original's rules and look and adds what the 1995 game never had: widescreen, more information on the
@@ -35,8 +36,13 @@ the original as it was.
   scroll the map, a key help on F1 and rebindable keys.
 - **Up to three map views** side by side where they fit, for example the city, the station and a track under construction.
 - **Building aids:** a semi-transparent build preview that turns red with the reason where the game would refuse,
-  right-click or Ctrl removal, rotating buildings with R, level keys, a station that adds its own track, faster
-  hourglass steps and map-wide picture export.
+  right-click or Ctrl removal, rotating buildings with R, level keys (E / Q, Alt + wheel), a station that adds its own
+  track and map-wide picture export. Coming soon: the tunnel and bridge tools pick the working direction themselves,
+  R turns it <Status kind="planned" />.
+- **Hold Ctrl to switch:** remove instead of build, sell land instead of buying it, sell or take off vehicles in their
+  windows, and delete a pile of goods with the demolish tool (a plain click moves it aside).
+- **Turbo:** each click on the map during high-speed mode makes time run faster, up to ×5
+  ([time](/open-atrain4/guides/time/)).
 
 <div class="a4-shots">
 	<Screenshot shot="r-triple-view" alt="Three map views next to each other in the remake, each showing a different part of the same city." caption="Three map views at once" />
@@ -47,8 +53,9 @@ the original as it was.
 
 - **Patches:** dozens of fixes for bugs and quirks of the original, each with its own switch.
 - **Gameplay tweaks (German: Spielregeln):** a few rule numbers you may change, such as the start capital or endless
-  play without bankruptcy. A game with changed rules is marked in the game info
-  ([gameplay tweaks](/open-atrain4/remake/rules/)).
+  play without bankruptcy, a larger country station, more than five ports or several airports. A game with changed
+  rules is marked in the game info ([gameplay tweaks](/open-atrain4/remake/rules/)). Coming soon: up to 30 buses
+  <Status kind="planned" />.
 - **Options in plain words:** a legend below each list explains the rule under the mouse and what the original does.
 - **Mods:** a mod manager switches data mods and Lua scripts on and off and keeps them with the save
   ([mods in the remake](/open-atrain4/modding/remake-mods/)).
@@ -61,9 +68,11 @@ the original as it was.
 ### Saving, autosave and replays
 
 - **Quick save and autosave:** F5 saves, F9 loads, and an optional autosave (off by default) can save every month or quarter into three rotating slots.
-- **40 named slots with a picture** instead of ten; the saves stay in the original's format, so the original can load
+- **Up to 40 named slots with a picture** instead of ten; the saves stay in the original's format, so the original can load
   them ([saving and loading](/open-atrain4/reference/maps-and-saves/#more-slots-names-thumbnails-and-autosave-modern)).
-- **Replays:** every Modern game is recorded by default and can be watched again with pause, speeds and jumps to a date
+  Coming soon: the save list starts with ten slots and grows, and the load list switches between your saves, the
+  autosaves and the quick save <Status kind="planned" />.
+- **Replays:** every Modern game is recorded by default (a switch in *Options* turns it off) and can be watched again with pause, speeds and jumps to a date
   ([replays](/open-atrain4/remake/replays/)).
 
 <div class="a4-shots">
@@ -73,19 +82,21 @@ the original as it was.
 
 ### Information: log, lists, history and overlays
 
-- **Message log:** every message of the game stays readable afterwards (key L).
+- **Message log:** every message of the game stays readable afterwards (key L), and a click on an entry with a place
+  jumps there.
 - **Vehicle and station lists:** each train and bus with age, profit and load, each station with its figures
   ([lists and history](/open-atrain4/remake/lists-and-history/)).
 - **History graphs:** cash, profit, population and share price over the years, beyond the original's short histories.
-- **Map overlays:** five tints for land value, density, demand, catchment and material, switched with key O or an icon
-  menu ([map overlays](/open-atrain4/guides/map-overlays/)).
-- **INFORMATION menu:** one place for plans, lines, timetables, the log, the lists and the history.
+- **Map overlays:** five tints for land value, density, demand, catchment and material, switched with key O or the
+  icon button of each view; every split view keeps its own, and the legend shows while you point at the button
+  ([map overlays](/open-atrain4/guides/map-overlays/)).
+- **INFORMATION menu:** one place for plans, lines, timetables, the log, the lists and the history (key I).
 
 <div class="a4-shots">
 	<Screenshot shot="ro-info" alt="The INFORMATION menu of the remake with buttons for the message log, vehicle list, station list and history." caption="The INFORMATION menu" />
 	<Screenshot shot="ro-log" alt="The message log of the remake listing past messages." caption="Message log" />
 	<Screenshot shot="ro-history" alt="A history graph window of the remake." caption="History graphs" />
-	<Screenshot shot="ro-overlay" alt="A map overlay tinting the ground and the overlay icon menu." caption="Map overlay and icon menu" />
+	<Screenshot shot="ro-overlay" alt="The passenger demand overlay tinting the town in shades of green, with the legend box beside the right panel while the pointer rests on the square overlay button." caption="Map overlay with its legend" />
 </div>
 
 ### Editions and import

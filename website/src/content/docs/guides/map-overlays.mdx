@@ -8,6 +8,7 @@ sidebar:
 
 import Status from '../../../components/Status.astro';
 import AtAGlance from '../../../components/AtAGlance.astro';
+import Screenshot from '../../../components/Screenshot.astro';
 
 <AtAGlance>
 - **Remake only** (Modern mode): the key **O** steps through five overlays and back to *off*; the **square button**
@@ -36,18 +37,27 @@ Classic mode has no overlays: the picture stays exactly the original's.
 ## Using them
 
 - Press **O** once for each overlay; after *Material* the next press switches the overlay off. The key cycles
-  directly, without the menu.
+  directly, without the menu, and changes the view under the mouse.
 - Or click the **square button** at the bottom of the right panel: a small menu opens beside it (like the level
   menu) with *OFF* and the five overlays, each with its legend colours; the current one is green. Click a row to
-  switch and close the menu, Esc or a right click closes it unchanged.
-- With the overlay off the button looks exactly like the original's. With one on it shows a small icon: a currency
-  sign (DM, $ or the pound, matching your edition) for land value, little houses for population density, a person with
-  an arrow for demand, a circle with a radius for the catchment and a crate for material.
+  switch and close the menu, Esc or a right click closes it unchanged. It works while a build tool is open.
+- **The legend shows only while you point at the square button** (of a view whose overlay is on): a small grey box
+  beside the panel with the overlay's name, a five-step colour bar from low to high and the marker colours. Move the
+  pointer away and it is gone, so it never covers the map while you work.
+- With the overlay off the button looks exactly like the original's. With one on it shows the original's small square
+  frame with an icon inside and a bar of the overlay's five colours below it: a currency sign (DM, $ or the pound,
+  matching your edition) for land value, little houses for population density, a person with an arrow for demand, a
+  circle with a radius for the catchment and a crate for material.
+- **Every map view has its own overlay** in split views: each panel's square button opens the menu of its own view
+  and shows its own icon, so the city can show demand in one view and land value in the other. A new view starts with
+  the overlay of the view it splits off. Overlays are not saved with the game.
 - The button no longer splits the view: use the **split button** above it (see *Controls*).
 - For the **catchment** overlay, move the mouse over a station or bus stop: its area is shown at once, and stays shown
   when you leave it. Over no station, every station shows its block.
 - The tint covers buildings only inside the cell's own diamond, so tall towers stay readable.
 - You can rebind the key under *Options > KEYBINDINGS*.
+
+<Screenshot shot="r-overlay-legend" scale={1} alt="The passenger demand overlay of the OpenA4 remake: the town tinted in five shades of green, the pointer on the square button at the bottom of the right panel and, left of the panel, the legend box PASSENGER DEMAND with a colour bar from LOW to PEAK." caption="The demand overlay with its legend, shown while the pointer rests on the square overlay button (OpenA4, Modern)." />
 
 ## Tips
 

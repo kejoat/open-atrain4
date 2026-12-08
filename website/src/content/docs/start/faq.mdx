@@ -17,7 +17,7 @@ message names the files. Use an unmodified CD, image or install (a copy with a p
 sources are only read, never changed. [Install and import](/open-atrain4/remake/install/)
 
 **The game says it found an edition and asks for another.** The French CD is recognised but cannot drive the game yet.
-The German CD, the US CD and the English floppy can each play alone. [Editions](/open-atrain4/reference/editions/)
+The German CD, the US CD, the English floppy and the German floppy can each play alone. [Editions](/open-atrain4/reference/editions/)
 
 **Where are my saves, settings and the log?** In `%APPDATA%\OpenA4` on Windows and `~/.local/share/OpenA4` on Linux (a
 `portable.txt` next to the program keeps them in a `userdata` folder beside it). If something goes wrong, `logs/openA4.log`
@@ -39,6 +39,10 @@ releases it) instead of "seamless" mode. <Status kind="verified" />
 **The clock stands still.** Build and vehicle tool windows, the System menu and open windows stop time; with the
 *Message* option on, every advisor message waits for a click. A right click closes a tool and time continues.
 <Status kind="verified" /> [Time](/open-atrain4/guides/time/)
+
+**The pointer is gone and nothing reacts.** The hourglass (high-speed mode) is running: no commands are possible, and
+in Modern the pointer is hidden while every left click makes time run faster (up to ×5). A right click or Esc ends
+it. <Status kind="code" /> [Time](/open-atrain4/guides/time/)
 
 **No message boxes appear.** The *Message* (German *Nachricht*) option is off. The remake's message log (**L**) records
 messages even then.
@@ -73,4 +77,5 @@ tunnels, bridges and more. Play another map for the full game. <Status kind="cod
 use remake rules or mods are refused by Classic. [Saves](/open-atrain4/reference/maps-and-saves/) and [Classic or Modern?](/open-atrain4/start/classic-vs-modern/)
 
 **Did the game overwrite my save by itself?** No. Autosave and quick save use their own slots (AUTO 1 to 3 and QUICK)
-and never touch yours. <Status kind="verified" />
+and never touch yours; *Load game* lists them apart from your own saves. Autosave is off until you choose
+MONTHLY or QUARTERLY in *Options*. <Status kind="verified" />

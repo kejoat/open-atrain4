@@ -46,7 +46,7 @@ still works. Not in *Classic*.
 **Demolish the town (rule switch).** Normally the tool refuses what belongs to the town and is never for sale: the
 homes town growth puts up (small houses and the bigger building), its fields, and buildings of the map nobody owns
 (a factory, a big office tower). Switch on **Demolish the town** (*Stadt abreißen*; Gameplay tweaks page, group
-Construction; off by default, may be switched in a running game) and the tool takes these away too, a large
+Buildings; off by default, may be switched in a running game) and the tool takes these away too, a large
 building whole from any of its cells. You pay the **land price** of its cells (what the land tool would charge) plus
 the **demolition**: for a home what removing your own house of that size costs, for a field nothing, for a building
 its own tool's removal price. The tool window shows the total before you click. The cells become your land, and the
@@ -57,7 +57,7 @@ counts as a remake game. Not in *Classic*.
 **Hold Ctrl to remove.** In OpenA4 (not in *Classic*) every build tool switches to *ENTFERNEN* while you hold Ctrl:
 the remove button turns green, and the outline, the price and the build preview show the removal at once. Click to
 remove, let go of Ctrl to build again. This works for track, roads, tunnels, bridges, the monorail, stations, bus stops
-and every building tool; the land tool keeps buying.
+and every building tool; in the land tool Ctrl switches buying to selling.
 
 **Right click to remove your own building.** With a build tool open, hold Ctrl and point at one of your own buildings,
 stations or bus stops: it is outlined (green with *Build preview*) and the tool shows what removing it costs. A right click removes
@@ -156,10 +156,10 @@ Two sizes, the cheapest buildings in the game. It improves the district around i
 <CatalogItem kind="building" cols={{"price": 21600000, "margin": null, "sizes": null}} pics={["buildings-33_kirch_schul_1", "buildings-34_kirch_schul_2"]} name="Church and school" kicker="Various" facts={[["Price", "21,600,000 DM"], ["Income", "none"], ["Owned", "no (donation)"]]} pros={["Raises the district standard, allows higher rents"]} cons={["Earns nothing itself"]}>
 Two buildings. They are donations as well: no income, but they allow luxury residences and higher rents and stimulate growth.
 </CatalogItem>
-<CatalogItem kind="building" cols={{"price": 160000000, "margin": null, "sizes": null}} pics={["projects-05_flughafen_1"]} name="Airport" kicker="Big Project" facts={[["Price", "160,000,000 DM + land"], ["Limit", "one per map"], ["Needs", "at least 128 free blocks"]]} pros={["The biggest building of the game", "A lasting landmark"]} cons={["Only one per map; once removed it cannot be bought back or sold", "Needs a very large free area and a huge amount of cash"]}>
+<CatalogItem kind="building" cols={{"price": 160000000, "margin": null, "sizes": null}} pics={["projects-05_flughafen_1"]} name="Airport" kicker="Big Project" facts={[["Price", "160,000,000 DM + land"], ["Limit", "one per map (remake: rule Several airports)"], ["Needs", "at least 128 free blocks"]]} pros={["The biggest building of the game", "A lasting landmark"]} cons={["Only one per map; once removed it cannot be bought back or sold", "Needs a very large free area and a huge amount of cash"]}>
 The biggest building: it exists only once per map and counts in the airports row of the Growth window <Status kind="code" />. The manual adds that it needs at least 128 free blocks, and that is right: its footprint is 8 rows of 16 cells, exactly 128 blocks, all of which must be free <Status kind="code" />.
 </CatalogItem>
-<CatalogItem kind="building" cols={{"price": 16000000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Seaport" kicker="Big Project" facts={[["Price", "16,000,000 DM (a tenth of the airport)"], ["Limit", "5 per map"], ["Needs", "water next to the shore (3 x 3)"]]} pros={["Creates jobs and stimulates the local economy", "Receives raw material shipped in from outside the map"]} cons={["Cannot be sold", "Only on water next to the shore", "No more than 5"]}>
+<CatalogItem kind="building" cols={{"price": 16000000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Seaport" kicker="Big Project" facts={[["Price", "16,000,000 DM (a tenth of the airport)"], ["Limit", "5 per map (remake: rule More than 5 ports)"], ["Needs", "water next to the shore (3 x 3)"]]} pros={["Creates jobs and stimulates the local economy", "Receives raw material shipped in from outside the map"]} cons={["Cannot be sold", "Only on water next to the shore", "No more than 5"]}>
 A harbour that receives raw material from production centres outside the map, so it supplies the warehouse areas around it. The game adds a port ship when you build one. <Status kind="code" />
 </CatalogItem>
 </CatalogList>
