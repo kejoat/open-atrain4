@@ -14,6 +14,7 @@ original/floppy/
 original/image/
 original/drive_c/
 original/capture/
+original/imports/
 
 # own skills are junctions to the master repo (scripts/link-skills.ps1); approved third-party skills are vendored
 .claude/skills/*
