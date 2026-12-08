@@ -28,8 +28,8 @@ constexpr int kBack = 3;               // the opposite direction: entry and desc
 constexpr int kTopLevel = 15;          // levels stop here
 constexpr int kParkedSteps = 300;      // counter after a landing
 constexpr int kLaneBlockedWait = 100;  // counter when the approach lane is blocked
-constexpr int kTakeOffCells = 4;  // home + 4 cells ahead: lift-off
-constexpr int kDescentBase = 35;  // descent starts 35 - 2 ground cells behind home
+constexpr int kTakeOffCells = 4;       // home + 4 cells ahead: lift-off
+constexpr int kDescentBase = 35;       // descent starts 35 - 2 ground cells behind home
 constexpr int kEntrySearch = 200;
 constexpr int kEntryRowLimit = 0x8E;  // the entry search stops beyond row 142 or at column <= 0
 constexpr int kLaneSkip = 6;          // 4fa9:056e: cells skipped before the lane test

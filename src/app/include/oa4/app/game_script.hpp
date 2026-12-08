@@ -26,7 +26,8 @@
 //   {"do":"query","of":"camera","view":0}  logs (game_script, INFO) the camera cell and offset, zoom, magnify, views
 //   {"do":"query","of":"cell","cell_x":40,"cell_y":40,"view":0,"level":3}  logs the cell's canvas pixel, whether it is
 //       inside the view, and (with a game) water, height (quarter levels), ground_level, ground (cell type), flags
-//   {"do":"query","of":"vehicle","slot":0}  logs the vehicle's record (flags, head cell, load, last stop, schedule stops)
+//   {"do":"query","of":"vehicle","slot":0}  logs the vehicle's record (flags, head cell, load, last stop, schedule
+//   stops)
 //   {"do":"query","of":"pieces","cell_x":40,"cell_y":40,"w":3,"h":3,"level":4}  logs every track piece (levels 0..11,
 //       "level" = only that one) in the w x h cells from the first one: where a ramp, bridge or portal piece sits
 //   {"do":"expect", ...}  every given check must hold: "cash", "cash_change" (decrease | increase | none), "cash_delta"
@@ -39,8 +40,8 @@
 //       area; "vehicle" (slot 0..51) with "model", "on_map", "outside" (waiting outside the map), "reversed",
 //       "head_x", "head_y", "head_level", "cars", "load", "countdown", "last_x", "last_y", "vehicle_state",
 //       "vehicle_station" and "stops" (the schedule's station numbers in order); a failure prints the whole record;
-//       "window" (name of the open window, "" = none), "rule" + "value", "speed", "views", "fast_forward", "turbo", "screen"
-//       (title | map), "year", "month", "day", "message_open"
+//       "window" (name of the open window, "" = none), "rule" + "value", "speed", "views", "fast_forward", "turbo",
+//       "screen" (title | map), "year", "month", "day", "message_open"
 #include <cstddef>
 #include <cstdint>
 #include <deque>

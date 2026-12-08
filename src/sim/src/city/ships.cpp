@@ -16,12 +16,12 @@
 namespace oa4::sim::city {
 namespace {
 
-constexpr int kStartHour = 14;        // DS:0x0FB2: a trip starts at 14:00
-constexpr int kShipSubTick = 7;       // DS:0x0FB4: the ship moves once an hour
-constexpr int kDockHours = 24;        // hours at the dock after the trade hour
-constexpr int kTradeUnits = 2;        // units per trip
-constexpr int kTradeRadius = 12;      // 6a1a:9F86
-constexpr int kLoadPrice = 90;        // income per unit taken on board
+constexpr int kStartHour = 14;    // DS:0x0FB2: a trip starts at 14:00
+constexpr int kShipSubTick = 7;   // DS:0x0FB4: the ship moves once an hour
+constexpr int kDockHours = 24;    // hours at the dock after the trade hour
+constexpr int kTradeUnits = 2;    // units per trip
+constexpr int kTradeRadius = 12;  // 6a1a:9F86
+constexpr int kLoadPrice = 90;    // income per unit taken on board
 // The expense per unit of the 2 a trip brings (2 - left) is the currency's (30 DM, 20 dollars, 12 pounds; #274).
 constexpr std::uint8_t kLand = 0x01;  // deposit target sprite (5c31:DE8C = 0)
 

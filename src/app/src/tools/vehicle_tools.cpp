@@ -131,10 +131,10 @@ protected:
         draw_vehicle_info(ctx, v, origin().x + kInfoRelX, kInfoRow0, kInfoRow1);
         if (const net::Network* n = ctx.network()) {
             // vehicle_place_fee (42b4:0890) of the selected slot, shown as c / 4 (/ 6 dollars, / 10 pounds; #274).
-            show_price(ctx,
-                       net::place_fee(*n, static_cast<unsigned>(slot), remove_mode()) /
-                           sim::money_divisor(n->rules.params),
-                       kFeeCells);
+            show_price(
+                ctx,
+                net::place_fee(*n, static_cast<unsigned>(slot), remove_mode()) / sim::money_divisor(n->rules.params),
+                kFeeCells);
         }
         ctx.desktop().hover().resume(ctx.desktop().canvas(), hovered);
     }

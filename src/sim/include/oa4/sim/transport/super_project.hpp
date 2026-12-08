@@ -92,7 +92,7 @@ struct ProjectSurvey {
 // Total of a record's stored lines: (i16 sum) x multiplier, negative above 32,767 (quirk 2); with `wide` the lines
 // are read as u16 and summed in 32 bits.
 [[nodiscard]] std::int32_t project_total(int project, const SuperProject& r, bool wide = false,
-                                        Currency currency = Currency::dm) noexcept;
+                                         Currency currency = Currency::dm) noexcept;
 
 // --- the dialog (4.2 - 4.5) ---
 

@@ -6,8 +6,8 @@
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
-#include "oa4/sim/currency.hpp"
 #include "oa4/sim/city/subsidiaries.hpp"
+#include "oa4/sim/currency.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/movement.hpp"
 

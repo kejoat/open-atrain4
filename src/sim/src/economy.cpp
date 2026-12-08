@@ -212,7 +212,7 @@ void assets_monthly_valuation(GameState& s, World& world, const RuleOptions& rul
     for (const VehicleSlot& v : s.vehicle_records) {
         if (v.model != 0) {
             vehicles = sat_add(vehicles, vehicle_book_value(world.vehicle_price(v.model), v.model, v.b, discount,
-                                                                 money_divisor(rules.params)));
+                                                            money_divisor(rules.params)));
         }
     }
     s.vehicles = vehicles;

@@ -25,7 +25,7 @@ TEST_CASE("currency profiles: divisor and layout ids", "[sim][currency]") {
     CHECK(currency_of_layout("de-cd") == Currency::dm);
     CHECK(currency_of_layout("us-cd") == Currency::usd);
     CHECK(currency_of_layout("en-floppy") == Currency::gbp);
-    CHECK(currency_of_layout("fr-cd") == Currency::dm);   // not mapped: the reference
+    CHECK(currency_of_layout("fr-cd") == Currency::dm);         // not mapped: the reference
     CHECK(currency_rules(std::int32_t{7}).id == Currency::dm);  // out of range: DM (logged)
     CHECK(money_divisor(RuleParams{}) == 4);
 }

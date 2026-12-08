@@ -713,7 +713,8 @@ void news_reset(City& city, GameState& state) {
     state.flag_bank_closed = false;
     state.flag_loan_surcharge = false;
     state.economy_phase = 1;
-    state.share_price[0] = static_cast<std::uint16_t>(currency_rules(city.net->rules.params.currency).share_price_start);
+    state.share_price[0] =
+        static_cast<std::uint16_t>(currency_rules(city.net->rules.params.currency).share_price_start);
 }
 
 }  // namespace oa4::sim::city

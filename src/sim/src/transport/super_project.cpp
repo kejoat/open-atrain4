@@ -268,7 +268,8 @@ PickResult project_pick(const Network& net, GameState& state, int project, int p
     r.lines = project_cost(project, sv, wide, cur).lines;
     out.accepted = true;
     OA4_LOG_DEBUG("sim", "super project {} pick P ({}, {}) flag {}: L {} survey n {} land {} T {} total {} (wide {})",
-                  project, px, py, r.flag, level, sv.n, sv.land, sv.terrain, project_total(project, r, wide, cur), wide);
+                  project, px, py, r.flag, level, sv.n, sv.land, sv.terrain, project_total(project, r, wide, cur),
+                  wide);
     return out;
 }
 

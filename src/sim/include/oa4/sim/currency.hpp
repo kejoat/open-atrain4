@@ -20,24 +20,24 @@ inline constexpr std::int32_t kCurrencyCount = 3;
 
 struct CurrencyRules {
     Currency id = Currency::dm;
-    std::string_view name;           // for logs: "DM (German CD)", ...
-    std::int32_t divisor = 4;        // price-table value -> money: x ... / divisor (station, track, vehicles, fees, fares)
+    std::string_view name;     // for logs: "DM (German CD)", ...
+    std::int32_t divisor = 4;  // price-table value -> money: x ... / divisor (station, track, vehicles, fees, fares)
     std::array<std::int32_t, 2> project_multiplier{};  // super-project price per cost point (2,500 / 3,750 in DM)
-    std::int32_t ship_unload = 30;   // expense per unit a ship brings (city ships)
-    std::int32_t plane_landing = 700;  // income of a landing plane
-    std::int32_t factory_first_fee = 2;  // the factory's first expense of a production step
-    std::int32_t factory_fee = 25;       // the second one
-    std::int32_t share_price_start = 500;  // A IV's share price set on every load (events reset)
-    std::int32_t subsidiary_base = 500;    // subsidiary value: base = this x u
-    std::int32_t subsidiary_growth = 30;   // subsidiary value: g = this x N
-    std::int32_t price_floor_random = 20;    // a share price below the floor: floor - random(0..this)
-    std::int32_t price_ceiling_random = 125;  // above the ceiling: ceiling + random(0..this)
-    std::int32_t price_week_random = 25;      // the weekly change limits add random(0..this)
-    std::int32_t bus_revenue_divisor = 100;   // bus fare income = fare x q x load / this
-    std::int32_t end_code_first = 2'500'000;  // end code: profit band 1 below this
-    std::int32_t end_code_step = 3'750'000;   // then band i up to i x this
-    std::int32_t sales_decay = 3;             // monthly decay of the subsidiary sales counter DS:0x15FC
-    bool interest_cap = true;     // loan interest: 0 above the rich cash, capped at economy.bank.max_interest
+    std::int32_t ship_unload = 30;                     // expense per unit a ship brings (city ships)
+    std::int32_t plane_landing = 700;                  // income of a landing plane
+    std::int32_t factory_first_fee = 2;                // the factory's first expense of a production step
+    std::int32_t factory_fee = 25;                     // the second one
+    std::int32_t share_price_start = 500;              // A IV's share price set on every load (events reset)
+    std::int32_t subsidiary_base = 500;                // subsidiary value: base = this x u
+    std::int32_t subsidiary_growth = 30;               // subsidiary value: g = this x N
+    std::int32_t price_floor_random = 20;              // a share price below the floor: floor - random(0..this)
+    std::int32_t price_ceiling_random = 125;           // above the ceiling: ceiling + random(0..this)
+    std::int32_t price_week_random = 25;               // the weekly change limits add random(0..this)
+    std::int32_t bus_revenue_divisor = 100;            // bus fare income = fare x q x load / this
+    std::int32_t end_code_first = 2'500'000;           // end code: profit band 1 below this
+    std::int32_t end_code_step = 3'750'000;            // then band i up to i x this
+    std::int32_t sales_decay = 3;                      // monthly decay of the subsidiary sales counter DS:0x15FC
+    bool interest_cap = true;       // loan interest: 0 above the rich cash, capped at economy.bank.max_interest
     bool loan_slot_dialog = false;  // a sixth loan is refused with dialogue line 0x5A (no own text in the build)
 };
 

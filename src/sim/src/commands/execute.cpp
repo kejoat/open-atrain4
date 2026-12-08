@@ -1211,8 +1211,9 @@ Result run(const SuperProjectPick& c, const Target& t, bool free) {
     }
     // The amount ACCEPT would book (issue #79); a combination that ACCEPT refuses shows the plain sum.
     const bool wide = t.net->rules.fix.super_project_cost;
-    const std::int32_t total = tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)],
-                                                 wide, currency_rules(t.net->rules.params.currency).id);
+    const std::int32_t total =
+        tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)], wide,
+                          currency_rules(t.net->rules.params.currency).id);
     Result out;
     out.amount = tr::project_charge(total, wide, bought, buy_out).value_or(wrap_add(total, buy_out));
     out.code = t.state->super_projects[static_cast<std::size_t>(c.project)].level;

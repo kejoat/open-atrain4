@@ -1759,9 +1759,8 @@ std::int32_t land_drag_price(const City& city, const GameState& state, const std
         sum = 100;
     }
     const auto n = static_cast<int>(cells.size());
-    return capped_price(
-        transport::filtered_price(*city.net, state, kLandTool, n, level, false,
-                                  capped_price(sum * 5 / money_divisor(city.net->rules.params))));
+    return capped_price(transport::filtered_price(*city.net, state, kLandTool, n, level, false,
+                                                  capped_price(sum * 5 / money_divisor(city.net->rules.params))));
 }
 
 // The removal part of a town house under tweak.demolish_town: the remove click's price (3.8.5c, 2 x word x 1000) of
