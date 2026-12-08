@@ -465,15 +465,16 @@ std::vector<MirroredStationCell> country_station_mirror(const Network& net) {
             return static_cast<int>(net.tables.u8(kTemplates + static_cast<std::uint32_t>(5 * type + j)));
         };
         // #374: the entrance column (the original's footbridge over all rows) is drawn as the plain small station
-        // draws it: track pieces 0x81 / 0x83 -> 0x80 / 0x82, platform 0xD0 / 0xD1 -> 0xD2 / 0xD3, building cell plain.
+        // draws it: track pieces 0x81 / 0x83 -> 0x80 / 0x82, platform 0xD0 / 0xD1 (rows 0 and 3; #391: row 0 showed the
+        // light-blue bridge head) -> 0xD2 / 0xD3, building cell plain.
         const int entrance = static_cast<int>(net.tables.i16(word_at(kEntrance, g.type))) - 1;
         if (entrance >= 0 && entrance < 5) {
-            for (int r = 1; r <= 3; ++r) {
+            for (int r = 0; r <= 3; ++r) {
                 const Cell c = row_cell(net, g, r, entrance);
                 if (!MapLayers::inside(c.x, c.y)) {
                     continue;
                 }
-                if (r == 3) {
+                if (r == 3 || r == 0) {
                     const int s = net.map.cell_sprite(c.x, c.y, g.level);
                     if (s == 0xD0 || s == 0xD1) {
                         out.push_back(

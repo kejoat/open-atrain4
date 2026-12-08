@@ -1030,7 +1030,7 @@ ROUTES next to the station rails (GEBÄUDE is full); Classic plays with vanilla 
   four orientations (Como, flat site, headless; #329) and per orientation by `country_station_test.cpp`: each places the
   mirrored building on the far platform with the opposite orientation's sprite.
 - **No footbridge (#374, render-only):** the original's entrance column (cell `DS:0x485A[T] - 1` of rows 0..3: track
-  pieces 0x81 / 0x83 on both tracks, platform sprite 0xD0 / 0xD1, building cell s - 2) is the long footbridge across
+  pieces 0x81 / 0x83 on both tracks, platform sprite 0xD0 / 0xD1 on rows 0 and 3, building cell s - 2) is the long footbridge across
   all tracks. With the rule on, `country_station_mirror` also lists these cells with the plain pieces a small station
   draws (0x80 / 0x82, 0xD2 / 0xD3, building s), so the station looks like two country stations built opposite each
   other; the same copy-of-the-layers path as #312, so sim, saves, lock-step, Classic and the large stations are
