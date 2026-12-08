@@ -186,6 +186,7 @@ MusicAction MusicDirector::game_started(const sim::GameState& state, int speed, 
     reset();
     last_hour_ = pack_hour(state);
     last_season_ = state.season;
+    season_ = season_music(state);
     if (!music_on) {
         return play(music::off, speed);
     }
@@ -197,6 +198,7 @@ MusicAction MusicDirector::on_tick(const sim::GameState& state, int speed) {
     if (!last_hour_) {
         last_hour_ = now;
         last_season_ = state.season;
+        season_ = season_music(state);
         return MusicAction::none;
     }
     if (*last_hour_ == now) {
@@ -212,6 +214,7 @@ MusicAction MusicDirector::on_tick(const sim::GameState& state, int speed) {
     const bool slow = speed <= music::fast_speed;
     const bool season_changed = state.season != last_season_;
     last_season_ = state.season;
+    season_ = season_music(state);
     // sim_clock_advance: the new day, then the new month.
     if (state.hour == 0 && holiday_) {  // 1177:15b4: the day after a holiday
         holiday_ = false;
@@ -268,6 +271,16 @@ MusicAction MusicDirector::restore(int speed) {
     return play(n, speed);
 }
 
+MusicAction MusicDirector::song_ended() {
+    // A one-shot song (AdLib 5, 6, 7, 10) ran out: the season track returns (#379). Not after the game-end music, and
+    // not while an interruption waits for its restore().
+    if (current_ == music::off || saved_ || current_ == music::game_end || season_ == 0 || current_ == season_) {
+        return MusicAction::none;
+    }
+    current_ = season_;
+    return MusicAction::start;
+}
+
 // --- sound board ------------------------------------------------------------------------------------------------
 
 SoundBoard::SoundBoard(SoundLibrary library, AudioSink* sink) : library_(std::move(library)), sink_(sink) {
@@ -321,12 +334,14 @@ bool SoundBoard::source_available(MusicSource source) {
 
 MusicSource SoundBoard::effective_source(int number) {
     const bool cd = library_.find_track(number) != nullptr;
-    // automatic: a mod's track, else the CD track, else AdLib; Classic: the edition's own music (no mods).
+    // automatic (#379): a mod's track, else ONE source for the whole session = the imported edition's own music (CD
+    // audio when CD tracks are imported, else the floppy's AdLib songs). Never mixed per number: a number the source
+    // lacks stays silent.
     const auto automatic = [&] {
         if (!classic_ && mod_sounds_ != nullptr && mod_sounds_->mod_music(number)) {
             return MusicSource::mod;
         }
-        return cd ? MusicSource::cd : MusicSource::adlib;
+        return library_.tracks.empty() ? MusicSource::adlib : MusicSource::cd;
     };
     switch (source_) {
         case MusicSource::cd:
@@ -467,6 +482,8 @@ void SoundBoard::start_track(int n) {
         return;  // update() starts it when the decode is done
     }
     const MusicSource src = effective_source(n);
+    OA4_LOG_INFO("audio", "music {}: source {} (choice {}{}), speed {}", n, music_source_name(src),
+                 music_source_name(source_), classic_ ? ", Classic" : "", speed_);
     if (src == MusicSource::adlib && start_adlib(n)) {
         return;
     }
@@ -483,8 +500,8 @@ void SoundBoard::start_track(int n) {
             // No CD audio at all (standalone install, #301): from_data_set logged that once; stay quiet.
             OA4_LOG_DEBUG("audio", "music {}: no CD audio in the data folder; silent", n);
         } else if (bad_tracks_.insert(n).second) {
-            OA4_LOG_WARN("audio", "music {}: no CD track {:02} (audio/track{:02}.flac) in the data folder; silent", n,
-                         n + 1, n + 1);
+            OA4_LOG_INFO("audio", "music {}: the {} source has no track for it; silent (no fallback to another source)",
+                         n, music_source_name(src));
         }
         director_.start_failed();
         return;
@@ -628,6 +645,10 @@ void SoundBoard::update(std::int64_t elapsed_us) {
     }
     if (adlib_) {
         top_up_adlib();
+        if (adlib_->finished() && playing_ != 0 && sink_ != nullptr && sink_->queued_samples(Channel::music) == 0) {
+            OA4_LOG_INFO("audio", "music {}: the one-shot song ended; the season music resumes", playing_);
+            apply(director_.song_ended());  // like the CD: the regular track returns
+        }
     } else if (playing_ != 0 && sink_ != nullptr && sink_->queued_samples(Channel::music) < kMusicLowWater) {
         sink_->queue(Channel::music, track_);  // endless loop (music_loop_check 4820:0214)
     }

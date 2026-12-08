@@ -9,10 +9,11 @@
 //  - AdLib music (English floppy edition, issue #279, docs/spec/formats/adlib-music.md): without a CD track (and
 //    without a mod track) the edition's NW<n>.ADD file plays instead, synthesised live (formats::AdlibPlayer) and
 //    queued on the music channel; music numbers 5, 6, 7 and 10 play once, the others loop.
-//  - Music source (#289, Settings::music_source): automatic keeps the order mod > CD > AdLib; CD, AdLib or mod force
-//  one
-//    source (a number it lacks falls back to automatic). A Classic run plays the imported edition's own music (CD, else
-//    AdLib) under automatic and never a mod's. source_available() tells which choices the Optionen button may offer.
+//  - Music source (#289, #379, Settings::music_source): automatic = a mod's track, else ONE source for the session, the
+//    imported edition's own (CD audio when CD tracks are imported, else AdLib); a number that source lacks stays
+//    silent, never another source. CD, AdLib or mod force one source (a number it lacks falls back to automatic). A
+//    one-shot AdLib song (5, 6, 7, 10) is followed by the season track. A Classic run never plays a mod's music.
+//    source_available() tells which choices the Optionen button may offer.
 //  - Missing data (no tracks, no clip, no audio device) is logged once and stays silent; the game never stops for it.
 //  - Volumes 0..100 (Settings::music_volume / effects_volume); 0 = off (the original's "digital sound off").
 //  - Mods (issue #26, ModSounds): a clip or voice of a cosmetic mod replaces the original and is normalised to the
@@ -148,6 +149,9 @@ public:
     // callers set DS:0x0E08 = 1 first, e.g. 2767:0baf); a saved 0 stays off.
     MusicAction interrupt(int n, int speed);
     MusicAction restore(int speed);
+    // A one-shot AdLib song ended on its own: the season track resumes (not after the game-end music, not while an
+    // interruption is open, not with the music off).
+    MusicAction song_ended();
     // The track could not be started: the original sets DS:0x0E08 = 0.
     void start_failed() noexcept { current_ = 0; }
     // No game: forget the clock and the weekend flag.
@@ -172,6 +176,7 @@ private:
     std::optional<int> saved_;
     std::optional<std::uint32_t> last_hour_;  // packed date and hour of the last on_tick
     std::uint16_t last_season_ = 0;
+    int season_ = 0;  // season music number (1..4) of the last state seen; 0 = no game yet
 };
 
 // Output of the sound board: two independent streams of signed 16-bit PCM.

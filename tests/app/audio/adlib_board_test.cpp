@@ -240,11 +240,12 @@ TEST_CASE("music source (#289): what is offered, and the choice picks the source
     board.set_mod_sounds(&mods);
     CHECK(board.source_available(MusicSource::mod));
 
-    // Automatic: the mod, then the CD track (music 1); music 7 only exists as an AdLib song.
+    // Automatic (#379): the mod, then the one session source = CD; music 7 has no CD track and stays silent, it does
+    // not fall back to the AdLib song.
     CHECK(board.effective_source(1) == MusicSource::mod);
     board.set_mod_sounds(nullptr);
     CHECK(board.effective_source(1) == MusicSource::cd);
-    CHECK(board.effective_source(7) == MusicSource::adlib);
+    CHECK(board.effective_source(7) == MusicSource::cd);
 
     // AdLib forced: music 1 plays the song (the sink gets the OPL rate), the CD track stays unused.
     board.set_music_source(MusicSource::adlib, false);
@@ -257,13 +258,13 @@ TEST_CASE("music source (#289): what is offered, and the choice picks the source
     board.wait_for_music();
     CHECK(board.playing_track() == 1);
     CHECK(sink.last_rate == 44100);
-    CHECK(board.effective_source(7) == MusicSource::adlib);  // no CD track 7: the order of automatic
+    CHECK(board.effective_source(7) == MusicSource::cd);  // no CD track 7: automatic, which stays on CD
 
     // Mod forced with a mod that has no track for the number: the order of automatic.
     board.set_mod_sounds(&mods);
     board.set_music_source(MusicSource::mod, false);
     CHECK(board.effective_source(1) == MusicSource::mod);
-    CHECK(board.effective_source(7) == MusicSource::adlib);
+    CHECK(board.effective_source(7) == MusicSource::cd);
 }
 
 TEST_CASE("music source (#289): Classic plays the edition's own music, never a mod's", "[app][audio][adlib][options]") {
@@ -274,7 +275,7 @@ TEST_CASE("music source (#289): Classic plays the edition's own music, never a m
     board.set_mod_sounds(&mods);
     board.set_music_source(MusicSource::automatic, true);
     CHECK(board.effective_source(1) == MusicSource::cd);
-    CHECK(board.effective_source(7) == MusicSource::adlib);
+    CHECK(board.effective_source(7) == MusicSource::cd);
     CHECK_FALSE(board.source_available(MusicSource::mod));
     board.set_music_source(MusicSource::mod, true);  // a stored mod choice is no mod in Classic
     CHECK(board.effective_source(1) == MusicSource::cd);
@@ -290,4 +291,44 @@ TEST_CASE("music source (#289): without any music only automatic is offered", "[
     CHECK_FALSE(board.source_available(MusicSource::mod));
     CHECK(parse_music_source("adlib") == MusicSource::adlib);
     CHECK_FALSE(parse_music_source("tape"));
+}
+
+TEST_CASE("music source (#379): automatic on a CD edition never plays AdLib", "[app][audio][adlib][options]") {
+    const fs::path root = make_both("cdonly");
+    Sink sink;
+    SoundBoard board(SoundLibrary::from_data_set(oa4::viewer::DataSet::scan(root)), &sink);
+    board.set_speed(40);
+    board.game_started(april());
+    board.wait_for_music();
+    CHECK(board.playing_track() == 1);
+    CHECK(sink.last_rate == 44100);
+    const int plays = sink.plays;
+    board.play_music(7);  // no CD track 7, but an AdLib song exists
+    board.wait_for_music();
+    CHECK(board.playing_track() == 0);
+    CHECK(sink.plays == plays);  // silent, nothing started on the sink
+}
+
+TEST_CASE("music source (#379): a floppy edition uses AdLib", "[app][audio][adlib][options]") {
+    const fs::path root = make_floppy("floppyonly");
+    Sink sink;
+    SoundBoard board(SoundLibrary::from_data_set(oa4::viewer::DataSet::scan(root)), &sink);
+    CHECK(board.effective_source(1) == MusicSource::adlib);
+    CHECK(board.effective_source(2) == MusicSource::adlib);  // no song 2: silent, still not another source
+}
+
+TEST_CASE("music source (#379): a one-shot song is followed by the season track", "[app][audio][adlib]") {
+    const fs::path root = make_floppy("oneshot");
+    Sink sink;
+    SoundBoard board(SoundLibrary::from_data_set(oa4::viewer::DataSet::scan(root)), &sink);
+    board.set_speed(40);
+    board.game_started(april());
+    board.play_music(7);  // plays once
+    CHECK(board.playing_track() == 7);
+    for (int i = 0; i < 400 && board.playing_track() == 7; ++i) {
+        sink.queued[1] = 0;
+        board.update(16'000);
+    }
+    CHECK(board.playing_track() == 1);
+    CHECK(board.director().current() == 1);
 }

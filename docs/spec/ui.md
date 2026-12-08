@@ -2770,11 +2770,12 @@ button asks the sound board `source_available`; `"music_source": "auto" | "cd" |
 menu's REPLAY row keeps its rule (only while a replay exists), so older replays stay watchable; a game's replay written
 before the switch stays as last written. Classic never records.
 
-**Music source (#289):** AUTOMATISCH keeps the order mod track, then CD track, then the floppy AdLib song. CD / ADLIB / MOD
-force one source; a music number the source lacks falls back to the order of AUTOMATISCH, a source with nothing at all is
-not in the button's ring (a stored choice of it plays as AUTOMATISCH). A Classic run plays the imported edition's own
-music (its CD track, else its AdLib song) under AUTOMATISCH and never a mod's; MOD is not offered there. A change restarts
-the playing music; decodes of the old source are dropped.
+**Music source (#289, #379):** AUTOMATISCH = a mod's track for a number the mod provides, else ONE source for the whole
+session, the imported edition's own music (CD audio when CD tracks are imported, else the floppy's AdLib songs); sources are
+never mixed per number, a number the source lacks stays silent (INFO log line). CD / ADLIB / MOD force one source; a number
+it lacks falls back to AUTOMATISCH. A source with nothing at all is not in the button's ring (a stored choice of it plays as
+AUTOMATISCH). A Classic run never plays a mod's music; MOD is not offered there. A change restarts the playing music;
+decodes of the old source are dropped.
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in
@@ -3271,11 +3272,11 @@ in the original).
 - *Hypotheses (not checked in DOSBox):* a new game starts the season music like a loaded one; the hold of the speed >
   61 rule lasts the rest of the old track.
 - **English floppy edition (#279):** there is no CD audio; music number n plays `NW<n>.ADD` through the AdLib driver
-  (format and driver: [`formats/adlib-music.md`](formats/adlib-music.md)). The sound board uses it when neither a mod
-  nor a CD track provides number n: the song is synthesised live (own OPL2 emulation `formats::Opl2`, sequencer
+  (format and driver: [`formats/adlib-music.md`](formats/adlib-music.md)). The sound board uses it when no CD tracks are
+  imported and no mod provides number n (#379: with CD tracks present it never plays AdLib in automatic): the song is synthesised live (own OPL2 emulation `formats::Opl2`, sequencer
   `formats::AdlibSequencer` = a port of the driver, register-exact against the original driver) and queued on the
   music channel at 49,716 Hz. Differences from the CD build, read from the floppy's `music_play` (`_.EXE` 24b5c):
-  numbers 5, 6, 7 and 10 play once and then stay silent, all others loop in the driver; at game speed > 61 a dropped
+  numbers 5, 6, 7 and 10 play once, then the season track resumes (#379, as the CD build's loop does; not after 10, the game end, and only after the interruption's restore for 7), all others loop in the driver; at game speed > 61 a dropped
   request (6, 8, 9, 11) is ignored **before** the old music is stopped, so the old song simply plays on (no silent
   hold).
 - Settings (`openA4.json`, `Settings` in `user_data.hpp`): `music_volume` and `effects_volume`, 0…100, default 100;
