@@ -132,6 +132,10 @@ public:
     std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect clip) override { paints.push_back(clip); }
     const tr::Network* network() override { return &world.net; }
+    const sim::GameState* game_state() override { return &world.state; }
+    [[nodiscard]] const sim::city::City* city_model() override { return &world.c; }
+    [[nodiscard]] bool hover_removal() override { return hover; }
+    bool hover = false;  // a Modern run: the removal takes the own object of the menu (#323)
 
     cmd::Target target() {
         return {
@@ -322,6 +326,29 @@ TEST_CASE("station tool: a click on a valid site issues station_tool and builds 
     CHECK(std::get<cmd::StationTool>(ctx.issued.back()).remove == 1);
     CHECK(!ctx.world.net.stations.active(0));
     ctx.click(kBuild);
+}
+
+TEST_CASE("station tool: Modern's remove mode takes a station of another selected type, Classic does not (#323)",
+          "[app][tools][g2b]") {
+    for (const bool modern : {true, false}) {
+        StationContext ctx;
+        ctx.hover = modern;
+        lay_station_track(ctx.world, kSite);
+        open_fresh(ctx, "tool_station", 1);
+        ctx.click(cell_point(kSite));
+        REQUIRE(ctx.world.net.stations.active(0));
+        ctx.click(icon(2));  // another type (orientation) is selected
+        ctx.click(kRemove);
+        ctx.click(cell_point(kSite));
+        // Classic: the other orientation's cursor finds no station there, the click is refused and issues nothing.
+        REQUIRE(ctx.issued.size() == (modern ? 2U : 1U));
+        CHECK(ctx.world.net.stations.active(0) == !modern);
+        if (modern) {
+            const auto& last = std::get<cmd::StationTool>(ctx.issued.back());
+            CHECK(last.remove == 1);
+            CHECK(last.type == 1);  // the station's own type, not the selected one
+        }
+    }
 }
 
 TEST_CASE("station tool: a click the cash refuses shows the original's message and changes nothing",

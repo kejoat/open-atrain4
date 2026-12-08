@@ -4,6 +4,8 @@
 // click issues the same building_place / building_remove / land_buy / land_sell command the sim's own tests use and
 // leaves the same world as that command run directly; refusals show the original's message. Remake extras (#78): the
 // ghost of the building (red on an occupied site), the build-over total under Shift, and the original's hover without.
+#include "../../../src/app/src/tools/building_tools.hpp"
+
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -1580,6 +1582,31 @@ TEST_CASE("build tools: with Ctrl held an own building of another kind is not of
     ctx.click(cell_point({40, 40}), ui::Button::right);
     REQUIRE(ctx.issued.size() == 1);
     CHECK(std::holds_alternative<cmd::BuildingDemolish>(ctx.issued.front()));
+}
+
+TEST_CASE("building tools: Modern's Ctrl + click removes an own building of another variant of the menu (#323)",
+          "[app][tools][g2c][ctrl]") {
+    for (const bool modern : {true, false}) {
+        ToolContext ctx;
+        ctx.hover = modern;
+        ctx.world.pile(44, 40);
+        // The player's 2 x 2 park (leisure tool 11, variant 0); the tool opens on variant 1 (another building).
+        REQUIRE(
+            cmd::apply(cmd::BuildingPlace{.tool = 11, .variant = 0, .x = 40, .ys = 36, .view_level = 15}, ctx.target())
+                .ok());
+        app::GameSession::ToolChoices choices;
+        choices.variants[1] = 1;
+        app::tools::set_building_choices(choices);
+        REQUIRE(ctx.open("tool_leisure"));
+        ctx.click({16 + 6 + 50, 16 + 300 + 10});  // BAUEN
+        ctx.ctrl = true;
+        ctx.move(cell_point({40, 42}));
+        ctx.click(cell_point({40, 42}));
+        REQUIRE(ctx.issued.size() == 1);
+        // Modern: the park goes (the menu's own removal); Classic: the selected variant's click is refused.
+        CHECK((ctx.world.sprite(40, 42) == 0xAA) != modern);
+        app::tools::set_building_choices({});
+    }
 }
 
 // --- remake extra P1b: multi-cell town buildings bought whole (#22) ---

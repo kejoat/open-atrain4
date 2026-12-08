@@ -95,7 +95,10 @@ protected:
         const int n = bus() ? 1 : 5;
         const int a = kRowDir[static_cast<std::size_t>(type_of(bus()) & 3)];
         std::vector<ScreenCell> cells;
-        for (int i = 0; i < n; ++i) {
+        if (const auto plan = category_removal(ctx, *cell)) {
+            cells = plan_cells(*plan);
+        }
+        for (int i = 0; cells.empty() && i < n; ++i) {
             cells.push_back(step(*cell, a, i));
         }
         show_outline(ctx, cells);
@@ -124,6 +127,12 @@ private:
     [[nodiscard]] bool bus() const noexcept { return tool() == 8; }
 
     [[nodiscard]] sim::cmd::StationTool command(WindowContext& ctx, ScreenCell cell) const {
+        // Modern (#323): the remove mode takes any own station (or stop) of this menu, not only the selected type.
+        if (const auto plan = category_removal(ctx, cell)) {
+            if (const auto* s = std::get_if<sim::cmd::StationTool>(&*plan->command)) {
+                return *s;
+            }
+        }
         return {.bus = bus() ? 1 : 0,
                 .type = type_of(bus()),
                 .remove = remove_mode() ? 1 : 0,

@@ -171,6 +171,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
 - **Ctrl = remove** (issue #120, not in a Classic run): while Ctrl is held, the track, road, tunnel, bridge, monorail,
   station, bus-stop and building tools work in ENTFERNEN mode (the green button, the outline, the price and the build
   preview switch at once); releasing it builds again. The land tool keeps buying ([`spec/ui.md`](spec/ui.md) 16.8).
+  The station, bus-stop and building tools remove any own object of their menu whichever variant is selected (#323).
 - **Right click removes your own building** (issue #117, not in a Classic run): with a build tool open in BAUEN mode,
   hovering one of your own buildings, stations or bus stops highlights it (outline, removal price, green in the build
   preview) and a right click removes it with its own tool's rules and price; anywhere else a right click closes the
