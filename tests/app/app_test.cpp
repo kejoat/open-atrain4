@@ -951,7 +951,7 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK(fs::exists(slot1 / "SLOT.JSON"));
     // Modern rows (#263): one text field, the map name, the date and the value; an empty slot prints dashes.
     CHECK(a.list_rows(ui::system_menu::load_game)[0].starts_with("   TESTSTADT  001-04-01"));
-    CHECK(a.list_rows(ui::system_menu::load_game)[1] == "   --");
+    CHECK(a.list_rows(ui::system_menu::load_game)[1].empty());  // #334: the load list has no empty slots
 
     a.frame(3'000'000);
     const std::uint16_t hour_before = a.session()->state().hour;
@@ -981,10 +981,8 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     // An empty slot shows a notice and keeps the list open.
     alt_key(a, 's');
     click(a, menu_item(1, kMenuX800));
-    click(a, {ui::system_menu_slot_position(0, kMenuX800).x + 70, 64 + 30 + 20});
-    CHECK(a.message_open());
-    click(a, {300, 200});
-    a.frame(0);
+    click(a, {ui::system_menu_slot_position(0, kMenuX800).x + 70, 64 + 30 + 20});  // below the last entry: nothing
+    CHECK_FALSE(a.message_open());
     CHECK(a.list_open());
     click(a, {300, 200}, ui::Button::right);  // Esc: list closed
     click(a, {300, 200}, ui::Button::right);  // Esc: menu closed
@@ -9139,11 +9137,61 @@ TEST_CASE("autosaves rotate through AUTO01..03 and never touch a player's slot",
     CHECK(app::read_slot_meta(saves / "AUTO02")->sequence == 2);
     CHECK(slot_bytes() == before);
     CHECK(app::read_slot_meta(saves / "SAV01")->label == "KEEP");
-    // They are listed after the quick save on the load list only.
+    // The load list shows them up front under headings, the autosaves newest first; the save list is unchanged (#334).
     const auto load = a.list_rows(ui::system_menu::load_game);
-    CHECK(load.size() == app::kModernSaveSlots + 1 + app::kAutosaveSlots);
-    CHECK(load[app::kModernSaveSlots + 1].find("1") != std::string::npos);
+    CHECK(load.size() == 10);  // the original's window height at least; only used slots are listed
+    CHECK(load[0] == "AUTOMATISCH");
+    CHECK(load[1].find("001-04-01") != std::string::npos);
+    CHECK(load[1].find(':') != std::string::npos);  // date and game time
+    CHECK(load[4] == "SPIELSTAENDE");
+    CHECK(load[5].find("KEEP") != std::string::npos);
+    CHECK(load[6].empty());                                                          // no empty slots on the load list
+    CHECK(a.list_rows(ui::system_menu::save_game).size() == app::kModernSaveSlots);  // every slot is a save target
+    // A heading does nothing; an autosave loads like a player slot.
+    const std::uint64_t before_id = a.session()->id();
+    alt_key(a, 's');
+    click(a, menu_item(1));
+    REQUIRE(a.list_open());
+    const int x = ui::system_menu_slot_position(1).x + 70;
+    click(a, {x, 64 + 30});
+    CHECK(a.session()->id() == before_id);
+    CHECK(a.list_open());
+    click(a, {x, 64 + 30 + 20});
+    CHECK(a.session()->id() != before_id);
+    // The quick save gets its own heading, first.
+    a.key(kF5);
+    const auto with_quick = a.list_rows(ui::system_menu::load_game);
+    CHECK(with_quick[0] == "SCHNELLSPEICHERSTAND");
+    CHECK(with_quick[1].find("SCHN") != std::string::npos);
+    CHECK(with_quick[2] == "AUTOMATISCH");
+}
+
+TEST_CASE("the Modern load list shows only used slots and scrolls only when they do not fit (#334)", "[app][saves]") {
+    Fixture fx("load-used");
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    REQUIRE(a.save_slot(5));
+    REQUIRE(a.save_slot(30));
+    auto load = a.list_rows(ui::system_menu::load_game);
+    CHECK(load.size() == 10);  // few saves: the original's window, no scroll column
+    CHECK(load[0].find("TESTSTADT") != std::string::npos);
+    CHECK(load[1].find("TESTSTADT") != std::string::npos);
+    CHECK(load[2].empty());
     CHECK(a.list_rows(ui::system_menu::save_game).size() == app::kModernSaveSlots);
+    for (unsigned n = 1; n <= 14; ++n) {
+        REQUIRE(a.save_slot(n));
+    }
+    load = a.list_rows(ui::system_menu::load_game);
+    CHECK(load.size() == 15);  // 14 + slot 30: more than ten, the window grows or scrolls
+    // Classic keeps the original's ten slots, empty ones included.
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    Fixture fc("load-used-classic");
+    app::GameApp c(fc.resources(), fc.config(), classic);
+    c.set_canvas({640, 480});
+    CHECK(c.list_rows(ui::system_menu::load_game).size() == 10);
 }
 
 TEST_CASE("a new game month starts the autosave the setting asks for", "[app][saves]") {

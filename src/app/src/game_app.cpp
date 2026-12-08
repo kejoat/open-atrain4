@@ -996,6 +996,9 @@ void GameApp::on_menu_item(std::uint16_t c) {
                 static_cast<void>(save_slot(static_cast<unsigned>(row + 1)));
             }
         } else if (const std::vector<SlotId> slots = list_slots(item); row < slots.size()) {
+            if (slots[row].index == 0) {
+                return;  // a section heading
+            }
             if (item == sm::load_game) {
                 static_cast<void>(load_from(slot_path(config_.dirs, slots[row]), "slot"));
             } else if (item == sm::save_game) {
@@ -1293,32 +1296,76 @@ void GameApp::begin_named_save(unsigned slot) {
 
 std::vector<SlotId> GameApp::list_slots(std::uint16_t item) const {
     std::vector<SlotId> slots;
-    for (unsigned n = 1; n <= kModernSaveSlots; ++n) {
-        slots.push_back({SlotKind::player, n});
-    }
     if (item == ui::system_menu::load_game) {
-        slots.push_back({SlotKind::quick, 1});
+        // Up front, where the player sees them (#334): the quick save, then the autosaves, newest first. A section
+        // appears only when it holds a save; index 0 is its heading (not loadable). Player slots follow.
+        const auto used = [&](SlotId id) { return read_slot_info(slot_path(config_.dirs, id)).used; };
+        std::vector<std::pair<std::uint64_t, unsigned>> autos;
         for (unsigned n = 1; n <= kAutosaveSlots; ++n) {
-            slots.push_back({SlotKind::autosave, n});
+            if (used({SlotKind::autosave, n})) {
+                const auto meta = read_slot_meta(slot_path(config_.dirs, {SlotKind::autosave, n}));
+                autos.emplace_back(meta ? meta->sequence : 0, n);
+            }
         }
+        std::ranges::sort(autos, [](const auto& l, const auto& r) { return l.first > r.first; });
+        const bool quick = used({SlotKind::quick, 1});
+        if (quick) {
+            slots.push_back({SlotKind::quick, 0});
+            slots.push_back({SlotKind::quick, 1});
+        }
+        if (!autos.empty()) {
+            slots.push_back({SlotKind::autosave, 0});
+            for (const auto& a : autos) {
+                slots.push_back({SlotKind::autosave, a.second});
+            }
+        }
+        std::vector<SlotId> players;  // the load list shows only slots that hold a save (#334)
+        for (unsigned n = 1; n <= kModernSaveSlots; ++n) {
+            if (used({SlotKind::player, n})) {
+                players.push_back({SlotKind::player, n});
+            }
+        }
+        if ((quick || !autos.empty()) && !players.empty()) {
+            slots.push_back({SlotKind::player, 0});
+        }
+        slots.insert(slots.end(), players.begin(), players.end());
+        return slots;
+    }
+    for (unsigned n = 1; n <= kModernSaveSlots; ++n) {  // the save list: every slot is a target
+        slots.push_back({SlotKind::player, n});
     }
     return slots;
 }
 
 std::string GameApp::modern_slot_row(SlotId id) const {
-    const std::filesystem::path folder = slot_path(config_.dirs, id);
     const Language lang = language();
+    const bool de = lang == Language::de;
+    if (id.index == 0) {  // a section heading
+        switch (id.kind) {
+            case SlotKind::quick:
+                return de ? "SCHNELLSPEICHERSTAND" : "QUICK SAVE";
+            case SlotKind::autosave:
+                return de ? "AUTOMATISCH" : "AUTOSAVE";
+            case SlotKind::player:
+                return de ? "SPIELSTAENDE" : "SAVE SLOTS";
+        }
+    }
+    const std::filesystem::path folder = slot_path(config_.dirs, id);
     std::string name;
     if (id.kind == SlotKind::quick) {
         name = text(Text::slot_quick, lang);
     } else if (id.kind == SlotKind::autosave) {
-        name = std::format("{} {}", text(Text::slot_autosave, lang), id.index);
+        name = text(Text::slot_autosave, lang);
     }
     const SlotInfo info = read_slot_info(folder);
     if (!info.used) {
         return std::format("   {}", name.empty() ? "--" : name + " --");
     }
-    if (name.empty()) {
+    if (id.kind != SlotKind::player) {  // date and game time instead of a name: which one is newest
+        return std::format("   {:<4.4} {:03}-{:02}-{:02} {:02}:{:02} {:>7}", name, info.year, info.month, info.day,
+                           info.hour, info.minute, compact_money(info.company_value));
+    }
+    {
         const std::optional<SlotMeta> meta = read_slot_meta(folder);
         name = meta && !meta->label.empty() ? meta->label : info.name;
         if (name.empty()) {
@@ -1344,6 +1391,9 @@ void GameApp::decorate_slot_list(ui::Desktop& desktop, std::uint16_t item, std::
     constexpr std::uint32_t kH = 16;
     const std::vector<SlotId> slots = list_slots(item);
     for (std::size_t i = 0; i < rows.size() && first + i < slots.size(); ++i) {
+        if (slots[first + i].index == 0) {
+            continue;
+        }
         const std::filesystem::path folder = slot_path(config_.dirs, slots[first + i]);
         std::error_code ec;
         const auto stamp = std::filesystem::last_write_time(folder / std::string(kSlotThumbFile), ec);
