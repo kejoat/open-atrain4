@@ -116,7 +116,9 @@ ui::HitTable panel_hit_table(int window, const PanelGeometry& g) {
         return static_cast<std::int32_t>(w2 ? c + panel::kWindow2Offset : c);
     };
     const std::int32_t s = g.x_sat;
-    const std::int32_t x2 = kSatBoxRight[static_cast<std::size_t>(std::clamp(g.stage, 1, 3) - 1)];
+    const std::int32_t x2 = g.wide_box && g.stage == 3
+                                ? render::kWideBoxRight
+                                : kSatBoxRight[static_cast<std::size_t>(std::clamp(g.stage, 1, 3) - 1)];
     ui::HitTable t;
     t.push_back(make_box(abs, code(panel::smaller), s + 2, 22, s + 16, 44, kHoverInvert));
     t.push_back(make_box(abs, code(panel::toggle), s + 2, 45, s + 16, 130, kHoverInvert));

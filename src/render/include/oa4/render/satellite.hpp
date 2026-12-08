@@ -35,10 +35,14 @@ struct SatelliteGeometry {
     std::int32_t y1 = 0, y2 = 0;          // map box rows (map row r at y = r + 17 for the panel at y 16)
     std::int32_t bar_y1 = 0, bar_y2 = 0;  // scroll bar
     std::int32_t columns = 0;             // n: 12 / 28 / 60 map columns per row
+    bool wide = false;                    // Modern stage 3: box and bar reach the picture's grey end (kWideBoxRight)
     friend bool operator==(const SatelliteGeometry&, const SatelliteGeometry&) = default;
 };
-// `stage` 1..3 (clamped), `panel` = top-left corner of the MENUSAT picture (x_sat, 16).
-[[nodiscard]] SatelliteGeometry satellite_geometry(int stage, Point panel) noexcept;
+// Modern (#358): at stage 3 the picture's grey box and bar run 6 pixels past the original's X2 = x_sat + 138, up to its
+// frame (x_sat + 144): `wide` lets the map box and the bar use them (63 columns plus a half one cut at X2).
+inline constexpr std::int32_t kWideBoxRight = 144;
+// `stage` 1..3 (clamped), `panel` = top-left corner of the MENUSAT picture (x_sat, 16); `wide` only changes stage 3.
+[[nodiscard]] SatelliteGeometry satellite_geometry(int stage, Point panel, bool wide = false) noexcept;
 
 // An XOR rectangle (inclusive edges).
 struct SatelliteRect {

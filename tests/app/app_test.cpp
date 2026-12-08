@@ -10934,3 +10934,66 @@ TEST_CASE("replays (#288): the Optionen switch stops the recording and its folde
     click(c, opt_at(o, app::kOptionsReplays, end));
     CHECK(c.settings().record_replays);
 }
+
+TEST_CASE(
+    "satellite panel (#358, #359): the Modern stage 3 panel has the credit strip and the wide map, Classic neither",
+    "[app][satellite][layout]") {
+    const auto font = make_font(8, "OPENA4BYKEJ.", "", formats::FontVariant::small);  // solid glyphs
+    for (const bool classic : {false, true}) {
+        CAPTURE(classic);
+        Fixture fx;
+        add_panel_pictures(fx);
+        app::AppResources res = fx.resources();
+        res.ui.fonts.asc08s = &font;
+        world::GameTables tables = market_tables();
+        tables.satellite.panel_width = {48, 96, 160};
+        tables.satellite.thumb_step = {12, 4, 2};
+        tables.satellite.thumb_left = {1, 7, 31};
+        tables.satellite.thumb_right = {3, 7, 31};
+        res.tables = &tables;
+        app::Settings settings;
+        settings.extras.classic_canvas = classic;
+        app::GameApp a(res, fx.config(), settings);
+        const render::Size size = classic ? render::Size{640, 480} : render::Size{1280, 720};
+        start_wide(a, size);
+        REQUIRE(a.map_window(0).stage == 3);
+        const std::int32_t x_sat = ui::compute_map_screen_layout(size, 3).satellite_x;
+        const auto credit_pixels = [&](std::int32_t x_sat_panel) {
+            int n = 0;
+            for (std::int32_t y = 16; y < 16 + 140; ++y) {
+                for (std::int32_t x = x_sat_panel + 147; x < x_sat_panel + 160; ++x) {
+                    n += a.framebuffer().at({x, y}) == 0xF2 ? 1 : 0;
+                }
+            }
+            return n;
+        };
+        if (classic) {
+            CHECK(credit_pixels(x_sat) == 0);
+            continue;
+        }
+        // Reads in the strip x_sat + 150..157 (the text's 8 glyph rows), within the copyright's rows 7..136 + 16.
+        CHECK(credit_pixels(x_sat) > 0);
+        for (std::int32_t y = 0; y < 16 + 7; ++y) {
+            CHECK(a.framebuffer().at({x_sat + 152, y}) != 0xF2);
+        }
+        for (std::int32_t y = 16 + 137; y < 16 + 140; ++y) {
+            CHECK(a.framebuffer().at({x_sat + 152, y}) != 0xF2);
+        }
+        for (std::int32_t x = x_sat; x < x_sat + 147; ++x) {  // no lettering over the map or its frame
+            CHECK(a.framebuffer().at({x, 16 + 70}) != 0xF2);
+        }
+        // The map box ends at x_sat + 144 and the hit box too.
+        CHECK(a.satellite_view(0).geometry().x2 == x_sat + 144);
+        a.press(app::panel::dual_on);
+        a.frame(0);
+        REQUIRE(a.dual_view());
+        for (int i = 0; i < 2 && a.map_window(1).stage < 3; ++i) {  // window 1 starts at stage 1: enlarge it
+            a.press(app::panel::larger + app::panel::kWindow1Offset);
+            a.frame(0);
+        }
+        REQUIRE(a.map_window(1).stage == 3);
+        const std::int32_t x1_sat = a.satellite_view(1).geometry().x1 - 18;
+        CHECK(a.satellite_view(1).geometry().x2 == x1_sat + 144);
+        CHECK(credit_pixels(x1_sat) > 0);
+    }
+}

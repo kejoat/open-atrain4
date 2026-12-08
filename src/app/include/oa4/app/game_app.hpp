@@ -638,6 +638,7 @@ private:
     // Draws panel w's satellite part (unless `satellite` is false: 3df6:034e alone leaves the box empty), its
     // movement index, its vehicle grid and, with `pictures`, the MENUSAT pictures.
     void draw_panel(int window, bool pictures, bool satellite = true);
+    void draw_satellite_credit(const PanelGeometry& g);  // Modern (#359)
     // XORs the marker of window w to its camera (pad, satellite click, vehicle follow, zoom).
     void move_marker(int window);
     // The hover rectangle follows the cursor over a satellite map box.

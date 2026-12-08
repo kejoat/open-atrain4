@@ -109,7 +109,8 @@ PanelGeometry GameApp::panel_geometry(int window) const noexcept {
             .column = right - kPanelColumn,
             .stage = stage,
             .trim_fast_edge = !settings_.extras.classic_canvas,
-            .bmp = !settings_.extras.classic_canvas};
+            .bmp = !settings_.extras.classic_canvas,
+            .wide_box = !settings_.extras.classic_canvas};
 }
 
 render::Rect GameApp::window_rect(int window) const noexcept {
@@ -203,13 +204,14 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
         }
         sats_[view_slot(window)].lose_overlays();  // the picture covers marker and hover
     }
+    draw_satellite_credit(g);
     MapWindowView& v = views_[view_slot(window)];
     if (satellite && res_.tables != nullptr && session_) {
         try {
             const render::SatelliteMap sat(res_.tables->satellite);
             const render::Camera& cam = window_camera(window);
             sats_[view_slot(window)].draw(canvas_, sat, session_->map_data(),
-                                          render::satellite_geometry(g.stage, {g.x_sat, 16}), v,
+                                          render::satellite_geometry(g.stage, {g.x_sat, 16}, g.wide_box), v,
                                           {cam.cell_x, cam.cell_y}, window_rect(window));
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("app", "satellite of map window {} not drawn: {}", window, e.what());
@@ -232,6 +234,21 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
         // The TRAIN / BUS mark, the number grid and the info (stage >= 2) lie over the pictures.
         game_windows_.panel_redrawn(window_context(), window);
     }
+}
+
+// Modern (#359): the plain strip right of the stage 3 map has no lettering; it gets the credit in the style of the
+// Artdink copyright of the medium stage (MENUSAT2: colour 0xF2, 5 pixels wide, reading bottom to top, text x 86..90 and
+// rows 7..136 of the 96 wide picture = x_sat + 64 more here), centred on those rows.
+void GameApp::draw_satellite_credit(const PanelGeometry& g) {
+    const formats::BitmapFont* font = desk_->resources().fonts.asc08s;
+    if (settings_.extras.classic_canvas || g.stage != 3 || font == nullptr) {
+        return;
+    }
+    constexpr std::string_view kCredit = "OPENA4 BY KEJO.AT";
+    constexpr std::int32_t kTextX = 150, kRowFirst = 7, kRowLast = 136, kCreditColour = 0xF2;
+    const std::int32_t length = ui::text8_length(*font, kCredit);
+    const std::int32_t bottom = 16 + kRowLast - (kRowLast - kRowFirst + 1 - length) / 2;
+    ui::draw_text8_vertical(desk_->canvas(), *font, kCredit, g.x_sat + kTextX, bottom, kCreditColour);
 }
 
 void GameApp::move_marker(int window) {
