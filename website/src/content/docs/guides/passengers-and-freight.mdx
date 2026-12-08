@@ -13,7 +13,7 @@ import Screenshot from '../../../components/Screenshot.astro';
 - At every stop **everybody gets off** and the vehicle is paid for that one hop: basic fare × distance factor ×
   passengers.
 - The **distance factor** is ×1 up to 11 map cells between two stops, then climbs in steps to **×12 from 88 cells**.
-- **Peaks at 7:00 and 18–20 h**; at night (1:00–4:59) only about 3 % of the peak travels.
+- **Peaks at 7:00 and 18–20 h**; at night (1:00–4:59) only about 2–8 % of the peak travels; midnight and 23:00 are still at 11–24 %.
 - Freight trains move **construction material**: *n* − 1 units per train, nothing paid for hops under 4 cells.
 - Passengers carried **into a map-edge portal are lost unpaid**; those coming out pay by the distance from the edge.
 </AtAGlance>
@@ -28,8 +28,8 @@ building material.
 
 - the **city block** (8 × 8 blocks) where the vehicle's front stands, and what is built in and around it,
 - the **hour**: a morning profile peaks at **7:00** and weights **workplaces** (offices and industry); an evening
-  profile peaks at **18–20 h** and weights **homes**. From 1:00 to 4:59 both are at about 1/30 of their peak:
-  practically nobody boards at night, while 23:00 and 0:00 are still lightly busy,
+  profile peaks at **18–20 h** and weights **homes**. From 1:00 to 4:59 both are at 1 to 8 % of the day's peak:
+  practically nobody boards at night, while 23:00 and 0:00 are still at roughly a tenth to a quarter of it (never zero),
 - the **day**: on working days shops, hotels and leisure count only a fifth; on Saturdays, Sundays and holidays
   they count in full,
 - the **economy index**: demand × (index ÷ 10 + 13) ÷ 20, so from about 0.65 in a deep slump to 1.75 in a boom.
