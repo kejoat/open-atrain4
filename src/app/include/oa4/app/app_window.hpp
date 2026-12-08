@@ -72,6 +72,8 @@ struct ModalWindow {
     // Esc or a right click: true = handled here (the window stays and is redrawn); false or empty = the window closes.
     std::function<bool()> on_escape;
     std::optional<WindowSlider> slider;
+    // Called every frame before the mouse poll (a scroll bar's thumb drag, #345); empty = nothing.
+    std::function<WindowAction(ui::Desktop&)> on_poll;
     // Any key or click closes the window (pause).
     bool any_event_closes = false;
     std::function<void()> on_closed;

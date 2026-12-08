@@ -683,6 +683,7 @@ public:
             }
             read_keys(ctx);
         }
+        follow_scroll_bars(ctx);
         const int which = drag_.active();
         if (const std::optional<int> cell = drag_.follow(ctx.desktop().input(), volume_slider(0), at_.x)) {
             if (set_volume(sys_->settings(), which == 0, kCellStep * *cell)) {
@@ -690,6 +691,36 @@ public:
             }
         }
         update_hot(ctx);
+    }
+
+    // The mouse on the scroll bars (#345): the page's own, or an open drop-down list's (which then takes the mouse).
+    void follow_scroll_bars(WindowContext& ctx) {
+        if (classic_ || confirm_) {
+            return;
+        }
+        const ui::InputRouter& in = ctx.desktop().input();
+        if (drop_ != Drop::none) {
+            if (drop_rows_ >= drop_count()) {
+                return;
+            }
+            const render::Point origin{at_.x + drop_at_.x, at_.y + drop_at_.y};
+            if (const auto to =
+                    drop_drag_.follow(in, origin, drop_column_, static_cast<std::size_t>(drop_top_),
+                                      static_cast<std::size_t>(drop_rows_), static_cast<std::size_t>(drop_count()))) {
+                drop_top_ = static_cast<int>(*to);
+                drop_cursor_ = std::clamp(drop_cursor_, drop_top_, drop_top_ + drop_rows_ - 1);
+                draw(ctx);
+            }
+            return;
+        }
+        if (!scrolls_) {
+            return;
+        }
+        if (const auto to =
+                drag_scroll_.follow(in, at_, scroll_column(), static_cast<std::size_t>(offset_),
+                                    static_cast<std::size_t>(size_.h), static_cast<std::size_t>(kContentHeight))) {
+            scroll_to(ctx, static_cast<std::int32_t>(*to));
+        }
     }
 
     // Modern (#319): the marker of the slider under the pointer (or being dragged) is yellow.
@@ -973,13 +1004,31 @@ private:
         if (!scrolls_) {
             return;
         }
+        if (steps < 0 && offset_ > stops_[static_cast<std::size_t>(stop_)]) {
+            ++steps;  // between two stops (after a drag): up goes to the one above
+        }
         const int stop = std::clamp(stop_ + steps, 0, static_cast<int>(stops_.size()) - 1);
-        if (stop == stop_) {
+        if (stop == stop_ && offset_ == stops_[static_cast<std::size_t>(stop)]) {
             return;
         }
         stop_ = stop;
         offset_ = stops_[static_cast<std::size_t>(stop_)];
         OA4_LOG_DEBUG("app", "options: scrolled to content row {} (stop {})", offset_, stop_);
+        draw(ctx);
+    }
+
+    // Shows the content from row `to` (a drag of the scroll thumb or a click on the track, #345), kept inside; the stop
+    // is the last one at or above it, so the arrows go on from there.
+    void scroll_to(WindowContext& ctx, std::int32_t to) {
+        const std::int32_t row = std::clamp(to, 0, std::max(0, kContentHeight - size_.h));
+        if (row == offset_) {
+            return;
+        }
+        offset_ = row;
+        stop_ = 0;
+        while (stop_ + 1 < static_cast<int>(stops_.size()) && stops_[static_cast<std::size_t>(stop_ + 1)] <= offset_) {
+            ++stop_;
+        }
         draw(ctx);
     }
 
@@ -1365,6 +1414,7 @@ private:
                 .up = {column.up.x + drop_at_.x, column.up.y + drop_at_.y, column.up.w, column.up.h},
                 .down = {column.down.x + drop_at_.x, column.down.y + drop_at_.y, column.down.w, column.down.h},
                 .track = {column.track.x + drop_at_.x, column.track.y + drop_at_.y, column.track.w, column.track.h}};
+            drop_column_ = column;
             ui::add_scroll_column_hits(hits, moved, kDropUp, kDropDown);
             ui::draw_scroll_column(ctx.desktop(), {at_.x + drop_at_.x, at_.y + drop_at_.y}, column,
                                    static_cast<std::size_t>(drop_top_), static_cast<std::size_t>(drop_rows_),
@@ -1384,8 +1434,11 @@ private:
     render::Framebuffer8 content_;     // the whole content, drawn off screen
     std::unique_ptr<formats::A4Fmt> layout_;
     std::vector<std::size_t> chosen_;
-    int hot_ = -1;            // Modern: the slider hovered or dragged, -1 none (#319)
-    sysui::SliderDrag drag_;  // the slider being dragged: 0 music, 1 effects
+    int hot_ = -1;                     // Modern: the slider hovered or dragged, -1 none (#319)
+    sysui::SliderDrag drag_;           // the slider being dragged: 0 music, 1 effects
+    ui::ScrollTrackDrag drag_scroll_;  // the mouse on the page's scroll track (#345)
+    ui::ScrollTrackDrag drop_drag_;    // ... and on an open drop-down list's
+    ui::ScrollColumn drop_column_{};   // that list's column, relative to drop_at_
     // Graphics (#180).
     bool confirm_ = false;                  // BEHALTEN? is shown (it alone takes clicks)
     std::uint64_t generation_ = 0;          // SystemServices::display_generation() when last drawn

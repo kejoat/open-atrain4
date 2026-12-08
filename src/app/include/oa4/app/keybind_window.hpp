@@ -20,6 +20,7 @@
 #include "oa4/app/user_data.hpp"
 #include "oa4/render/geometry.hpp"
 #include "oa4/ui/desktop.hpp"
+#include "oa4/ui/title_flow.hpp"
 
 namespace oa4::app {
 
@@ -99,6 +100,8 @@ private:
     std::size_t top_ = 0;
     std::size_t visible_ = 0;
     ui::HitTable hits_;
+    ui::ScrollColumn column_{};  // the scroll column as last drawn (#345)
+    ui::ScrollTrackDrag drag_;   // the mouse on its track
     Settings* settings_ = nullptr;
     std::function<void()> changed_;
     std::optional<KeyAction> capture_;  // the action waiting for its key

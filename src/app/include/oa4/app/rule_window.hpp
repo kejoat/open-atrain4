@@ -21,6 +21,7 @@
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/ui/desktop.hpp"
 #include "oa4/ui/fmt_window.hpp"
+#include "oa4/ui/title_flow.hpp"
 
 namespace oa4::app {
 
@@ -83,6 +84,9 @@ public:
     Action hover(std::int32_t id);
     // > 0 = up, one stop (row) per notch.
     Action wheel(int notches);
+    // The mouse on the scroll column's track (thumb drag, page clicks; #345); call every frame. `origin`: the window's
+    // top-left corner on the canvas.
+    Action track(const ui::InputRouter& in, render::Point origin);
     // '+' / '-' scroll three rows, N / B select the next / previous rule, I pins or releases the selected one, digits
     // and backspace go to the value field being typed.
     Action key(std::uint16_t code);
@@ -129,6 +133,8 @@ private:
     render::Size size_{};
     std::int32_t view_h_ = 0;  // rows of the scroll area
     bool scrolls_ = false;
+    ui::ScrollColumn column_{};  // as last drawn
+    ui::ScrollTrackDrag drag_;
     std::int32_t offset_ = 0;  // content row at the top of the scroll area
     int hovered_ = -1;
     int pinned_ = -1;

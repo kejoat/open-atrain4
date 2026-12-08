@@ -641,6 +641,7 @@ ui::HitTable RuleWindow::draw(ui::Desktop& desk, const ui::FmtDrawOptions& optio
     const ui::ScrollColumn column{.up = {kScrollX, kViewY, 13, 21},
                                   .down = {kScrollX, down_y, 13, 21},
                                   .track = {kScrollX, kViewY + 21, 13, down_y - kViewY - 21}};
+    column_ = scrolls_ ? column : ui::ScrollColumn{};
     if (scrolls_) {
         ui::add_scroll_column_hits(hits, column, static_cast<std::uint16_t>(kScrollUp),
                                    static_cast<std::uint16_t>(kScrollDown));
@@ -708,6 +709,20 @@ RuleWindow::Action RuleWindow::hover(std::int32_t id) {
 RuleWindow::Action RuleWindow::wheel(int notches) {
     const std::int32_t before = offset_;
     scroll_stops(-notches);
+    return offset_ == before ? Action::keep : Action::redraw;
+}
+
+RuleWindow::Action RuleWindow::track(const ui::InputRouter& in, render::Point origin) {
+    if (!scrolls_) {
+        return Action::keep;
+    }
+    const auto to = drag_.follow(in, origin, column_, static_cast<std::size_t>(offset_),
+                                 static_cast<std::size_t>(view_h_), static_cast<std::size_t>(content_h_ - 2 * kSkip));
+    if (!to) {
+        return Action::keep;
+    }
+    const std::int32_t before = offset_;
+    scroll_to(static_cast<std::int32_t>(*to));
     return offset_ == before ? Action::keep : Action::redraw;
 }
 

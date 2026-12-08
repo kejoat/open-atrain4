@@ -1180,6 +1180,24 @@ TEST_CASE("title flow: a grown list window shows more rows; another entry count 
     CHECK(items[0] == oa4::ui::system_menu::list_first_row + 18);
     click_at({240 + 48 + 6, 32 + 194 + 9 * 19 + 10});
     CHECK(flow.list_top() == 1);
+    // #345: the thumb (track 91.., 274 px, thumb 208 px at 101) drags, the pointer may leave the window.
+    d.input().mouse_move({240 + 54, 32 + 101 + 5});
+    d.input().mouse_button(Button::left, true);
+    flow.update(d);
+    d.input().mouse_move({240 + 54, 32 + 91 + 38});
+    flow.update(d);
+    CHECK(flow.list_top() == 3);
+    d.input().mouse_move({600, 470});
+    flow.update(d);
+    CHECK(flow.list_top() == 6);
+    d.input().mouse_move({240 + 54, 32 + 91 + 2});
+    flow.update(d);
+    CHECK(flow.list_top() == 0);
+    d.input().mouse_button(Button::left, false);
+    flow.update(d);
+    CHECK(items.size() == 1);  // nothing was picked
+    click_at({240 + 48 + 6, 32 + 194 + 9 * 19 + 10});  // the arrow again: one entry
+    CHECK(flow.list_top() == 1);
     CHECK(flow.scroll_list(d, 100));
     CHECK(flow.list_top() == 6);
     // Twelve entries: twelve rows, no scroll column.
@@ -1194,6 +1212,88 @@ TEST_CASE("title flow: a grown list window shows more rows; another entry count 
     CHECK(flow.list_visible_rows() == oa4::ui::system_menu::list_rows);
     CHECK(window_pixels(fb) == window_pixels(ref_fb));
     CHECK(px(271, 240) == 20);
+}
+
+TEST_CASE("scroll track (#345): the thumb drags in proportion, the track pages and repeats, a release ends it",
+          "[ui][scroll]") {
+    // 100 entries, 10 visible: a 100 px track at (10, 20) gives a 10 px thumb; the top entry is the pointer's row.
+    const ScrollColumn column{.up = {0, 0, 13, 21}, .down = {0, 142, 13, 21}, .track = {0, 21, 13, 100}};
+    const Point origin{10, 20};
+    const std::int32_t track_y = origin.y + 21;
+    CHECK(scroll_thumb({10, track_y, 13, 100}, 0, 10, 100).h == 10);
+    CHECK(scroll_thumb({10, track_y, 13, 100}, 90, 10, 100).y == track_y + 90);
+    InputRouter in;
+    ScrollTrackDrag drag;
+    std::size_t top = 0;
+    const auto step = [&] {
+        const auto to = drag.follow(in, origin, column, top, 10, 100);
+        if (to) {
+            top = *to;
+        }
+        in.clear_presses();
+    };
+    // Grab the thumb 3 px below its top and pull down 40 px: the top entry moves 40 * 90 / 90 = 40.
+    in.mouse_move({16, track_y + 3});
+    in.mouse_button(Button::left, true);
+    step();
+    CHECK(drag.dragging());
+    CHECK(top == 0);
+    in.mouse_move({16, track_y + 43});
+    step();
+    CHECK(top == 40);
+    in.mouse_move({300, track_y + 5000});  // outside the bar and the window: the end
+    step();
+    CHECK(top == 90);
+    in.mouse_move({0, track_y - 500});
+    step();
+    CHECK(top == 0);
+    in.mouse_button(Button::left, false);
+    step();
+    CHECK_FALSE(drag.dragging());
+    in.mouse_move({16, track_y + 60});
+    step();
+    CHECK(top == 0);  // no button: nothing follows
+
+    // The track beside the thumb: one page (9 entries) toward the pointer at the press, repeating while held.
+    in.mouse_move({16, track_y + 50});
+    in.mouse_button(Button::left, true);
+    step();
+    CHECK(top == 9);
+    for (int i = 1; i < ScrollTrackDrag::kRepeatDelay; ++i) {
+        step();
+    }
+    CHECK(top == 9);  // the delay
+    step();
+    CHECK(top == 18);
+    for (int i = 0; i < ScrollTrackDrag::kRepeatEvery; ++i) {
+        step();
+    }
+    CHECK(top == 27);
+    for (int i = 0; i < 100; ++i) {
+        step();
+    }
+    CHECK(top == 45);  // stops when the thumb (45..54 of 100 at track row 45..) reaches the pointer row 50
+    in.mouse_button(Button::left, false);
+    step();
+    // A quick click (press and release within one frame) pages once, upwards above the thumb.
+    in.mouse_move({16, track_y + 1});
+    in.mouse_button(Button::left, true);
+    in.mouse_button(Button::left, false);
+    step();
+    CHECK(top == 36);
+    // A press outside the track (an arrow's column box, the rows) starts nothing.
+    in.mouse_move({40, track_y + 90});
+    in.mouse_button(Button::left, true);
+    step();
+    in.mouse_move({16, track_y + 90});
+    step();
+    CHECK(top == 36);
+    in.mouse_button(Button::left, false);
+    step();
+    // Nothing to scroll: no reaction.
+    in.mouse_move({16, track_y + 50});
+    in.mouse_button(Button::left, true);
+    CHECK_FALSE(drag.follow(in, origin, column, 0, 100, 100).has_value());
 }
 
 TEST_CASE("list rows: save-slot fields end at the original's printers; the drive letter sits in the drive box",

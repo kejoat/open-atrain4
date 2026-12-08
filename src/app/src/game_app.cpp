@@ -3983,6 +3983,7 @@ ModalWindow GameApp::rules_window() {
     w.on_hover = [this, act](std::int32_t id) { return act(rules_window_->hover(id)); };
     w.on_wheel = [this, act](int notches, render::Point /*at*/) { return act(rules_window_->wheel(notches)); };
     w.on_key = [this, act](std::uint16_t code) { return act(rules_window_->key(code)); };
+    w.on_poll = [this, act, at](ui::Desktop& desk) { return act(rules_window_->track(desk.input(), at)); };
     // A value field being typed: Enter commits it, Esc restores it (#104); otherwise Enter clicks and Esc closes.
     w.on_enter = [this] {
         if (!rules_page_->editing()) {

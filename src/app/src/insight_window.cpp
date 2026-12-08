@@ -359,6 +359,11 @@ std::optional<InsightJump> InsightWindow::update(ui::Desktop& desk) {
                 break;
         }
     }
+    if (kind_ != InsightKind::history && scrolls()) {  // the thumb and the track with the mouse (#345)
+        if (const auto to = drag_.follow(desk.input(), {rect_.x, rect_.y}, column_, top_, visible_, row_count())) {
+            scroll(desk, static_cast<std::ptrdiff_t>(*to) - static_cast<std::ptrdiff_t>(top_));
+        }
+    }
     const std::array<const ui::HitTable*, 1> tables{&hits_};
     const ui::PollResult r = desk.poll({.dx = rect_.x, .dy = rect_.y, .tables = tables});
     if (r.code == ui::event::escape) {  // a right click
@@ -406,6 +411,7 @@ void InsightWindow::draw(ui::Desktop& desk) {
                                       .down = {kScrollX, down_y, 13, 21},
                                       .track = {kScrollX, top_y + 21, 13, down_y - top_y - 21}};
         ui::add_scroll_column_hits(hits_, column, kScrollUp, kScrollDown);
+        column_ = column;
         ui::draw_scroll_column(desk, at, column, top_, visible_, row_count());
     }
 }

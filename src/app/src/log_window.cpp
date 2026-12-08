@@ -251,6 +251,11 @@ void LogWindow::update(ui::Desktop& desk) {
                 break;
         }
     }
+    if (scrolls()) {  // the thumb and the track with the mouse (#345)
+        if (const auto to = drag_.follow(desk.input(), {rect_.x, rect_.y}, column_, top_, visible_, lines_.size())) {
+            scroll(desk, static_cast<std::ptrdiff_t>(*to) - static_cast<std::ptrdiff_t>(top_));
+        }
+    }
     const std::array<const ui::HitTable*, 1> tables{&hits_};
     const ui::PollResult r = desk.poll({.dx = rect_.x, .dy = rect_.y, .tables = tables});
     if (r.code == ui::event::escape || r.code == kOk) {  // a right click, or OK
@@ -337,6 +342,7 @@ void LogWindow::draw(ui::Desktop& desk) {
                                       .down = {kScrollX, down_y, 13, 21},
                                       .track = {kScrollX, kListY + 21, 13, down_y - kListY - 21}};
         ui::add_scroll_column_hits(hits_, column, kScrollUp, kScrollDown);
+        column_ = column;
         ui::draw_scroll_column(desk, at, column, top_, visible_, lines_.size());
     }
     hits_.push_back(ui::HitEntry{});
