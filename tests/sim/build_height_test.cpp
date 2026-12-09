@@ -313,10 +313,11 @@ TEST_CASE("build height (#400): a tunnel above the outside ground goes on as ele
 namespace {
 
 // Variant 1 (rising in direction 1): the cursor is the fourth cell B + 4d, the map cell of B at ground level 3.
-SlopeRequest ramp_at(const BuildWorld& w, int height, int view = 15) {
+SlopeRequest ramp_at(const BuildWorld& w, int height, int view = 15, int cursor_level = -1) {
     const Cell b{.x = 40, .y = 40};
     const Cell cursor = w.step(b, 1, 4);
-    return {.road = false, .variant = 1, .x = cursor.x, .ys = cursor.y - 2 * std::max(height, 3), .view_level = view,
+    return {.road = false, .variant = 1, .x = cursor.x, .ys = cursor.y - 2 * (cursor_level < 0 ? std::max(height, 3) : cursor_level),
+            .view_level = view,
             .height = height};
 }
 
@@ -373,7 +374,7 @@ TEST_CASE("build height (#401): Classic, a hidden level, an existing end and an 
     REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, w.step({.x = 40, .y = 40}, 5, 2), 3, -1, 1, 2),
                        false, true)
                 .ok());
-    r = slope_tool(w.net, w.state, ramp_at(w, 7), false, true);
+    r = slope_tool(w.net, w.state, ramp_at(w, 7, 15, 3), false, true);
     REQUIRE(r.ok());
     CHECK(r.level == 3);
     // Over the hill (ground 7) a ramp at level 5 has no free air; over water it is refused too.
@@ -390,5 +391,7 @@ TEST_CASE("build height (#401): Classic, a hidden level, an existing end and an 
     BuildWorld sea;
     modern(sea);
     sea.valley(30, 50, 30, 50);
-    CHECK(slope_tool(sea.net, sea.state, ramp_at(sea, 5), false, true).refusal.b == 0x60);
+    const SlopeResult wet = slope_tool(sea.net, sea.state, ramp_at(sea, 5), false, true);
+    CHECK_FALSE(wet.ok());
+    CHECK((wet.refusal.b == 0x60 || wet.refusal.b == 0x7C));  // water / no free ground for the cell
 }

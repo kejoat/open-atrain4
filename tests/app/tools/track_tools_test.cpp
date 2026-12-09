@@ -1702,6 +1702,8 @@ TEST_CASE("build level (#401): the ramp click carries the build level, ghost inc
           "[app][tools][g2a][i401]") {
     ToolContext ctx;
     ctx.modern_ui_on = true;
+    ctx.world.net.rules.modern_construction = true;
+    ctx.ghost = true;
     open_fresh(ctx, "tool_rail");
     ctx.click(icon(1));  // ramp variant 1
     CHECK(ctx.manager.build_height(ctx, 1) == 1);
