@@ -21,8 +21,8 @@ namespace oa4::sim::transport {
 inline constexpr std::uint8_t kPortalPiece = 0x08;  // kind -1 (3.1)
 // The two outermost columns and rows: the shipped maps have their portals there (also at x = 126).
 inline constexpr int kEdgeBand = 2;
-// What the camera limits can ever bring into view (docs/spec/formats/maps.md "Camera limits", render::kWorldPixels:
-// map pixels x 32 .. 3999, y 0 .. 911, at every view size). A piece at level L of cell (x, y) is drawn on screen
+// What the camera limits can ever bring into view (docs/spec/formats/maps.md "Camera limits"):
+// map pixels x 32 .. 3999, y 0 .. 911, at every view size. A piece at level L of cell (x, y) is drawn on screen
 // column 2x + (y & 1) and screen row y - 2L (its diamond's centre at map pixel 16 column, 8 row); a diamond shows when
 // some of it lies inside, so columns 2 .. 250 and rows 0 .. 114 can be seen (column 2, 250 and row 0, 114 half).
 inline constexpr int kFirstScreenColumn = 2;
