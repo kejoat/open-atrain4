@@ -290,10 +290,10 @@ TEST_CASE("map ui rects: exact rectangles, an open menu leaves the map above it 
         const std::vector<Rect> rs = map_ui_rects(l, kLeftPanelWidth, {menu, sales});
         CAPTURE(canvas.w, canvas.h);
         CHECK(covered(rs, {menu.x + 5, menu.y + 5}));
-        CHECK(covered(rs, {l.map_view.x + 20, sales.y + 5}));        // status line above the button bar
+        CHECK(covered(rs, {l.map_view.x + 20, sales.y + 5}));              // status line above the button bar
         CHECK(covered(rs, {l.bottom_bar.at.x + 10, l.bottom_row.y + 5}));  // the button bar
-        CHECK_FALSE(covered(rs, {menu.x + 100, 100}));                // map above the menu
-        CHECK_FALSE(covered(rs, {menu.x + 250, 350}));                // map right of the menu
-        CHECK(covered(rs, {10, 100}));                                // the panel strip
+        CHECK_FALSE(covered(rs, {menu.x + 100, 100}));                     // map above the menu
+        CHECK_FALSE(covered(rs, {menu.x + 250, 350}));                     // map right of the menu
+        CHECK(covered(rs, {10, 100}));                                     // the panel strip
     }
 }
