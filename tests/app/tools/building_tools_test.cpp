@@ -235,6 +235,8 @@ public:
     [[nodiscard]] render::Rect map_view_rect() const override { return view; }
     render::Rect view{32, 16, 448, 432};
     bool better = false;
+    [[nodiscard]] std::vector<render::Rect> ui_overlay_rects() override { return ui_rects; }
+    std::vector<render::Rect> ui_rects;  // menus / bars over the map view (#375, #399)
     bool modern = false;
     ui::HitTable menu_table{ui::make_box(ui::kHitAbsolute, 0x82, 2, 232, 15, 335), ui::HitEntry{}};
     std::vector<std::uint16_t> menu_clicks;
@@ -2096,4 +2098,32 @@ TEST_CASE("building tools: no hint box under the window, whatever the extras (#3
     CHECK(hint_height(true, false) == 0);
     CHECK(hint_height(false, true) == 0);
     CHECK(hint_height(false, false) == 0);
+}
+
+TEST_CASE("tool window: the map left of the window is pickable, only the open sub-menu's own rectangle is not (#399)",
+          "[app][tools][g2c][pick][399]") {
+    ToolContext ctx;
+    ctx.modern = true;
+    ctx.better = true;  // the window opens beside the menu (menu edge 124)
+    ctx.ui_rects = {{0, 300, ToolContext::kMenuEdge, 150}};  // the open sub-menu: a box, not a full-height band
+    REQUIRE(ctx.open("tool_hotel"));
+    const std::int32_t dx = ToolContext::kMenuEdge + 4 - 16;
+    ctx.click({kBuild.x + dx, kBuild.y});
+    ctx.click({icon(0).x + dx, icon(0).y});
+    const auto changed_in = [&ctx](render::Rect r) {
+        int n = 0;
+        for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+            for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                n += ctx.at(x, y) != kMapFill ? 1 : 0;
+            }
+        }
+        return n;
+    };
+    ctx.move({70, 120});  // map above the sub-menu, left of the window: outline and ghost follow
+    CHECK(changed_in({kView.x, 20, ToolContext::kMenuEdge - kView.x, 270}) > 0);
+    ctx.click({70, 120});
+    CHECK(ctx.issued.size() == 1);
+    ctx.move({70, 380});  // on the sub-menu's box: nothing
+    ctx.click({70, 380});
+    CHECK(ctx.issued.size() == 1);
 }

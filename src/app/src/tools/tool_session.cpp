@@ -594,9 +594,10 @@ render::Rect MapToolWindow::map_clip(WindowContext& ctx) const {
     }
     // The original recomputes the view bounds with the window's right edge as the left one (16.1 step 1): the map
     // part under the tool window is neither picked nor drawn. In canvas pixels, also on a magnified map. Modern (#222):
-    // the whole view right of the left menu; pick_rects() then leaves out only what the window really covers.
+    // the whole view; covered_rects() then leaves out only what the window, the open menu and the bars really cover
+    // (#399: the menu's right edge as a full-height band blocked the map between menu and tool window).
     const render::Rect v = view_clip(ctx);
-    const std::int32_t edge = ctx.modern_ui() ? ctx.menu_right() : window_rect_.x + window_rect_.w;
+    const std::int32_t edge = ctx.modern_ui() ? v.x : window_rect_.x + window_rect_.w;
     const std::int32_t left = std::max(v.x, edge);
     return {left, v.y, v.x + v.w - left, v.h};
 }
@@ -605,7 +606,9 @@ std::vector<render::Rect> MapToolWindow::covered_rects(WindowContext& ctx) const
     if (!ctx.modern_ui()) {
         return {};  // Classic: map_clip already starts right of the window
     }
-    return {window_rect_};
+    std::vector<render::Rect> rects = ctx.ui_overlay_rects();  // left sub-menu, bars, panels, open windows
+    rects.push_back(window_rect_);
+    return rects;
 }
 
 std::vector<render::Rect> MapToolWindow::pick_rects(WindowContext& ctx) const {
