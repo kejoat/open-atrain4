@@ -747,6 +747,15 @@ limit), output to `outbox\`. Pitfalls found while building it:
 - End code: shown in the CODES window (`4c42:0574`) with telephone buttons speaking I.D. (5 digits) and code (8 digits); no in-game consumer.
 - Farms: the land tool prices/buys a field cell (0xB3) like soil (verified); the manual's "farms only with buildings" is not enforced. No diagonal roads (road piece table DS:0x4B4E entries 32..38 holds only axis directions). Left-click menu close: only toggles 0x80/0x82/0x83 clear DS:0x0EF0/F4/F6 (code). First-month profit: no special rule, construction is booked as expense (DS:0x1374).
 
+## Findings round 10 (2026-12-09, internals handoff #404; verified = headless DOSBox/oracle, else code reading = hypothesis)
+
+- S-Bahn / line start (verified): only stations of orientation 0/3 (piece 0x82) can start a line; refusals use message ids (0x14,0x4F), (0x17,0x61), (0x14,0x4E). Removing a station or REDUCE turns row-7 S-Bahn cells into rail 0x43; a station on S-Bahn track gives error -4. Route trace `3a59:0528` returns error 3 for a train waiting at no station; the stop countdown is at AT+0x19.
+- Freight stop (verified): spiral search over 18 cells, expense `vehicle_book_expense(0, delta/2)`, revenue `fare*delta*f/150/4`, f table with d=min(24,dist/4). Portal records: flag bit 3, countdown 237 -> 47, ~151 turns per round trip; wait = 128/(size class+1)+127 moves. Airport/seaport price words 8,000 (port a tenth).
+- Town/land (verified): demolish-town messages (0x14,0x28), (0x14,0x2E), (0x14,0x39), sprites 0xBC/0xBD/0xB3; price-box hover shows 4x land value; the map stores a building snap only as "part of amusement park" (a remake-only layer is needed for more). Town growth needs 1 material unit within 16 cells; material can split across two levels of one cell.
+- Editions (verified): price divisor /4 DM, /6 USD, /10 GBP; stock ranges 25..1525 / 16..1016 / 10..610. News events 1 and 2 cost the full German amounts in the USD edition but a tenth in GBP (floppy); event 0x78 costs nothing on the floppy; floppy newspaper = page + headline + photo. The five-loan limit exists on the English floppy (refused with the general banker line; an earlier note saying otherwise is wrong). Companies 32-35 repeat the majority news; share buying compares cost without sign (negative cash).
+- Misc (verified): online end code has one map-dependent digit (most maps 1 or 2, Goeteborg 3, Vancouver 4, Paris 1); selling land/shares adds nothing to report income lines; offered share volumes are not saved (rebuilt weekly); Como learning mode turnover of marina/large office ~1.2 x base; German CD map 1 satellite TRAIN/BUS single button does nothing at small/medium panel (tutorial leftover, hypothesis). Music rules apply at speed <= 61.
+- Oracle vs remake: deterministic, day-for-day identical over 10-20 years on maps 1,2,4,5,9,10 and Como; Como bankruptcy day 427, Vancouver day 303, CD09 takeover day 211.
+
 ## Open points / ideas
 
 State of the reverse engineering (audit 2026-12-07): every main-loop step is identified and modelled, all 12 maps run
