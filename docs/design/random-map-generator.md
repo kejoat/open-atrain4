@@ -208,19 +208,3 @@ G1 and G2 already give a usable empty map; G3 to G5 are independent options afte
    list "Own maps" (G8). CLI `map generate` stays.
 5. **DOSBox export** goes to a slot of drive C: (`MAP01` to `MAP10`, CD maps untouched); the slot decides the scenario
    profile; the export asks for the slot and never overwrites without asking.
-## Open questions for the owner
-
-1. **Reproducible seeds across releases.** Should a seed keep producing the *same* map in later releases (we freeze
-   each generator version and keep old ones, more code) or only within one release? Recommendation: only within a
-   release; maps are saved as files anyway, and the version stored in the parameters tells which release made them.
-2. **Start money and date.** The original cannot store them in a map. Should the generator always also offer the
-   `SAVnn` scenario export, or is remake-only `map.json` enough? Recommendation: remake-only by default, plus the
-   `SAVnn` export button (E6 c), as for hand-made maps.
-3. **Pre-built network.** Should random maps start empty (player builds everything, like the shipped maps' spirit)
-   or optionally with towns connected? Recommendation: empty by default; the optional network is the last step (G11)
-   and can be dropped if it proves fragile.
-4. **Menu placement.** Is "Random map" in the Modern game menu wanted in 1.1 or only the editor dialog and CLI first?
-   Recommendation: editor and CLI first (G1-G9), the game menu entry (G10) right after, since it is a thin layer.
-5. **Slot handling for DOSBox export.** The original has only 10 slots and the slot is the scenario profile. Should a
-   generated map take the next free slot automatically? Recommendation: never overwrite automatically; the export
-   asks for the slot and refuses occupied original slots, as `map dosbox` does today.
