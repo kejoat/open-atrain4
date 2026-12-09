@@ -491,19 +491,32 @@ std::optional<int> MapToolWindow::on_level_wheel(WindowContext& ctx, int dir) {
     return s ? std::optional<int>{s->level} : std::nullopt;
 }
 
+std::optional<int> MapToolWindow::on_build_height(WindowContext& ctx, int dir) {
+    return step_build_height(ctx, (pressed_ || button_held_) ? 0 : dir);  // a drag in progress keeps its height
+}
+
 bool MapToolWindow::step_level(WindowContext& ctx, int dir) {
-    const int window = ctx.pick_window();
-    std::optional<WindowContext::MapViewSettings> s = ctx.map_view_settings(window);
+    const std::optional<WindowContext::MapViewSettings> s = ctx.map_view_settings(ctx.pick_window());
     if (!s) {
         OA4_LOG_WARN("app", "tool {}: level key without a map window; ignored", tool_);
         return false;
     }
-    const int level = std::clamp(s->level + dir, 0, kDeepestLevel);
-    if (level == s->level) {
-        OA4_LOG_DEBUG("app", "tool {}: level key {:+}: map window {} already at level {}", tool_, dir, window, level);
+    return set_view_level(ctx, s->level + dir);
+}
+
+bool MapToolWindow::set_view_level(WindowContext& ctx, int target) {
+    const int window = ctx.pick_window();
+    std::optional<WindowContext::MapViewSettings> s = ctx.map_view_settings(window);
+    if (!s) {
+        OA4_LOG_WARN("app", "tool {}: view level {} without a map window; ignored", tool_, target);
         return false;
     }
-    OA4_LOG_INFO("app", "tool {}: level key {:+}: map window {} level {} -> {}", tool_, dir, window, s->level, level);
+    const int level = std::clamp(target, 0, kDeepestLevel);
+    if (level == s->level) {
+        OA4_LOG_DEBUG("app", "tool {}: map window {} already at level {}", tool_, window, level);
+        return false;
+    }
+    OA4_LOG_INFO("app", "tool {}: map window {} level {} -> {}", tool_, window, s->level, level);
     on_level(ctx);
     hide_outline(ctx);  // the XOR pixels and the ghost leave before the map is drawn anew
     ui::Desktop& desk = ctx.desktop();

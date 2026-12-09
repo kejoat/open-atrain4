@@ -334,6 +334,20 @@ StartLevel start_level(const Network& net, const DragRequest& req) {
     }
     std::uint8_t last = kNoSprite;
     const int l1 = track_search(net, k, req.x, req.ys, req.view_level, kSearchHere | kSearchBelow, last);
+    if (l1 >= 0 && l1 >= l0) {
+        return {.level = l1, .kind = net.tables.track_kind(last)};
+    }
+    // #400 (Modern): no track of the tool's kinds under the press - the chosen height instead of the ground. The start
+    // kind is the piece there (a piece of another tool is refused by the start checks as in the original). A row
+    // outside the map or a level inside the hill gives level -1 (refused with 0x14 0x39, the level check's message).
+    if (const int h = chosen_build_height(net.rules, req); h >= 0) {
+        if (!screen_row_inside(req.x, req.ys, h) || h < net.map.ground_level(req.x, req.ys + 2 * h)) {
+            OA4_LOG_DEBUG("transport", "build height {} at ({}, {}): outside the map or inside the terrain", h, req.x,
+                          req.ys + 2 * h);
+            return {.level = -1, .kind = kNone};
+        }
+        return {.level = h, .kind = net.tables.track_kind(piece_at(net, req.x, req.ys + 2 * h, h))};
+    }
     if (l1 >= l0) {
         return {.level = l1, .kind = net.tables.track_kind(last)};
     }
@@ -666,6 +680,15 @@ PlatformCell platform_lookup(const Network& net, int x, int y, int level) {
 
 bool monorail_any_platform_on(const RuleOptions& rules) noexcept {
     return rules.modern_construction && rules.tweak.monorail_any_platform;
+}
+
+int chosen_build_height(const RuleOptions& rules, const DragRequest& req) noexcept {
+    const bool tool = req.tool == TrackTool::rail || req.tool == TrackTool::road;
+    if (!rules.modern_construction || !tool || req.remove || req.height < kFirstBuildHeight ||
+        req.height > kLastBuildHeight || req.height > req.view_level) {
+        return -1;
+    }
+    return req.height;
 }
 
 namespace {

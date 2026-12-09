@@ -656,6 +656,8 @@ private:
     [[nodiscard]] bool wheel_over_map(render::Point at) const;
     // #210: Alt + wheel over the map. True when it was used (also at a limit); false hands the wheel on.
     bool wheel_level(float dy, render::Point at);
+    // Shift + wheel with a map tool open (#400, Modern): the tool's build height; false when the tool has none.
+    bool wheel_build_height(float dy);
     void show_level_peek(int window, int level);
     void hide_level_peek();
     // #331 (Modern only): a short grey note just below the System menu bar for about 1.5 s of wall-clock time. It is

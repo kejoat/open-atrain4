@@ -419,6 +419,34 @@ from a mouth (which lies outside the terrain) in remove mode the tunnel goes as 
 switch may change in a running game (`MidGame::allowed`: read at every drag). App: the tunnel tool works in the
 normal view only with the switch (`track_tools.cpp`); otherwise (0x14, 0x39) as before.
 
+**Build at a chosen height** (Remake, Modern only, issue #400; `DragRequest::height`, `chosen_build_height`; owner
+decisions 2026-12-09). *How the original does it* *(code, above)*: track levels are 0…11, the normal ground is level 3,
+so the elevated levels are 4…11 (the EBENE window's heights +4 … +32, labels L01 … L08; L12 = view level 15 is the
+view above ground, no track level) and the underground levels 0…2 (L−3 … L−1). A rail or road drag starts on the
+level the start search finds (L1: track of the tool's kinds, a station track or a slope top; else L0: the ground,
+terrain or a `DB` sprite under the press), so an elevated line can only be continued from elevated track, a slope top
+or an elevated station, and new elevated track comes from slopes (3.8.3). Under ground the rail and road tools work
+when the view is cut at that level (L0 = the soil level the cut shows; headless in the remake: a rail drag at view level
+2 on map 2 built seven cells at level 2, 3 × the step price). Pillars, foundations, clearance and the elevated price come from the piece writer and the price formula and
+do not depend on how the start was found: supports `0x3F` (rail) / `0x3E` (road) from the ground up to L − 1 with
+`0x0F` in the soil, none where a level below is not pillar-free (track, towers: the piece floats as in the
+original), refused over low ground (ground level < 3: a bridge is needed); a building whose storeys reach L refuses
+the cell (`cell_free`); the cost is ×(L − 3) per step and on the land part.
+
+*The remake's rule:* `height` = 4…11 makes `start_level` use that level **when the press finds no track of the tool's
+kinds** (L1 < 0 or L1 < L0); a press on track, a slope top or a station track still snaps to it (the original's L1).
+The start kind k0 is the piece at (x, ys + 2·height, height), so a piece of another tool there is refused with the
+original's (0x14, 0x4F); a level inside the hill (height < ground level of that cell) or a map row past the edge gives
+level −1, i.e. (0x14, 0x39). Everything after the start is the original's drag: the walk, combining, crossings (none
+on elevated cells, C > 0), the writer with its supports and refusals, the price and the booking. So the result is
+made of original pieces only and the original loads it. The height counts only with `RuleOptions::modern_construction`,
+for the rail and road tool, in build mode and when the view shows the level (height ≤ view level); otherwise the
+original's start. Joining the elevated line to the ground stays the slope tool's job (a slope rises one level over four
+cells: L01 needs one ramp, L08 eight). Below ground the app does not send a height: it cuts the view at the chosen
+level (ui.md 16.12) and the original's own start search does the rest. Bridges, tunnels and the monorail are not
+affected (their levels come from their own start rules). *(verified: unit tests `tests/sim/build_height_test.cpp`;
+headless on map 2, levels 4 and 7.)*
+
 **Per cell** (`454e:0536…09b6`), from the start to the end cell; n = index of the cell (0 = start). First the whole
 price (cost + land, 3.8.2 price) is offered to `cash_check_afford` – refused → stop at once, nothing booked (since
 nothing is booked during the loop, this happens on the first cell or never). A cell with a car of any vehicle at level

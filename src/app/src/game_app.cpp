@@ -3440,6 +3440,10 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
         !(flow_.active() && !flow_.covered()) && wheel_over_map(at) && wheel_level(dy, at)) {
         return;
     }
+    if (shift && !settings_.extras.classic_canvas && screen_ == Screen::map && !windows_.is_open() &&
+        game_windows_.modal_open() && wheel_build_height(dy)) {
+        return;
+    }
     if (windows_.is_open() || game_windows_.modal_open()) {
         const int notches = ui::take_wheel_notches(modal_rest_, dy);
         if (notches == 0) {
@@ -3520,6 +3524,19 @@ bool GameApp::wheel_level(float dy, render::Point at) {
     }
     if (!manual) {
         show_level_peek(window, level);
+    }
+    return true;
+}
+
+bool GameApp::wheel_build_height(float dy) {
+    // The tool decides at the first notch whether it has a build height; without one the wheel goes on as before (the
+    // rest is not taken then).
+    if (!game_windows_.build_height(*window_ctx_, 0)) {
+        return false;
+    }
+    for (int notches = ui::take_wheel_notches(modal_rest_, dy); notches != 0; notches += notches > 0 ? -1 : 1) {
+        const std::optional<int> h = game_windows_.build_height(*window_ctx_, notches > 0 ? 1 : -1);
+        OA4_LOG_DEBUG("app", "Shift + wheel: build height {}", h.value_or(0));
     }
     return true;
 }

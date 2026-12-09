@@ -101,6 +101,10 @@ std::optional<int> GameWindow::on_level_wheel(WindowContext& /*ctx*/, int /*dir*
     return std::nullopt;
 }
 
+std::optional<int> GameWindow::on_build_height(WindowContext& /*ctx*/, int /*dir*/) {
+    return std::nullopt;
+}
+
 void GameWindow::close(WindowContext& ctx) {
     close_fmt_windows(ctx);
 }
@@ -119,10 +123,12 @@ ui::DrawnWindow GameWindow::draw_fmt(WindowContext& ctx, std::uint32_t id, rende
     return drawn;
 }
 
-ui::DrawnWindow GameWindow::draw_fmt(WindowContext& ctx, const formats::FmtWindow& window, render::Point at) {
+ui::DrawnWindow GameWindow::draw_fmt(WindowContext& ctx, const formats::FmtWindow& window, render::Point at,
+                                     std::int32_t hit_base) {
     ui::Desktop& desk = ctx.desktop();
     ui::FmtDrawOptions options = desk.window_defaults;
     options.satellite_stage = ctx.satellite_stage();
+    options.hit_base = hit_base;
     options.hit_origin = offset_;
     ui::DrawnWindow drawn = desk.open_window(window, at.x, at.y, options);
     drawn_.push_back({.id = window.id, .at = at, .rect = drawn.rect});

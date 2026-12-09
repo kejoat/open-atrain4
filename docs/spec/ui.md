@@ -2657,6 +2657,38 @@ Code: `src/app/src/tools/tool_session.cpp` (`step_level`, `on_level`), `track_to
 (`on_level`). Tests: `tests/app/tools/station_tools_test.cpp`, `track_tools_test.cpp`, `building_tools_test.cpp`
 `[level]`.
 
+### 16.12 Remake: build level of the rail and road tools (issue #400, Modern only) *(remake; owner request and decisions 2026-12-09)*
+
+**Control.** With the rail (GLEIS) or road (FAHRBAHN) tool open, **Shift + mouse wheel** steps the **build level**
+one level per notch, anywhere on the screen: L−3 … L00 … L08 in the EBENE window's naming (track levels 0 … 11, the
+ground L00 = level 3). Below the A4.FMT window the remake draws a strip of its own (window 900, 2 pixels under the tool
+window, as wide as it, 52 rows): the title BAUEBENE / BUILD LEVEL, a **−** and a **+** button and the value box between
+them (white at L00, green otherwise); a click on the value box returns to L00. The strip belongs to the tool window
+(`draw_window` returns both as one rectangle), so the map is neither picked nor drawn under it. While a mouse button
+is down the level does not change (a drag keeps its level); a change drops a line started by a click, like the level
+keys. Shift + wheel normally scrolls the map sideways (`wheel_sideways`, map screen without a tool); in the rail and
+road tools it is the build level instead (`GameApp::wheel_build_height`, before the modal window's own wheel). In the
+tunnel tool, whose level is the view's own, Shift + wheel steps the view level like Q / E. Other tools keep the wheel as
+before. Page Up / Page Down were proposed first and are not used: they are the original's diagonal pointer steps
+(4.2 item 4).
+
+**Meaning.** L00 is the original's behaviour (the drag starts where the press finds track, else on the ground). Above
+ground (L01 … L08) the drag command carries `height` = level (transport.md 3.8.2 "Build at a chosen height"): a press
+on free land or over a road builds there, with pillars, at the original's elevated price; a press on track, a ramp top
+or a station track still continues that track at its level. The hover ghost and the drag preview run the same
+command, so they show the pieces at that level with their pillars, and the price field the price. If the view is cut
+below the chosen level it is raised to that level so the new track can be seen. **Below ground** (L−1 … L−3) the
+view of the map window the tool picks in is cut at that level (`MapToolWindow::set_view_level`, the Q / E mechanism:
+map redrawn, the tool window kept), and the drag is the original's own underground drag on the cut view (no `height`
+in the command). Going back to L00 (or above) restores the view level from before; closing the tool resets the
+build level to L00 and restores that view level too (owner decision: the level lasts while the menu is open). A view
+level the player sets himself (Q / E, Alt + wheel, EBENE window) while the build level is below ground makes the
+build level follow the view (L00 when the view is above ground). Alt + wheel's LevelPeek is not shown for Shift +
+wheel: the strip shows the level.
+
+**Classic** has no strip, ignores Shift + wheel in the tools and never sends a height; the sim ignores a height
+outside a Modern run. The key help (F1) lists the binding `build_level_wheel` (group tools).
+
 ## 17. System-menu windows in `A4.FMT` look **[new 2026-12-05]**
 
 Package G10 (2026-12-05): Optionen, Spieltakt, Pause Prog., Beenden, the text input and the BMP export window run on

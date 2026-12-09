@@ -14,7 +14,8 @@ import Screenshot from '../../../components/Screenshot.astro';
 - The map has **16 levels**: L12 at the top, **L00 = the normal ground**, down to L−3 underground.
 - The *Level* window sets the **deepest level you see**: everything above it is cut away.
 - The tools have **no level buttons**: they work on the topmost thing under the cursor at or below the level shown.
-- Elevated track is reached only with **slope pieces**, one level per slope; a **tunnel runs on the level you show**.
+- Elevated track is reached only with **slope pieces**, one level per slope (remake, Modern: or the **build level**,
+  Shift + wheel); a **tunnel runs on the level you show**.
 - **No station without track**, on any level: lay the line first, then place the station on it.
 </AtAGlance>
 
@@ -84,6 +85,29 @@ follow at once; a line you have started is dropped. **Alt + mouse wheel** over t
 a tool: wheel up is one level up, wheel down one level down, for the view under the pointer. While you hold Alt the
 *Level* window opens beside that view's panel; it closes when you let go of Alt (unless
 you had opened it yourself). Classic keeps the original's controls (only the Level window).
+
+## Build level (remake, Modern)
+
+In the original, elevated track only grows out of elevated track: a slope, an elevated line or an elevated station
+has to be there first, and a click on open land always builds on the ground. The remake (Modern) adds a **build
+level** to the rail and road tools. <Status kind="code" />
+
+- **Shift + mouse wheel** (or the **−** / **+** buttons of the small *BUILD LEVEL* box under the tool window) picks
+  the level, from **L−3** to **L08**. The box shows it in the Level window's names; it is green when it is not L00.
+  A click on the value goes back to L00. The level does not change while you hold the mouse button.
+- **L00** is the original's behaviour.
+- **L01 to L08**: a line you start on open land, over fields or across a road is built at that height, with pillars
+  down to the ground, at the original's price for that level (the step price times the levels above the ground, so
+  L01 costs the same as the ground and L04 four times as much). The ghost and the price field show it before you
+  click. Starting on existing track, a ramp top or an elevated station still continues that track at its own level.
+- The original's limits stay: no elevated rail or road over water or low valleys (use a bridge), no cell where a
+  building reaches the height, no start inside a hill (refused with the site manager's message), and no start on a piece of
+  the other tool. Over buildings, track and towers the track is built without pillars, as in the original.
+- **L−1 to L−3**: the view is cut at that level and the tool lays underground track there, as the original does with
+  a cut view. Back at L00 (or when you close the tool) the view returns to where it was.
+- To reach the line from the ground you still build **ramps** (the slope icons): one ramp climbs one level over four
+  cells, so L01 needs one ramp and L04 four.
+- Closing the tool sets the build level back to L00. Classic mode has no build level.
 
 ## Tips
 

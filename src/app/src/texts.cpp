@@ -222,6 +222,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
      "THE GAME HAS MORE PORTS, AIRPORTS OR BUSES THAN THE ORIGINAL."},
     {"KEIN FREIES FELD IN DER NÄHE FÜR DIE WARE. STRG + KLICK LÖSCHT SIE.",
      "NO FREE CELL NEARBY. CTRL + CLICK DELETES THE GOODS."},  // #365
+    {"BAUEBENE", "BUILD LEVEL"},                               // #400
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -403,6 +404,7 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "no_quicksave_note",
     "rule_lock_over_limit",
     "goods_no_room",
+    "build_level",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.

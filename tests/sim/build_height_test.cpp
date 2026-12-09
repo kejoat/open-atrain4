@@ -1,0 +1,228 @@
+// Remake, Modern only (#400, transport.md 3.8.2 "Build at a chosen height"): the rail and road drag at a level the
+// player chose. The drag starts there when the press finds no track of the tool's kinds; everything after the start
+// (pieces, supports, crossings, price, booking) is the original's elevated drag. Synthetic build fixture.
+#include <catch2/catch_test_macros.hpp>
+#include <optional>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "build_test_util.hpp"
+#include "oa4/sim/commands/command.hpp"
+#include "oa4/sim/commands/execute.hpp"
+#include "oa4/sim/transport/construction.hpp"
+
+using namespace oa4::sim;
+using namespace oa4::sim::transport;
+using oa4::sim::test::BuildWorld;
+
+namespace {
+
+// Rail / road drag with the cursor on the screen cell under which map cell `c` lies at `level`, the view above ground.
+DragRequest at_height(TrackTool tool, Cell c, int level, int height, int dir, int steps) {
+    return {.tool = tool,
+            .remove = false,
+            .x = c.x,
+            .ys = c.y - 2 * level,
+            .view_level = 15,
+            .tunnel_level = 0,
+            .dir = dir,
+            .steps = steps,
+            .height = height};
+}
+
+void modern(BuildWorld& w) {
+    w.net.rules.modern_construction = true;
+}
+
+// Every piece of the line at `level`, the support piece under it at ground level 3 and the foundation 0x0F in the soil.
+void check_line(const BuildWorld& w, Cell from, int dir, int steps, int level, std::uint8_t piece,
+                std::uint8_t support) {
+    Cell c = from;
+    for (int k = 0; k <= steps; ++k) {
+        INFO("cell " << k << " at (" << c.x << ", " << c.y << ")");
+        CHECK(w.piece(c.x, c.y, level) == piece);
+        for (int l = 3; l < level; ++l) {
+            CHECK(w.piece(c.x, c.y, l) == support);
+        }
+        CHECK(w.piece(c.x, c.y, 2) == 0x0F);
+        c = w.step(c, dir);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("build height (#400): rail at every level L01..L08 with supports, the original's elevated price",
+          "[transport][build][i400]") {
+    for (int level = kFirstBuildHeight; level <= kLastBuildHeight; ++level) {
+        BuildWorld w;
+        modern(w);
+        const Cell start{.x = 40, .y = 40};
+        const DragResult r =
+            track_drag(w.net, w.state, at_height(TrackTool::rail, start, level, level, 5, 4), false, true);
+        INFO("level " << level);
+        REQUIRE(r.ok());
+        CHECK(r.level == level);
+        CHECK(r.built == 5);
+        CHECK(r.price.cost == 1'000 * (level - 3));  // 4 steps x 250, x (L - 3) above ground (3.8.2 price)
+        CHECK(r.price.land == 10 * (level - 3));     // 5 cells x 2 (cell_free), x (L - 3) like the cost
+        CHECK(r.booked == r.price.shown());
+        check_line(w, start, 5, 4, level, 0x41, 0x3F);
+        CHECK(w.sprite(start.x, start.y) == 0);  // the ground under the pillars stays as it was
+    }
+}
+
+TEST_CASE("build height (#400): road at a height, and the same drag in Classic is the original's ground road",
+          "[transport][build][i400]") {
+    BuildWorld w;
+    modern(w);
+    const Cell start{.x = 40, .y = 40};
+    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::road, start, 6, 6, 5, 3), false, true).ok());
+    check_line(w, start, 5, 3, 6, 0x8C, 0x3E);
+
+    BuildWorld classic;  // modern_construction off: the height is ignored, the start search finds the ground
+    const DragResult r =
+        track_drag(classic.net, classic.state, at_height(TrackTool::road, start, 3, 6, 5, 3), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 3);
+    CHECK(classic.piece(start.x, start.y, 3) == 0x8C);
+    CHECK(classic.piece(start.x, start.y, 6) == 0xFF);
+}
+
+TEST_CASE("build height (#400): ignored for removal, other tools, a hidden level and out-of-range values",
+          "[transport][build][i400]") {
+    RuleOptions rules;
+    rules.modern_construction = true;
+    DragRequest req{.tool = TrackTool::rail, .view_level = 15, .height = 5};
+    CHECK(chosen_build_height(rules, req) == 5);
+    req.view_level = 4;  // the cut view does not show level 5
+    CHECK(chosen_build_height(rules, req) == -1);
+    req.view_level = 15;
+    req.remove = true;
+    CHECK(chosen_build_height(rules, req) == -1);
+    req.remove = false;
+    for (const TrackTool t : {TrackTool::bridge_rail, TrackTool::bridge_road, TrackTool::tunnel_rail,
+                              TrackTool::tunnel_road, TrackTool::monorail}) {
+        req.tool = t;
+        CHECK(chosen_build_height(rules, req) == -1);
+    }
+    req.tool = TrackTool::road;
+    for (const int h : {-1, 0, 3, 12}) {
+        req.height = h;
+        CHECK(chosen_build_height(rules, req) == -1);
+    }
+    rules.modern_construction = false;
+    req.height = 5;
+    CHECK(chosen_build_height(rules, req) == -1);
+}
+
+TEST_CASE("build height (#400): a press on track snaps to that track's level, as in the original",
+          "[transport][build][i400]") {
+    BuildWorld w;
+    modern(w);
+    const Cell start{.x = 40, .y = 40};
+    // Elevated rail at level 7 seeded at the start cell: the chosen level 5 gives way to it.
+    REQUIRE(w.net.map.set_track_sprite(start.x, start.y, 7, 0x41));
+    const DragResult r = track_drag(w.net, w.state, at_height(TrackTool::rail, start, 7, 5, 5, 2), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 7);
+    check_line(w, start, 5, 2, 7, 0x41, 0x3F);
+    // Ground rail under the cursor: the drag continues it on the ground.
+    BuildWorld g;
+    modern(g);
+    g.lay(start, 5, 2, 0x41);
+    const DragResult on_ground =
+        track_drag(g.net, g.state, at_height(TrackTool::rail, w.step(start, 5, 1), 3, 6, 5, 3), false, true);
+    REQUIRE(on_ground.ok());
+    CHECK(on_ground.level == 3);
+    CHECK(g.piece(start.x, start.y, 6) == 0xFF);
+}
+
+TEST_CASE("build height (#400): an elevated station's track is a start like elevated rail",
+          "[transport][build][i400]") {
+    BuildWorld w;
+    modern(w);
+    const Cell start{.x = 40, .y = 40};
+    REQUIRE(w.net.map.set_track_sprite(start.x, start.y, 5, 0x80));  // a station track piece (kind 10) at level 5
+    const DragResult r = track_drag(w.net, w.state, at_height(TrackTool::rail, start, 5, 8, 5, 3), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 5);
+    Cell c = w.step(start, 5);
+    for (int k = 1; k <= 3; ++k) {
+        CHECK(w.piece(c.x, c.y, 5) == 0x41);
+        c = w.step(c, 5);
+    }
+}
+
+TEST_CASE("build height (#400): refusals - inside a hill, another tool's piece, low ground, the map edge",
+          "[transport][build][i400]") {
+    BuildWorld w;
+    modern(w);
+    // A hill of ground level 6 around (60, 60): level 5 lies inside the terrain.
+    for (int y = 57; y <= 63; ++y) {
+        for (int x = 57; x <= 63; ++x) {
+            w.net.map.mh[MapLayers::index(x, y)] = 24;
+        }
+    }
+    w.net.map.recount();
+    const Cell hill{.x = 60, .y = 60};
+    DragResult r = track_drag(w.net, w.state, at_height(TrackTool::rail, hill, 5, 5, 5, 2), false, true);
+    CHECK(r.refusal.a == 0x14);
+    CHECK(r.refusal.b == 0x39);
+    // A road at the chosen level under the rail tool: the original's (0x14, 0x4F).
+    const Cell road{.x = 40, .y = 40};
+    REQUIRE(w.net.map.set_track_sprite(road.x, road.y, 5, 0x8C));
+    r = track_drag(w.net, w.state, at_height(TrackTool::rail, road, 5, 5, 5, 2), false, true);
+    CHECK(r.refusal.b == 0x4F);
+    // Elevated rail over low ground is refused cell by cell (3.8.2b: use a bridge); nothing is built or booked.
+    w.valley(70, 90, 70, 90);
+    const std::int64_t cash = w.state.cash;
+    r = track_drag(w.net, w.state, at_height(TrackTool::rail, {.x = 80, .y = 80}, 5, 5, 5, 3), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.built == 0);
+    CHECK(w.state.cash == cash);
+    // A level whose map row lies past the edge.
+    r = track_drag(w.net, w.state, at_height(TrackTool::rail, {.x = 40, .y = 126}, 0, 8, 5, 1), false, true);
+    CHECK(r.refusal.b == 0x39);
+}
+
+TEST_CASE("build height (#400): a ramp joins the elevated end to the ground (3.8.3)", "[transport][build][i400]") {
+    BuildWorld w;
+    modern(w);
+    const Cell end{.x = 40, .y = 40};
+    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, end, 4, 4, 5, 4), false, true).ok());
+    // Variant 3 rises in direction 5 toward the line; its top end A is the line's first cell, so the cursor is A
+    // stepped back four cells (454e:0b5b, n = 4). The four slope pieces lie at level 3.
+    const Cell cursor = w.step(end, 1, 4);
+    const SlopeResult s =
+        slope_tool(w.net, w.state, {.road = false, .variant = 3, .x = cursor.x, .ys = cursor.y - 6, .view_level = 15},
+                   false, true);
+    REQUIRE(s.ok());
+    CHECK(s.level == 3);
+    Cell c = w.step(end, 1, 4);
+    for (int k = 0; k < 4; ++k) {
+        CHECK(w.net.tables.track_kind(w.piece(c.x, c.y, 3)) == 4);  // rail slope pieces
+        c = w.step(c, 5);
+    }
+    CHECK(w.piece(end.x, end.y, 4) == 0x41);
+    // A ground drag ending at the ramp's foot joins it like any line (the original's own rules).
+    const Cell foot = w.step(end, 1, 5);
+    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, w.step(foot, 1, 3), 3, -1, 5, 3), false, true).ok());
+    CHECK(w.piece(foot.x, foot.y, 3) == 0x41);
+}
+
+TEST_CASE("build height (#400): the command carries the height, records without it keep auto",
+          "[transport][build][i400][cmd]") {
+    namespace c = oa4::sim::cmd;
+    const c::Command drag =
+        c::TrackDrag{.tool = 0, .x = 40, .ys = 30, .view_level = 15, .dir = 5, .steps = 4, .height = 6};
+    c::CommandRecord rec = c::to_record(drag);
+    std::string error;
+    const std::optional<c::Command> back = c::from_record(rec, error);
+    REQUIRE(back);
+    CHECK(std::get<c::TrackDrag>(*back).height == 6);
+    std::erase_if(rec.fields, [](const auto& f) { return f.first == "height"; });  // a journal of an older build
+    const std::optional<c::Command> old = c::from_record(rec, error);
+    REQUIRE(old);
+    CHECK(std::get<c::TrackDrag>(*old).height == -1);
+}

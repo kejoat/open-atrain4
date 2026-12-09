@@ -257,6 +257,15 @@ constexpr std::array kBindings{
                "EBENE TIEFER, WIE IM FENSTER EBENE",
                "LEVEL DOWN, AS IN THE LEVEL WINDOW",
                {chars('q')}},
+    KeyBinding{KeyAction::build_level_wheel,
+               G::tools,
+               C::tools,
+               true,
+               "UMSCHALT + MAUSRAD",
+               "SHIFT + WHEEL",
+               "BAUEBENE VON GLEIS UND FAHRBAHN (L-3 BIS L08), TUNNEL: EBENE",
+               "BUILD LEVEL OF RAIL AND ROAD (L-3 TO L08), TUNNEL: LEVEL",
+               {mouse(Pointer::wheel, m::shift)}},
 
     // Menus and windows.
     KeyBinding{KeyAction::menu_left,
@@ -1151,6 +1160,7 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "reserve_click",
                                                                    "level_up",
                                                                    "level_down",
+                                                                   "build_level_wheel",
                                                                    "menu_left",
                                                                    "menu_bottom",
                                                                    "menu_system",

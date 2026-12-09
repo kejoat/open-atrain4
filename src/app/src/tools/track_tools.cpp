@@ -17,10 +17,16 @@
 // "question", with the fee); yes issues portal_build. In remove mode a click on a portal removes it.
 // Rule switch tweak.flexible_tunnels (Modern, #202, transport.md 3.8.2): the tunnel tool also works in the view above
 // ground (the sim takes the level from the ground under the start) and from a start outside the hill.
+// Remake extra build level (Modern, #400, ui.md 16.12): Shift + wheel or the arrows of a strip under the rail / road
+// window pick the level a drag is built on, L-3 .. L08 like the EBENE window's labels. Above ground the sim starts
+// the drag there unless the press is on track (DragRequest::height); below ground the view is cut at that level (the
+// original's own underground track) and put back when the level returns to L00 or the tool closes.
 #include <algorithm>
 #include <array>
+#include <format>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -32,6 +38,8 @@
 #include "oa4/core/log.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/portal.hpp"
+#include "oa4/ui/canvas.hpp"
+#include "oa4/ui/fmt_window.hpp"
 #include "oa4/ui/input.hpp"
 #include "tool_session.hpp"
 
@@ -51,6 +59,39 @@ constexpr std::int32_t kSlopeLastCell = 0x68;
 constexpr std::int32_t kPriceRowDy = 4;
 constexpr std::int32_t kMaxTrackLevel = 11;  // track levels 0..11; a view level above is the view above ground
 constexpr std::uint16_t kFirstIcon = 1002;   // 0x3EA: the first `I` picture of the window
+
+// #400: the build-level strip under the rail / road window (the remake's own window, Modern only). Its buttons have
+// ids from 1000 + kStripHitBase: lower, back to L00 (the value box), higher.
+constexpr std::int32_t kStripHitBase = 32;
+constexpr std::uint16_t kStripDown = 1000 + kStripHitBase;
+constexpr std::uint16_t kStripReset = kStripDown + 1;
+constexpr std::uint16_t kStripUp = kStripDown + 2;
+constexpr std::uint32_t kStripWindowId = 900;  // its saved background (any id no A4.FMT window uses)
+constexpr std::int32_t kStripGap = 2;          // pixels between the tool window and the strip
+constexpr std::int32_t kStripHeight = 52;
+constexpr std::int32_t kStripRowY = 27;
+constexpr std::int32_t kStripButtonW = 24;
+constexpr std::uint8_t kChosenFill = 0xCB;  // the green of a selected button (1822:1362)
+constexpr int kGroundLevel = 3;
+constexpr int kLowestBuildStep = -kGroundLevel;                         // L-3 = level 0 (underground)
+constexpr int kHighestBuildStep = tr::kLastBuildHeight - kGroundLevel;  // L08 = level 11
+
+formats::FmtRecord strip_record(char type, std::vector<std::int32_t> numbers, std::string text = {}) {
+    formats::FmtRecord r;
+    r.type = type;
+    r.kind = formats::fmt_kind_of(type);
+    r.numbers = std::move(numbers);
+    r.text = std::move(text);
+    return r;
+}
+
+// "L00", "L05", "L-2": the build step as the EBENE window names the level (1177:1100).
+std::string step_label(int step) {
+    if (step < 0) {
+        return {'L', '-', static_cast<char>('0' - step)};
+    }
+    return {'L', static_cast<char>('0' + step / 10), static_cast<char>('0' + step % 10)};
+}
 
 // Variant words of the tools: DS:0x107A (rail: 0 straight, 1..4 slopes), 0x107C (road), 0x107E (tunnel: 0 rail,
 // 1 road), 0x1080 (bridge: 0 rail, 1 road). Kept for the run like the original's DGROUP words.
@@ -117,6 +158,39 @@ public:
 protected:
     [[nodiscard]] bool placeable() const noexcept override { return true; }
 
+    // #400 (Modern, rail and road): the build-level strip under the A4.FMT window; the returned rectangle covers both,
+    // so the map tool leaves the strip alone like the window (pick area, ghost, level-key repaint).
+    ui::DrawnWindow draw_window(WindowContext& ctx) override {
+        ui::DrawnWindow main = MapToolWindow::draw_window(ctx);
+        strip_ = {};
+        if (!ctx.modern_ui() || !slope_tool() || main.rect.w <= 0) {
+            return main;
+        }
+        const std::int32_t w = main.rect.w;
+        const formats::FmtWindow strip{
+            .id = kStripWindowId,
+            .width = static_cast<std::uint32_t>(w),
+            .height = static_cast<std::uint32_t>(kStripHeight),
+            .offset = 0,
+            .records = {strip_record('D', {6, 5, w - 12, 20}, text(Text::build_level, ctx.language())),
+                        strip_record('C', {6, kStripRowY, kStripButtonW, 20}, "-"),
+                        strip_record('D', {8 + kStripButtonW, kStripRowY, w - 16 - 2 * kStripButtonW, 20}),
+                        strip_record('M', {8 + kStripButtonW, kStripRowY, w - 16 - 2 * kStripButtonW, 20}),
+                        strip_record('C', {w - 6 - kStripButtonW, kStripRowY, kStripButtonW, 20}, "+")}};
+        const render::Point at{main.rect.x, main.rect.y + main.rect.h + kStripGap};
+        const ui::DrawnWindow drawn = draw_fmt(ctx, strip, at, kStripHitBase);
+        strip_ = drawn.rect;
+        main.rect.h = drawn.rect.y + drawn.rect.h - main.rect.y;
+        return main;
+    }
+    [[nodiscard]] render::Size window_size(WindowContext& ctx) const override {
+        render::Size s = MapToolWindow::window_size(ctx);
+        if (ctx.modern_ui() && slope_tool() && s.h > 0) {
+            s.h += kStripGap + kStripHeight;
+        }
+        return s;
+    }
+
     void on_window_drawn(WindowContext& /*ctx*/) override { mirrored_ = -1; }  // a fresh picture, not mirrored
 
     void draw_state(WindowContext& ctx) override {
@@ -133,9 +207,14 @@ protected:
             // prints a price.
             show_price_dash(ctx);
         }
+        draw_build_step(ctx);
     }
 
     void on_button(WindowContext& ctx, std::uint16_t id) override {
+        if (id == kStripDown || id == kStripUp || id == kStripReset) {
+            set_build_step(ctx, id == kStripReset ? 0 : build_step_ + (id == kStripUp ? 1 : -1));
+            return;
+        }
         const int icon = static_cast<int>(id) - kFirstIcon;
         const int icons = slope_tool() ? 5 : (tool() == 20 || tool() == 21) ? 2 : 1;
         if (icon < 0 || icon >= icons) {
@@ -155,8 +234,62 @@ protected:
         cancel(ctx);
         on_cursor(ctx, cursor_cell());
     }
-    // #198: a level key drops the line in progress (its start level is fixed).
-    void on_level(WindowContext& ctx) override { cancel(ctx); }
+    // #198: a level key drops the line in progress (its start level is fixed). #400: a view level the player set
+    // himself (Q / E, Alt + wheel, not the build level's own cut) ends an underground build level: it follows the view.
+    // on_level runs before the new level is set; the cursor cell drawn afterwards (on_cursor) takes it over.
+    void on_level(WindowContext& ctx) override {
+        cancel(ctx);
+        follow_view_ = !moving_view_ && build_step_ < 0;
+    }
+    void follow_view(WindowContext& ctx) {
+        if (!std::exchange(follow_view_, false)) {
+            return;
+        }
+        view_before_.reset();
+        const int d = view_level(ctx);
+        build_step_ = d < kGroundLevel ? d - kGroundLevel : 0;
+        OA4_LOG_DEBUG("app", "track tool {}: view level {} set by the player; build level {}", tool(), d,
+                      step_label(build_step_));
+        draw_build_step(ctx);
+    }
+
+    // #400: Shift + wheel steps the build level (rail, road); the tunnel tool's level is the view's own, so it steps
+    // that like Q / E.
+    std::optional<int> step_build_height(WindowContext& ctx, int dir) override {
+        if (!ctx.modern_ui()) {
+            return std::nullopt;
+        }
+        if (tool() == 20) {
+            if (dir != 0) {
+                static_cast<void>(set_view_level(ctx, view_level(ctx) + dir));
+            }
+            return view_level(ctx) - kGroundLevel;
+        }
+        if (!slope_tool()) {
+            return std::nullopt;
+        }
+        follow_view(ctx);
+        if (dir != 0) {
+            set_build_step(ctx, build_step_ + dir);
+        }
+        return build_step_;
+    }
+
+    void close(WindowContext& ctx) override {
+        MapToolWindow::close(ctx);  // the window's background first: the view is drawn again over the whole map
+        if (view_before_) {
+            // #400: the cut view of an underground build level goes back with the tool (owner decision: closing the
+            // menu resets the level).
+            const int window = ctx.pick_window();
+            if (std::optional<WindowContext::MapViewSettings> s = ctx.map_view_settings(window)) {
+                OA4_LOG_INFO("app", "track tool {}: closed at build level {}; view level {} -> {}", tool(),
+                             step_label(build_step_), s->level, *view_before_);
+                s->level = *view_before_;
+                ctx.set_map_view_settings(window, *s);
+            }
+            view_before_.reset();
+        }
+    }
 
     // The question window closed (#133): a yes builds the portal it asked about.
     Step on_resume(WindowContext& ctx) override {
@@ -220,6 +353,7 @@ protected:
     }
 
     void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        follow_view(ctx);
         cursor_body(ctx, cell);
         sync_tunnel_picture(ctx, cell);
     }
@@ -308,6 +442,68 @@ protected:
     }
 
 private:
+    // #400: the build level -3..8 (L-3..L08; 0 = L00, the original's own start level). Below ground the view is cut
+    // at that level (the original's underground track, its own start search); above ground the drag is given the
+    // level, and a view cut below it is raised so the new track can be seen. Returning to L00 puts the view back.
+    void set_build_step(WindowContext& ctx, int step) {
+        step = std::clamp(step, kLowestBuildStep, kHighestBuildStep);
+        if (step == build_step_) {
+            return;
+        }
+        cancel(ctx);
+        const int before = build_step_;
+        build_step_ = step;
+        const int d = view_level(ctx);
+        std::optional<int> want;
+        if (step < 0) {
+            want = kGroundLevel + step;
+        } else if (step > 0 && d < kGroundLevel + step) {
+            want = kGroundLevel + step;
+        } else if (view_before_ && step == 0) {
+            want = *view_before_;
+        }
+        OA4_LOG_INFO("app", "track tool {}: build level {} -> {} (view level {}{})", tool(), step_label(before),
+                     step_label(step), d, want ? std::format(" -> {}", *want) : std::string{});
+        if (want && *want != d) {
+            if (!view_before_) {
+                view_before_ = d;
+            }
+            moving_view_ = true;
+            static_cast<void>(set_view_level(ctx, *want));  // draws the cursor cell again
+            moving_view_ = false;
+        }
+        if (step == 0) {
+            view_before_.reset();
+        }
+        draw_build_step(ctx);
+        on_cursor(ctx, cursor_cell());
+    }
+
+    // The level a drag is given (DragRequest::height): only above ground, and not for removals.
+    [[nodiscard]] int drag_height() const noexcept {
+        return slope_tool() && build_step_ > 0 && !remove_mode() ? kGroundLevel + build_step_ : -1;
+    }
+
+    // The value box of the strip: the build level, green when it is not L00.
+    void draw_build_step(WindowContext& ctx) {
+        const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
+        if (strip_.w <= 0 || font == nullptr) {
+            return;
+        }
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        const bool hovered = desk.hover().suspend(desk.canvas());
+        ui::Canvas& c = desk.canvas();
+        const std::int32_t x = strip_.x + 8 + kStripButtonW;
+        const std::int32_t y = strip_.y + kStripRowY;
+        const std::int32_t w = strip_.w - 16 - 2 * kStripButtonW;
+        c.box(x + 1, y + 1, x + w - 2, y + 18, build_step_ == 0 ? ui::colour::white : kChosenFill);
+        const std::string label = step_label(build_step_);
+        ui::draw_text16(c, *font, label, x + ui::FmtRenderer::centred_text_offset(w, label.size()) + 1, y + 4,
+                        ui::colour::black);
+        desk.hover().resume(c, hovered);
+    }
+
     // #360 (Modern, tunnel tool only): the selected variant's picture in the window is drawn mirrored while the preview
     // axis is the other one (kFirstHoverDir is the picture's own), so it shows the direction the tunnel will be built.
     // `mirrored_` is the hit-table entry flipped now (-1 = none). The pointer off the map keeps the state.
@@ -516,7 +712,8 @@ private:
                 .tunnel_level = std::min(view_, kMaxTrackLevel),
                 .dir = line.dir,
                 .steps = line.steps,
-                .connect = connect_ && remove_mode() ? 1 : 0};
+                .connect = connect_ && remove_mode() ? 1 : 0,
+                .height = drag_height()};
     }
 
     // P2 hover ghost of the build mode (#31): the piece a press on `cell` starts the line with - the drag of length 0
@@ -743,7 +940,12 @@ private:
     std::optional<tr::PortalSite> portal_site_{};  // #133: the cell the open question is about
     std::shared_ptr<bool> portal_yes_ = std::make_shared<bool>(false);  // its answer, set by the question window
     std::int32_t view_ = 15;
-    bool connect_ = false;  // Optionen: auto-connect of slopes (off = the original)
+    bool connect_ = false;              // Optionen: auto-connect of slopes (off = the original)
+    int build_step_ = 0;                // #400: the build level -3..8 (L-3..L08), 0 = L00; reset when the tool closes
+    std::optional<int> view_before_{};  // #400: the view level before the build level cut or raised it
+    bool moving_view_ = false;          // #400: set_build_step is moving the view (on_level must not follow it)
+    bool follow_view_ = false;          // #400: the player moved the view under an underground build level
+    render::Rect strip_{};              // #400: the build-level strip on the canvas (empty: none)
 };
 
 }  // namespace
