@@ -412,3 +412,43 @@ TEST_CASE("build height (#401): the preview asks the same as the click, a blocke
     CHECK(preview.refusal.b == click.refusal.b);
     CHECK(preview.ok() == click.ok());
 }
+
+TEST_CASE("build height (#420): a free-standing ramp can be removed again, map and money restored",
+          "[transport][build][i420]") {
+    for (const int level : {4, 5, 7}) {
+        BuildWorld w;
+        modern(w);
+        w.state.cash = 1'000'000'000;
+        const auto before = w.net.map.mh;
+        SlopeResult built = slope_tool(w.net, w.state, ramp_at(w, level), false, true);
+        REQUIRE(built.ok());
+        INFO("level " << level);
+        // Click each of the four ramp cells with the remove tool (cursor row = cell row minus 2 * level).
+        Cell c{.x = 40, .y = 40};
+        c = w.step(c, 1, 4);
+        SlopeRequest rm = ramp_at(w, level);
+        rm.remove = true;
+        rm.x = c.x;
+        rm.ys = c.y - 2 * level;
+        // Other track higher up in the same screen column must not hide the ramp (the original picks the topmost).
+        const int hidden_y = c.y + 2 * 2;
+        std::uint8_t other = 0;
+        while (w.net.tables.track_kind(other) != 1) {
+            REQUIRE(++other < 0xF0);
+        }
+        REQUIRE(w.net.map.set_track_sprite(c.x, hidden_y, level + 2, other));
+        const std::int64_t cash = w.state.cash;
+        const SlopeResult r = slope_tool(w.net, w.state, rm, false, true);
+        INFO("refusal " << static_cast<int>(r.refusal.a) << "/" << static_cast<int>(r.refusal.b));
+        REQUIRE(r.ok());
+        CHECK(r.written == 4);
+        CHECK(w.state.cash <= cash);
+        Cell t{.x = 40, .y = 40};
+        for (int k = 1; k <= 4; ++k) {
+            t = w.step(t, 1);
+            CHECK(w.net.tables.track_kind(w.piece(t.x, t.y, level)) == 0);
+        }
+        CHECK(w.net.map.track_sprite(c.x, hidden_y, level + 2) == other);  // the other track stays
+        CHECK(w.net.map.mh == before);
+    }
+}

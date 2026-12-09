@@ -1270,6 +1270,19 @@ SlopeResult slope_click(Network& net, GameState& state, const SlopeRequest& req,
         }
     } else {
         level = detail::top_track_level(net, req.x, req.ys, req.view_level);
+        if (net.rules.modern_construction && level >= 0 &&
+            net.tables.track_kind(piece_at(net, req.x, req.ys + 2 * level, level)) != 4 * (k.cls + 1)) {
+            // #420 (Modern): other track in the same screen column (a pillar, a higher line) hides a ramp built on a
+            // build level; the click takes the highest ramp piece of the tool's kind in the column instead.
+            for (int l = std::min(req.view_level, kDrLevels - 1); l >= 0; --l) {
+                const int y = req.ys + 2 * l;
+                if (MapLayers::inside(req.x, y) &&
+                    net.tables.track_kind(piece_at(net, req.x, y, l)) == 4 * (k.cls + 1)) {
+                    level = l;
+                    break;
+                }
+            }
+        }
         out.level = level;
         const Cell clicked{.x = req.x, .y = req.ys + 2 * level};
         const std::uint8_t t = level >= 0 ? piece_at(net, clicked.x, clicked.y, level) : kNoSprite;
