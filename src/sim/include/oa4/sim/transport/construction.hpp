@@ -149,10 +149,10 @@ struct DragRequest {
     // Remake extra auto-connect on removal (transport.md 3.8.3b; rail and road tool): neighbours that pointed into the
     // removed cells lose that open side. Off = the original.
     bool connect = false;
-    // Remake, Modern only (#400, transport.md 3.8.2 "Build at a chosen height"): the level a rail or road drag starts
-    // on when the press finds no track of the tool's kinds (the original's start search wins where it does). -1 = auto,
+    // Remake, Modern only (#400, transport.md 3.8.2 "Build at a chosen height"): the level a rail, road or bridge
+    // drag starts on when the press finds no track of the tool's kinds (the original's start search wins where it does). -1 = auto,
     // the original's start level; otherwise kFirstBuildHeight..kLastBuildHeight. Ignored in Classic, in remove mode,
-    // by the other tools and when the view does not show the level (height > the view level).
+    // by the tunnel and monorail tools and when the view does not show the level (height > the view level).
     int height = -1;
 };
 

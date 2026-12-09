@@ -683,7 +683,7 @@ bool monorail_any_platform_on(const RuleOptions& rules) noexcept {
 }
 
 int chosen_build_height(const RuleOptions& rules, const DragRequest& req) noexcept {
-    const bool tool = req.tool == TrackTool::rail || req.tool == TrackTool::road;
+    const bool tool = req.tool == TrackTool::rail || req.tool == TrackTool::road || is_bridge(req.tool);
     if (!rules.modern_construction || !tool || req.remove || req.height < kFirstBuildHeight ||
         req.height > kLastBuildHeight || req.height > req.view_level) {
         return -1;

@@ -2657,7 +2657,7 @@ Code: `src/app/src/tools/tool_session.cpp` (`step_level`, `on_level`), `track_to
 (`on_level`). Tests: `tests/app/tools/station_tools_test.cpp`, `track_tools_test.cpp`, `building_tools_test.cpp`
 `[level]`.
 
-### 16.12 Remake: build level of the rail and road tools (issue #400, Modern only) *(remake; owner request and decisions 2026-12-09)*
+### 16.12 Remake: build level of the rail, road and bridge tools (issue #400, Modern only) *(remake; owner request and decisions 2026-12-09)*
 
 **Control.** With the rail (GLEIS) or road (FAHRBAHN) tool open, **Shift + mouse wheel** steps the **build level**
 one level per notch, anywhere on the screen: L−3 … L00 … L08 in the EBENE window's naming (track levels 0 … 11, the
@@ -2668,8 +2668,9 @@ them (white at L00, green otherwise); a click on the value box returns to L00. T
 is down the level does not change (a drag keeps its level); a change drops a line started by a click, like the level
 keys. Shift + wheel normally scrolls the map sideways (`wheel_sideways`, map screen without a tool); in the rail and
 road tools it is the build level instead (`GameApp::wheel_build_height`, before the modal window's own wheel). In the
-tunnel tool, whose level is the view's own, Shift + wheel steps the view level like Q / E. Other tools keep the wheel as
-before. Page Up / Page Down were proposed first and are not used: they are the original's diagonal pointer steps
+tunnel tool, whose level is the view's own, Shift + wheel steps the view level like Q / E. The bridge tool (BRÜCKE)
+has the same strip with L00 … L08 (a bridge is never underground): a bridge can then start on the shore without an
+elevated line (transport.md 3.8.2). Other tools keep the wheel as before (the monorail keeps its station rule). Page Up / Page Down were proposed first and are not used: they are the original's diagonal pointer steps
 (4.2 item 4).
 
 **Meaning.** L00 is the original's behaviour (the drag starts where the press finds track, else on the ground). Above

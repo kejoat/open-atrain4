@@ -1676,3 +1676,24 @@ TEST_CASE("build level (#400): the strip's arrows and value box; Q / E end an un
     CHECK_FALSE(classic.manager.build_height(classic, 1).has_value());
     CHECK(classic.at(16 + 56, 16 + 372 + 2 + 27 + 10) == kMapFill);  // no strip
 }
+
+TEST_CASE("build level (#400): the bridge tool has L00..L08, its drag carries the level; monorail has none",
+          "[app][tools][g2a][i400]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    REQUIRE(ctx.open("tool_bridge"));
+    CHECK(ctx.manager.build_height(ctx, -1) == 0);  // a bridge is never underground
+    CHECK(ctx.deepest == 15);
+    CHECK(ctx.manager.build_height(ctx, 1) == 1);
+    const sim::transport::Cell start{40, 40};
+    ctx.press(cell_point(start));
+    ctx.move(cell_point(ctx.world.step(start, 5, 3)));
+    ctx.release();
+    REQUIRE(!ctx.checked.empty());
+    const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.checked.back());
+    REQUIRE(drag != nullptr);
+    CHECK(drag->height == 4);
+    ctx.click({300, 40}, ui::Button::right);
+    REQUIRE(ctx.open("tool_monorail"));
+    CHECK_FALSE(ctx.manager.build_height(ctx, 1).has_value());
+}

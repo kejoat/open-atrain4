@@ -263,8 +263,8 @@ constexpr std::array kBindings{
                true,
                "UMSCHALT + MAUSRAD",
                "SHIFT + WHEEL",
-               "BAUEBENE VON GLEIS UND FAHRBAHN (L-3 BIS L08), TUNNEL: EBENE",
-               "BUILD LEVEL OF RAIL AND ROAD (L-3 TO L08), TUNNEL: LEVEL",
+               "BAUEBENE VON GLEIS, FAHRBAHN, BRÜCKE (L-3 BIS L08), TUNNEL: EBENE",
+               "BUILD LEVEL OF RAIL, ROAD, BRIDGE (L-3 TO L08), TUNNEL: LEVEL",
                {mouse(Pointer::wheel, m::shift)}},
 
     // Menus and windows.

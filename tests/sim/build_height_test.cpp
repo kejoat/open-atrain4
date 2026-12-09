@@ -101,8 +101,11 @@ TEST_CASE("build height (#400): ignored for removal, other tools, a hidden level
     req.remove = true;
     CHECK(chosen_build_height(rules, req) == -1);
     req.remove = false;
-    for (const TrackTool t : {TrackTool::bridge_rail, TrackTool::bridge_road, TrackTool::tunnel_rail,
-                              TrackTool::tunnel_road, TrackTool::monorail}) {
+    for (const TrackTool t : {TrackTool::bridge_rail, TrackTool::bridge_road}) {
+        req.tool = t;
+        CHECK(chosen_build_height(rules, req) == 5);
+    }
+    for (const TrackTool t : {TrackTool::tunnel_rail, TrackTool::tunnel_road, TrackTool::monorail}) {
         req.tool = t;
         CHECK(chosen_build_height(rules, req) == -1);
     }
@@ -225,4 +228,84 @@ TEST_CASE("build height (#400): the command carries the height, records without 
     const std::optional<c::Command> old = c::from_record(rec, error);
     REQUIRE(old);
     CHECK(std::get<c::TrackDrag>(*old).height == -1);
+}
+
+TEST_CASE("build height (#400): a bridge from the shore at a chosen level, joined by elevated rail at that level",
+          "[transport][build][i400]") {
+    BuildWorld w;
+    modern(w);
+    w.state.cash = 1'000'000'000;
+    w.valley(30, 90, 30, 90);  // low ground (water)
+    // The shore: the first land cell from the middle of the water in direction 1. The original's bridge would need an
+    // elevated line ending there first.
+    Cell shore{.x = 50, .y = 50};
+    while (w.net.map.ground_level(shore.x, shore.y) < 3) {
+        shore = w.step(shore, 1);
+    }
+    DragRequest req = at_height(TrackTool::bridge_rail, shore, 5, -1, 5, 6);
+    DragResult r = track_drag(w.net, w.state, req, false, false);
+    CHECK(r.refusal.b == 0x4E);  // auto: no free air at a level >= 4 under the press (the original's refusal)
+    req.height = 5;
+    const std::int64_t cash = w.state.cash;
+    r = track_drag(w.net, w.state, req, false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 5);
+    // The land cell is skipped (bridge cells only over low ground), the water cells get bridge pieces with pillars
+    // under two of three, all at the original's price for level 5.
+    Cell c = shore;
+    int bridged = 0;
+    for (int k = 0; k <= 6; ++k) {
+        const bool water = w.net.map.ground_level(c.x, c.y) < 3;
+        CHECK(w.piece(c.x, c.y, 5) == (water ? 0x7D : kNoSprite));
+        bridged += water ? 1 : 0;
+        c = w.step(c, 5);
+    }
+    CHECK(r.built == bridged);
+    CHECK(bridged >= 5);
+    CHECK(r.price.cost == 6 * 12'500 * 2);  // 50 x 250 per step, x (L - 3)
+    CHECK(w.state.cash == cash - r.booked);
+    // Elevated rail at level 5 from inland up to the shore cell joins the first bridge piece.
+    const Cell inland = w.step(shore, 1, 3);
+    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, inland, 5, 5, 5, 3), false, true).ok());
+    CHECK(w.piece(shore.x, shore.y, 5) == 0x41);
+    CHECK(w.piece(shore.x, shore.y, 4) == 0x3F);  // with its pillar on the land
+    // Continuing the bridge later from its far end needs no level any more: the press finds the bridge piece.
+    const Cell far = w.step(shore, 5, 6);
+    r = track_drag(w.net, w.state, at_height(TrackTool::bridge_rail, far, 5, -1, 5, 2), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 5);
+}
+
+TEST_CASE("build height (#400): a tunnel above the outside ground goes on as elevated rail from its mouth",
+          "[transport][build][i400]") {
+    BuildWorld w;
+    modern(w);
+    w.state.cash = 2'000'000'000;
+    // A hill of ground level 7 (cells 45..55 both ways) in the flat level-3 land.
+    for (int y = 45; y <= 55; ++y) {
+        for (int x = 45; x <= 55; ++x) {
+            w.net.map.mh[MapLayers::index(x, y)] = 28;
+        }
+    }
+    w.net.map.recount();
+    DragRequest t = at_height(TrackTool::tunnel_rail, {.x = 50, .y = 50}, 5, -1, 5, 0);
+    t.view_level = 5;  // the tunnel works on the cut view's level (the build level steps it in the tunnel tool)
+    t.tunnel_level = 5;
+    const DragResult tunnel = track_drag(w.net, w.state, t, false, true);
+    REQUIRE(tunnel.ok());
+    CHECK(tunnel.level == 5);
+    const Cell mouth{.x = tunnel.start_x, .y = tunnel.start_y};  // the end in direction 5, outside the ridge
+    REQUIRE(w.net.tables.track_kind(w.piece(mouth.x, mouth.y, 5)) == 5);
+    // The rail tool on the mouth snaps to it (no build level needed) and goes on at level 5 with pillars.
+    const DragResult rail =
+        track_drag(w.net, w.state, at_height(TrackTool::rail, mouth, 5, -1, (tunnel.dir + 4) & 7, 3), false, true);
+    REQUIRE(rail.ok());
+    CHECK(rail.level == 5);
+    CHECK(rail.built == 3);  // the mouth stays a tunnel piece
+    Cell c = w.step(mouth, (tunnel.dir + 4) & 7);
+    for (int k = 1; k <= 3; ++k) {
+        CHECK(w.net.tables.track_kind(w.piece(c.x, c.y, 5)) == 1);
+        CHECK(w.piece(c.x, c.y, 4) == 0x3F);
+        c = w.step(c, (tunnel.dir + 4) & 7);
+    }
 }

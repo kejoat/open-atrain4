@@ -18,9 +18,9 @@
 // Rule switch tweak.flexible_tunnels (Modern, #202, transport.md 3.8.2): the tunnel tool also works in the view above
 // ground (the sim takes the level from the ground under the start) and from a start outside the hill.
 // Remake extra build level (Modern, #400, ui.md 16.12): Shift + wheel or the arrows of a strip under the rail / road
-// window pick the level a drag is built on, L-3 .. L08 like the EBENE window's labels. Above ground the sim starts
-// the drag there unless the press is on track (DragRequest::height); below ground the view is cut at that level (the
-// original's own underground track) and put back when the level returns to L00 or the tool closes.
+// (and bridge: L00..L08) window pick the level a drag is built on, L-3 .. L08 like the EBENE window's labels. Above
+// ground the sim starts the drag there unless the press is on track (DragRequest::height); below ground the view is cut
+// at that level (the original's own underground track) and put back when the level returns to L00 or the tool closes.
 #include <algorithm>
 #include <array>
 #include <format>
@@ -163,7 +163,7 @@ protected:
     ui::DrawnWindow draw_window(WindowContext& ctx) override {
         ui::DrawnWindow main = MapToolWindow::draw_window(ctx);
         strip_ = {};
-        if (!ctx.modern_ui() || !slope_tool() || main.rect.w <= 0) {
+        if (!ctx.modern_ui() || !has_build_level() || main.rect.w <= 0) {
             return main;
         }
         const std::int32_t w = main.rect.w;
@@ -185,7 +185,7 @@ protected:
     }
     [[nodiscard]] render::Size window_size(WindowContext& ctx) const override {
         render::Size s = MapToolWindow::window_size(ctx);
-        if (ctx.modern_ui() && slope_tool() && s.h > 0) {
+        if (ctx.modern_ui() && has_build_level() && s.h > 0) {
             s.h += kStripGap + kStripHeight;
         }
         return s;
@@ -265,7 +265,7 @@ protected:
             }
             return view_level(ctx) - kGroundLevel;
         }
-        if (!slope_tool()) {
+        if (!has_build_level()) {
             return std::nullopt;
         }
         follow_view(ctx);
@@ -446,7 +446,7 @@ private:
     // at that level (the original's underground track, its own start search); above ground the drag is given the
     // level, and a view cut below it is raised so the new track can be seen. Returning to L00 puts the view back.
     void set_build_step(WindowContext& ctx, int step) {
-        step = std::clamp(step, kLowestBuildStep, kHighestBuildStep);
+        step = std::clamp(step, bridge() ? 0 : kLowestBuildStep, kHighestBuildStep);
         if (step == build_step_) {
             return;
         }
@@ -481,7 +481,7 @@ private:
 
     // The level a drag is given (DragRequest::height): only above ground, and not for removals.
     [[nodiscard]] int drag_height() const noexcept {
-        return slope_tool() && build_step_ > 0 && !remove_mode() ? kGroundLevel + build_step_ : -1;
+        return has_build_level() && build_step_ > 0 && !remove_mode() ? kGroundLevel + build_step_ : -1;
     }
 
     // The value box of the strip: the build level, green when it is not L00.
@@ -598,6 +598,8 @@ private:
     [[nodiscard]] bool ctrl_removes() const noexcept override { return true; }
     [[nodiscard]] bool hover_removal_allowed() const noexcept override { return !start_.has_value(); }
     [[nodiscard]] bool slope_tool() const noexcept { return tool() == 0 || tool() == 5; }
+    // #400: the tools with a build level (rail, road: L-3..L08; the bridge: L00..L08, a bridge is never underground).
+    [[nodiscard]] bool has_build_level() const noexcept { return slope_tool() || tool() == 21; }
     [[nodiscard]] int slope_variant() const noexcept { return slope_tool() ? variant_of(tool()) : 0; }
 
     [[nodiscard]] tr::TrackTool track_tool() const noexcept {

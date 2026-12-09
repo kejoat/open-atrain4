@@ -291,8 +291,9 @@ cells are then written at L by 3.8.2b: land cells (ground level ≥ 3, including
 skipped silently, low cells (ground < 3) get the bridge piece, pillars under two of every three cells counted from the
 start. The preview price covers all s + 1 cells; the booking is (cost + land) × built / visited, so the skipped land
 cells are not paid. **Modern** (`app/tools/track_tools.cpp`): a refused bridge start with (0x14, 0x4E) shows the
-remake's own text (Text `bridge_start`: "BRÜCKEN BEGINNEN AM ENDE EINER HOCHSTRECKE: OBEN AUF DAS STRECKENENDE
-KLICKEN."); Classic shows the original's message.
+remake's own text (Text `bridge_start`: "BRÜCKEN BEGINNEN AM ENDE EINER HOCHSTRECKE ODER MIT BAUEBENE (UMSCHALT +
+MAUSRAD)."); Classic shows the original's message. Modern's build level (#400, "Build at a chosen height" below) lets a
+bridge start on the shore without an elevated line.
 
 **Why platform 5** (issue #199) *(code; verified: oracle 2026-12-07, Unicorn on the Seattle snapshot)*: nothing about
 the track of row 7 differs – all five track rows are the same station pieces at the station's level (0x80 / 0x82, an
@@ -444,8 +445,21 @@ for the rail and road tool, in build mode and when the view shows the level (hei
 original's start. Joining the elevated line to the ground stays the slope tool's job (a slope rises one level over four
 cells: L01 needs one ramp, L08 eight). Below ground the app does not send a height: it cuts the view at the chosen
 level (ui.md 16.12) and the original's own start search does the rest. Bridges, tunnels and the monorail are not
-affected (their levels come from their own start rules). *(verified: unit tests `tests/sim/build_height_test.cpp`;
-headless on map 2, levels 4 and 7.)*
+affected (their levels come from their own start rules).
+
+*Bridges* (owner request 2026-12-09) take the height too: the rail and road bridge start at the chosen level on a
+press that finds no line, e.g. on the shore cell; the start checks are the original's (free air, L ≥ 4), and the walk
+skips the land cells and lays the bridge pieces over the low cells with pillars under two of three, at the bridge
+price ×(L − 3). Elevated rail or road at the same level, built up to the shore cell, joins the first bridge piece (the
+original's combining; the shore cell gets a straight piece and its pillar). The build level of the bridge tool is
+L00 … L08 (never underground). *Tunnels* need nothing new: the tunnel tool works on the view's level (the build level
+steps it, ui.md 16.12); a tunnel on a level above the ground outside the hill ends in a mouth (kind 5) at that
+level, and a rail drag pressed on the mouth snaps to it (L1: the tool's second kind) and goes on as elevated track with
+pillars. The mouth itself gets no pillars (the tunnel builder ignores supports, as in the original). The monorail
+keeps its rule (only from monorail track or an elevated station's platform): a monorail at a chosen level would need
+pieces the original never builds without a station. *(verified: unit tests `tests/sim/build_height_test.cpp`; headless
+on map 2, levels 4, 5, 9 and underground 2; a train running over such a line was not checked in a running game - the
+pieces are the ones the original's own elevated drags and bridges write.)*
 
 **Per cell** (`454e:0536…09b6`), from the start to the end cell; n = index of the cell (0 = start). First the whole
 price (cost + land, 3.8.2 price) is offered to `cash_check_afford` – refused → stop at once, nothing booked (since
