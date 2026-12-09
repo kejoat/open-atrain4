@@ -739,8 +739,7 @@ public:
             const std::int32_t px = p.x - at_.x;
             const std::int32_t py = p.y - at_.y;
             for (int k = 0; k < kVolumeSections; ++k) {
-                const sysui::DotSlider slider =
-                    volume_slider(kOptionsVolumeY + k * kOptionsVolumePitch + 15 - offset_);
+                const sysui::DotSlider slider = volume_slider(kOptionsVolumeY + k * kOptionsVolumePitch + 15 - offset_);
                 if (drag_.active() == k || slider.contains(px, py)) {
                     hot = k;
                     cell = slider.cell_at(px);

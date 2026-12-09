@@ -96,8 +96,8 @@ private:
         const std::int32_t px = in.position().x - at_.x;
         const std::int32_t py = in.position().y - at_.y;
         int hot = -1;
-        if (modern_ ? kSlider.contains(px, py) : px >= kCellX && py >= kCellY && py < kCellY + kCellH &&
-                                                     (px - kCellX) % kCellPitch < kCellW) {
+        if (modern_ ? kSlider.contains(px, py)
+                    : px >= kCellX && py >= kCellY && py < kCellY + kCellH && (px - kCellX) % kCellPitch < kCellW) {
             hot = modern_ ? kSlider.cell_at(px) : (px - kCellX) / kCellPitch;
         }
         if (hot >= kCells) {
