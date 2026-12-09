@@ -21,6 +21,7 @@
 //    and sits right above the bottom bar.
 // Pure functions: everything here is unit-tested without pictures.
 #include <cstdint>
+#include <vector>
 
 #include "oa4/formats/indexed_image.hpp"
 #include "oa4/render/geometry.hpp"
@@ -78,6 +79,12 @@ struct MapScreenLayout {
 
 // `satellite_stage` 1..3 (clamped).
 [[nodiscard]] MapScreenLayout compute_map_screen_layout(render::Size canvas, int satellite_stage) noexcept;
+
+// The exact rectangles drawn over the map view (Modern; #375, #393): top bar, left panel strip, right panels, the
+// bottom bar and its frame/gap pieces, plus the open windows' own rectangles (`windows`: sub-menus, dialogs, Umsatz
+// bar). Never a bounding box: the map beside and above an open menu stays free.
+[[nodiscard]] std::vector<render::Rect> map_ui_rects(const MapScreenLayout& layout, std::int32_t left_panel_right,
+                                                     const std::vector<render::Rect>& windows);
 
 // Offset of the original's 640x480 screen for the windows that sit right above the bottom bar (Bericht 73-77,
 // Wachstum 80, Bank 83/84): (bar x, bar y - 448). They keep the original's place relative to the centred bottom bar,

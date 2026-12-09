@@ -91,6 +91,23 @@ MapScreenLayout compute_map_screen_layout(render::Size canvas, int satellite_sta
     return l;
 }
 
+std::vector<render::Rect> map_ui_rects(const MapScreenLayout& l, std::int32_t left_panel_right,
+                                       const std::vector<render::Rect>& windows) {
+    const std::int32_t w = l.screen.w;
+    const std::int32_t h = l.screen.h;
+    std::vector<render::Rect> out{
+        {0, 0, w, kTopBarHeight}, {0, 0, left_panel_right, h}, {l.satellite_x, 0, w - l.satellite_x, h}};
+    // The bottom bar with the frame pieces beside it; where the bar is narrower than the canvas the map shows under
+    // its sides, so only the bar itself is covered.
+    const std::int32_t x0 = l.bottom_left_frame.w > 0 ? l.bottom_left_frame.x : l.bottom_bar.at.x;
+    const std::int32_t x1 = l.bottom_bar.at.x + kBottomBarWidth + std::max(l.bottom_bar.extra.w, 0);
+    out.push_back({x0, l.bottom_row.y, x1 - x0, l.bottom_row.h});
+    out.push_back(l.bottom_left_gap);
+    out.insert(out.end(), windows.begin(), windows.end());
+    std::erase_if(out, [](const render::Rect& r) { return r.empty(); });
+    return out;
+}
+
 std::int32_t extension_source(std::int32_t d, std::int32_t length, std::int32_t extra, std::int32_t split,
                               std::int32_t source) noexcept {
     std::int32_t s = d;

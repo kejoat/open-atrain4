@@ -423,7 +423,7 @@ public:
     [[nodiscard]] const std::vector<ui::HitTable>& hit_tables() const noexcept { return tables_; }
     [[nodiscard]] render::Point hit_offset() const noexcept { return offset_; }
     // The canvas rectangles of the windows drawn with draw_fmt and still open (#355: the overlay legend keeps clear).
-    [[nodiscard]] std::vector<render::Rect> drawn_rects() const;
+    [[nodiscard]] virtual std::vector<render::Rect> drawn_rects() const;
 
 protected:
     // Draws A4.FMT window `id` at `at` with its background saved, its hit boxes relative to hit_offset() (so they

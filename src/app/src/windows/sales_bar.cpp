@@ -152,6 +152,14 @@ public:
         stage_ = 0;
     }
 
+    // The bar is drawn straight on the map view (no draw_fmt window): its strip counts as a window rectangle (#393).
+    [[nodiscard]] std::vector<render::Rect> drawn_rects() const override {
+        if (stage_ == 0 || !drawn_) {
+            return {};
+        }
+        return {{geo_.clip.x1, geo_.clip.y1, geo_.clip.x2 - geo_.clip.x1 + 1, geo_.clip.y2 - geo_.clip.y1 + 1}};
+    }
+
     [[nodiscard]] bool modal() const noexcept override { return false; }
     [[nodiscard]] bool shrinks_map_view() const noexcept override { return true; }
 
