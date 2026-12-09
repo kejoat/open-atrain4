@@ -728,23 +728,28 @@ public:
                              static_cast<std::size_t>(size_.h), static_cast<std::size_t>(kContentHeight));
     }
 
-    // Modern (#319): the marker of the slider under the pointer (or being dragged) is yellow.
+    // #408 (like Spieltakt's #405): the cell under the pointer (the nearest one, as the click catches it; while a drag
+    // runs the dragged slider's) is yellow, the chosen cell stays black. Classic has no volume sliders (the original's
+    // Optionen window has none), so nothing is hot there.
     void update_hot(WindowContext& ctx) {
         int hot = -1;
+        int cell = -1;
         if (!classic_) {
-            hot = drag_.active();
-            if (hot < 0) {
-                const render::Point p = ctx.desktop().input().position();
-                for (int k = 0; k < kVolumeSections; ++k) {
-                    const std::int32_t gy = kOptionsVolumeY + k * kOptionsVolumePitch + 15 - offset_;
-                    if (volume_slider(gy).contains(p.x - at_.x, p.y - at_.y)) {
-                        hot = k;
-                    }
+            const render::Point p = ctx.desktop().input().position();
+            const std::int32_t px = p.x - at_.x;
+            const std::int32_t py = p.y - at_.y;
+            for (int k = 0; k < kVolumeSections; ++k) {
+                const sysui::DotSlider slider =
+                    volume_slider(kOptionsVolumeY + k * kOptionsVolumePitch + 15 - offset_);
+                if (drag_.active() == k || slider.contains(px, py)) {
+                    hot = k;
+                    cell = slider.cell_at(px);
                 }
             }
         }
-        if (hot != hot_) {
+        if (hot != hot_ || cell != hot_cell_) {
             hot_ = hot;
+            hot_cell_ = cell;
             draw(ctx);
         }
     }
@@ -1079,14 +1084,14 @@ private:
     }
 
     // The cells and ticks of slider `k` on `canvas` (content rows), like Spieltakt's (windows/speed.cpp).
-    static void draw_slider(ui::Canvas& canvas, int k, int value, bool hot) {
+    static void draw_slider(ui::Canvas& canvas, int k, int value, int hot_cell) {
         const std::int32_t y = kOptionsVolumeY + k * kOptionsVolumePitch + 15;
         const int chosen = std::clamp(value, 0, 100) / kCellStep;
-        const std::uint8_t knob = hot ? sysui::kSliderHot : value <= 0 ? kKnobOff : kKnob;
+        const std::uint8_t knob = value <= 0 ? kKnobOff : kKnob;
         for (int i = 0; i < kCells; ++i) {
             const std::int32_t x = kCellX + kCellPitch * i;
             const bool on = i == chosen;
-            canvas.box(x, y, x + kCellW - 1, y + kCellH - 1, on ? knob : kCellFill);
+            canvas.box(x, y, x + kCellW - 1, y + kCellH - 1, on ? knob : i == hot_cell ? sysui::kSliderHot : kCellFill);
             const std::int32_t tick_rows = on || i % 5 == 0 ? 3 : 2;
             canvas.box(x + 1, y + kCellH + 2, x + 1, y + kCellH + 1 + tick_rows, on ? knob : kCellFill);
         }
@@ -1261,8 +1266,8 @@ private:
             sysui::paint_chosen(off, desk.resources().fonts, window_(), {0, 0}, index);
         }
         const Settings& s = sys_->settings();
-        draw_slider(off, 0, s.music_volume, hot_ == 0);
-        draw_slider(off, 1, s.effects_volume, hot_ == 1);
+        draw_slider(off, 0, s.music_volume, hot_ == 0 ? hot_cell_ : -1);
+        draw_slider(off, 1, s.effects_volume, hot_ == 1 ? hot_cell_ : -1);
         for (const std::uint16_t id : {kOptionsFormat, kOptionsResolution}) {
             draw_drop_arrow(off, options_button_box(window_().records, id));
         }
@@ -1440,7 +1445,8 @@ private:
     render::Framebuffer8 content_;     // the whole content, drawn off screen
     std::unique_ptr<formats::A4Fmt> layout_;
     std::vector<std::size_t> chosen_;
-    int hot_ = -1;                     // Modern: the slider hovered or dragged, -1 none (#319)
+    int hot_ = -1;                     // the slider under the pointer (or dragged), -1 none (#408)
+    int hot_cell_ = -1;                // and its cell
     sysui::SliderDrag drag_;           // the slider being dragged: 0 music, 1 effects
     ui::ScrollTrackDrag drag_scroll_;  // the mouse on the page's scroll track (#345)
     ui::ScrollTrackDrag drop_drag_;    // ... and on an open drop-down list's

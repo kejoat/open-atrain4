@@ -496,7 +496,7 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     const std::int32_t effects = music + app::kOptionsVolumePitch;
     r.ctx.click({o.x + 35 + 4 * 10 + 1, o.y + music + 8});
     CHECK(s.music_volume == 20);
-    CHECK(r.ctx.fb.at({o.x + 35 + 4 * 10 + 1, o.y + music + 8}) == 0xB7);  // the chosen cell, hovered (#319)
+    CHECK(r.ctx.fb.at({o.x + 35 + 4 * 10 + 1, o.y + music + 8}) == 0xBB);  // the chosen cell stays black (#408)
     CHECK(r.ctx.fb.at({o.x + 35 + 4 * 11 + 1, o.y + music + 8}) == 0x0B);
     r.ctx.click({o.x + 8 + 10, o.y + music + 8});  // music -
     CHECK(s.music_volume == 18);
@@ -504,7 +504,7 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     CHECK(s.music_volume == 20);
     r.ctx.click({o.x + 35 + 1, o.y + effects + 8});  // effects cell 0 = off
     CHECK(s.effects_volume == 0);
-    CHECK(r.ctx.fb.at({o.x + 35 + 1, o.y + effects + 8}) == 0xB7);  // hovered (#319)
+    CHECK(r.ctx.fb.at({o.x + 35 + 1, o.y + effects + 8}) == 0xCC);  // off, stays (#408)
     r.wm.wheel(r.ctx, -3, {o.x + 100, o.y + effects + 4});  // the wheel over the effects slider scrolls the page (#182)
     CHECK(s.effects_volume == 0);                           // and does not change the volume
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 30 + 5}) != ui::colour::white);  // the thumb moved
@@ -777,9 +777,26 @@ TEST_CASE("sliders: the hovered cell is yellow, the chosen one stays black (#319
         Rig r(kOptScreen);
         REQUIRE(r.ctx.open("options"));
         const std::int32_t y = kOpt.y + app::kOptionsVolumeY + 15 + 8;
-        const std::uint8_t before = r.ctx.fb.at({kOpt.x + 35 + 4 * r.ctx.services.settings_.music_volume / 2 + 1, y});
-        move_to(r, {kOpt.x + 35 + 1, y});
-        CHECK(r.ctx.fb.at({kOpt.x + 35 + 4 * r.ctx.services.settings_.music_volume / 2 + 1, y}) == 0xB7);
-        CHECK(before != 0xB7);
+        const auto cell = [&](int c) { return render::Point{kOpt.x + 35 + 4 * c + 1, y}; };
+        const int chosen = r.ctx.services.settings_.music_volume / 2;
+        REQUIRE(chosen > 3);
+        move_to(r, cell(3));
+        CHECK(r.ctx.fb.at(cell(3)) == 0xB7);
+        CHECK(r.ctx.fb.at(cell(4)) == 0x0B);
+        CHECK(r.ctx.fb.at(cell(chosen)) == 0xBB);
+        move_to(r, cell(chosen));  // the chosen cell stays black
+        CHECK(r.ctx.fb.at(cell(chosen)) == 0xBB);
+        CHECK(r.ctx.fb.at(cell(3)) == 0x0B);
+    }
+    SECTION("Optionen volume Classic") {
+        // The original's Optionen window has no volume sliders: Classic draws none, so nothing turns yellow.
+        Rig r(kOptScreen);
+        r.ctx.services.settings_.extras.classic_canvas = true;
+        REQUIRE(r.ctx.open("options"));
+        const std::int32_t y = kOpt.y + app::kOptionsVolumeY + 15 + 8;
+        for (int c : {3, 20}) {
+            move_to(r, {kOpt.x + 35 + 4 * c + 1, y});
+            CHECK(r.ctx.fb.at({kOpt.x + 35 + 4 * c + 1, y}) != 0xB7);
+        }
     }
 }
