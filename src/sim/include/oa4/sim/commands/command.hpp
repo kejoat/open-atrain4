@@ -208,6 +208,9 @@ struct TrackDrag {  // straight drag of a track tool (454e:0006), the inputs the
     // Remake extra auto-connect on removal (transport.md 3.8.3b; Optionen): 1 = neighbours lose the side that led into
     // the removed cells (rail and road tool only). 0 = original.
     std::int32_t connect = 0;
+    // Remake, Modern only (#400): the chosen build height of the rail and road tools (transport::DragRequest::height);
+    // -1 = auto, the original's start level. Older records without the field keep -1.
+    std::int32_t height = -1;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("tool", s.tool);
@@ -219,6 +222,7 @@ struct TrackDrag {  // straight drag of a track tool (454e:0006), the inputs the
         f("dir", s.dir);
         f("steps", s.steps);
         f("connect", s.connect);
+        f("height", s.height);
     }
 };
 struct TrackSlope {  // rail / road tool with a slope variant (454e:0b3c, 3.8.3): build or remove one slope

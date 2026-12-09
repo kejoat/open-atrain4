@@ -92,6 +92,8 @@ public:
     Step on_event(WindowContext& ctx, std::uint16_t code) final;
     // #210 (Modern): Alt + wheel steps the level like the Q / E keys; returns the level afterwards.
     std::optional<int> on_level_wheel(WindowContext& ctx, int dir) final;
+    // #400 (Modern): Shift + wheel steps the tool's build height (step_build_height); nothing while a button is down.
+    std::optional<int> on_build_height(WindowContext& ctx, int dir) final;
     void on_poll(WindowContext& ctx) final;
     void close(WindowContext& ctx) override;
     [[nodiscard]] bool report_on_press() const noexcept override { return false; }  // held: map tools (16.1 step 4)
@@ -122,6 +124,9 @@ protected:
     // #115 (Modern): R / Shift+R (dir +1 / -1) cycles the variants of the selected item; false = this tool has none.
     // The tool redraws its marks and the ghost itself.
     virtual bool cycle_variant(WindowContext& /*ctx*/, int /*dir*/) { return false; }
+    // #400 (Modern): Shift + wheel; `dir` +1 / -1 steps the tool's build height, 0 only asks. Returns the height
+    // afterwards, nullopt for a tool without one.
+    virtual std::optional<int> step_build_height(WindowContext& /*ctx*/, int /*dir*/) { return std::nullopt; }
     // #198 (Modern): the level keys changed the view level the tool works on; a drag in progress is dropped here (its
     // start level is fixed). The cursor cell is drawn again afterwards.
     virtual void on_level(WindowContext& /*ctx*/) {}
@@ -219,6 +224,11 @@ protected:
     // The level the window's view shows (DS:0x0ED4 + offset; 15 = above ground).
     [[nodiscard]] std::int32_t view_level(WindowContext& ctx) const;
     [[nodiscard]] std::optional<ScreenCell> cursor_cell() const noexcept { return cursor_; }
+    // #198 / #400: sets the view level D of the map window the tool picks in (clamped 0..15) as the level keys do: the
+    // map drawn again under the window, on_level, then the cursor cell. False when nothing changed.
+    bool set_view_level(WindowContext& ctx, int level);
+    // The rectangle the tool's own pictures cover (the window, #400: with its build-height strip).
+    [[nodiscard]] const render::Rect& window_rect() const noexcept { return window_rect_; }
     // What a removal at `cell` would take away and the command that does it (sim::cmd::plan_demolish with the view's
     // level, validated through ctx.check); an empty plan without a game.
     [[nodiscard]] sim::cmd::DemolishPlan removal_plan(WindowContext& ctx, ScreenCell cell,

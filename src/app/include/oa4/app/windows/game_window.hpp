@@ -354,6 +354,9 @@ public:
     // Alt + wheel over the map (Modern, #210): the window the topmost modal window is steps the view level by `dir`
     // (+1 up, -1 down, clamped 0..15). Returns the level afterwards, nullopt when this window has no view level.
     virtual std::optional<int> on_level_wheel(WindowContext& ctx, int dir);
+    // Shift + wheel (Modern, #400): the topmost modal window steps its build height by `dir` (+1 up, -1 down). Returns
+    // the height afterwards, nullopt when this window has none (the wheel then goes on as before); `dir` 0 only asks.
+    virtual std::optional<int> on_build_height(WindowContext& ctx, int dir);
     // Wheel selection (remake comfort, Modern only; off in the Classic canvas): a window with a selectable list
     // overrides both. When the list cannot scroll further in `dir` (-1 = up / previous, +1 = down / next),
     // the default on_wheel() calls wheel_select() instead of the arrow: it moves the selection by one entry exactly
@@ -431,8 +434,9 @@ protected:
     // first box (ids 1000 + hit_base + i; window 78 continues window 79's numbering, ui.md 13).
     ui::DrawnWindow draw_fmt(WindowContext& ctx, std::uint32_t id, render::Point at, std::int32_t hit_base = 0);
     // The same for a window built in memory (the remake's own tool windows): drawn like an A4.FMT window, its
-    // background saved under window.id.
-    ui::DrawnWindow draw_fmt(WindowContext& ctx, const formats::FmtWindow& window, render::Point at);
+    // background saved under window.id; `hit_base` as above (a second window of a tool keeps its own ids).
+    ui::DrawnWindow draw_fmt(WindowContext& ctx, const formats::FmtWindow& window, render::Point at,
+                             std::int32_t hit_base = 0);
     // Closes the windows of draw_fmt in reverse order of drawing and clears the hit tables.
     void close_fmt_windows(WindowContext& ctx);
     void set_hit_offset(render::Point offset) noexcept { offset_ = offset; }

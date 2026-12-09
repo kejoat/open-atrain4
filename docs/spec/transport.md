@@ -291,8 +291,9 @@ cells are then written at L by 3.8.2b: land cells (ground level ≥ 3, including
 skipped silently, low cells (ground < 3) get the bridge piece, pillars under two of every three cells counted from the
 start. The preview price covers all s + 1 cells; the booking is (cost + land) × built / visited, so the skipped land
 cells are not paid. **Modern** (`app/tools/track_tools.cpp`): a refused bridge start with (0x14, 0x4E) shows the
-remake's own text (Text `bridge_start`: "BRÜCKEN BEGINNEN AM ENDE EINER HOCHSTRECKE: OBEN AUF DAS STRECKENENDE
-KLICKEN."); Classic shows the original's message.
+remake's own text (Text `bridge_start`: "BRÜCKEN BEGINNEN AM ENDE EINER HOCHSTRECKE ODER MIT BAUEBENE (UMSCHALT +
+MAUSRAD)."); Classic shows the original's message. Modern's build level (#400, "Build at a chosen height" below) lets a
+bridge start on the shore without an elevated line.
 
 **Why platform 5** (issue #199) *(code; verified: oracle 2026-12-07, Unicorn on the Seattle snapshot)*: nothing about
 the track of row 7 differs – all five track rows are the same station pieces at the station's level (0x80 / 0x82, an
@@ -418,6 +419,47 @@ The start check "a corner ≥ 4L" is skipped with the switch (the entry search d
 from a mouth (which lies outside the terrain) in remove mode the tunnel goes as a whole along the drag's axis. The
 switch may change in a running game (`MidGame::allowed`: read at every drag). App: the tunnel tool works in the
 normal view only with the switch (`track_tools.cpp`); otherwise (0x14, 0x39) as before.
+
+**Build at a chosen height** (Remake, Modern only, issue #400; `DragRequest::height`, `chosen_build_height`; owner
+decisions 2026-12-09). *How the original does it* *(code, above)*: track levels are 0…11, the normal ground is level 3,
+so the elevated levels are 4…11 (the EBENE window's heights +4 … +32, labels L01 … L08; L12 = view level 15 is the
+view above ground, no track level) and the underground levels 0…2 (L−3 … L−1). A rail or road drag starts on the
+level the start search finds (L1: track of the tool's kinds, a station track or a slope top; else L0: the ground,
+terrain or a `DB` sprite under the press), so an elevated line can only be continued from elevated track, a slope top
+or an elevated station, and new elevated track comes from slopes (3.8.3). Under ground the rail and road tools work
+when the view is cut at that level (L0 = the soil level the cut shows; headless in the remake: a rail drag at view level
+2 on map 2 built seven cells at level 2, 3 × the step price). Pillars, foundations, clearance and the elevated price come from the piece writer and the price formula and
+do not depend on how the start was found: supports `0x3F` (rail) / `0x3E` (road) from the ground up to L − 1 with
+`0x0F` in the soil, none where a level below is not pillar-free (track, towers: the piece floats as in the
+original), refused over low ground (ground level < 3: a bridge is needed); a building whose storeys reach L refuses
+the cell (`cell_free`); the cost is ×(L − 3) per step and on the land part.
+
+*The remake's rule:* `height` = 4…11 makes `start_level` use that level **when the press finds no track of the tool's
+kinds** (L1 < 0 or L1 < L0); a press on track, a slope top or a station track still snaps to it (the original's L1).
+The start kind k0 is the piece at (x, ys + 2·height, height), so a piece of another tool there is refused with the
+original's (0x14, 0x4F); a level inside the hill (height < ground level of that cell) or a map row past the edge gives
+level −1, i.e. (0x14, 0x39). Everything after the start is the original's drag: the walk, combining, crossings (none
+on elevated cells, C > 0), the writer with its supports and refusals, the price and the booking. So the result is
+made of original pieces only and the original loads it. The height counts only with `RuleOptions::modern_construction`,
+for the rail and road tool, in build mode and when the view shows the level (height ≤ view level); otherwise the
+original's start. Joining the elevated line to the ground stays the slope tool's job (a slope rises one level over four
+cells: L01 needs one ramp, L08 eight). Below ground the app does not send a height: it cuts the view at the chosen
+level (ui.md 16.12) and the original's own start search does the rest. Bridges, tunnels and the monorail are not
+affected (their levels come from their own start rules).
+
+*Bridges* (owner request 2026-12-09) take the height too: the rail and road bridge start at the chosen level on a
+press that finds no line, e.g. on the shore cell; the start checks are the original's (free air, L ≥ 4), and the walk
+skips the land cells and lays the bridge pieces over the low cells with pillars under two of three, at the bridge
+price ×(L − 3). Elevated rail or road at the same level, built up to the shore cell, joins the first bridge piece (the
+original's combining; the shore cell gets a straight piece and its pillar). The build level of the bridge tool is
+L00 … L08 (never underground). *Tunnels* need nothing new: the tunnel tool works on the view's level (the build level
+steps it, ui.md 16.12); a tunnel on a level above the ground outside the hill ends in a mouth (kind 5) at that
+level, and a rail drag pressed on the mouth snaps to it (L1: the tool's second kind) and goes on as elevated track with
+pillars. The mouth itself gets no pillars (the tunnel builder ignores supports, as in the original). The monorail
+keeps its rule (only from monorail track or an elevated station's platform): a monorail at a chosen level would need
+pieces the original never builds without a station. *(verified: unit tests `tests/sim/build_height_test.cpp`; headless
+on map 2, levels 4, 5, 9 and underground 2; a train running over such a line was not checked in a running game - the
+pieces are the ones the original's own elevated drags and bridges write.)*
 
 **Per cell** (`454e:0536…09b6`), from the start to the end cell; n = index of the cell (0 = start). First the whole
 price (cost + land, 3.8.2 price) is offered to `cash_check_afford` – refused → stop at once, nothing booked (since

@@ -101,6 +101,7 @@ enum class KeyAction : std::uint8_t {
     reserve_click,  // #230: the building tools' reserve extra
     level_up,       // #244: E / Q were one row
     level_down,
+    build_level_wheel,  // #400: Shift + wheel, the build level of the rail / road tool
     // Menus and windows
     menu_left,
     menu_bottom,

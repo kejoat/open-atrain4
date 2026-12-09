@@ -15,8 +15,8 @@ import Screenshot from '../../../../components/Screenshot.astro';
 - Das Fenster *Ebene* stellt die **tiefste sichtbare Ebene** ein: alles darüber wird weggeschnitten.
 - Die Werkzeuge haben **keine eigenen Ebenen-Knöpfe**: sie arbeiten auf dem obersten Ding unter dem Mauszeiger auf
   oder unter der gezeigten Ebene.
-- Hochstrecken erreichst du nur mit **Steigungsstücken**, eine Ebene je Steigung; ein **Tunnel läuft auf der gezeigten
-  Ebene**.
+- Hochstrecken erreichst du nur mit **Steigungsstücken**, eine Ebene je Steigung (Remake, Modern: oder mit der
+  **Bauebene**, Umschalt + Mausrad); ein **Tunnel läuft auf der gezeigten Ebene**.
 - **Kein Bahnhof ohne Gleis**, auf keiner Ebene: erst die Strecke legen, dann den Bahnhof darauf setzen.
 </AtAGlance>
 
@@ -88,6 +88,37 @@ dasselbe, mit oder ohne Werkzeug: Rad nach oben ist eine Ebene hinauf, Rad nach 
 unter dem Zeiger. Solange du Alt hältst, öffnet sich das *Ebenen*-Fenster neben dem Feld dieser Ansicht;
 lässt du Alt los, schließt es sich wieder (außer du hattest es selbst geöffnet). Classic behält die
 Bedienung des Originals (nur das Ebenen-Fenster).
+
+## Bauebene (Remake, Modern)
+
+Im Original wächst eine Hochstrecke nur aus einer Hochstrecke: erst muss eine Rampe, eine erhöhte Strecke oder ein
+Hochbahnhof da sein, und ein Klick auf freies Land baut immer am Boden. Das Remake (Modern) gibt dem Gleis- und dem
+Fahrbahnwerkzeug eine **Bauebene**. <Status kind="code" />
+
+- **Umschalt + Mausrad** (oder die Knöpfe **−** / **+** im kleinen Feld *BAUEBENE* unter dem Werkzeugfenster) wählt
+  die Ebene, von **L−3** bis **L08**. Das Feld zeigt sie mit den Namen des Ebenen-Fensters; es ist grün, wenn sie
+  nicht L00 ist. Ein Klick auf den Wert geht zurück auf L00. Solange du die Maustaste hältst, ändert sie sich nicht.
+- **L00** ist das Verhalten des Originals.
+- **L01 bis L08**: eine Strecke, die du auf freiem Land, über Feldern oder über einer Straße beginnst, wird in dieser
+  Höhe gebaut, mit Stützen bis zum Boden, zum Preis des Originals für diese Ebene (Schrittpreis mal Ebenen über dem
+  Boden: L01 kostet so viel wie am Boden, L04 das Vierfache). Geist und Preisfeld zeigen es vor dem Klick. Wer auf
+  einem vorhandenen Gleis, einer Rampenspitze oder einem Hochbahnhof beginnt, verlängert weiter dieses Gleis auf
+  seiner Ebene.
+- Die Grenzen des Originals bleiben: keine Hochstrecke über Wasser oder tiefen Tälern (dafür gibt es die Brücke),
+  kein Feld, auf dem ein Gebäude so hoch reicht, kein Start im Berg (der Bauleiter lehnt ab) und kein Start auf
+  einem Stück des anderen Werkzeugs. Über Gebäuden, Gleisen und Türmen entsteht die Strecke ohne Stützen, wie im
+  Original.
+- **L−1 bis L−3**: die Ansicht wird auf diese Ebene geschnitten, und das Werkzeug legt dort unterirdische Gleise, wie
+  das Original mit geschnittener Ansicht. Zurück auf L00 (oder beim Schließen des Werkzeugs) kehrt die Ansicht
+  zurück.
+- Vom Boden hinauf baust du weiter **Rampen** (die Rampen-Bilder): eine Rampe steigt über vier Felder eine Ebene, L01
+  braucht also eine Rampe, L04 vier.
+- Das **Brückenwerkzeug** hat dasselbe Feld (L00 bis L08): ab L01 beginnt eine Brücke direkt am Ufer, ohne dass eine
+  Hochstrecke dorthin führt; baue die Hochstrecke auf derselben Ebene bis ans Ufer, und sie schließt an die Brücke an.
+- Ein **Tunnel** arbeitet auf der gezeigten Ebene; im Tunnelwerkzeug stellt Umschalt + Mausrad diese Ebene. Ein Tunnel
+  auf einer Ebene über dem Boden außerhalb des Bergs endet in der Luft: beginne dort eine Gleisstrecke auf seinem
+  Mund, und sie geht als Hochstrecke weiter.
+- Beim Schließen des Werkzeugs gilt wieder L00. Der Classic-Modus hat keine Bauebene.
 
 ## Tipps
 

@@ -181,8 +181,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"BEHALTEN? (%1)", "KEEP? (%1)"},
     {"ZUG AUSSERHALB DER KARTE", "TRAIN OUTSIDE THE MAP"},
     {"BUS AUSSERHALB DER KARTE", "BUS OUTSIDE THE MAP"},
-    {"BRÜCKEN BEGINNEN AM ENDE EINER HOCHSTRECKE: OBEN AUF DAS STRECKENENDE KLICKEN.",
-     "A BRIDGE STARTS AT THE END OF AN ELEVATED LINE: CLICK ON THE TRACK END UP THERE."},
+    {"BRÜCKEN BEGINNEN AM ENDE EINER HOCHSTRECKE ODER MIT BAUEBENE (UMSCHALT + MAUSRAD).",
+     "A BRIDGE STARTS AT THE END OF AN ELEVATED LINE OR WITH A BUILD LEVEL (SHIFT + WHEEL)."},
     {"S-BAHN NUR AB EINEM BAHNSTEIG EINES HOCHBAHNHOFS AB EBENE 4 ODER AN IHRER STRECKE.",
      "MONORAIL ONLY FROM A PLATFORM OF AN ELEVATED STATION ON LEVEL 4 OR UP, OR FROM ITS TRACK."},  // #199
     {"ES STEHEN FREI PLATZIERTE GEBÄUDE.", "FREELY PLACED BUILDINGS STAND ON THE MAP."},
@@ -222,6 +222,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
      "THE GAME HAS MORE PORTS, AIRPORTS OR BUSES THAN THE ORIGINAL."},
     {"KEIN FREIES FELD IN DER NÄHE FÜR DIE WARE. STRG + KLICK LÖSCHT SIE.",
      "NO FREE CELL NEARBY. CTRL + CLICK DELETES THE GOODS."},  // #365
+    {"BAUEBENE", "BUILD LEVEL"},                               // #400
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -403,6 +404,7 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "no_quicksave_note",
     "rule_lock_over_limit",
     "goods_no_room",
+    "build_level",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.

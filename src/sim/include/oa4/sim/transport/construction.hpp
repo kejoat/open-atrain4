@@ -149,7 +149,19 @@ struct DragRequest {
     // Remake extra auto-connect on removal (transport.md 3.8.3b; rail and road tool): neighbours that pointed into the
     // removed cells lose that open side. Off = the original.
     bool connect = false;
+    // Remake, Modern only (#400, transport.md 3.8.2 "Build at a chosen height"): the level a rail, road or bridge
+    // drag starts on when the press finds no track of the tool's kinds (the original's start search wins where it does). -1 = auto,
+    // the original's start level; otherwise kFirstBuildHeight..kLastBuildHeight. Ignored in Classic, in remove mode,
+    // by the tunnel and monorail tools and when the view does not show the level (height > the view level).
+    int height = -1;
 };
+
+// #400: the levels a rail or road drag can be given (one level above ground up to the highest track level; the EBENE
+// window's heights +4 .. +32).
+inline constexpr int kFirstBuildHeight = 4;
+inline constexpr int kLastBuildHeight = 11;
+// The level `req.height` makes the drag start on when nothing else decides (see DragRequest::height); -1 = none.
+[[nodiscard]] int chosen_build_height(const RuleOptions& rules, const DragRequest& req) noexcept;
 
 // Remake, Modern only (#202, transport.md 3.8.2 "Flexible tunnels"; rule switch tweak.flexible_tunnels together with
 // RuleOptions::modern_construction): the tunnel tool also starts outside the hill (the drag line is followed to the

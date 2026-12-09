@@ -268,8 +268,9 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `keep_display` | KEEP? (%1) | caption |
 | `train_outside` | TRAIN OUTSIDE THE MAP | caption |
 | `bus_outside` | BUS OUTSIDE THE MAP | caption |
-| `bridge_start` | A BRIDGE STARTS AT THE END OF AN ELEVATED LINE: CLICK ON THE TRACK END UP THERE. | message |
+| `bridge_start` | A BRIDGE STARTS AT THE END OF AN ELEVATED LINE OR WITH A BUILD LEVEL (SHIFT + WHEEL). | message |
 | `monorail_start_any` | MONORAIL ONLY FROM A PLATFORM OF AN ELEVATED STATION ON LEVEL 4 OR UP, OR FROM ITS TRACK. | message |
+| `build_level` | BUILD LEVEL | caption |
 
 </details>
 

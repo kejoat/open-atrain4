@@ -1578,3 +1578,122 @@ TEST_CASE("track tools: the tunnel window's picture is mirrored while the previe
         CHECK(ctx.at(kMirror, kRow) != kMark);
     });
 }
+
+TEST_CASE("build level (#400): Shift + wheel gives the rail drag a level; the ghost and the click carry it",
+          "[app][tools][g2a][i400]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    ctx.world.net.rules.modern_construction = true;  // a Modern run's sim
+    ctx.ghost = true;
+    open_fresh(ctx, "tool_rail");
+    REQUIRE(ctx.manager.build_height(ctx, 0) == 0);
+    CHECK(ctx.manager.build_height(ctx, 1) == 1);
+    CHECK(ctx.manager.build_height(ctx, 1) == 2);
+    CHECK(ctx.deepest == 15);  // above ground the view stays
+    const sim::transport::Cell start{40, 40};
+    ctx.move(cell_point(start));
+    REQUIRE(!ctx.ghosts.empty());
+    CHECK(std::get<cmd::TrackDrag>(ctx.ghosts.back()).height == 5);
+    ctx.press(cell_point(start));
+    CHECK(ctx.manager.build_height(ctx, 1) == 2);  // the button is down: the drag keeps its level
+    ctx.move(cell_point(ctx.world.step(start, 5, 4)));
+    ctx.release();
+    REQUIRE(ctx.issued.size() == 1);
+    const auto& drag = std::get<cmd::TrackDrag>(ctx.issued.front());
+    CHECK(drag.height == 5);
+    // The screen cell under the mouse is the map cell (x, ys + 2L) at level 5.
+    CHECK(ctx.world.piece(drag.x, drag.ys + 10, 5) == 0x41);
+    CHECK(ctx.world.piece(drag.x, drag.ys + 10, 4) == 0x3F);  // the pillar under it
+    // Up to L08, no further; down to L-3, no further.
+    for (int i = 0; i < 10; ++i) {
+        static_cast<void>(ctx.manager.build_height(ctx, 1));
+    }
+    CHECK(ctx.manager.build_height(ctx, 0) == 8);
+}
+
+TEST_CASE("build level (#400): below L00 the view is cut there, back at L00 and when the tool closes",
+          "[app][tools][g2a][i400]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    open_fresh(ctx, "tool_road");
+    CHECK(ctx.manager.build_height(ctx, -1) == -1);
+    CHECK(ctx.deepest == 2);
+    CHECK(ctx.manager.build_height(ctx, -1) == -2);
+    CHECK(ctx.deepest == 1);
+    for (int i = 0; i < 4; ++i) {
+        static_cast<void>(ctx.manager.build_height(ctx, -1));
+    }
+    CHECK(ctx.manager.build_height(ctx, 0) == -3);
+    CHECK(ctx.deepest == 0);
+    CHECK(ctx.manager.build_height(ctx, 1) == -2);
+    CHECK(ctx.manager.build_height(ctx, 1) == -1);
+    CHECK(ctx.manager.build_height(ctx, 1) == 0);
+    CHECK(ctx.deepest == 15);
+    // Underground drags are the original's (no height in the command): the view's own start level.
+    static_cast<void>(ctx.manager.build_height(ctx, -1));
+    const sim::transport::Cell start{40, 40};
+    ctx.press(cell_point(start));
+    ctx.move(cell_point(ctx.world.step(start, 5, 3)));
+    ctx.release();
+    REQUIRE(!ctx.issued.empty());
+    CHECK(std::get<cmd::TrackDrag>(ctx.issued.back()).height == -1);
+    CHECK(std::get<cmd::TrackDrag>(ctx.issued.back()).view_level == 2);
+    // Closing the tool at L-1 puts the view back.
+    static_cast<void>(ctx.manager.build_height(ctx, -1));
+    CHECK(ctx.deepest == 1);
+    ctx.click({300, 40}, ui::Button::right);
+    CHECK(ctx.manager.empty());
+    CHECK(ctx.deepest == 15);
+    // A new session starts at L00.
+    open_fresh(ctx, "tool_road");
+    CHECK(ctx.manager.build_height(ctx, 0) == 0);
+}
+
+TEST_CASE("build level (#400): the strip's arrows and value box; Q / E end an underground level; Classic has none",
+          "[app][tools][g2a][i400]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    open_fresh(ctx, "tool_rail");
+    // The strip under window 30 (372 rows): at y 16 + 372 + 2, its buttons in the row 27 below its top.
+    const std::int32_t row = 16 + 372 + 2 + 27 + 10;
+    ctx.click({16 + 6 + 12, row});  // lower
+    CHECK(ctx.manager.build_height(ctx, 0) == -1);
+    ctx.click({16 + 112 - 30 + 12, row});  // higher
+    ctx.click({16 + 112 - 30 + 12, row});
+    CHECK(ctx.manager.build_height(ctx, 0) == 1);
+    CHECK(ctx.at(16 + 56, row) == kGreen);  // a chosen level shows green
+    ctx.click({16 + 56, row});              // the value box: back to L00
+    CHECK(ctx.manager.build_height(ctx, 0) == 0);
+    CHECK(ctx.at(16 + 50, row) == kWhite);
+    static_cast<void>(ctx.manager.build_height(ctx, -1));
+    CHECK(ctx.deepest == 2);
+    press_key(ctx, 'e');  // the player's own level key: the build level follows the view (L00 above ground)
+    CHECK(ctx.deepest == 3);
+    CHECK(ctx.manager.build_height(ctx, 0) == 0);
+
+    ToolContext classic;
+    open_fresh(classic, "tool_rail");
+    CHECK_FALSE(classic.manager.build_height(classic, 1).has_value());
+    CHECK(classic.at(16 + 56, 16 + 372 + 2 + 27 + 10) == kMapFill);  // no strip
+}
+
+TEST_CASE("build level (#400): the bridge tool has L00..L08, its drag carries the level; monorail has none",
+          "[app][tools][g2a][i400]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    REQUIRE(ctx.open("tool_bridge"));
+    CHECK(ctx.manager.build_height(ctx, -1) == 0);  // a bridge is never underground
+    CHECK(ctx.deepest == 15);
+    CHECK(ctx.manager.build_height(ctx, 1) == 1);
+    const sim::transport::Cell start{40, 40};
+    ctx.press(cell_point(start));
+    ctx.move(cell_point(ctx.world.step(start, 5, 3)));
+    ctx.release();
+    REQUIRE(!ctx.checked.empty());
+    const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.checked.back());
+    REQUIRE(drag != nullptr);
+    CHECK(drag->height == 4);
+    ctx.click({300, 40}, ui::Button::right);
+    REQUIRE(ctx.open("tool_monorail"));
+    CHECK_FALSE(ctx.manager.build_height(ctx, 1).has_value());
+}
