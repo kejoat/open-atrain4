@@ -259,6 +259,11 @@ void GameApp::draw_overlay_legend(render::Rect clip) {
 // the pixels are the original's and become the base; else the base is put back first (icon change, overlay off).
 void GameApp::draw_overlay_button(bool fresh, int window) {
     if (!overlay_allowed()) {
+        if (desk_) {  // Classic: the highlight inverts the whole button again
+            const bool was = desk_->hover().suspend(desk_->canvas());
+            desk_->hover().set_keep({});
+            desk_->hover().resume(desk_->canvas(), was);
+        }
         return;
     }
     if (window < 0 || window > 2 || window >= map_views()) {
@@ -345,6 +350,15 @@ void GameApp::draw_overlay_button(bool fresh, int window) {
             }
         }
     }
+    // #392: the hover highlight inverts a button's face; the icon frames stay as drawn so the icon remains visible.
+    std::vector<render::Rect> keep;
+    for (int w = 0; w < map_views(); ++w) {
+        if (overlays_[static_cast<std::size_t>(w)].active()) {
+            const render::Rect b = overlay_button_rect(w);
+            keep.push_back({b.x + kOverlayFrameX, b.y + kOverlayFrameY, kOverlayFrameW, kOverlayFrameH});
+        }
+    }
+    desk_->hover().set_keep(std::move(keep));
     desk_->hover().resume(desk_->canvas(), hovered);
 }
 

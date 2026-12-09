@@ -2,12 +2,18 @@
 
 namespace oa4::ui {
 
-void apply_hover(Canvas& canvas, render::Rect rect, std::uint16_t flags, bool restore) {
+void apply_hover(Canvas& canvas, render::Rect rect, std::uint16_t flags, bool restore,
+                 const std::vector<render::Rect>& keep) {
     render::Framebuffer8& fb = canvas.framebuffer();
     const unsigned style = hover_style(flags);
     const auto touch = [&](std::int32_t x, std::int32_t y) {
         if (x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) {
             return;
+        }
+        for (const render::Rect& k : keep) {
+            if (k.contains({x, y})) {
+                return;
+            }
         }
         const std::uint8_t v = fb.at({x, y});
         if (style == 2) {
@@ -53,7 +59,7 @@ void HoverHighlight::update(Canvas& canvas, const std::optional<HitResult>& hit,
     if (wanted) {
         rect_ = hit->rect;
         flags_ = hit->flags;
-        apply_hover(canvas, rect_, flags_, false);
+        apply_hover(canvas, rect_, flags_, false, keep_);
         active_ = true;
     }
 }
@@ -66,14 +72,14 @@ bool HoverHighlight::suspend(Canvas& canvas) {
 
 void HoverHighlight::resume(Canvas& canvas, bool was_active) {
     if (was_active && !active_) {
-        apply_hover(canvas, rect_, flags_, false);
+        apply_hover(canvas, rect_, flags_, false, keep_);
         active_ = true;
     }
 }
 
 void HoverHighlight::clear(Canvas& canvas) {
     if (active_) {
-        apply_hover(canvas, rect_, flags_, true);
+        apply_hover(canvas, rect_, flags_, true, keep_);
         active_ = false;
     }
 }

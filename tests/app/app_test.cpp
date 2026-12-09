@@ -10093,6 +10093,38 @@ TEST_CASE("map overlays (#327): the square buttons of views 2 and 3 show the ico
     }
 }
 
+TEST_CASE("map overlays (#392): the hover highlight keeps the icon as drawn", "[app][overlay][button][hover]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1280, 720});
+    a.frame(0);
+    a.key({.key = ui::Key::character, .ch = 'o'});
+    a.frame(0);
+    REQUIRE(a.map_overlay().kind() != render::OverlayKind::none);
+    const render::Rect r = a.overlay_button_rect();
+    a.input().mouse_move({200, 300});
+    a.frame(0);
+    const std::vector<std::uint8_t> off = pixels_of(a, r);
+    a.input().mouse_move({r.x + r.w / 2, r.y + r.h / 2});
+    a.frame(0);
+    const std::vector<std::uint8_t> on = pixels_of(a, r);
+    CHECK(on != off);  // the face is highlighted
+    // The icon pixels (inside the frame) are the same hovered and not.
+    std::size_t same = 0;
+    for (std::size_t i = 0; i < on.size(); ++i) {
+        const std::int32_t x = static_cast<std::int32_t>(i) % r.w;
+        const std::int32_t y = static_cast<std::int32_t>(i) / r.w;
+        if (x >= 4 && x < r.w - 4 && y >= 4 && y < r.h - 4 && on[i] == off[i]) {
+            ++same;
+        }
+    }
+    CHECK(same > 20);
+    a.input().mouse_move({200, 300});
+    a.frame(0);
+    CHECK(pixels_of(a, r) == off);
+}
+
 TEST_CASE("map overlays (#320): the square button opens a menu; a row switches and closes it",
           "[app][overlay][button]") {
     using render::OverlayKind;

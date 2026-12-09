@@ -422,6 +422,20 @@ TEST_CASE("cursor image from the executable", "[ui][cursor]") {
     CHECK_THROWS_AS(read_cursor_from_exe(std::span<const std::uint8_t>(exe).first(100)), oa4::formats::FormatError);
 }
 
+TEST_CASE("hover highlight leaves the keep rectangles as drawn (#392)", "[ui][hover]") {
+    Framebuffer8 fb({10, 10}, 0x20);
+    Canvas c(fb);
+    fb.put({2, 2}, 0x55);
+    HoverHighlight h;
+    h.set_keep({{2, 2, 2, 2}});
+    h.update(c, HitResult{.id = 1, .flags = 11, .rect = {0, 0, 6, 6}}, true);
+    CHECK(fb.at({0, 0}) == 255 - 0x20);
+    CHECK(fb.at({2, 2}) == 0x55);
+    h.update(c, std::nullopt, true);
+    CHECK(fb.at({0, 0}) == 0x20);
+    CHECK(fb.at({2, 2}) == 0x55);
+}
+
 TEST_CASE("hover highlight styles", "[ui][hover]") {
     Framebuffer8 fb({10, 10}, 0x0B);
     Canvas c(fb);
