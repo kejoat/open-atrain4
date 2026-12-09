@@ -75,10 +75,13 @@ One parameter set, stored as JSON, also written into `OPENA4.JSON` of the result
 | `forest_share` | share of land with forest | 10 % | 0..40 % |
 | `towns` | number of towns | 6 | 2..16 |
 | `town_size` | mix: small, mixed, large (tower count and storeys) | mixed | enum |
-| `materials` | factories and material sites (issue text: "materials"): count of each kind | few | none, few, many |
-| `start_rails` | pre-built network: none, towns connected, plus stations | none | enum |
+| `opt_towns` | option check box: towns or villages | on | bool |
+| `opt_vegetation` | option check box: vegetation (forest, fields) | on | bool |
+| `opt_network` | option check box: transport network (towns connected, first stations) | off | bool |
+
+With all three boxes off the result is the **empty map** (terrain and water only); that is the base of every generated map. Factories and material sites are not generated in v1.
 | `difficulty` | maps to start money and start date (remake-only fields) | normal | easy, normal, hard |
-| `slot` | scenario slot 1..10 for the `AV` profile | 10 | 1..10 |
+| `slot` | scenario slot 1..10 for the `AV` profile (decided at export time, see 6) | 10 | 1..10 |
 | `name` | 16 characters | `RANDOM <seed>` | |
 
 `difficulty` is only a convenience bundle: easy = more cash and bigger towns, hard = the opposite. The exact
@@ -94,13 +97,13 @@ changing one parameter changes only the stages after it that use it, and adding 
 2. **Heightfield:** noise, region mask, quantise, relax (section 2). Output: a list of `terrain` commands (set
    height per region or per corner batch), never raw bytes.
 3. **Sea level, water, rivers:** `water` commands; shore stacks via the catalogue API.
-4. **Land cover:** forests and scatter via `set_cell_stack`/`set_crop_stage`.
-5. **Towns:** candidate scoring, placement, blocks, towers (`SetTower` with target storeys, protected flag only
-   where the building tool would set it), subsidiary entries through `add_subsidiary` semantics.
-6. **Materials and factories:** `place_factory`, `set_material_pile` on valid sites (levels whose DB sprite allows it).
-7. **Optional network:** towns connected as MST; tracks and stations via the **game's own tools** (`building_place`,
-   station build in game-rules mode), so junction records and catalogue rows are created exactly as in play. If a
-   step is refused, the generator drops that link instead of forcing it.
+4. **Land cover** (only with `opt_vegetation`): forests and scatter via `set_cell_stack`/`set_crop_stage`.
+5. **Towns** (only with `opt_towns`): candidate scoring, placement, blocks, towers (`SetTower` with target storeys, protected flag only
+   where the building tool would set it), subsidiary entries through `add_subsidiary` semantics; small sizes give villages.
+6. **Network** (only with `opt_network`, after towns): towns connected as MST; tracks and stations via the **game's own tools**
+   (`building_place`, station build in game-rules mode), so junction records and catalogue rows are created exactly as in
+   play. If a step is refused, the generator drops that link instead of forcing it.
+7. **Vegetation** is stage 4 and runs only with `opt_vegetation`; stage order is heights, water, vegetation, towns, network.
 8. **Scenario:** name, slot, camera at the largest town, zoom; remake-only start cash and date from `difficulty`.
 9. **Validate and fix:** run the validator (game-rules strictness). Errors mean a generator bug: the run fails with the
    rule id and cell (log per ADR 0003), it never emits the map. Warnings are reported; `B-*` warnings are treated as
@@ -125,26 +128,33 @@ forest and scatter variants) so the 511-stack limit cannot be hit.
 - The only generator-specific validation is **extra, in tests**: determinism and quality metrics (section 8). The
   rules themselves stay in `validator.cpp` and the generated table in `map-rules.md`.
 
-## 6. Where it lives
+## 6. Where it lives (owner decision 4 and 5)
 
-1. **Editor, "New map" dialog** (primary): next to "blank" and "copy of original" a third choice "Generate". Parameter
-   form, a small **preview** (minimap-style render at 1 cell = 2 pixels from the heightfield and water only, fast,
-   no game art needed), seed field with a dice button, "Generate" replaces the document; the result is a normal,
-   fully undoable document (the generation is one undo step) the player can keep editing.
-2. **Game menu, "Random map"** (Modern): same dialog, then "Play": generates into the per-user editor map folder,
-   exports into a free scenario slot of the remake's own map list and starts it. Needs no DOSBox and no slot limit
-   because the remake lists maps from folders.
-3. **CLI:** `openA4-cli map generate --params <file|inline> --seed N --out <folder> [--slot N] [--export map|save|package]`
-   for scripts, CI and modders. Exit codes as in `map edit`; `--verbose` logs stage timings and metrics.
+There is **no separate "Random map" entry in the game menu**. The flow is: generate (or build) the map in the editor,
+save it, then start it in the game.
 
-The three entry points share one function `generate(params) -> Document`; the UI only collects parameters.
+1. **Editor, "New map" dialog:** next to "blank" and "copy of original" a third choice "Generate". Parameter form with the
+   four check boxes (empty map, towns or villages, vegetation, transport network), a small **preview** (1 cell = 2 pixels,
+   heightfield and water only, no game art), seed field with a dice button; "Generate" replaces the document as one
+   undo step and the player keeps editing as usual. The player saves it as a normal editor map.
+2. **Game, "New game" > "Own maps":** the New game window lists a second list "Own maps" with the maps the editor saved
+   in the per-user folder. Today (checked in `src/app`) the window lists only the data folder's maps and mod maps, so
+   this list is a step of its own (G8, #416). Starting from it needs no DOSBox.
+3. **DOSBox export:** the original's New game map dialog can switch to drive **C:**, which has its own `MAP01` to `MAP10`
+   slots, so the CD maps stay untouched and up to 10 own maps fit. The slot number decides the scenario profile. The
+   export asks for the slot and never overwrites without asking; wording as in
+   [`map-editor.md`](map-editor.md) 5 ("Copy to DOSBox ..." and slots). The optional "scenario as save" `SAVnn` button
+   carries start cash and date. Remake-only is the default; DOSBox export is optional.
+4. **CLI:** `openA4-cli map generate --params <file|inline> --seed N --out <folder> [--slot N] [--export map|save|package]`
+   stays, for scripts, CI and modders.
+
+All entry points share one function `generate(params) -> Document`; the UI only collects parameters.
 
 ## 7. Modern-only policy
 
 - **Classic mode stays untouched**: the original ten map slots and the original scenario profiles keep working with
   original data only. A generated map never replaces or edits a slot of the player's original folders.
-- The feature is **Modern**: the menu entry is hidden in Classic; the editor dialog is available because the editor is
-  Modern. A generated map that fits the original's format (it always does by construction) *can* be exported to a
+- The feature is **Modern**: the editor dialog and the "Own maps" list are Modern. A generated map that fits the original's format (it always does by construction) *can* be exported to a
   `MAPnn` for DOSBox, flagged by the editor's usual "start cash and date are ignored" notice.
 - Features beyond the original's limits (unlimited catalogue, extra buses, larger town counts than 512 subsidiaries)
   are **not used** by the generator in v1, so every output stays original-compatible and `R-UNLIMITED-CATALOGUE` /
@@ -157,7 +167,7 @@ The three entry points share one function `generate(params) -> Document`; the UI
 - **Determinism:** same release + same parameters + same seed gives the **identical 13 files** on every platform.
   Rules: own PRNG (`splitmix64`/`xoshiro256**`, not `std::mt19937` distributions, whose output differs between
   standard libraries), integer or carefully ordered float math (noise in fixed point or with `-ffp-contract=off`
-  and no `fast-math`), no unordered containers in the output path, sub-seed per stage. The generator version is part
+  and no `fast-math`), no unordered containers in the output path, sub-seed per stage. Seeds are reproducible **only within one release** (owner decision 1): no frozen old generator versions. The generator version is part
   of the stored parameters; a change that alters output bumps it, old maps keep their files.
 - **Golden tests:** for a fixed set (for example 6 seeds x 3 regions) the SHA-256 of each of the 13 files is stored in
   the tests; changes are intentional and reviewed. Cross-platform CI (Windows and Linux) compares them.
@@ -170,26 +180,34 @@ The three entry points share one function `generate(params) -> Document`; the UI
   `map dosbox` -> original loads it (DOSBox check by an independent test agent, rule 13).
 - **Failure injection:** a deliberately tiny stack budget must produce a clean refusal message, not a corrupt map.
 
-## 9. Step plan (small issues, each one agent-sized)
+## 9. Step plan (small issues, each one agent-sized; milestone 1.1)
 
-| # | Issue (proposed title) | Depends on | Result |
+| # | Issue | Depends on | Result |
 |---|---|---|---|
-| G1 | `mapgen` library skeleton: parameters struct + JSON, PRNG, sub-seeds, CLI `map generate` writing a blank map | editor | determinism harness, golden test scaffold |
-| G2 | Heightfield: noise, region masks, quantise and relax, via `terrain` commands | G1 | hills, island/coast presets; validator green |
-| G3 | Sea level, water share, shore stacks, lakes | G2 | water share test |
-| G4 | Rivers (priority-flood + descent carving) | G3 | rivers test |
-| G5 | Forests and scatter, catalogue budget guard | G3 | forest share, stack budget |
-| G6 | Town placement scoring + towers + subsidiary entries | G3 | towns, spacing and flatness tests |
-| G7 | Factories and material sites | G6 | materials parameter |
-| G8 | Scenario fields, `difficulty` -> start cash and date (remake-only), preview thumbnail | G6 | scenario and export check |
-| G9 | Editor "New map > Generate" dialog with preview and one-step undo | G2..G8 | UI, German and English texts |
-| G10 | Game menu "Random map" (Modern) and map list entry | G9 | play without DOSBox |
-| G11 | Optional start network (MST rails and first stations through the game's tools) | G6, transport tools | `start_rails` |
-| G12 | Test agent pass (rule 13): plausibility, DOSBox acceptance, 640x480 and widescreen, player-view notes | all | findings as issues |
-| G13 | Docs: `docs/modding/random-maps.md` (player guide EN/DE), wiki notes | G9 | documentation |
+| G1 | [#409](https://github.com/kejoat/open-atrain4/issues/409) `mapgen` skeleton: parameters + JSON, PRNG, sub-seeds, CLI `map generate` (blank map) | editor | determinism harness, golden test scaffold |
+| G2 | [#410](https://github.com/kejoat/open-atrain4/issues/410) Heightfield, water, shores, lakes, rivers: the empty map | G1 | empty-map option, water share and rivers tests |
+| G3 | [#411](https://github.com/kejoat/open-atrain4/issues/411) Vegetation option, catalogue budget guard | G2 | forest share, stack budget |
+| G4 | [#412](https://github.com/kejoat/open-atrain4/issues/412) Towns or villages option | G2 | spacing and flatness tests |
+| G5 | [#413](https://github.com/kejoat/open-atrain4/issues/413) Transport network option | G4, transport tools | connected towns, first stations |
+| G6 | [#414](https://github.com/kejoat/open-atrain4/issues/414) Scenario fields, seed, preview thumbnail | G4 | scenario and export check |
+| G7 | [#415](https://github.com/kejoat/open-atrain4/issues/415) Editor "New map > Generate" dialog with check boxes | G2..G6 | UI, DE/EN texts |
+| G8 | [#416](https://github.com/kejoat/open-atrain4/issues/416) "Own maps" list in the New game window | editor save | play saved maps without DOSBox |
+| G9 | [#417](https://github.com/kejoat/open-atrain4/issues/417) DOSBox export to drive C slot with prompt, SAVnn button | G6 | own maps in the original |
+| G10 | [#418](https://github.com/kejoat/open-atrain4/issues/418) Test pass (rule 13) and player guide `docs/modding/random-maps.md` | all | findings, docs |
 
-G1-G6 already give a playable result; G7+ are refinements and can be reordered by priority.
+G1 and G2 already give a usable empty map; G3 to G5 are independent options after it and can be reordered by priority.
 
+## Owner decisions (2026-12-09)
+
+1. **Seeds** are reproducible only within one release.
+2. **Remake-only map by default**, plus the optional `SAVnn` "scenario as save" export button for DOSBox, as for
+   hand-made maps.
+3. **Generation options**, each a check box: empty map (terrain and water only), towns or villages, vegetation
+   (forest, fields), transport network.
+4. **No "random map" menu entry.** Generate or build in the editor's New map dialog, save, then "New game" offers the
+   list "Own maps" (G8). CLI `map generate` stays.
+5. **DOSBox export** goes to a slot of drive C: (`MAP01` to `MAP10`, CD maps untouched); the slot decides the scenario
+   profile; the export asks for the slot and never overwrites without asking.
 ## Open questions for the owner
 
 1. **Reproducible seeds across releases.** Should a seed keep producing the *same* map in later releases (we freeze
