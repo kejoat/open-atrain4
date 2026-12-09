@@ -5,6 +5,7 @@
 // tool k, which opens the tool window over the (still open) sub-menu. The sub-menus are non-modal windows: their tables
 // are polled together with the map screen's, and 0x80 / 0x82 / 0x83 toggle them. Modern only (#81): the BAUEN
 // sub-menu gets an eleventh row, ABREISSEN / DEMOLISH (tool 27, event 0x11B), when its lengthened panel has room.
+#include <algorithm>
 #include <memory>
 #include <string>
 
@@ -107,6 +108,9 @@ public:
         GameWindow::close(ctx);
     }
 
+    // The open sub-menu is a panel picture, not an A4.FMT window: its box is what the build ghost must stay out of (#395).
+    [[nodiscard]] std::vector<render::Rect> drawn_rects() const override { return {box_}; }
+
     [[nodiscard]] bool modal() const noexcept override { return false; }
     [[nodiscard]] bool shrinks_map_view() const noexcept override { return true; }
 
@@ -115,24 +119,27 @@ private:
         return ui::compute_map_screen_layout(ctx.desktop().canvas().framebuffer().size(), ctx.satellite_stage());
     }
 
-    static void draw(ui::Desktop& desk, const char* name, const ui::Extension& ext) {
+    // Returns the box the picture covers (lengthened placement included), empty when the picture is missing.
+    static render::Rect draw(ui::Desktop& desk, const char* name, const ui::Extension& ext) {
         const formats::IndexedImage* image =
             desk.resources().pictures != nullptr ? desk.resources().pictures->picture(name) : nullptr;
         if (image == nullptr) {
             OA4_LOG_ERROR("app", "left panel: picture {} is not available", name);
-            return;
+            return {};
         }
         ui::draw_picture_extended(desk.canvas(), *image, ext);
+        return {ext.at.x, ext.at.y, static_cast<std::int32_t>(image->width) + std::max(ext.extra.w, 0),
+                static_cast<std::int32_t>(image->height) + std::max(ext.extra.h, 0)};
     }
 
-    void paint(WindowContext& ctx) const {
+    void paint(WindowContext& ctx) {
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         const bool hovered = desk.hover().suspend(desk.canvas());
         if (upper_) {
-            draw(desk, "MENUC1B.256", {.at = layout_.upper_panel});
+            box_ = draw(desk, "MENUC1B.256", {.at = layout_.upper_panel});
         } else {
-            draw(desk, lower_event_ == kEventProject ? "MENUC4B.256" : "MENUC3B.256", layout_.lower_panel);
+            box_ = draw(desk, lower_event_ == kEventProject ? "MENUC4B.256" : "MENUC3B.256", layout_.lower_panel);
             if (demolish_row()) {
                 if (const formats::IndexedImage* menu = desk.resources().pictures != nullptr
                                                             ? desk.resources().pictures->picture("MENUC3B.256")
@@ -179,6 +186,7 @@ private:
     std::uint16_t lower_event_;
     bool demolish_ = false;  // WindowContext::demolish_tool() at the opening
     ui::MapScreenLayout layout_{};
+    render::Rect box_{};
 };
 
 }  // namespace

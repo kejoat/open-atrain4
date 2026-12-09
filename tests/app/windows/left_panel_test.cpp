@@ -442,3 +442,27 @@ TEST_CASE("left panel: Modern adds the demolish row as BAUEN's last row where th
     CHECK(small.px(30, row + 3) == 0x20);
     CHECK(small.click({60, row + 3}) == 0);
 }
+
+TEST_CASE("left panel: an open sub-menu's rectangle is exactly the pixels it drew (#395)", "[app][windows][g1]") {
+    for (const render::Size size : {render::Size{640, 480}, render::Size{1280, 720}}) {
+        for (const char* name : {"submenu_trains", "submenu_build", "submenu_project"}) {
+            Panels p;
+            p.fb.resize(size, 0x33);
+            p.desk = std::make_unique<ui::Desktop>(
+                p.fb,
+                ui::UiResources{.fmt = &p.fmt, .fonts = {&p.font, &p.font, &p.font, &p.font}, .pictures = &p.pictures},
+                test_cursor());
+            p.desk->hide_cursor();
+            p.open(name);
+            const std::vector<render::Rect> rects = p.manager.rects();
+            REQUIRE(rects.size() == 1);
+            int mismatches = 0;
+            for (std::int32_t y = 0; y < size.h; ++y) {
+                for (std::int32_t x = 0; x < size.w; ++x) {
+                    mismatches += (p.px(x, y) != 0x33) != rects[0].contains({x, y}) ? 1 : 0;
+                }
+            }
+            CHECK(mismatches == 0);
+        }
+    }
+}
