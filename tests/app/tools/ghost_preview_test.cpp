@@ -419,7 +419,7 @@ TEST_CASE("ghost preview: styles draw only the changed pixels and restore exactl
     for (const GhostStyle style :
          {GhostStyle::place, GhostStyle::place_refused, GhostStyle::remove, GhostStyle::remove_refused}) {
         app::tools::SavedPixels saved;
-        app::tools::draw_ghost(fb, p, style, &mix, {0, 0, 16, 8}, {}, saved);
+        app::tools::draw_ghost(fb, p, style, &mix, render::PaintRegion({0, 0, 16, 8}), saved);
         CHECK(saved.size() <= 2);
         CHECK(fb.at({4, 2}) == kMapFill);  // unchanged pixel of the area
         saved.restore(fb);
@@ -428,17 +428,18 @@ TEST_CASE("ghost preview: styles draw only the changed pixels and restore exactl
     // Without a palette: a checkerboard dither of the new pixel and the map ((x + y) even: the new pixel).
     p.after.put({0, 0}, 0x62);  // canvas (4, 2): even
     app::tools::SavedPixels saved;
-    app::tools::draw_ghost(fb, p, GhostStyle::place, nullptr, {0, 0, 16, 8}, {}, saved);
+    app::tools::draw_ghost(fb, p, GhostStyle::place, nullptr, render::PaintRegion({0, 0, 16, 8}), saved);
     CHECK(fb.at({4, 2}) == 0x62);
     CHECK(fb.at({5, 2}) == kMapFill);  // odd: the map stays
-    app::tools::draw_ghost(fb, p, GhostStyle::place_refused, nullptr, {0, 0, 16, 8}, {}, saved);
+    app::tools::draw_ghost(fb, p, GhostStyle::place_refused, nullptr, render::PaintRegion({0, 0, 16, 8}), saved);
     CHECK(fb.at({5, 2}) == app::tools::kGhostRefusedInk);
     saved.restore(fb);
     CHECK(std::vector<std::uint8_t>(fb.pixels().begin(), fb.pixels().end()) == clean);
     // The excluded rectangle and pixels outside the clip are left alone.
-    app::tools::draw_ghost(fb, p, GhostStyle::place, nullptr, {0, 0, 16, 8}, {4, 2, 4, 2}, saved);
+    app::tools::draw_ghost(fb, p, GhostStyle::place, nullptr,
+                           render::PaintRegion({0, 0, 16, 8}, std::array{render::Rect{4, 2, 4, 2}}), saved);
     CHECK(saved.empty());
-    app::tools::draw_ghost(fb, p, GhostStyle::place, nullptr, {0, 0, 4, 8}, {}, saved);
+    app::tools::draw_ghost(fb, p, GhostStyle::place, nullptr, render::PaintRegion({0, 0, 4, 8}), saved);
     CHECK(saved.empty());
 }
 

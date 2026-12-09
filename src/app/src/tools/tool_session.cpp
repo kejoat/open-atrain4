@@ -890,10 +890,8 @@ std::vector<render::Point> MapToolWindow::finish_points(WindowContext& ctx, std:
         }
         points = std::move(canvas_points);
     }
-    const std::vector<render::Rect> ui = ctx.ui_overlay_rects();  // #375
-    std::erase_if(points, [&clip, &ui](render::Point p) {
-        return !clip.contains(p) || std::ranges::any_of(ui, [p](const render::Rect& r) { return r.contains(p); });
-    });
+    const render::PaintRegion region = map_paint_region(ctx, clip);  // menus, bars, panels over the view (#375, #396)
+    std::erase_if(points, [&region](render::Point p) { return !region.contains(p); });
     return points;
 }
 
@@ -1044,10 +1042,8 @@ std::vector<render::Point> map_cell_pixels(WindowContext& ctx, std::span<const r
         }
         points = std::move(canvas_points);
     }
-    const std::vector<render::Rect> ui = ctx.ui_overlay_rects();  // menus, bars, panels over the view (#375)
-    std::erase_if(points, [&clip, &ui](render::Point p) {
-        return !clip.contains(p) || std::ranges::any_of(ui, [p](const render::Rect& r) { return r.contains(p); });
-    });
+    const render::PaintRegion region = map_paint_region(ctx, clip);  // menus, bars, panels over the view (#375, #396)
+    std::erase_if(points, [&region](render::Point p) { return !region.contains(p); });
     std::sort(points.begin(), points.end(),
               [](render::Point a, render::Point b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
     points.erase(std::unique(points.begin(), points.end()), points.end());

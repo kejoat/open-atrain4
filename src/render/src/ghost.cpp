@@ -133,18 +133,6 @@ bool in_any(std::span<const Rect> rects, Point p) {
 }
 }  // namespace
 
-void SavedPixels::restore_in(Framebuffer8& fb, std::span<const Rect> rects) {
-    std::vector<std::pair<Point, std::uint8_t>> keep;
-    for (auto it = pixels_.rbegin(); it != pixels_.rend(); ++it) {
-        if (in_any(rects, it->first)) {
-            fb.put(it->first, it->second);
-        } else {
-            keep.push_back(*it);
-        }
-    }
-    pixels_.assign(keep.rbegin(), keep.rend());
-}
-
 // A UI part drawn over the pixels since they were saved owns them now: putting the old map pixel back would be the
 // remnant of #375.
 void SavedPixels::restore_outside(Framebuffer8& fb, std::span<const Rect> rects) {
@@ -156,56 +144,60 @@ void SavedPixels::restore_outside(Framebuffer8& fb, std::span<const Rect> rects)
     pixels_.clear();
 }
 
-void draw_ghost(Framebuffer8& fb, const GhostPicture& p, GhostStyle style, PaletteMixer* mixer, Rect clip, Rect exclude,
-                SavedPixels& saved) {
+void draw_ghost(Framebuffer8& fb, const GhostPicture& p, GhostStyle style, PaletteMixer* mixer,
+                const PaintRegion& region, SavedPixels& saved) {
     if (!p.has_picture()) {
         return;
     }
-    for (std::int32_t y = 0; y < p.area.h; ++y) {
-        for (std::int32_t x = 0; x < p.area.w; ++x) {
-            const Point c{p.area.x + x, p.area.y + y};
-            if (!clip.contains(c) || exclude.contains(c) || !inside(fb, c)) {
-                continue;
-            }
-            const std::uint8_t b = p.before.at({x, y});
-            const std::uint8_t a = p.after.at({x, y});
-            if (a == b) {
-                continue;
-            }
-            const std::uint8_t now = fb.at(c);
-            const bool odd = odd_pixel(c);
-            std::uint8_t v = now;
-            switch (style) {
-                case GhostStyle::place:
-                    v = mixer != nullptr ? mixer->half(a, now) : (odd ? now : a);
-                    break;
-                case GhostStyle::place_faint:
-                    v = mixer != nullptr ? mixer->half(mixer->half(a, now), now) : ((c.x & 1) == 0 && !odd ? a : now);
-                    break;
-                case GhostStyle::place_refused:
-                    v = mixer != nullptr ? mixer->half(mixer->red(a), now) : (odd ? kGhostRefusedInk : a);
-                    break;
-                case GhostStyle::remove:
-                    v = mixer != nullptr ? mixer->half(mixer->amber(now), a) : (odd ? kGhostHighlightInk : now);
-                    break;
-                case GhostStyle::remove_refused:
-                    v = mixer != nullptr ? mixer->red(now) : (odd ? kGhostRefusedInk : now);
-                    break;
-                case GhostStyle::remove_ok:
-                    v = mixer != nullptr ? mixer->green(now) : (odd ? kGhostOkInk : now);
-                    break;
-            }
-            if (v != now) {
-                saved.put(fb, c, v);
+    // Row by row over the region's runs: a row partly under a window keeps every pixel beside it (#396).
+    const Rect area = intersect(p.area, {0, 0, fb.width(), fb.height()});
+    for (std::int32_t cy = area.y; cy < area.y + area.h; ++cy) {
+        for (const auto& [x0, x1] : region.spans(cy)) {
+            for (std::int32_t cx = std::max(x0, area.x); cx < std::min(x1, area.x + area.w); ++cx) {
+                const Point c{cx, cy};
+                const std::int32_t x = cx - p.area.x;
+                const std::int32_t y = cy - p.area.y;
+                const std::uint8_t b = p.before.at({x, y});
+                const std::uint8_t a = p.after.at({x, y});
+                if (a == b) {
+                    continue;
+                }
+                const std::uint8_t now = fb.at(c);
+                const bool odd = odd_pixel(c);
+                std::uint8_t v = now;
+                switch (style) {
+                    case GhostStyle::place:
+                        v = mixer != nullptr ? mixer->half(a, now) : (odd ? now : a);
+                        break;
+                    case GhostStyle::place_faint:
+                        v = mixer != nullptr ? mixer->half(mixer->half(a, now), now)
+                                             : ((c.x & 1) == 0 && !odd ? a : now);
+                        break;
+                    case GhostStyle::place_refused:
+                        v = mixer != nullptr ? mixer->half(mixer->red(a), now) : (odd ? kGhostRefusedInk : a);
+                        break;
+                    case GhostStyle::remove:
+                        v = mixer != nullptr ? mixer->half(mixer->amber(now), a) : (odd ? kGhostHighlightInk : now);
+                        break;
+                    case GhostStyle::remove_refused:
+                        v = mixer != nullptr ? mixer->red(now) : (odd ? kGhostRefusedInk : now);
+                        break;
+                    case GhostStyle::remove_ok:
+                        v = mixer != nullptr ? mixer->green(now) : (odd ? kGhostOkInk : now);
+                        break;
+                }
+                if (v != now) {
+                    saved.put(fb, c, v);
+                }
             }
         }
     }
 }
 
-void tint_points(Framebuffer8& fb, std::span<const Point> points, PaletteMixer* mixer, Rect exclude, SavedPixels& saved,
-                 bool amber) {
+void tint_points(Framebuffer8& fb, std::span<const Point> points, PaletteMixer* mixer, const PaintRegion& region,
+                 SavedPixels& saved, bool amber) {
     for (const Point p : points) {
-        if (!inside(fb, p) || exclude.contains(p)) {
+        if (!inside(fb, p) || !region.contains(p)) {
             continue;
         }
         const std::uint8_t now = fb.at(p);

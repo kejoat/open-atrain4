@@ -363,6 +363,10 @@ public:
     // Window w's panel column (1 or 2) and view rectangle (tests).
     [[nodiscard]] render::Rect split_column(int window) const noexcept { return window_column(window); }
     [[nodiscard]] render::Rect map_window_rect(int window) const noexcept { return window_rect(window); }
+    // The exact rectangles of the UI over the map views (Modern map screen; empty in Classic and on other screens):
+    // the frame pieces plus every open window's drawn rectangles. Map-layer decorations (ghosts, outlines) are painted
+    // only outside them (WindowContext::ui_overlay_rects, render/paint_region.hpp, #375, #393, #396).
+    [[nodiscard]] std::vector<render::Rect> map_ui_overlay_rects() const;
     [[nodiscard]] render::MapViewport map_window_viewport(int window) const noexcept { return window_viewport(window); }
     // SCHNELLGANG (event 0x9C, window 27) is running: only Esc / a right click ends it.
     [[nodiscard]] bool fast_forward() const noexcept { return fast_forward_; }

@@ -11336,3 +11336,84 @@ TEST_CASE(
         CHECK(credit_pixels(x1_sat) > 0);
     }
 }
+
+TEST_CASE("map screen (#396, #399): the UI rectangles over the map views are exactly the UI drawn there",
+          "[app][windows][ghost][layout]") {
+    // Every split, 640x480 and 1280x720, the Umsatz bar at every stage and a sub-menu open or not. The rectangles
+    // are what the ghost, the outline and the tool's pick leave out (WindowContext::ui_overlay_rects): every pixel a
+    // window drew on a map view lies in one of them, and each window's rectangle is the tight box of its pixels (no
+    // full-width band beside the Umsatz bar, no full-height band beside a menu).
+    for (const render::Size size : {render::Size{640, 480}, render::Size{1280, 720}}) {
+        for (int views = 1; views <= 3; ++views) {
+            for (int stage = 0; stage <= 3; ++stage) {
+                for (const bool menu : {false, true}) {
+                    CAPTURE(size.w, size.h, views, stage, menu);
+                    Fixture fx;
+                    std::vector<formats::FmtWindow> windows = fx.fmt.windows();
+                    windows.at(70) = win(70, 560, 32, {rec('B', {80, 6, 20, 20}, "")});
+                    windows.at(71) = win(71, 560, 96, {rec('B', {80, 30, 20, 7}, "")});
+                    windows.at(72) = win(72, 560, 144, {rec('B', {80, 112, 20, 20}, "")});
+                    fx.fmt = formats::A4Fmt(std::move(windows));
+                    add_panel_pictures(fx);
+                    fx.pics.add("MENUC1A.256", 32, 200, 54);
+                    fx.pics.add("MENUC1B.256", 130, 200, 55);  // the open ZUEGE sub-menu: wider than the strip
+                    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+                    start_wide(a, size);
+                    if (views >= 2) {
+                        a.press(app::panel::dual_on);
+                        a.frame(0);
+                    }
+                    if (views == 3) {
+                        a.press(app::panel::split_left);
+                        a.frame(0);
+                    }
+                    if (a.map_views() != views) {
+                        continue;  // too narrow for three views
+                    }
+                    const std::vector<render::Rect> frame = a.map_ui_overlay_rects();
+                    for (int i = 0; i < stage; ++i) {
+                        a.press(app::code::sales);
+                        a.frame(0);
+                    }
+                    const std::vector<std::uint8_t> before(a.framebuffer().pixels().begin(),
+                                                           a.framebuffer().pixels().end());
+                    if (menu) {
+                        a.press(app::code::trains);
+                        a.frame(0);
+                    }
+                    // The snapshot holds the Umsatz bar: the pixel check is the sub-menu's (the bar's own pixels are
+                    // checked in sales_bar_test.cpp); the width check below is the bar's.
+                    const std::vector<render::Rect> rects = a.map_ui_overlay_rects();
+                    std::vector<render::Rect> opened;
+                    for (const render::Rect& r : rects) {
+                        if (std::ranges::find(frame, r) == frame.end()) {
+                            opened.push_back(r);
+                        }
+                    }
+                    CHECK(opened.size() == static_cast<std::size_t>((stage > 0 ? 1 : 0) + (menu ? 1 : 0)));
+                    const render::Framebuffer8& fb = a.framebuffer();
+                    const auto in_any = [](const std::vector<render::Rect>& rs, render::Point p) {
+                        return std::ranges::any_of(rs, [p](const render::Rect& r) { return r.contains(p); });
+                    };
+                    int uncovered = 0;
+                    for (int w = 0; w < views; ++w) {
+                        const render::Rect v = a.map_window_rect(w);
+                        for (std::int32_t y = v.y; y < v.y + v.h; ++y) {
+                            for (std::int32_t x = v.x; x < v.x + v.w; ++x) {
+                                const std::size_t i = static_cast<std::size_t>(y) * static_cast<std::size_t>(size.w) +
+                                                      static_cast<std::size_t>(x);
+                                uncovered += fb.pixels()[i] != before[i] && !in_any(rects, {x, y}) ? 1 : 0;
+                            }
+                        }
+                    }
+                    CHECK(uncovered == 0);  // a menu pixel outside every rectangle would carry the ghost
+                    // Boxes, never bands: no wider than the bar window (560) and never the whole view height.
+                    for (const render::Rect& r : opened) {
+                        CHECK(r.w <= 560);
+                        CHECK(r.h < size.h - 64);
+                    }
+                }
+            }
+        }
+    }
+}

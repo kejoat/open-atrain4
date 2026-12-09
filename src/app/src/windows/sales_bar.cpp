@@ -131,9 +131,7 @@ public:
         if (stage_ == 0 || !drawn_) {
             return;
         }
-        const render::Rect bar{geo_.clip.x1, geo_.clip.y1, geo_.clip.x2 - geo_.clip.x1 + 1,
-                               geo_.clip.y2 - geo_.clip.y1 + 1};
-        if (!render::intersect(bar, part).empty()) {
+        if (!render::intersect(clip_rect(), part).empty()) {
             on_map_redrawn(ctx);
         }
     }
@@ -152,12 +150,14 @@ public:
         stage_ = 0;
     }
 
-    // The bar is drawn straight on the map view (no draw_fmt window): its strip counts as a window rectangle (#393).
+    // The bar is drawn straight on the map view (no draw_fmt window), so it reports its rectangle itself (#393): the
+    // window as drawn, cut to its clip. Not the clip: that is the whole width of the map view, and a ghost would lose
+    // a full-width band beside the bar (#396).
     [[nodiscard]] std::vector<render::Rect> drawn_rects() const override {
-        if (stage_ == 0 || !drawn_) {
+        if (stage_ == 0 || !drawn_ || rect_.empty()) {
             return {};
         }
-        return {{geo_.clip.x1, geo_.clip.y1, geo_.clip.x2 - geo_.clip.x1 + 1, geo_.clip.y2 - geo_.clip.y1 + 1}};
+        return {rect_};
     }
 
     [[nodiscard]] bool modal() const noexcept override { return false; }
@@ -175,6 +175,10 @@ private:
 
     [[nodiscard]] std::uint32_t window_id() const noexcept {
         return kFirstWindow - 1 + static_cast<std::uint32_t>(stage_);
+    }
+
+    [[nodiscard]] render::Rect clip_rect() const noexcept {
+        return {geo_.clip.x1, geo_.clip.y1, geo_.clip.x2 - geo_.clip.x1 + 1, geo_.clip.y2 - geo_.clip.y1 + 1};
     }
 
     struct Geometry {
@@ -212,6 +216,7 @@ private:
             OA4_LOG_ERROR("app", "sales bar: A4.FMT window {} cannot be drawn: {}", window_id(), e.what());
             return false;
         }
+        rect_ = render::intersect(drawn.rect, clip_rect());
         hits_ = drawn.hits;
         add_hit_table(std::move(drawn.hits));
         drawn_ = true;
@@ -337,6 +342,7 @@ private:
     int period_ = 0;
     bool drawn_ = false;
     Geometry geo_;
+    render::Rect rect_{};  // the window as drawn, inside the clip
     ui::HitTable hits_;
 };
 

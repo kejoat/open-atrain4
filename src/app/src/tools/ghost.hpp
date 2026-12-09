@@ -50,6 +50,11 @@ struct GhostPlan {
     render::Rect exclude{};           // ... except these (the window the preview belongs to)
 };
 
+// Where a map-layer decoration of a tool may paint (render/paint_region.hpp): `clip` minus `own_window` (the tool or
+// dialog the preview belongs to) and minus every UI rectangle over the map (WindowContext::ui_overlay_rects, empty in
+// Classic). Ghosts, red footprints, outlines and drag lines all use it (ghost-preview.md "Map layer and UI").
+[[nodiscard]] render::PaintRegion map_paint_region(WindowContext& ctx, render::Rect clip, render::Rect own_window = {});
+
 // The plan for `command` (`remove`: it takes something away), see the header comment. nullopt when the option is off
 // or the context cannot preview. `footprint`: canvas pixels for the refused case without a picture.
 [[nodiscard]] std::optional<GhostPlan> plan_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,

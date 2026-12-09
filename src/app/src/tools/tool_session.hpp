@@ -246,9 +246,10 @@ private:
     // the EBENE window); the map is drawn again under the tool window, then the cursor cell. False at a limit.
     bool step_level(WindowContext& ctx, int dir);
     // Bounding box of the map part the tool picks and draws in: Classic the band right of the window (16.1 step 1),
-    // Modern the whole view right of the left menu (#222).
+    // Modern the whole view (#222, #399).
     [[nodiscard]] render::Rect map_clip(WindowContext& ctx) const;
-    // Modern: what the tool's own pictures cover inside map_clip (the window, the hint strip); Classic: nothing.
+    // Modern: the exact UI rectangles over map_clip (the tool window, open sub-menus, bars, panels, other windows:
+    // WindowContext::ui_overlay_rects, the same the ghost leaves out); Classic: nothing.
     [[nodiscard]] std::vector<render::Rect> covered_rects(WindowContext& ctx) const;
     // map_clip (in Modern split views every view, #187) without covered_rects: the map's hit boxes and the repaint
     // areas (hit area = drawn area, #222).

@@ -77,7 +77,7 @@ void EditorGhost::paint(render::Framebuffer8& fb) {
     if (!visible() || painted()) {
         return;
     }
-    render::draw_ghost(fb, *picture_, style_, mixer_ ? &*mixer_ : nullptr, clip_, {}, saved_);
+    render::draw_ghost(fb, *picture_, style_, mixer_ ? &*mixer_ : nullptr, render::PaintRegion(clip_), saved_);
 }
 
 void EditorGhost::lift(render::Framebuffer8& fb) {

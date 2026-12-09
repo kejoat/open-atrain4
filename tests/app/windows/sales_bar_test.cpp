@@ -1,6 +1,7 @@
 // Umsatz, the sales bar (package G4, ui.md 11): the three stages at Classic 640x480 (frame, clip, cash row, category
 // rows, graph, button marks), the widescreen "=" column and totals, the daily redraw, the stage cycle and the hit
 // routing, on synthetic A4.FMT windows and fonts (no game data).
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -8,12 +9,14 @@
 #include <string>
 #include <vector>
 
+#include "../../../src/app/src/tools/ghost.hpp"
 #include "../../test_tmp.hpp"
 #include "../../ui/ui_test_support.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/ui/map_layout.hpp"
 #include "oa4/ui/number_print.hpp"
 
 namespace {
@@ -88,6 +91,14 @@ public:
     void view_bounds_changed() override { ++bounds_changes; }
     void play_sound(std::string_view clip) override { sounds.emplace_back(clip); }
     void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
+    // The map screen's rule (GameApp::map_ui_overlay_rects): frame pieces plus the open windows' rectangles.
+    std::vector<render::Rect> ui_overlay_rects() override {
+        return ui::map_ui_rects(layout(), ui::kLeftPanelWidth,
+                                windows != nullptr ? windows->rects() : std::vector<render::Rect>{});
+    }
+    [[nodiscard]] ui::MapScreenLayout layout() const {
+        return ui::compute_map_screen_layout(fb.size(), satellite_stage());
+    }
 
     [[nodiscard]] sim::GameState& state() { return session_->state(); }
     [[nodiscard]] std::uint8_t px(int x, int y) const { return fb.at({x, y}); }
@@ -119,6 +130,7 @@ public:
     std::vector<std::string> sounds;
     int map_redraws = 0;
     int bounds_changes = 0;
+    const app::WindowManager* windows = nullptr;  // for ui_overlay_rects
 
 private:
     std::unique_ptr<app::GameSession> session_;
@@ -386,5 +398,83 @@ TEST_CASE("sales bar: its hit boxes are polled with the map tables; without a ga
         CHECK_FALSE(ctx.umsatz(wm));
         CHECK(wm.empty());
         CHECK(ctx.snapshot() == before);
+    }
+}
+
+TEST_CASE("sales bar: its rectangle is exactly the pixels it drew, never the clip's whole width (#396)",
+          "[app][windows][sales]") {
+    for (const render::Size size : {render::Size{640, 480}, render::Size{1280, 720}, render::Size{1920, 1080}}) {
+        for (int stage = 1; stage <= 3; ++stage) {
+            CAPTURE(size.w, size.h, stage);
+            BarContext ctx(size);
+            app::WindowManager wm;
+            for (int i = 0; i < stage; ++i) {
+                REQUIRE(ctx.umsatz(wm));
+            }
+            const std::vector<render::Rect> rects = wm.rects();
+            REQUIRE(rects.size() == 1);
+            int mismatches = 0;
+            for (std::int32_t y = 0; y < size.h; ++y) {
+                for (std::int32_t x = 0; x < size.w; ++x) {
+                    mismatches += (ctx.px(x, y) != 0x33) != rects[0].contains({x, y}) ? 1 : 0;
+                }
+            }
+            CHECK(mismatches == 0);
+        }
+    }
+}
+
+TEST_CASE("sales bar: a ghost over the bar's rows covers every map pixel beside the bar and none of it (#396)",
+          "[app][windows][sales][ghost]") {
+    for (const render::Size size : {render::Size{640, 480}, render::Size{1280, 720}, render::Size{1920, 1080}}) {
+        for (int stage = 0; stage <= 3; ++stage) {
+            CAPTURE(size.w, size.h, stage);
+            BarContext ctx(size);
+            app::WindowManager wm;
+            ctx.windows = &wm;
+            for (int i = 0; i < stage; ++i) {
+                REQUIRE(ctx.umsatz(wm));
+            }
+            const ui::MapScreenLayout l = ctx.layout();
+            // Truth from the pixels: the frame pieces of the map screen, and whatever the bar drew (the canvas was
+            // 0x33 everywhere before).
+            const std::vector<render::Rect> frame = ui::map_ui_rects(l, ui::kLeftPanelWidth, {});
+            const std::vector<std::uint8_t> ui_drawn = ctx.snapshot();
+            // A refused ghost over the whole map view, dithered without a palette: every pixel of it changes.
+            app::MapPreview p;
+            p.area = l.map_view;
+            p.before.resize({p.area.w, p.area.h}, 0x01);
+            p.after.resize({p.area.w, p.area.h}, 0x02);
+            app::tools::SavedPixels saved;
+            app::tools::draw_ghost(ctx.fb, p, app::tools::GhostStyle::place_refused, nullptr,
+                                   app::tools::map_paint_region(ctx, l.map_view), saved);
+            int missing = 0;
+            int on_ui = 0;
+            int beside_bar = 0;
+            const std::vector<render::Rect> bar = wm.rects();
+            for (std::int32_t y = l.map_view.y; y < l.map_view.y + l.map_view.h; ++y) {
+                for (std::int32_t x = l.map_view.x; x < l.map_view.x + l.map_view.w; ++x) {
+                    const render::Point c{x, y};
+                    const std::size_t i =
+                        static_cast<std::size_t>(y) * static_cast<std::size_t>(size.w) + static_cast<std::size_t>(x);
+                    const bool map_visible = ui_drawn[i] == 0x33 &&
+                                             std::ranges::none_of(frame, [c](render::Rect r) { return r.contains(c); });
+                    const bool ghost = ctx.fb.at(c) != ui_drawn[i];
+                    missing += map_visible && !ghost ? 1 : 0;
+                    on_ui += !map_visible && ghost ? 1 : 0;
+                    // The rows of the bar, left and right of it: the band of #396.
+                    const bool bar_row =
+                        !bar.empty() && y >= bar[0].y && y < bar[0].y + bar[0].h && !bar[0].contains(c);
+                    beside_bar += bar_row && ghost ? 1 : 0;
+                }
+            }
+            CHECK(missing == 0);
+            CHECK(on_ui == 0);
+            if (stage > 0 && (bar[0].x > l.map_view.x || bar[0].x + bar[0].w < l.map_view.x + l.map_view.w)) {
+                CHECK(beside_bar > 0);  // widescreen: the map shows beside the bar and carries the ghost
+            }
+            saved.restore(ctx.fb);
+            CHECK(ctx.snapshot() == ui_drawn);
+        }
     }
 }

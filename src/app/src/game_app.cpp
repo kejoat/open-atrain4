@@ -265,13 +265,7 @@ public:
                                                                            : std::string{};
     }
     [[nodiscard]] std::int32_t menu_right() override { return app_.left_menu_right(); }
-    [[nodiscard]] std::vector<render::Rect> ui_overlay_rects() override {
-        if (app_.screen_ != Screen::map || app_.settings_.extras.classic_canvas) {
-            return {};
-        }
-        // Left panel strip only: an open sub-menu is its own window rectangle, not a full-height box (#393).
-        return ui::map_ui_rects(app_.layout_, ui::kLeftPanelWidth, app_.game_windows_.rects());
-    }
+    [[nodiscard]] std::vector<render::Rect> ui_overlay_rects() override { return app_.map_ui_overlay_rects(); }
     void menu_tables(std::vector<const ui::HitTable*>& out) override {
         app_.left_menu_hits_ =
             ui::left_panel_hits(app_.layout_, app_.settings_.quick_menu, !app_.settings_.extras.classic_canvas,
@@ -1896,6 +1890,14 @@ void GameApp::end_hd_map(const render::Framebuffer8& source, render::Rect area) 
     }
     hd_magnifier_ = magnifier();
     hd_map_scale_ = hd_map_.canvas().scale();
+}
+
+std::vector<render::Rect> GameApp::map_ui_overlay_rects() const {
+    if (screen_ != Screen::map || settings_.extras.classic_canvas) {
+        return {};
+    }
+    // Left panel strip only: an open sub-menu is its own window rectangle, not a full-height box (#393).
+    return ui::map_ui_rects(layout_, ui::kLeftPanelWidth, game_windows_.rects());
 }
 
 void GameApp::paint_map_view(render::Framebuffer8& fb) {

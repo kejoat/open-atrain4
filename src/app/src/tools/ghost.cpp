@@ -99,6 +99,13 @@ std::optional<GhostPlan> plan_ghost(WindowContext& ctx, const sim::cmd::Command&
     return plan;
 }
 
+render::PaintRegion map_paint_region(WindowContext& ctx, render::Rect clip, render::Rect own_window) {
+    render::PaintRegion region(clip);
+    region.cut(own_window);
+    region.cut(ctx.ui_overlay_rects());
+    return region;
+}
+
 // --- GhostOverlay ---------------------------------------------------------------------------------------------------
 
 PaletteMixer* GhostOverlay::mixer(WindowContext& ctx) {
@@ -119,12 +126,12 @@ void GhostOverlay::paint_picture(WindowContext& ctx) {
     const ui::CursorPause pause(ctx.desktop());
     render::Framebuffer8& fb = ctx.desktop().canvas().framebuffer();
     PaletteMixer* mix = mixer(ctx);
-    draw_ghost(fb, plan_->preview, plan_->style, mix, plan_->clip, plan_->exclude, picture_);
-    tint_points(fb, plan_->tint, mix, plan_->exclude, picture_);
-    tint_points(fb, plan_->warn, mix, plan_->exclude, picture_, true);
-    // One rule for every panel: nothing of the preview stays on the menus, bars and side panels (#375).
-    const std::vector<render::Rect> ui = ctx.ui_overlay_rects();
-    picture_.restore_in(fb, ui);
+    // One region for every part of the preview: the clip minus the own window and the exact rectangles of the
+    // menus, bars, panels and windows over the map (#375, #396), so nothing is painted on UI pixels at all.
+    const render::PaintRegion region = map_paint_region(ctx, plan_->clip, plan_->exclude);
+    draw_ghost(fb, plan_->preview, plan_->style, mix, region, picture_);
+    tint_points(fb, plan_->tint, mix, region, picture_);
+    tint_points(fb, plan_->warn, mix, region, picture_, true);
 }
 
 void GhostOverlay::lift_picture(WindowContext& ctx) {

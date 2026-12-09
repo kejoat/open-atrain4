@@ -90,8 +90,67 @@ No second rule set and no second sprite path:
      `MapToolWindow` lifts them top-down and paints them bottom-up on every change, so the XOR outline is never
      broken. A successful build repaints the map (`hide_outline` lifts everything first).
 
+5. **Where it may paint: one region** (`render::PaintRegion`, see "Map layer and UI" below). Ghost picture, red /
+   amber tints, the footprint outline, the drag lines and the tool's pick all use the same region: the clip minus the
+   own window minus every UI rectangle over the map.
+
 Cost: one extra copy-and-run of the command per cursor cell (the price preview already does one) plus two renders of
 a column band; refusals one more of each.
+
+## Map layer and UI: one paint region (#396)
+
+Design review after #375, #376, #393, #395, #396 and #399 (owner request 2026-12-09).
+
+**Pipeline today.** The canvas is one 8-bit framebuffer drawn in immediate mode, like the original:
+
+1. *Map layer*: `paint_map_view` / `paint_map_part` draw the map views, then on top of the map pixels the Modern map
+   overlay tint, its legend, the replay HUD and the quick note. These are part of the map picture: they come back with
+   every map repaint and need no saved pixels.
+2. *UI*: frame pictures (top bar, left strip, right panels, bottom bar) and the windows (A4.FMT windows through the
+   background stack of ui.md 2.5, the open left sub-menu, the Umsatz bar). After a map repaint each window draws itself
+   again (`on_map_redrawn`). Hover highlights invert UI boxes only, never map pixels.
+3. *Decorations*: ghosts, tints, the tool's outline and drag lines are drawn last, straight onto the framebuffer, with
+   the old pixels saved (`SavedPixels`; the XOR outline toggles) and lifted top-down before every change. They are not
+   part of the map picture, so they must never be drawn on a UI pixel, and the tool must not pick through a UI pixel.
+
+**Failure modes found.** Every bug of this class was a rectangle that said "UI" where the screen showed map, or a
+clip that was a band instead of an exact shape:
+
+- #393 / #395: an open sub-menu counted as the full-height left panel column; now its own drawn box.
+- #396: the Umsatz bar reported its *clip* (the whole map view width at its rows) instead of the window it drew; at
+  widescreen the ghost lost a full-width band beside the bar. Now `drawn_rects()` is the drawn window cut to its clip.
+- #399: in Modern the tool's pick area and outline started at the right edge of the open sub-menu over the whole
+  height (`menu_right()`), while the ghost fill used the whole view: no pick and no outline left of a tool window.
+- Different paths: the fill was drawn and then partly restored (`restore_in`), the outline and lines filtered their
+  points against another list, the pick tested a third (`map_clip` + `covered_rects`).
+
+**Options.** (a) Draw the decorations into the map layer before the UI is composed. That needs a retained map picture
+and a recomposition of every window over it on each pointer move; the UI is the original's save-under model (the
+background stack, windows that draw themselves, Classic pixel identity), so this would be a rewrite of the screen
+model with a high risk for Classic. (b) Keep immediate mode and clip every decoration and the pick against **one
+exact region** built from one list of exact rectangles. Chosen: (b).
+
+**Rules (Modern).**
+
+- `GameApp::map_ui_overlay_rects()` (`WindowContext::ui_overlay_rects`) is the one list: the frame pieces of
+  `ui::map_ui_rects` plus `GameWindow::drawn_rects()` of every open window. A window's rectangle is what it drew
+  (the A4.FMT window rectangle or the picture box), cut to its clip; never a clip, a column or a bounding band.
+- `tools::map_paint_region(ctx, clip, own_window)` turns it into a `render::PaintRegion`: exact per pixel, a row as
+  several runs (`spans(y)`), so a rectangle that covers a row in part takes only its own pixels.
+- `draw_ghost` / `tint_points` paint only inside the region (nothing is drawn on UI and restored afterwards);
+  `MapToolWindow::covered_rects()` returns the same list plus the tool window, so the outline, the drag lines and the
+  pick (`in_pick_area`, `pick_rects`) agree with the fill. `map_clip()` is the whole view in Modern.
+- Lifting a decoration does not put map pixels back where a UI part was drawn over it since
+  (`SavedPixels::restore_outside`).
+
+**Classic** is unchanged: `ui_overlay_rects()` is empty, the tool picks and draws only right of its window (the
+original's 16.1 step 1), with the original's XOR outline; the ghost preview is a Modern extra.
+
+**Tests** (each fails with the #396 rectangle): `tests/render/paint_region_test.cpp` (runs of partly covered rows);
+`sales_bar_test.cpp` "rectangle is exactly the pixels it drew" (stages 1-3, 640x480 / 1280x720 / 1920x1080) and "a
+ghost over the bar's rows covers every map pixel beside the bar and none of it"; `app_test.cpp` "the UI rectangles
+over the map views are exactly the UI drawn there" (1, 2 and 3 views, Umsatz stages 0-3, sub-menu open or not);
+`building_tools_test.cpp` #399 (pick and outline left of a tool window).
 
 ## Code
 
@@ -103,8 +162,9 @@ a column band; refusals one more of each.
 | `app/windows/map_preview.hpp` | `MapPreview` (a `render::GhostPicture` with the result), `render_preview` |
 | `app/windows/game_window.hpp` | `WindowContext::ghost_preview`, `preview_map` |
 | `render/ghost.hpp` | `PaletteMixer`, `SavedPixels`, `draw_ghost`, `tint_points`, `changed_cells`, `render_ghost_picture` (shared with the map editor) |
+| `render/paint_region.hpp` | `PaintRegion`: a clip minus exact rectangles, per pixel and per row (#396) |
 | `sim/city/buildings.hpp` | `building_sketch` (a refused building as if its site were clear, #78) |
-| `app/src/tools/ghost.hpp` | `plan_ghost`, `building_sketch_preview`, `GhostOverlay` |
+| `app/src/tools/ghost.hpp` | `plan_ghost`, `building_sketch_preview`, `GhostOverlay`, `map_paint_region` |
 | `app/src/tools/building_tools.cpp` | price box with the build-over total (also on a cash refusal), #78 |
 | `editor_ui/ghost.hpp` | the map editor's ghost (`EditorGhost`, #65): dry run with `Document::try_command(c, &after)`, the same pixels |
 | `app/src/tools/tool_session.cpp` | `MapToolWindow::show_ghost`, layering with the outline |

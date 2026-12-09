@@ -15,6 +15,7 @@ openA4_add_module(render
         src/map_palette.cpp
         src/map_view.cpp
         src/overlay.cpp
+        src/paint_region.cpp
         src/picking.cpp
         src/pointer_overlay.cpp
         src/satellite.cpp

@@ -17,6 +17,7 @@
 #include "oa4/render/geometry.hpp"
 #include "oa4/render/magnify.hpp"
 #include "oa4/render/map_view.hpp"
+#include "oa4/render/paint_region.hpp"
 #include "oa4/world/map_data.hpp"
 
 namespace oa4::render {
@@ -60,8 +61,7 @@ class SavedPixels {
 public:
     void put(Framebuffer8& fb, Point p, std::uint8_t value);
     void restore(Framebuffer8& fb);
-    // Restores (and forgets) the saved pixels inside / outside `rects`; the others stay saved.
-    void restore_in(Framebuffer8& fb, std::span<const Rect> rects);
+    // Restores the saved pixels outside `rects` and forgets all (those inside belong to a UI part drawn since).
     void restore_outside(Framebuffer8& fb, std::span<const Rect> rects);
     void clear() noexcept { pixels_.clear(); }
     [[nodiscard]] bool empty() const noexcept { return pixels_.empty(); }
@@ -93,13 +93,12 @@ using MapPaint = std::function<void(Framebuffer8& fb, const world::MapData& map,
 void render_ghost_picture(GhostPicture& out, const world::MapData& before, const world::MapData& after,
                           const MapViewport& view, const Magnifier& m, Rect clip, const MapPaint& paint);
 
-// The ghost of `p` on `fb`: every pixel of p.area inside `clip` and outside `exclude` whose before and after differ,
-// drawn in `style`.
-void draw_ghost(Framebuffer8& fb, const GhostPicture& p, GhostStyle style, PaletteMixer* mixer, Rect clip, Rect exclude,
-                SavedPixels& saved);
-// `points` (canvas pixels, a refused footprint) outside `exclude` tinted red (`amber`: amber; the dither fallback uses
+// The ghost of `p` on `fb`: every pixel of p.area inside `region` whose before and after differ, drawn in `style`.
+void draw_ghost(Framebuffer8& fb, const GhostPicture& p, GhostStyle style, PaletteMixer* mixer,
+                const PaintRegion& region, SavedPixels& saved);
+// `points` (canvas pixels, a refused footprint) inside `region` tinted red (`amber`: amber; the dither fallback uses
 // the highlight ink).
-void tint_points(Framebuffer8& fb, std::span<const Point> points, PaletteMixer* mixer, Rect exclude, SavedPixels& saved,
-                 bool amber = false);
+void tint_points(Framebuffer8& fb, std::span<const Point> points, PaletteMixer* mixer, const PaintRegion& region,
+                 SavedPixels& saved, bool amber = false);
 
 }  // namespace oa4::render
