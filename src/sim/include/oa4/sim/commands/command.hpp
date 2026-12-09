@@ -236,6 +236,8 @@ struct TrackSlope {  // rail / road tool with a slope variant (454e:0b3c, 3.8.3)
     // Remake extra auto-connect (transport.md 3.8.3a; Optionen): 1 = open a blocking end piece first. 0 = original.
     // The result's `index` then holds the ends opened (bit 0 low end, bit 1 top end), `amount` includes their cost.
     std::int32_t connect = 0;
+    // Remake, Modern only (#401): the chosen build height (transport::SlopeRequest::height); -1 = auto, the original.
+    std::int32_t height = -1;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("road", s.road);
@@ -245,6 +247,7 @@ struct TrackSlope {  // rail / road tool with a slope variant (454e:0b3c, 3.8.3)
         f("ys", s.ys);
         f("view_level", s.view_level);
         f("connect", s.connect);
+        f("height", s.height);
     }
 };
 struct StationTool {  // station (tool 3) or bus stop (tool 8): build or remove (3.8.4b)

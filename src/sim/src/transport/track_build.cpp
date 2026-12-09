@@ -1213,6 +1213,14 @@ SlopeResult slope_click(Network& net, GameState& state, const SlopeRequest& req,
         const SlopeEnds ends = slope_ends(net, k, req);
         const Cell b = ends.b;
         level = std::max(ends.la, ends.lb);
+        // #401 (Modern): no track at either end at all - the ramp starts on the chosen level, a free-standing ramp.
+        // An end that exists but does not connect keeps the original's refusal.
+        const bool chosen = level < 0 && ends.la_found < 0 && ends.lb_found < 0 && req.height >= kFirstBuildHeight &&
+                            req.height <= kLastBuildHeight && req.height <= req.view_level &&
+                            net.rules.modern_construction;
+        if (chosen) {
+            level = req.height;
+        }
         out.level = level;
         if (level < 0) {
             out.refusal = {.a = 0x14, .b = static_cast<std::uint8_t>(0x48 + k.cls)};
@@ -1234,6 +1242,29 @@ SlopeResult slope_click(Network& net, GameState& state, const SlopeRequest& req,
                     out.refusal = {.a = 0x14, .b = 0x7C};
                 } else if (occupancy(net, c.x, c.y, 3) == 0x81) {
                     out.refusal = {.a = 0x14, .b = 0x60};
+                } else if (chosen && (!MapLayers::inside(c.x, c.y) || net.map.ground_level(c.x, c.y) > level)) {
+                    out.refusal = {.a = 0x14, .b = 0x7C};  // inside the terrain: no free air for the ramp
+                }
+            }
+            if (chosen && out.refusal.none() && apply) {
+                // A ramp cell the piece writer would refuse (supports blocked, low ground) must not leave half a ramp:
+                // try on copies first. The preview (apply = false) cannot show it, the real click refuses the same.
+                Network work = net;
+                GameState ws = state;
+                int ok = 0;
+                Cell t = before_first;
+                for (int i = 0; i < 4; ++i) {
+                    t = step(t, d);
+                    std::uint8_t& wmh = work.map.mh[MapLayers::index(t.x, t.y)];
+                    wmh = static_cast<std::uint8_t>((wmh & 0x3FU) | static_cast<unsigned>(i << 6));
+                    ok += write_piece(work, ws, tool, t.x, t.y, level,
+                                      static_cast<std::uint8_t>(0x70 + 4 * k.cls + kSlopePiece[v]),
+                                      req.view_level) == 0
+                              ? 1
+                              : 0;
+                }
+                if (ok != 4) {
+                    out.refusal = {.a = 0x14, .b = 0x7C};
                 }
             }
         }

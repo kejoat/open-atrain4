@@ -525,7 +525,8 @@ Result run(const TrackDrag& c, const Target& t, bool free) {
 
 Result run(const TrackSlope& c, const Target& t, bool free) {
     if (!flag(c.road) || !flag(c.remove) || !flag(c.connect) || c.variant < 1 || c.variant > 4 || c.view_level < 0 ||
-        c.view_level > 15 || c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127) {
+        c.view_level > 15 || c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127 ||
+        c.height < -1 || c.height > 11) {
         return refuse(Reason::invalid_argument);
     }
     const tr::SlopeRequest req{.road = c.road != 0,
@@ -534,7 +535,8 @@ Result run(const TrackSlope& c, const Target& t, bool free) {
                                .x = c.x,
                                .ys = c.ys,
                                .view_level = c.view_level,
-                               .connect = c.connect != 0};
+                               .connect = c.connect != 0,
+                               .height = c.height};
     const tr::SlopeResult r = tr::slope_tool(*t.net, *t.state, req, free, true);
     if (!r.refusal.none()) {
         return refuse(r.refusal == tr::Message{.a = 0x23, .b = 0xD1} ? Reason::catalogue_full : Reason::start_refused,

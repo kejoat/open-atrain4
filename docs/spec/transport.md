@@ -807,6 +807,21 @@ slope are left alone. The tidying books nothing and rides in the one command, so
 the result is a state the original reaches by hand (it has the same pieces), saves stay valid. Test:
 `tests/sim/remove_connect_test.cpp`.
 
+#### 3.8.3c Remake extra: a ramp at a chosen build level (issue #401, Modern only) *(remake; owner request)*
+
+`SlopeRequest::height` / `track_slope.height` (-1 = the original) extends the build level of 3.8.2 to the slope
+click. The original's search (3.8.3 step 1) wins wherever an end finds track. Only when neither end finds any
+track of the tool's kinds (`la_found` and `lb_found` both < 0; the original shows 0x48 + class) and
+`kFirstBuildHeight <= height <= kLastBuildHeight`, `height <= view level`, Modern, build mode, the ramp's low end is built
+at L = height: a free-standing ramp whose top (L + 1) and foot (L) the player joins with elevated rail or road at that
+level (3.8.2, #400). An end that exists but does not connect (a corner, a switch without the side) keeps the original's
+refusal, so no ramp ends next to a piece that cannot take it. Impossible spots are refused with the original's
+messages: L >= 11 gives 0x64, a cell whose ground is above L or that the piece writer would refuse (blocked supports,
+low ground) gives 0x7C and nothing is written (a trial write on a copy runs first, so no half ramp is booked), water
+0x60, a slope or piece in the way 0x4A / 0x4B. Pieces, supports (pillars under the four cells), price (`slope_price(L)`,
+x (L - 3)) and booking are the original's, so the result loads in the original. Removal ignores the height.
+*(verified: unit tests `tests/sim/build_height_test.cpp` [i401]; not played in a running game.)*
+
 #### 3.8.4 Stations *(code; price and map changes verified: oracle)*
 
 - Build price shown by `3c1f:0ab8` (called with 1 when the tool's status code is 0, else with 0 = price 0):

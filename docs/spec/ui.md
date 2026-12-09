@@ -2888,6 +2888,11 @@ banner 92 (`request_bmp_export()` + `open_window("bmp_export")`; the file writer
 
 Spielinfo (window 5) plays **music track 7** while open (`4a2b:002d`) and opens 6-9 from its buttons.
 
+Ramps (#401): the rail and road tools' ramp variants (1..4) use the same build level (Shift + wheel, BAUEBENE box).
+The ramp click carries it (`track_slope.height`, above L00 only, never in remove mode); the hover footprint and the
+ghost use it too, so the preview shows the free-standing ramp with its pillars. Where an end already finds track the
+level has no effect (the original's search decides). Underground levels still cut the view as for rail.
+
 ### 17.1 Spielinfo pages (windows 6–9) **[new 2026-12-05]** *(code; pixels verified: oracle)*
 
 Window 5's buttons store the page in `DS:0x0FDA` (0 Gesamtplan, 1 Linien, 2 Fahrpläne) and open it with

@@ -685,7 +685,8 @@ private:
                 .x = cell.x,
                 .ys = cell.ys,
                 .view_level = view_,
-                .connect = connect_ && !remove_mode() ? 1 : 0};
+                .connect = connect_ && !remove_mode() ? 1 : 0,
+                .height = drag_height()};  // #401: a ramp without track at either end starts on the build level
     }
 
     // Optionen extras the tool follows (read on every move, so a change applies at once).

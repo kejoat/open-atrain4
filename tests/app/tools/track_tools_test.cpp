@@ -1697,3 +1697,40 @@ TEST_CASE("build level (#400): the bridge tool has L00..L08, its drag carries th
     REQUIRE(ctx.open("tool_monorail"));
     CHECK_FALSE(ctx.manager.build_height(ctx, 1).has_value());
 }
+
+TEST_CASE("build level (#401): the ramp click carries the build level, ghost included; Classic and L00 send none",
+          "[app][tools][g2a][i401]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    open_fresh(ctx, "tool_rail");
+    ctx.click(icon(1));  // ramp variant 1
+    CHECK(ctx.manager.build_height(ctx, 1) == 1);
+    CHECK(ctx.manager.build_height(ctx, 1) == 2);
+    const sim::transport::Cell cursor{40, 60};
+    ctx.move(cell_point(cursor));
+    REQUIRE(!ctx.ghosts.empty());
+    const auto* ghost = std::get_if<cmd::TrackSlope>(&ctx.ghosts.back());
+    REQUIRE(ghost != nullptr);
+    CHECK(ghost->height == 5);
+    ctx.click(cell_point(cursor));
+    REQUIRE(!ctx.issued.empty());
+    const auto* slope = std::get_if<cmd::TrackSlope>(&ctx.issued.back());
+    REQUIRE(slope != nullptr);
+    CHECK(slope->height == 5);
+    // Back at L00 the original's click.
+    CHECK(ctx.manager.build_height(ctx, -2) == 0);
+    ctx.click(cell_point(cursor));
+    CHECK(std::get<cmd::TrackSlope>(ctx.issued.back()).height == -1);
+    // Remove mode sends none.
+    CHECK(ctx.manager.build_height(ctx, 1) == 1);
+    ctx.click(kRemove);
+    ctx.click(cell_point(cursor));
+    CHECK(std::get<cmd::TrackSlope>(ctx.issued.back()).height == -1);
+
+    ToolContext classic;
+    open_fresh(classic, "tool_rail");
+    classic.click(icon(1));
+    classic.click(cell_point(cursor));
+    REQUIRE(!classic.issued.empty());
+    CHECK(std::get<cmd::TrackSlope>(classic.issued.back()).height == -1);
+}

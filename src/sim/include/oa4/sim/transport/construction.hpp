@@ -219,6 +219,11 @@ struct SlopeRequest {
     // Remake extra P3, auto-connect (transport.md 3.8.3a): an end piece of the tool's own kind without a side toward
     // the slope is opened first, by the one-step drag and the remove click a player would use. Off = the original.
     bool connect = false;
+    // Remake, Modern only (#401, transport.md 3.8.3c): the level L (kFirstBuildHeight..kLastBuildHeight) the ramp's low
+    // end is built on when neither end finds any track of the tool's kinds (the original refuses 0x48 + class there).
+    // Where an end finds track the original's search wins. -1 = auto; ignored in Classic, in remove mode and when the
+    // view does not show the level.
+    int height = -1;
 };
 
 struct SlopeResult {

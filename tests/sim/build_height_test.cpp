@@ -309,3 +309,86 @@ TEST_CASE("build height (#400): a tunnel above the outside ground goes on as ele
         c = w.step(c, (tunnel.dir + 4) & 7);
     }
 }
+
+namespace {
+
+// Variant 1 (rising in direction 1): the cursor is the fourth cell B + 4d, the map cell of B at ground level 3.
+SlopeRequest ramp_at(const BuildWorld& w, int height, int view = 15) {
+    const Cell b{.x = 40, .y = 40};
+    const Cell cursor = w.step(b, 1, 4);
+    return {.road = false, .variant = 1, .x = cursor.x, .ys = cursor.y - 2 * std::max(height, 3), .view_level = view,
+            .height = height};
+}
+
+}  // namespace
+
+TEST_CASE("build height (#401): a ramp starts on the chosen level when no end finds track; the original refuses",
+          "[transport][build][i401]") {
+    BuildWorld w;
+    modern(w);
+    w.state.cash = 1'000'000'000;
+    // Without a height the original's refusal: no connecting track at either end (0x48 for rail).
+    SlopeResult r = slope_tool(w.net, w.state, ramp_at(w, -1), false, false);
+    CHECK(r.refusal.b == 0x48);
+    // The same click with a level builds the four ramp cells there, supports below, at the original's price.
+    for (int level = kFirstBuildHeight; level <= 10; ++level) {
+        BuildWorld v;
+        modern(v);
+        v.state.cash = 1'000'000'000;
+        const std::int64_t cash = v.state.cash;
+        r = slope_tool(v.net, v.state, ramp_at(v, level), false, true);
+        INFO("level " << level);
+        REQUIRE(r.ok());
+        CHECK(r.level == level);
+        CHECK(r.written == 4);
+        CHECK(r.price.cost == slope_price(level, false));  // x (L - 3), the original's slope price
+        CHECK(v.state.cash == cash - r.booked);
+        Cell c{.x = 40, .y = 40};
+        for (int k = 1; k <= 4; ++k) {
+            c = v.step(c, 1);
+            CHECK(v.net.tables.track_kind(v.piece(c.x, c.y, level)) == 4);  // the rail slope kind
+            CHECK(v.piece(c.x, c.y, level - 1) == 0x3F);                    // pillar under it
+        }
+        // Elevated rail at that level, ending at the ramp's low cell, joins it (#400 plus #401).
+        CHECK(track_drag(v.net, v.state, at_height(TrackTool::rail, {.x = 40, .y = 40}, level, level, 1, 0), false,
+                         true)
+                  .ok());
+    }
+}
+
+TEST_CASE("build height (#401): Classic, a hidden level, an existing end and an impossible spot keep the original",
+          "[transport][build][i401]") {
+    BuildWorld w;  // Classic: height ignored
+    SlopeResult r = slope_tool(w.net, w.state, ramp_at(w, 5), false, false);
+    CHECK(r.refusal.b == 0x48);
+    modern(w);
+    r = slope_tool(w.net, w.state, ramp_at(w, 5, 4), false, false);  // view shows level 4 only
+    CHECK(r.refusal.b == 0x48);
+    r = slope_tool(w.net, w.state, ramp_at(w, 11), false, false);  // the top would be level 12
+    CHECK(r.refusal.b == 0x64);
+    SlopeRequest rm = ramp_at(w, 5);
+    rm.remove = true;
+    CHECK(slope_tool(w.net, w.state, rm, false, false).refusal.b == 0x39);  // removal ignores the height
+    // An end that exists wins: rail ending at B (level 3) makes the ramp start at 3 whatever the height says.
+    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, w.step({.x = 40, .y = 40}, 5, 2), 3, -1, 1, 2),
+                       false, true)
+                .ok());
+    r = slope_tool(w.net, w.state, ramp_at(w, 7), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 3);
+    // Over the hill (ground 7) a ramp at level 5 has no free air; over water it is refused too.
+    BuildWorld h;
+    modern(h);
+    h.state.cash = 1'000'000'000;
+    for (int y = 30; y <= 50; ++y) {
+        for (int x = 30; x <= 50; ++x) {
+            h.net.map.mh[MapLayers::index(x, y)] = 28;
+        }
+    }
+    h.net.map.recount();
+    CHECK_FALSE(slope_tool(h.net, h.state, ramp_at(h, 5), false, true).ok());
+    BuildWorld sea;
+    modern(sea);
+    sea.valley(30, 50, 30, 50);
+    CHECK(slope_tool(sea.net, sea.state, ramp_at(sea, 5), false, true).refusal.b == 0x60);
+}
