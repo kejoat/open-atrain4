@@ -22,7 +22,9 @@ Project documentation for the modernized version.
 - [`design/`](design/): design proposals before they are built:
   [`design/mod-api.md`](design/mod-api.md) (mod system and Lua API: layers, sandbox, determinism, hooks, `mod.json`
   schema, open decisions), [`design/map-editor.md`](design/map-editor.md) (map editor: architecture, data flow,
-  validity rules per object type, limits of the original format, UI sketch, open decisions).
+  validity rules per object type, limits of the original format, UI sketch, open decisions),
+  [`design/gpu-presentation-and-shaders.md`](design/gpu-presentation-and-shaders.md) (GPU presentation, palette
+  lookup on the GPU, optional display shaders and scaling presets, CPU fallback).
 - [`reference/glossary-de-en.md`](reference/glossary-de-en.md): German <-> English in-game names and UI terms (for the English website).
 - [`spec/`](spec/): behaviour specifications of the original (own words, addresses, formulas; clean room).
   Formats: [`spec/formats/images-and-sound.md`](spec/formats/images-and-sound.md) (`.256`, `.PAL`, `.COL`, `.LBM`,
