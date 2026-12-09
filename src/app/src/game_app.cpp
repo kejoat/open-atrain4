@@ -2200,6 +2200,7 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     }
     if (!exit_wipe_.done && flow_.quit_requested() && !editor_requested_ && !classic_restart_requested_) {
         exit_wipe_.active = true;  // the quit was confirmed: play the original's closing animation first
+        desk_->hide_cursor();      // the original switches the cursor off (1107(0)) for the whole sequence
     }
     if (exit_wipe_.active) {
         step_exit_wipe(elapsed_us);
@@ -2295,7 +2296,6 @@ void GameApp::step_exit_wipe(std::int64_t elapsed_us) {
         return 21 + 3 * (centre_row ? edge_c : std::min(edge_c, edge_r));
     };
     w.carry_us += elapsed_us;
-    const ui::CursorPause pause(*desk_);
     while (w.pass < kPasses && w.carry_us >= kPassUs) {
         w.carry_us -= kPassUs;
         ++w.pass;
