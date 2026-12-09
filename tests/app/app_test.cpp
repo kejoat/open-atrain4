@@ -11306,6 +11306,12 @@ TEST_CASE(
         }
         // Reads in the strip x_sat + 150..157 (the text's 8 glyph rows), within the copyright's rows 7..136 + 16.
         CHECK(credit_pixels(x_sat) > 0);
+        // #394: flat like the Artdink strip's lettering (5 glyph rows x_sat + 150..154, no emboss or shadow beside it).
+        for (std::int32_t y = 16; y < 16 + 140; ++y) {
+            for (std::int32_t x = x_sat + 155; x < x_sat + 160; ++x) {
+                CHECK(a.framebuffer().at({x, y}) != 0xF2);
+            }
+        }
         for (std::int32_t y = 0; y < 16 + 7; ++y) {
             CHECK(a.framebuffer().at({x_sat + 152, y}) != 0xF2);
         }

@@ -10,6 +10,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -236,19 +237,62 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
     }
 }
 
-// Modern (#359): the plain strip right of the stage 3 map has no lettering; it gets the credit in the style of the
-// Artdink copyright of the medium stage (MENUSAT2: colour 0xF2, 5 pixels wide, reading bottom to top, text x 86..90 and
-// rows 7..136 of the 96 wide picture = x_sat + 64 more here), centred on those rows.
+namespace {
+
+// Own 5x5 bold glyphs (two pixel stems like the Artdink strip's lettering), '#' = ink, pitch 6.
+struct CreditGlyph {
+    char ch;
+    std::array<std::string_view, 5> rows;
+};
+constexpr std::array<CreditGlyph, 13> kCreditFont{{
+    {'O', {".###.", "##.##", "##.##", "##.##", ".###."}},
+    {'P', {"####.", "##.##", "####.", "##...", "##..."}},
+    {'E', {"#####", "##...", "###..", "##...", "#####"}},
+    {'N', {"##.##", "###.#", "#####", "#.###", "##.##"}},
+    {'A', {".###.", "##.##", "#####", "##.##", "##.##"}},
+    {'4', {"..##.", ".#.##", "#..##", "#####", "...##"}},
+    {'B', {"####.", "##.##", "####.", "##.##", "####."}},
+    {'Y', {"##.##", "##.##", ".###.", "..#..", "..#.."}},
+    {'K', {"##.##", "##.#.", "###..", "##.#.", "##.##"}},
+    {'J', {"..###", "...##", "...##", "##.##", ".###."}},
+    {'.', {".....", ".....", ".....", "##...", "##..."}},
+    {'T', {"#####", "..#..", "..#..", "..#..", "..#.."}},
+    {' ', {".....", ".....", ".....", ".....", "....."}},
+}};
+
+}  // namespace
+
+// Modern (#359, #394): the plain strip right of the stage 3 map has no lettering; it gets the credit in the look of the
+// Artdink copyright of the medium stage (MENUSAT2: flat colour 0xF2, no emboss, bold 5 row lettering reading bottom to
+// top, text x 86..90 and rows 7..136 of the 96 wide picture = x_sat + 64 more here), centred on those rows.
 void GameApp::draw_satellite_credit(const PanelGeometry& g) {
-    const formats::BitmapFont* font = desk_->resources().fonts.asc08s;
-    if (settings_.extras.classic_canvas || g.stage != 3 || font == nullptr) {
+    if (settings_.extras.classic_canvas || g.stage != 3) {
         return;
     }
     constexpr std::string_view kCredit = "OPENA4 BY KEJO.AT";
-    constexpr std::int32_t kTextX = 150, kRowFirst = 7, kRowLast = 136, kCreditColour = 0xF2;
-    const std::int32_t length = ui::text8_length(*font, kCredit);
-    const std::int32_t bottom = 16 + kRowLast - (kRowLast - kRowFirst + 1 - length) / 2;
-    ui::draw_text8_vertical(desk_->canvas(), *font, kCredit, g.x_sat + kTextX, bottom, kCreditColour);
+    constexpr std::int32_t kTextX = 150, kRowFirst = 7, kRowLast = 136, kCreditColour = 0xF2, kPitch = 6;
+    const auto advance = [](char ch) { return ch == '.' ? 3 : ch == ' ' ? 4 : kPitch; };  // dot and space are narrow
+    std::int32_t length = -1;
+    for (const char ch : kCredit) {
+        length += advance(ch);
+    }
+    std::int32_t bottom = 16 + kRowLast - (kRowLast - kRowFirst + 1 - length) / 2;
+    for (const char ch : kCredit) {
+        for (const CreditGlyph& glyph : kCreditFont) {
+            if (glyph.ch != ch) {
+                continue;
+            }
+            for (std::int32_t r = 0; r < 5; ++r) {
+                for (std::int32_t c = 0; c < 5; ++c) {
+                    if (glyph.rows[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] == '#') {
+                        desk_->canvas().pixel(g.x_sat + kTextX + r, bottom - c, kCreditColour);
+                    }
+                }
+            }
+            break;
+        }
+        bottom -= advance(ch);
+    }
 }
 
 void GameApp::move_marker(int window) {
