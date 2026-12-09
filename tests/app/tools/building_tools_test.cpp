@@ -2104,7 +2104,7 @@ TEST_CASE("tool window: the map left of the window is pickable, only the open su
           "[app][tools][g2c][pick][399]") {
     ToolContext ctx;
     ctx.modern = true;
-    ctx.better = true;  // the window opens beside the menu (menu edge 124)
+    ctx.better = true;                                       // the window opens beside the menu (menu edge 124)
     ctx.ui_rects = {{0, 300, ToolContext::kMenuEdge, 150}};  // the open sub-menu: a box, not a full-height band
     REQUIRE(ctx.open("tool_hotel"));
     const std::int32_t dx = ToolContext::kMenuEdge + 4 - 16;

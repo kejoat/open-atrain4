@@ -145,8 +145,9 @@ std::uint16_t map_piece(const world::MapFiles& files, int x, int y, int level) {
     return files.dr[at];
 }
 
-// Some of the diamond of cell (x, y) at `level` lies inside what the camera limits can reach (map x 32..3999, y 0..911): screen column 2x + (y & 1) in 2 .. 250 and
-// screen row y - 2L in 0 .. 114 (the same test as sim::transport::screen_visible).
+// Some of the diamond of cell (x, y) at `level` lies inside what the camera limits can reach (map x 32..3999, y
+// 0..911): screen column 2x + (y & 1) in 2 .. 250 and screen row y - 2L in 0 .. 114 (the same test as
+// sim::transport::screen_visible).
 bool world_visible(int x, int y, int level) noexcept {
     const int column = 2 * x + (y & 1);
     const int row = y - 2 * level;
