@@ -278,3 +278,22 @@ TEST_CASE("map screen: widescreen frame keeps the pictures and fills the gaps", 
     CHECK(fb.at({159, 520}) == 0x0C);
     CHECK(fb.at({100, 520}) == 0x55);
 }
+
+TEST_CASE("map ui rects: exact rectangles, an open menu leaves the map above it free (#393)", "[ui][layout]") {
+    const auto covered = [](const std::vector<Rect>& rs, Point p) {
+        return std::ranges::any_of(rs, [p](const Rect& r) { return r.contains(p); });
+    };
+    for (const Size canvas : {Size{640, 480}, Size{1280, 720}, Size{1920, 1080}}) {
+        const MapScreenLayout l = compute_map_screen_layout(canvas, 1);
+        const Rect menu{kLeftPanelWidth, 300, 200, 150};  // a sub-menu beside the panel, low in the view
+        const Rect sales{l.map_view.x, l.bottom_row.y - 60, l.map_view.w, 60};
+        const std::vector<Rect> rs = map_ui_rects(l, kLeftPanelWidth, {menu, sales});
+        CAPTURE(canvas.w, canvas.h);
+        CHECK(covered(rs, {menu.x + 5, menu.y + 5}));
+        CHECK(covered(rs, {l.map_view.x + 20, sales.y + 5}));        // status line above the button bar
+        CHECK(covered(rs, {l.bottom_bar.at.x + 10, l.bottom_row.y + 5}));  // the button bar
+        CHECK_FALSE(covered(rs, {menu.x + 100, 100}));                // map above the menu
+        CHECK_FALSE(covered(rs, {menu.x + 250, 350}));                // map right of the menu
+        CHECK(covered(rs, {10, 100}));                                // the panel strip
+    }
+}
