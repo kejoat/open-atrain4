@@ -127,6 +127,18 @@ of that drive. On `C:` the current directory is `\INFOGRAM\A4`, so `C:\INFOGRAM\
   the four grids `MA/MB/MH/MR` to mark duplicates).
 - Floppy maps: 5, CD: 10 (as noted); "Berlin, London, Washington" are CD maps, not floppy ones.
 
+## Series background
+
+Owner-supplied overview, unverified; full page: `docs/background/a-train-series.md`.
+
+- A-Train (*A列車で行こう*) is Artdink's series since 1985; Western titles often differ (II = Railroad Empire,
+  9 = The Train Giant).
+- A IV Network$ (US: C.E.O.) is **not a port** of the Japanese A-Train IV (1993: PC-98, FM Towns, Windows). It is a
+  separate 1995 MS-DOS game, reportedly by ERE Informatique with Artdink's help, reusing some A4 assets.
+- So Japanese/Korean "A-Train IV" releases are most likely a different game with different files. The importer
+  supports only A IV Network$ / C.E.O. editions; other editions need analysis first.
+- Cast and publisher claims in the overview are unverified trivia.
+
 ## Playing
 
 - `A4.cmd` → language screen (flag: **US = original English video, German flag = German dub**) → intro (Esc skips)

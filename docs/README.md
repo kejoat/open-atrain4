@@ -33,6 +33,8 @@ Project documentation for the modernized version.
   [`spec/formats/exe-layouts.md`](spec/formats/exe-layouts.md) (where the tables, texts and cursor lie in each
   edition's `_.EXE`).
 - [`re/labels.csv`](re/labels.csv): names we gave to functions and variables of the original (address, name, comment).
+- [`background/a-train-series.md`](background/a-train-series.md): overview of the A-Train series and where A IV
+  Network$ fits (owner-supplied, unverified).
 - [`editions.md`](editions.md): comparison of the known editions (files, maps, texts, EXE builds, candidate options,
   importer merge rules).
 - [`building.md`](building.md): how to build and test OpenA4 on Windows and Linux.
