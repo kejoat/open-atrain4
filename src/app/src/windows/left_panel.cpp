@@ -108,7 +108,8 @@ public:
         GameWindow::close(ctx);
     }
 
-    // The open sub-menu is a panel picture, not an A4.FMT window: its box is what the build ghost must stay out of (#395).
+    // The open sub-menu is a panel picture, not an A4.FMT window: its box is what the build ghost must stay out of
+    // (#395).
     [[nodiscard]] std::vector<render::Rect> drawn_rects() const override { return {box_}; }
 
     [[nodiscard]] bool modal() const noexcept override { return false; }
