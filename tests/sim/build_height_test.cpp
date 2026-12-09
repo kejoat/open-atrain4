@@ -395,3 +395,20 @@ TEST_CASE("build height (#401): Classic, a hidden level, an existing end and an 
     CHECK_FALSE(wet.ok());
     CHECK((wet.refusal.b == 0x60 || wet.refusal.b == 0x7C));  // water / no free ground for the cell
 }
+
+TEST_CASE("build height (#401): the preview asks the same as the click, a blocked support cell refuses both",
+          "[transport][build][i401]") {
+    BuildWorld w;
+    modern(w);
+    w.state.cash = 1'000'000'000;
+    // An elevated track on the ramp's second cell and level: the ramp piece cannot be written there.
+    const Cell mid = w.step({.x = 40, .y = 40}, 1, 2);
+    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, mid, 5, 5, 3, 1), false, true).ok());
+    const SlopeRequest req = ramp_at(w, 5);
+    const SlopeResult preview = slope_tool(w.net, w.state, req, false, false);
+    const SlopeResult click = slope_tool(w.net, w.state, req, false, true);
+    CHECK_FALSE(click.ok());
+    CHECK(preview.refusal.a == click.refusal.a);
+    CHECK(preview.refusal.b == click.refusal.b);
+    CHECK(preview.ok() == click.ok());
+}

@@ -1246,9 +1246,9 @@ SlopeResult slope_click(Network& net, GameState& state, const SlopeRequest& req,
                     out.refusal = {.a = 0x14, .b = 0x7C};  // inside the terrain: no free air for the ramp
                 }
             }
-            if (chosen && out.refusal.none() && apply) {
+            if (chosen && out.refusal.none()) {
                 // A ramp cell the piece writer would refuse (supports blocked, low ground) must not leave half a ramp:
-                // try on copies first. The preview (apply = false) cannot show it, the real click refuses the same.
+                // try on copies first; the preview (apply = false) asks the same, so a ghost never shows a refused ramp.
                 Network work = net;
                 GameState ws = state;
                 int ok = 0;
