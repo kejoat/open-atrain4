@@ -633,3 +633,9 @@ TEST_CASE("the editor's question dialogs are as wide as their title and text (#3
         }
     }
 }
+
+TEST_CASE("editor map view clips terrain per pixel at its off-grid edges (#398)", "[editor_ui]") {
+    oa4::editor_ui::MapView view;
+    view.set_area({301, 47, 1011, 520});  // dock node edges are not multiples of 8
+    CHECK(view.viewport().pixel_clip);
+}

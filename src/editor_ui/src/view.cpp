@@ -89,7 +89,11 @@ render::CameraBounds MapView::bounds() const {
 
 render::MapViewport MapView::viewport() const {
     const render::Camera drawn = rotated_ ? render::rotated_camera(camera_, area_, zoom_, bounds()) : camera_;
-    return render::make_viewport(drawn, area_, deepest_, zoom_, rotated_);
+    render::MapViewport v = render::make_viewport(drawn, area_, deepest_, zoom_, rotated_);
+    // #398: the central dock node's edges are off the 8-pixel grid, so clip terrain per pixel (as the game's Modern
+    // canvas does, #185) instead of leaving black notches and a strip beside the panels.
+    v.pixel_clip = true;
+    return v;
 }
 
 void draw_map_picture(render::MapRenderer& renderer, render::Framebuffer8& fb, const world::MapData& map,
