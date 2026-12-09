@@ -121,6 +121,16 @@ public:
     // Set by Enter, Esc, Space, Insert and Delete (the original's input flag); reading clears it.
     [[nodiscard]] bool take_input_flag() noexcept;
 
+    // A key or button press is waiting (not consumed); discard_pending() drops them (a skippable animation, #407).
+    [[nodiscard]] bool has_pending() const noexcept {
+        return !keys_.empty() || left_presses_ > 0 || right_presses_ > 0;
+    }
+    void discard_pending() noexcept {
+        keys_.clear();
+        left_presses_ = 0;
+        right_presses_ = 0;
+    }
+
     // One poll like `ui_get_event`: at most one key is consumed per call.
     [[nodiscard]] PollResult poll(const PollArgs& args);
     // The oldest key not yet polled, unfiltered (the ACCRED form reads the keys itself); nullopt when there is none.

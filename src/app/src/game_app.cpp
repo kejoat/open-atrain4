@@ -2274,13 +2274,14 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     quit_ = quit_ || (flow_.quit_requested() && (exit_wipe_.done || editor_requested_ || classic_restart_requested_));
 }
 
+constexpr std::int64_t kExitFadeUs = 500000;  // palette_fade_to_black(0x14): ~0.5 s measured
+
 // #407: the original's quit animation (picture_tile_wipe mode 1, 2767:045e): a grid of 40 px tiles, every tile's picture
 // shrinks to its centre; per pass each running tile counter drops by one and, at 20 or less, a rectangle outline of
 // half-size = counter is drawn in black. Start values 21 + 3 * ring (the two centre rows go on to 42). Then the
-// original fades the palette to black; here the black screen is held as long (~0.5 s measured).
+// original fades the palette to black (~0.5 s measured), here a palette_layers() fade. Modern: a key or click skips it.
 void GameApp::step_exit_wipe(std::int64_t elapsed_us) {
     constexpr std::int64_t kPassUs = 11000;  // ~0.45 s for 42 passes (DOSBox, 25,000 cycles/ms)
-    constexpr std::int64_t kHoldUs = 500000;
     constexpr std::int32_t kTile = 40;
     constexpr std::int32_t kPasses = 42;
     ExitWipe& w = exit_wipe_;
@@ -2295,6 +2296,13 @@ void GameApp::step_exit_wipe(std::int64_t elapsed_us) {
         const bool centre_row = (r == mid - 1 || r == mid) && edge_c >= edge_r;
         return 21 + 3 * (centre_row ? edge_c : std::min(edge_c, edge_r));
     };
+    if (!settings_.extras.classic_canvas && input().has_pending()) {
+        input().discard_pending();  // Modern: any key or click ends the animation (Classic is not skippable)
+        w.active = false;
+        w.done = true;
+        quit_ = true;
+        return;
+    }
     w.carry_us += elapsed_us;
     while (w.pass < kPasses && w.carry_us >= kPassUs) {
         w.carry_us -= kPassUs;
@@ -2310,9 +2318,9 @@ void GameApp::step_exit_wipe(std::int64_t elapsed_us) {
         }
     }
     if (w.pass >= kPasses) {
-        w.hold_us += w.carry_us;
+        w.fade_us += w.carry_us;
         w.carry_us = 0;
-        if (w.hold_us >= kHoldUs) {
+        if (w.fade_us >= kExitFadeUs) {
             w.active = false;
             w.done = true;
             quit_ = true;
@@ -3749,6 +3757,14 @@ PaletteChoice GameApp::palette() const {
 }
 
 GameApp::PaletteLayers GameApp::palette_layers() const {
+    PaletteLayers out = unfaded_palette_layers();
+    if (exit_wipe_.active && exit_wipe_.fade_us > 0) {
+        out.fade_percent = std::max(0, 100 - static_cast<int>(exit_wipe_.fade_us * 100 / kExitFadeUs));
+    }
+    return out;
+}
+
+GameApp::PaletteLayers GameApp::unfaded_palette_layers() const {
     PaletteLayers out;
     out.screen = screen_palette();
     if (!palette_override_) {

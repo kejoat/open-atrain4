@@ -1070,6 +1070,11 @@ private:
         if (screen == nullptr) {
             return false;
         }
+        if (layers.fade_percent < 100) {  // the exit fade (#407): the whole screen, windows included
+            const oa4::formats::Palette faded = oa4::render::dimmed_palette(*screen, layers.fade_percent);
+            oa4::render::to_rgba32(app_.framebuffer(), faded, rgba);
+            return true;
+        }
         const oa4::app::HdFrame hd = app_.hd_frame();
         hd_composed_ = hd.plane != nullptr;
         if (!layers.window) {

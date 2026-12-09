@@ -316,8 +316,10 @@ public:
         std::optional<formats::Palette> window_palette;
         std::vector<render::Rect> window_areas;
         int outside_percent = 100;
+        int fade_percent = 100;  // the exit fade (#407): every palette is shown at this brightness
     };
     [[nodiscard]] PaletteLayers palette_layers() const;
+    [[nodiscard]] PaletteLayers unfaded_palette_layers() const;
     // Modern: the part of the canvas shown alone, scaled to the window height, while one of the original's
     // full-screen screens is up (render/focus_view.hpp): on a canvas wider than 640x480 the Börse (#131) and the
     // intro and news pictures and clips (#110); on any canvas a MUX video, in the 4:3 of mode 13h for 320x200 ones
@@ -877,7 +879,7 @@ private:
         bool done = false;
         std::int32_t pass = 0;      // 0..42, one pass over all tiles per step
         std::int64_t carry_us = 0;  // time not yet spent on passes
-        std::int64_t hold_us = 0;   // the black screen after the last pass
+        std::int64_t fade_us = 0;   // the palette fade to black after the last pass
     } exit_wipe_;
     void step_exit_wipe(std::int64_t elapsed_us);
     bool shift_held_ = false;

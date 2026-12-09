@@ -5918,6 +5918,113 @@ TEST_CASE("Beenden: the confirmation window quits only with OK", "[app][quit][ui
     CHECK(a.quit_requested());
 }
 
+// #407: the exit animation in detail (the original's tile wipe 2767:045e, then the palette fade to black).
+namespace {
+constexpr std::int64_t kWipePassUs = 11'000;
+
+// Title screen, Beenden -> <OK>; the canvas is filled with index 7 so the black outlines show.
+void start_exit_wipe(app::GameApp& a, int quit_row = kTitleQuitRow) {
+    click(a, menu_item(quit_row));
+    REQUIRE(a.window_name() == "quit");
+    const render::Point at = ui::system_menu_slot_position(quit_row);
+    click(a, {at.x + 100, at.y + 26 + 9});  // <OK>
+    a.frame(0);  // the quit window closes, the wipe starts
+    REQUIRE_FALSE(a.quit_requested());
+    a.desktop()->canvas().framebuffer().fill(7);
+}
+}  // namespace
+
+TEST_CASE("exit wipe: 42 passes, edge tiles first, then a 0.5 s fade, the cursor hidden", "[app][quit][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    start_exit_wipe(a);
+    CHECK_FALSE(a.desktop()->cursor().visible());
+    CHECK(a.palette_layers().fade_percent == 100);
+    const auto px = [&](int x, int y) { return a.framebuffer().at({x, y}); };
+    int frames = 0;
+    const auto step = [&](int n) {
+        for (int i = 0; i < n; ++i, ++frames) {
+            a.frame(kWipePassUs);
+        }
+    };
+    step(1);  // pass 1: the border ring (start 21) draws its outermost outline, the centre tiles (start 42) not yet
+    CHECK(px(0, 0) == 0);
+    CHECK(px(280, 200) == 7);
+    step(18);  // pass 19: the border tile's middle is still untouched
+    CHECK(px(20, 20) == 7);
+    CHECK(px(280, 200) == 7);  // the centre tile has not started
+    step(1);   // pass 20: s = 1 outline reaches the middle of a border tile
+    CHECK(px(20, 20) == 0);
+    CHECK(px(280, 200) == 7);
+    step(2);  // pass 22: the first outline of the two centre rows' middle tiles
+    CHECK(px(280, 200) == 0);
+    CHECK_FALSE(a.desktop()->cursor().visible());
+    step(20);  // pass 42: wipe complete, no fade yet
+    REQUIRE(frames == 42);
+    CHECK(a.palette_layers().fade_percent == 100);
+    step(23);  // about half of the fade
+    const int mid = a.palette_layers().fade_percent;
+    CHECK(mid > 30);
+    CHECK(mid < 70);
+    step(22);  // 87 frames: 495 ms into the fade, still running
+    CHECK_FALSE(a.quit_requested());
+    CHECK(a.palette_layers().fade_percent < 5);
+    step(1);  // 88: the program ends
+    CHECK(a.quit_requested());
+}
+
+TEST_CASE("exit wipe: Modern skips on a key or click, Classic does not", "[app][quit][ui]") {
+    {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        a.set_canvas({640, 480});
+        start_exit_wipe(a);
+        a.frame(kWipePassUs);
+        CHECK_FALSE(a.quit_requested());
+        a.input().key({.key = ui::Key::character, .ch = 'x'});
+        a.frame(0);
+        CHECK(a.quit_requested());
+    }
+    {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        a.set_canvas({640, 480});
+        start_exit_wipe(a);
+        a.input().mouse_button(ui::Button::left, true);
+        a.input().mouse_button(ui::Button::left, false);
+        a.frame(kWipePassUs);
+        CHECK(a.quit_requested());
+    }
+    {
+        app::Settings classic;
+        classic.extras.classic_canvas = true;
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), classic);
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.frame(0);
+        while (a.message_open()) {
+            click(a, {300, 200});
+        }
+        alt_key(a, 's');
+        REQUIRE(a.menu_open());
+        click(a, menu_item(kClassicMapQuitRow));
+        REQUIRE(a.window_name() == "quit");
+        const render::Point quit_at = ui::system_menu_slot_position(kClassicMapQuitRow);
+        click(a, {quit_at.x + 100, quit_at.y + 26 + 9});  // <OK>
+        a.frame(0);
+        REQUIRE_FALSE(a.quit_requested());
+        a.input().key({.key = ui::Key::enter});
+        a.input().mouse_button(ui::Button::left, true);
+        a.input().mouse_button(ui::Button::left, false);
+        a.frame(kWipePassUs);
+        CHECK_FALSE(a.quit_requested());
+        play_exit_wipe(a);
+        CHECK(a.quit_requested());
+    }
+}
+
 TEST_CASE("Beenden in a game: <HAUPTMENUE> ends it to the title screen, an unsaved game asks first",
           "[app][quit][ui]") {
     Fixture fx;
