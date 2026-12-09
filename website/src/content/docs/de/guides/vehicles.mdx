@@ -99,6 +99,15 @@ eingesetzte Nummer vor. Classic kennt das nicht. <Status kind="code" />
 
 - **Fünf Wagen sind die billigsten Plätze.** Fünf Wagen kosten das Doppelte von zwei, bieten aber 2,5-mal so viel Platz.
   Weniger Wagen lohnen nur, wo ein Bahnhof einen Zug nie füllt.
+- **Stelle einen Zug auf ein gerades Stück, nicht auf eine Rampe.** Das Spiel lehnt eine Rampe ab ("anderen Standort
+  wählen"), nimmt auch keinen Zug von einer Rampe, und meldet es, wenn du auf ein Feld ohne Gleis oder mit einem
+  anderen Zug klickst. Setze den Zug auf das gerade Stück vor der Rampe. Ein neuer Zug hat schon einen Fahrplan (eine
+  Stunde an jedem Bahnhof) und braucht für die erste Fahrt keine Änderung. <Status kind="verified" />
+- **Was eine kleine Linie einbringt (Berlin-Start, vier Züge auf einer Linie).** Etwa 25.000 bis 35.000 DM am Tag an
+  Werktagen und nur 5.000 bis 12.000 DM an Wochenenden und Feiertagen (weniger Fahrgäste); die vier Züge kosten etwa
+  2.800 bis 3.000 DM am Tag im Betrieb. Spätere Wochen weichen ab, weil der Wirtschaftsindex zufällig wandert: in einem
+  Lauf fiel er in drei Wochen von 110 auf 41, und die Tageseinnahmen sanken um etwa ein Viertel. Vergleiche Tage nur
+  vom selben Startpunkt aus. <Status kind="verified" />
 - **Plätze über 2.500 Fahrgäste sind verschenkt.** 2 × Plätze × Wagen erreicht die Grenze mit 250 Plätzen und 5 Wagen
   (AR-4). Größere oder mehr Wagen bringen nichts mehr.
 - **Busse bringen am meisten pro investierter Mark.** Der Grundtarif eines Busses zählt viermal so viel wie der eines
@@ -119,7 +128,7 @@ eingesetzte Nummer vor. Classic kennt das nicht. <Status kind="code" />
 - Laut Handbuch sind Einschienenbahnen teuer im Unterhalt; im Code zahlen sie dieselben 10 DM je Wagen und 10 Blöcke
   wie jeder Zug. <Status kind="code" />
 - **Ein Bus lässt sich nicht verkaufen, solange deine Kasse unter seinem Verkaufswert liegt.** <Status kind="verified" />
-  Der billigste Bus kostet 31.250 DM und bringt beim Verkauf 18.750 DM. Der Remake-Patch *Bus verkaufen ohne Kasse*
+  Der billigste Bus kostet 31.250 DM und bringt beim Verkauf 18.750 DM. Bei zu wenig Kasse antwortet der Buchhalter, die Mittel reichten nicht, und der Bus bleibt; sobald die Kasse den Verkaufswert deckt, geht es. Der Remake-Patch *Bus verkaufen ohne Kasse*
   hebt die Prüfung auf.
 - **Die Gebühr fürs Entfernen richtet sich nach dem in der Liste gewählten Fahrzeug,** nicht nach dem angeklickten.
   Wähle einen kurzen, billigen Zug aus, bevor du einen teuren vom Netz nimmst. <Status kind="code" /> Der Patch

@@ -103,6 +103,14 @@ windows also preselect the first free number and the first vehicle not yet on th
   can own only 20. <Status kind="code" />
 - **Buy vehicles in a profitable year.** A purchase is booked as an expense, so it lowers the year's profit and with it
   the income tax (half the profit), while the vehicle keeps its value on the balance sheet. <Status kind="code" />
+- **Place a train on a straight piece, not on a ramp.** The game refuses a ramp ("choose another site"), refuses to
+  take a train off a ramp too, and says so if you click a cell without rail or one where another train stands. Put the
+  train on the straight piece just before the ramp. A new train already has a timetable (one hour at every station), so
+  it needs no editing for a first run. <Status kind="verified" />
+- **What a small line earns (Berlin start, four trains on one line).** About 25,000 to 35,000 DM a day on working
+  days and only 5,000 to 12,000 DM on weekends and holidays (fewer passengers); the four trains cost about 2,800 to
+  3,000 DM a day to run. Later weeks drift because the economy index wanders: in one run it fell from 110 to 41 in three
+  weeks and daily income dropped by about a quarter. Compare days only from the same starting point. <Status kind="verified" />
 - **Running costs hardly matter.** A fast 5-car train costs about 720 DM per day of driving. Choose models by fare,
   seats and price, then speed.
 - **Freight trains are for material, not money:** see [Passengers & freight](/open-atrain4/guides/passengers-and-freight/).
@@ -115,7 +123,7 @@ windows also preselect the first free number and the first vehicle not yet on th
 - The manual says monorails are expensive to maintain; in the code they pay the same 10 DM per car and 10 blocks as any
   train. <Status kind="code" />
 - **A bus cannot be sold while your cash is below its sale value.** <Status kind="verified" /> The cheapest bus
-  costs 31,250 DM and sells for 18,750 DM. The remake's patch *Sell bus without cash* removes the check.
+  costs 31,250 DM and sells for 18,750 DM. With too little cash the accountant answers that the means do not suffice and the bus stays; as soon as the cash covers the sale value it works. The remake's patch *Sell bus without cash* removes the check.
 - **The removal fee is that of the vehicle selected in the list,** not of the one you click. Select a short, cheap
   train before you take an expensive one off the map. <Status kind="code" /> Patch *Vehicle removal fee* charges
   the fee of the removed vehicle, once.

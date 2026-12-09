@@ -97,6 +97,13 @@ der Entfernung vom Portalfeld. Fahrgäste, die er ins Portal mitnimmt, gehen ohn
 - **Der Kartenrand:** ein Güterzug, der leer in ein Portal fährt, kommt voll zurück (*n* − 1 Einheiten, kostenlos); einer,
   der beladen hineinfährt, kommt leer zurück. <Status kind="code" />
 
+**Laden und Abladen wechseln sich ab.** Ein Güterzug macht nie beides an einem Halt: ein leerer lädt auf, ein beladener
+liefert ab. Auf einer Linie mit drei Bahnhöfen verschiebt sich das Muster jede Runde (A lädt, B entlädt, C lädt, A
+entlädt, ...). Was keinen freien eigenen Grund findet, bleibt an Bord, und der nächste Halt versucht es erneut; ein Halt
+ohne Vorrat lässt den Zug leer, und der nächste Halt versucht wieder aufzuladen, ohne Meldung. Ein voller Zug ohne Halt
+mit freiem Grund ringsum fährt dauernd voll und kostet nur Betriebsgeld. Jedes Laden oder Abladen zählt auch in der
+Frachtzahl des Bahnhofs je Monat. <Status kind="code" />
+
 **Wer Material verbraucht** <Status kind="code" />:
 
 | Verbraucher | Bedarf |

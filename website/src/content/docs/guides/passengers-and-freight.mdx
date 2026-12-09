@@ -91,6 +91,13 @@ without pay. <Status kind="verified" />
 - **The map edge:** a freight train that enters a portal empty comes back full (*n* − 1 units, free of charge); one
   that enters loaded comes back empty. <Status kind="code" />
 
+**Loading and unloading take turns.** A freight train never does both at one stop: an empty one picks up, a loaded one
+delivers. On a line with three stations the pattern shifts every round (A loads, B unloads, C loads, A unloads, ...).
+Whatever finds no free own land stays on board and the next stop tries again; a stop with no stock leaves the train
+empty and the next stop tries to pick up again, without a message. A full train with no stop that has free land
+around it runs full for ever and only costs running money. Every load or unload also counts in the station's freight
+figure per month. <Status kind="code" />
+
 **Who uses material** <Status kind="code" />:
 
 | Consumer | Needs |
