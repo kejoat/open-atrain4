@@ -6,6 +6,9 @@ the verification records, **every known difference** between the remake's Classi
 **audited 2026-12-07 against the closed issues and `main` 0905a10**; details stay in the linked spec sections (this
 list only points to them).
 
+**Released:** version 1.0.0 was released on 2026-12-09 with every blocker below closed; the list stays as the record
+of what was checked.
+
 **Classic mode** here means: vanilla rules (no mods, no rule options, every remake extra off), the Classic 640×480
 canvas, the German CD data. The target is ADR [0009](../decisions/0009-fidelity-and-clean-room.md): simulation
 bit-exact, screen pixel-exact (palette indices) for the same sequence of inputs. Widescreen, HD art, the editor and

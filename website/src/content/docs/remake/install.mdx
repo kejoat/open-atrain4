@@ -1,6 +1,6 @@
 ---
 title: Install and import
-description: How to get OpenA4 running today - build it from source on Windows or Linux, import your own copy of the original game once, and start a game.
+description: How to get OpenA4 running - download the Windows setup or the Linux AppImage (or build from source), import your own copy of the original game once, and start a game.
 sidebar:
   order: 2
 ---
@@ -9,14 +9,17 @@ import AtAGlance from '../../../components/AtAGlance.astro';
 import Status from '../../../components/Status.astro';
 
 <AtAGlance>
-- **No download or installer yet.** Ready-made setups for Windows and Linux are planned for version 1.0; until then
-  you build OpenA4 from source.
+- **Download version 1.0** from the [latest release](https://github.com/kejoat/open-atrain4/releases/latest): `OpenA4-1.0.0-setup-x64.exe`
+  (Windows 10/11, 64-bit) or `OpenA4-1.0.0-x86_64.AppImage` (Linux x86-64, glibc 2.39 or newer, e.g. Ubuntu 24.04+);
+  macOS: build from source (best effort). The files are not code-signed yet: Windows SmartScreen may warn (*More
+  info*, *Run anyway*), and on Linux make the AppImage runnable once (`chmod +x`). `SHA256SUMS.txt` on the release page
+  lists the checksums.
 - **You need your own copy** of the original: the **German CD**, the **US CD** (*C.E.O.*), the **English floppy
   release** or the **German floppy release**; each plays alone, and several can be imported together to add their maps (the floppy's Como and Vancouver).
-- Three steps: **build**, **import** your copy once, **play**.
+- Three steps: **download** (or build), **import** your copy once, **play**. The Windows setup imports while it installs.
 </AtAGlance>
 
-## The Windows setup (from version 1.0)
+## The Windows setup
 
 Run `OpenA4-<version>-setup-x64.exe` (Windows 10/11, 64-bit). It installs for your own account without administrator
 rights (or for all users, if you choose), adds the Start-menu entries *OpenA4* and *OpenA4 Classic* and an uninstaller.
@@ -77,7 +80,12 @@ must be usable.
 **Uninstalling** keeps your saves, settings and the imported game in `%APPDATA%\OpenA4` (or `userdata` of a portable
 folder); delete that folder by hand to remove them.
 
-## 1. Build
+## 1. Download or build
+
+- **Download:** the [latest release](https://github.com/kejoat/open-atrain4/releases/latest) has the Windows setup (above) and the Linux AppImage. The AppImage
+  needs no install: `chmod +x OpenA4-*-x86_64.AppImage`, then start it (`--classic` for Classic).
+
+To build from source instead:
 
 - **Windows:** Visual Studio Build Tools with the C++ workload and Git, then `.\build.ps1` in the repository.
 - **Linux** (Debian/Ubuntu): the packages listed in the building guide, then `./build.sh`.

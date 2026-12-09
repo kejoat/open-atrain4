@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.28)
 # The one place of the version number (ADR 0013, 0018): --version, the title screen, logs, crash reports, saves and
 # the release packages all take it from here.
 project(OpenA4
-    VERSION 0.1.0
+    VERSION 1.0.0
     DESCRIPTION "Open-source reimplementation of A IV Network$ / A-Train IV"
     LANGUAGES CXX)
 

@@ -13,7 +13,7 @@ struct Version {
 
 [[nodiscard]] Version version() noexcept;
 
-// "OpenA4 0.1.0" style string for logs, crash reports and --version.
+// "OpenA4 1.0.0" style string for logs, crash reports and --version.
 [[nodiscard]] std::string_view version_string() noexcept;
 
 }  // namespace oa4

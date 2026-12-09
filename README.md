@@ -28,9 +28,8 @@ under the AGPL-3.0 (see [License](#license)).
 
 ## Install
 
-> OpenA4 is still in development; version 1.0 is not released yet. Ready-made downloads will appear on the
-> [Releases page](https://github.com/kejoat/open-atrain4/releases) with 1.0; until then you can
-> [build it yourself](docs/building.md). The steps below describe that release.
+> **OpenA4 1.0 is out** (December 2026): download it from the [latest release](https://github.com/kejoat/open-atrain4/releases/latest). You can also
+> [build it yourself](docs/building.md).
 
 **1. Download.** Open <https://github.com/kejoat/open-atrain4/releases/latest>, scroll to **Assets** and pick the file
 for your system:
@@ -109,6 +108,6 @@ for a release build); Linux: `./build.sh` (`linux-gcc-debug`). CI builds Windows
 (best effort). Requirements and all presets: [`docs/building.md`](docs/building.md). Run the result with `openA4`
 (first start: import screen, see above) or `openA4 --data <imported data folder or game folder>`; the installers are
 described in [`docs/installer.md`](docs/installer.md). Release packages (Windows installer, Linux AppImage) are built
-as short-lived CI artifacts until 1.0, then published on the Releases page. For reverse engineering, the Ghidra
+for every version tag and published on the [Releases page](https://github.com/kejoat/open-atrain4/releases). For reverse engineering, the Ghidra
 toolchain is set up by `scripts\setup-re-tools.ps1` (see [`docs/tooling.md`](docs/tooling.md)); everything generated lands
 in the git-ignored `local\` folder.

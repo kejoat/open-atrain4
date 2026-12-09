@@ -1,6 +1,6 @@
 ---
 title: Installieren und importieren
-description: So bringst du OpenA4 heute zum Laufen - unter Windows oder Linux aus dem Quellcode bauen, deine eigene Kopie des Originalspiels einmal importieren und ein Spiel starten.
+description: So bringst du OpenA4 zum Laufen - das Windows-Setup oder das Linux-AppImage herunterladen (oder aus dem Quellcode bauen), deine eigene Kopie des Originalspiels einmal importieren und ein Spiel starten.
 sidebar:
   order: 2
 ---
@@ -9,15 +9,19 @@ import AtAGlance from '../../../../components/AtAGlance.astro';
 import Status from '../../../../components/Status.astro';
 
 <AtAGlance>
-- **Noch kein Download und kein Installer.** Fertige Setups für Windows und Linux sind für Version 1.0 geplant; bis
-  dahin baust du OpenA4 aus dem Quellcode.
+- **Version 1.0 herunterladen** aus der [neuesten Veröffentlichung](https://github.com/kejoat/open-atrain4/releases/latest): `OpenA4-1.0.0-setup-x64.exe`
+  (Windows 10/11, 64 Bit) oder `OpenA4-1.0.0-x86_64.AppImage` (Linux x86-64, glibc 2.39 oder neuer, z. B. Ubuntu
+  24.04+); macOS: aus dem Quellcode bauen (ohne Gewähr). Die Dateien sind noch nicht code-signiert: Windows SmartScreen
+  kann warnen (*Weitere Informationen*, *Trotzdem ausführen*), unter Linux machst du das AppImage einmal ausführbar
+  (`chmod +x`). `SHA256SUMS.txt` auf der Release-Seite enthält die Prüfsummen.
 - **Du brauchst deine eigene Kopie** des Originals: die **deutsche CD**, die **US-CD** (*C.E.O.*), die
   **englische** oder die **deutsche Diskettenfassung**; jede spielt allein, mehrere lassen sich zusammen importieren und bringen ihre Karten
   mit (von der Diskette Como und Vancouver).
-- Drei Schritte: **bauen**, deine Kopie einmal **importieren**, **spielen**.
+- Drei Schritte: **herunterladen** (oder bauen), deine Kopie einmal **importieren**, **spielen**. Das Windows-Setup
+  importiert schon beim Installieren.
 </AtAGlance>
 
-## Das Windows-Setup (ab Version 1.0)
+## Das Windows-Setup
 
 Starte `OpenA4-<Version>-setup-x64.exe` (Windows 10/11, 64 Bit). Es installiert für dein eigenes Konto ohne
 Administratorrechte (oder auf Wunsch für alle Benutzer), legt die Startmenü-Einträge *OpenA4* und *OpenA4 Classic* sowie
@@ -80,7 +84,13 @@ Start seinen eigenen Import-Bildschirm, in dem du die Quellen erneut angeben kan
 **Deinstallieren** lässt deine Spielstände, Einstellungen und das importierte Spiel in `%APPDATA%\OpenA4` (oder
 `userdata` eines portablen Ordners) stehen; lösche diesen Ordner von Hand, um sie zu entfernen.
 
-## 1. Bauen
+## 1. Herunterladen oder bauen
+
+- **Herunterladen:** Die [neueste Veröffentlichung](https://github.com/kejoat/open-atrain4/releases/latest) enthält das Windows-Setup (oben) und das
+  Linux-AppImage. Das AppImage braucht keine Installation: `chmod +x OpenA4-*-x86_64.AppImage`, dann starten
+  (`--classic` für Klassisch).
+
+Wer lieber aus dem Quellcode baut:
 
 - **Windows:** Visual Studio Build Tools mit der C++-Arbeitslast und Git, dann `.\build.ps1` im Repository.
 - **Linux** (Debian/Ubuntu): die Pakete aus der Bauanleitung, dann `./build.sh`.

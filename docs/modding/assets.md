@@ -328,7 +328,7 @@ my_title/
   "version": "1.0.0",
   "authors": ["Your Name"],
   "license": "CC-BY-4.0",
-  "game": ">=0.1.0"
+  "game": ">=1.0.0"
 }
 ```
 

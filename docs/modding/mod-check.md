@@ -28,7 +28,7 @@ below); the game itself checks the same when it finds the mod.
 ```
 mod check 'lost_state' 1.0.0 (my_mods/lost_state)
   info    package: 2 file(s), mod.json valid, package hash a20c3d1df31650cc
-  info    compat: loads in OpenA4 0.1.0 (Lua API 1.0)
+  info    compat: loads in OpenA4 1.0.0 (Lua API 1.0)
   info    scripts: scripts/main.lua loads in the sim sandbox
   info    lint: 1 Lua file(s)
 warning lint         scripts/main.lua:9: top-level local `days` is changed here and lost on save/load [state-outside-storage]
