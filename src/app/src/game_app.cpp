@@ -2198,6 +2198,13 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     if (!desk_) {
         return;
     }
+    if (!exit_wipe_.done && flow_.quit_requested() && !editor_requested_ && !classic_restart_requested_) {
+        exit_wipe_.active = true;  // the quit was confirmed: play the original's closing animation first
+    }
+    if (exit_wipe_.active) {
+        step_exit_wipe(elapsed_us);
+        return;
+    }
     update_screen_area();
     if (pending_replay_) {
         const std::filesystem::path folder = std::move(*pending_replay_);
@@ -2263,7 +2270,54 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     } else {
         update_map_screen(elapsed_us, mouse_inside);
     }
-    quit_ = quit_ || flow_.quit_requested();
+    quit_ = quit_ || (flow_.quit_requested() && (exit_wipe_.done || editor_requested_ || classic_restart_requested_));
+}
+
+// #407: the original's quit animation (picture_tile_wipe mode 1, 2767:045e): a grid of 40 px tiles, every tile's picture
+// shrinks to its centre; per pass each running tile counter drops by one and, at 20 or less, a rectangle outline of
+// half-size = counter is drawn in black. Start values 21 + 3 * ring (the two centre rows go on to 42). Then the
+// original fades the palette to black; here the black screen is held as long (~0.5 s measured).
+void GameApp::step_exit_wipe(std::int64_t elapsed_us) {
+    constexpr std::int64_t kPassUs = 11000;  // ~0.45 s for 42 passes (DOSBox, 25,000 cycles/ms)
+    constexpr std::int64_t kHoldUs = 500000;
+    constexpr std::int32_t kTile = 40;
+    constexpr std::int32_t kPasses = 42;
+    ExitWipe& w = exit_wipe_;
+    ui::Canvas& canvas = desk_->canvas();
+    const std::int32_t cols = (canvas.framebuffer().width() + kTile - 1) / kTile;
+    const std::int32_t rows = (canvas.framebuffer().height() + kTile - 1) / kTile;
+    // Outside the 640x480 original the grid is larger; the rings (and the centre rows) follow the same rule.
+    const std::int32_t mid = rows / 2;
+    const auto start = [&](std::int32_t r, std::int32_t c) {
+        const std::int32_t edge_c = std::min(c, cols - 1 - c);
+        const std::int32_t edge_r = std::min(r, rows - 1 - r);
+        const bool centre_row = (r == mid - 1 || r == mid) && edge_c >= edge_r;
+        return 21 + 3 * (centre_row ? edge_c : std::min(edge_c, edge_r));
+    };
+    w.carry_us += elapsed_us;
+    const ui::CursorPause pause(*desk_);
+    while (w.pass < kPasses && w.carry_us >= kPassUs) {
+        w.carry_us -= kPassUs;
+        ++w.pass;
+        for (std::int32_t c = 0; c < cols; ++c) {
+            for (std::int32_t r = 0; r < rows; ++r) {
+                const std::int32_t s = start(r, c) - w.pass;
+                if (s < 0 || s > 20) {
+                    continue;
+                }
+                canvas.outline(kTile * c + 20 - s, kTile * r + 20 - s, kTile * c + 19 + s, kTile * r + 19 + s, 0);
+            }
+        }
+    }
+    if (w.pass >= kPasses) {
+        w.hold_us += w.carry_us;
+        w.carry_us = 0;
+        if (w.hold_us >= kHoldUs) {
+            w.active = false;
+            w.done = true;
+            quit_ = true;
+        }
+    }
 }
 
 void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {

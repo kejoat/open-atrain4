@@ -871,6 +871,15 @@ private:
     Screen screen_ = Screen::title;
     bool started_ = false;
     bool quit_ = false;
+    // #407: the original's quit sequence (tile wipe 2767:045e mode 1, docs/spec/ui.md); the program ends after it.
+    struct ExitWipe {
+        bool active = false;
+        bool done = false;
+        std::int32_t pass = 0;      // 0..42, one pass over all tiles per step
+        std::int64_t carry_us = 0;  // time not yet spent on passes
+        std::int64_t hold_us = 0;   // the black screen after the last pass
+    } exit_wipe_;
+    void step_exit_wipe(std::int64_t elapsed_us);
     bool shift_held_ = false;
     bool ctrl_held_ = false;
     bool alt_held_ = false;
