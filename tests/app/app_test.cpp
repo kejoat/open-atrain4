@@ -194,6 +194,13 @@ struct Fixture {
     fs::path map_folder;
 };
 
+// #407: the confirmed quit first plays the original's tile wipe; the program ends (quit_requested) when it is done.
+void play_exit_wipe(app::GameApp& a) {
+    for (int i = 0; i < 400 && !a.quit_requested(); ++i) {
+        a.frame(16'667);
+    }
+}
+
 void click(app::GameApp& a, render::Point p, ui::Button b = ui::Button::left) {
     a.input().mouse_move(p);
     a.input().mouse_button(b, true);
@@ -1072,6 +1079,8 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK_FALSE(a.quit_requested());
     const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow, kMenuX800);
     click(a, {quit_at.x + 100, quit_at.y + 26 + 9});  // <OK>
+    CHECK_FALSE(a.quit_requested());  // the wipe plays first
+    play_exit_wipe(a);
     CHECK(a.quit_requested());
 }
 
@@ -5905,6 +5914,7 @@ TEST_CASE("Beenden: the confirmation window quits only with OK", "[app][quit][ui
     click(a, menu_item(kTitleQuitRow));
     REQUIRE(a.window_name() == "quit");
     click(a, {at.x + 100, at.y + 26 + 9});  // <OK>
+    play_exit_wipe(a);
     CHECK(a.quit_requested());
 }
 
