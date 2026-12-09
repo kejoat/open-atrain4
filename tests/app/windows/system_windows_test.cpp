@@ -296,7 +296,7 @@ TEST_CASE("speed window: Modern takes the nearest cell of a gap and drags while 
     CHECK(r.ctx.services.settings_.speed == 20);
     move_to(r, cell(30));
     CHECK(r.ctx.services.settings_.speed == 60);
-    CHECK(r.ctx.fb.at(cell(30)) == 0xB7);  // dragged: hover yellow (#319)
+    CHECK(r.ctx.fb.at(cell(30)) == 0xBB);  // dragged: the chosen cell under the pointer stays black (#405)
     CHECK(r.ctx.fb.at(cell(10)) == 0x0B);
     move_to(r, {630, 20});  // far right, above the window
     CHECK(r.ctx.services.settings_.speed == 80);
@@ -740,32 +740,38 @@ TEST_CASE("banner 15 closes on any click", "[app][windows][system]") {
     CHECK(r.wm.empty());
 }
 
-TEST_CASE("sliders: Modern draws the hovered or dragged marker in the highlight yellow, Classic does not (#319)",
+TEST_CASE("sliders: the hovered cell is yellow, the chosen one stays black (#319, #405)",
           "[app][windows][system][319]") {
+    // #405 (original, headless capture): only the cell under the pointer is yellow (0xB7), the chosen one stays black.
     SECTION("Spieltakt Modern") {
         Rig r;
         REQUIRE(r.ctx.open("speed"));
         const auto cell = [](int c) { return render::Point{240 + 38 + 4 * c + 1, 100 + 36}; };
         move_to(r, {10, 10});
         CHECK(r.ctx.fb.at(cell(40)) == 0xBB);
-        move_to(r, cell(3));  // over the slider, not on the marker
-        CHECK(r.ctx.fb.at(cell(40)) == 0xB7);
+        move_to(r, cell(3));  // over a cell that is not the chosen one
+        CHECK(r.ctx.fb.at(cell(3)) == 0xB7);
+        CHECK(r.ctx.fb.at(cell(4)) == 0x0B);
+        CHECK(r.ctx.fb.at(cell(40)) == 0xBB);
+        move_to(r, cell(40));  // over the chosen cell: stays black
+        CHECK(r.ctx.fb.at(cell(40)) == 0xBB);
         CHECK(r.ctx.fb.at(cell(3)) == 0x0B);
         move_to(r, {10, 10});
         CHECK(r.ctx.fb.at(cell(40)) == 0xBB);
-        press_at(r, cell(10));  // a drag keeps it yellow off the slider
-        move_to(r, {5, 300});
-        CHECK(r.ctx.fb.at(cell(0)) == 0xB7);
-        release(r);
-        move_to(r, {10, 10});
-        CHECK(r.ctx.fb.at(cell(0)) == 0xCC);
     }
     SECTION("Spieltakt Classic") {
         Rig r;
         r.ctx.services.settings_.extras.classic_canvas = true;
         REQUIRE(r.ctx.open("speed"));
-        move_to(r, {240 + 38 + 4 * 3 + 1, 100 + 36});
-        CHECK(r.ctx.fb.at({240 + 38 + 4 * 40 + 1, 100 + 36}) == 0xBB);
+        const auto cell = [](int c) { return render::Point{240 + 38 + 4 * c + 1, 100 + 36}; };
+        move_to(r, cell(3));
+        CHECK(r.ctx.fb.at(cell(3)) == 0xB7);
+        CHECK(r.ctx.fb.at(cell(40)) == 0xBB);
+        move_to(r, {240 + 38 + 4 * 5 + 3, 100 + 36});  // the gap: nothing yellow in Classic
+        CHECK(r.ctx.fb.at(cell(3)) == 0x0B);
+        CHECK(r.ctx.fb.at(cell(5)) == 0x0B);
+        move_to(r, cell(40));
+        CHECK(r.ctx.fb.at(cell(40)) == 0xBB);
     }
     SECTION("Optionen volume") {
         Rig r(kOptScreen);

@@ -89,11 +89,20 @@ public:
     }
 
 private:
-    // Modern (#319): the marker is yellow while the pointer is over the slider or a drag runs.
+    // #405: like the original, the cell under the pointer is drawn yellow; the chosen cell stays black (also while
+    // hovered or dragged). Classic: the cell's own pixels only; Modern: the nearest cell (the same as the click).
     void update_hot(WindowContext& ctx) {
         const ui::InputRouter& in = ctx.desktop().input();
-        const bool hot =
-            modern_ && (drag_.active() >= 0 || kSlider.contains(in.position().x - at_.x, in.position().y - at_.y));
+        const std::int32_t px = in.position().x - at_.x;
+        const std::int32_t py = in.position().y - at_.y;
+        int hot = -1;
+        if (modern_ ? kSlider.contains(px, py) : px >= kCellX && py >= kCellY && py < kCellY + kCellH &&
+                                                     (px - kCellX) % kCellPitch < kCellW) {
+            hot = modern_ ? kSlider.cell_at(px) : (px - kCellX) / kCellPitch;
+        }
+        if (hot >= kCells) {
+            hot = -1;
+        }
         if (hot != hot_) {
             hot_ = hot;
             redraw(ctx);
@@ -118,11 +127,12 @@ private:
         ui::Canvas& c = ctx.desktop().canvas();
         const int speed = std::clamp(sys_->settings().speed, 0, 2 * (kCells - 1));
         const int chosen = speed / 2;
-        const std::uint8_t knob = hot_ ? sysui::kSliderHot : speed == 0 ? kKnobStopped : kKnob;
+        const std::uint8_t knob = speed == 0 ? kKnobStopped : kKnob;
         for (int i = 0; i < kCells; ++i) {
             const std::int32_t x = at_.x + kCellX + kCellPitch * i;
             const bool on = i == chosen;
-            c.box(x, at_.y + kCellY, x + kCellW - 1, at_.y + kCellY + kCellH - 1, on ? knob : kCellFill);
+            const std::uint8_t fill = on ? knob : i == hot_ ? sysui::kSliderHot : kCellFill;
+            c.box(x, at_.y + kCellY, x + kCellW - 1, at_.y + kCellY + kCellH - 1, fill);
             // Tick under the middle of the cell: 2 px, 3 px every fifth; the chosen one is a black pole.
             const std::int32_t tick_rows = on || i % 5 == 0 ? 3 : 2;
             c.box(x + 1, at_.y + 47, x + 1, at_.y + 46 + tick_rows, on ? knob : kCellFill);
@@ -132,7 +142,7 @@ private:
     SystemServices* sys_ = nullptr;
     render::Point at_{};
     bool modern_ = false;  // not the Classic canvas: the nearest-cell grid and the drag (#216)
-    bool hot_ = false;     // Modern: hovered or dragged (#319)
+    int hot_ = -1;         // the cell under the pointer, -1 none (#405)
     sysui::SliderDrag drag_;
 };
 
