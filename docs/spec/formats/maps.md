@@ -334,14 +334,12 @@ and y 0 … 911 (map pixel = (cell x · 32 + stagger, row · 8)): column 0 and c
 below the middle of row 114 (camera 1 … 125 − w/32 and 0 … 115 − h/8 plus the view, e.g. 111 + 14 columns and 60 + 54
 rows at 448 × 432). A view larger than that part (widescreen at half size) gets the minimum camera and shows the
 never-shown border: in the shipped maps those rows hold cut water and walls, which looked like stray pixels below
-the map. Remake, Modern (`MapViewport::world_edge`, `render::kWorldPixels`): only that part is drawn, on the cleared
-background, with a 24-pixel (12 at half size) earth band below its front edge (the bare-ground wall colours 0x1E,
-the last 4 rows 0x1D) that takes the water sprite's colour under columns whose edge cell has water on its ground
-level; the view's bottom for the limits ends at the bottom bar, so the last rows are never behind the centred bar.
-**[new 2026-12-07, #217]** The same earth slab continues along the left and right edge (12 pixels, 6 at half size, the
-outermost 4 / 2 in 0x1D, water colour where the edge cell of that row has water) and everything outside the slab is
-filled with the neutral dark grey 0x20 (a dark entry of the daylight palettes) instead of black, so the finished
-edge stays visible when the view is larger than the world (half size, tall canvases, the dual view).
+the map. **[changed 2026-12-09, #397]** Remake, Modern (`MapViewport::world_edge`): the 2026-12-07 version drew only that part and
+an earth slab (brown band) around it; the owner wanted what the map editor shows instead. Now the redraw rectangle is
+first filled black (index 0), then every cell of the map is drawn, also the rows below 114 and the columns beside
+1 … 124, so a taller or wider view shows the real map edge and black beyond it; no earth band, no neutral grey. The
+camera limits themselves are unchanged (the scroll range, the satellite's viewport rectangle and the 180 degree
+camera follow the original's formula; the view's bottom for the limits still ends at the bottom bar).
 Classic: unchanged (its 640 × 480 view never reaches past that part).
 
 Movement: one step moves the top-left cell by (±s, 0) columns or (0, ±2s) rows, the diagonals by (±s, ±2s), where

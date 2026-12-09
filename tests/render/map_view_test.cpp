@@ -727,70 +727,56 @@ TEST_CASE("map view, HD: a sprite with HD art is drawn from it, the 8-bit pictur
     CHECK(hd3.index_at({3 * (kCellX + 1), 3 * level_y(3)}) == 0x20 + 20);
 }
 
-TEST_CASE("map view, world edge (Modern #132): only what the original can show, an earth band below the front edge",
+// Every pixel the original's picture draws (it never clears) is the same in the Modern edge picture, which only adds
+// black behind the map; returns how many such pixels there were.
+int same_where_drawn(const Result& modern, const Result& classic, render::Rect area) {
+    int drawn = 0;
+    for (int y = area.y; y < area.y + area.h; ++y) {
+        for (int x = area.x; x < area.x + area.w; ++x) {
+            if (classic.fb.at({x, y}) != kOldPixel) {
+                ++drawn;
+                CHECK(modern.fb.at({x, y}) == classic.fb.at({x, y}));
+            }
+        }
+    }
+    return drawn;
+}
+
+TEST_CASE("map view, world edge (Modern #132, #397): every map cell shows, black behind the map, no earth band",
           "[render][mapview][edge]") {
     world::MapFiles f = make_files();
     for (std::size_t i = 0; i < 16; ++i) {
         f.db[1 * 16 + i] = 0x21;  // every cell draws something on every level
     }
-    f.db[3 * 16 + 3] = 0x34;  // type 3: water on the ground level
-    f.mb[114 * 128 + 105] = 3;
-    // Camera (100, 100) at full size: the world (map x 32..3999, y 0..911) ends at screen y 16 + 912 - 800 = 128.
+    // Camera (100, 100) at full size: the original's farthest row 114 ends at screen y 16 + 912 - 800 = 128; the
+    // rows below it (never reachable in the original's view) draw their cells as in the editor, not an earth band.
     render::MapViewport view{.cell_x = 100, .cell_y = 100, .world_edge = true};
-    CHECK(render::world_screen_rect(view) == render::Rect{32 + 32 - 3200, 16 - 800, 3968, 912});
     const Result r = draw_view(f, view);
-    CHECK(r.fb.at({100, 113}) == 0x21 + 20);  // inside the world: the cells as always (sprite rows 8 n + 1, + 2)
-    CHECK(r.fb.at({100, 128}) == 0x1E);       // the band: earth, darker in its last 4 rows
-    CHECK(r.fb.at({100, 147}) == 0x1E);
-    CHECK(r.fb.at({100, 148}) == 0x1D);
-    CHECK(r.fb.at({100, 151}) == 0x1D);
-    CHECK(r.fb.at({100, 152}) == 0x20);  // below it the neutral void colour (no stray cells)
-    CHECK(r.fb.at({100, 300}) == 0x20);
-    // Edge cell (105, 114) holds water: map x 3344..3375 = screen x 176..207 get the water sprite's colour.
-    CHECK(r.fb.at({176, 140}) == 0x34 + 20);
-    CHECK(r.fb.at({207, 140}) == 0x34 + 20);
-    CHECK(r.fb.at({175, 140}) == 0x1E);
-    // The original's picture draws the cells there.
-    CHECK(r.fb.at({100, 137}) == 0x1E);
     view.world_edge = false;
-    CHECK(draw_view(f, view).fb.at({100, 137}) == 0x21 + 20);
-    // Right edge: camera x 120 puts map x 4000 at screen x 32 + 4000 - 3840 = 192; half size halves the distances.
-    const Result right = draw_view(f, {.cell_x = 120, .cell_y = 0, .world_edge = true});
-    CHECK(right.fb.at({191, 105}) == 0x21 + 20);
-    CHECK(right.fb.at({192, 105}) == 0x1E);  // the earth side: 12 pixels, the outer 4 darker
-    CHECK(right.fb.at({199, 105}) == 0x1E);
-    CHECK(right.fb.at({200, 105}) == 0x1D);
-    CHECK(right.fb.at({203, 105}) == 0x1D);
-    CHECK(right.fb.at({204, 105}) == 0x20);  // beyond it the void
-    CHECK(right.fb.at({300, 105}) == 0x20);
-    CHECK(render::world_screen_rect({.cell_x = 40, .cell_y = 80, .zoom = 2, .world_edge = true}) ==
-          render::Rect{32 + (32 - 1280) / 2, 16 - 320, 1984, 456});
+    const Result classic = draw_view(f, view);
+    CHECK(same_where_drawn(r, classic, {32, 16, 448, 432}) > 1000);
+    CHECK(r.fb.at({100, 137}) == 0x21 + 20);  // below the old earth band's top: a cell
+    CHECK(r.fb.at({100, 400}) == 0);          // far below the map's last row: black, not the old void grey
+    // Right edge: camera x 120 puts the last column (ends at map x 4112) at screen x 32 + 4112 - 3840 = 304.
+    view = {.cell_x = 120, .cell_y = 0, .world_edge = true};
+    const Result right = draw_view(f, view);
+    view.world_edge = false;
+    CHECK(same_where_drawn(right, draw_view(f, view), {32, 16, 448, 432}) > 1000);
+    CHECK(right.fb.at({400, 105}) == 0);
 }
 
-TEST_CASE("map view, world edge at half size and in the corners (Modern #217): slab sides, void colour around",
+TEST_CASE("map view, world edge at half size and in the corners (Modern #217, #397): black around the map",
           "[render][mapview][edge]") {
     world::MapFiles f = make_files();
     for (std::size_t i = 0; i < 16; ++i) {
         f.db[1 * 16 + i] = 0x21;
     }
-    // Half size, camera (120, 0): the right edge is at screen x 32 + (4000 - 3840) / 2 = 112; the side is 6 pixels
-    // wide (the outer 2 darker), the rows below the world's front edge hold the band and then the void.
-    const Result r = draw_view(f, {.cell_x = 120, .cell_y = 0, .zoom = 2, .world_edge = true});
-    CHECK(r.fb.at({112, 100}) == 0x1E);
-    CHECK(r.fb.at({115, 100}) == 0x1E);
-    CHECK(r.fb.at({116, 100}) == 0x1D);
-    CHECK(r.fb.at({117, 100}) == 0x1D);
-    CHECK(r.fb.at({118, 100}) == 0x20);
-    CHECK(r.fb.at({400, 100}) == 0x20);
-    // The world's top-left corner (camera 1, 0): the picture starts at the view's corner, nothing outside to fill.
-    const Result tl = draw_view(f, {.cell_x = 1, .cell_y = 0, .world_edge = true});
-    CHECK(tl.fb.at({32, 16}) != 0x20);
-    // The bottom-right corner joins band and side: no void pixel inside the slab.
-    const Result br = draw_view(f, {.cell_x = 120, .cell_y = 115, .world_edge = true});
-    const render::Rect w = render::world_screen_rect({.cell_x = 120, .cell_y = 115, .world_edge = true});
-    CHECK(br.fb.at({w.x + w.w + 11, w.y + w.h + 10}) == 0x1E);  // beside the front band: still the slab
-    CHECK(br.fb.at({w.x + w.w + 12, w.y + w.h + 10}) == 0x20);
-    CHECK(br.fb.at({w.x + w.w + 5, w.y + w.h + 24}) == 0x20);  // below the band
+    // Half size, camera (120, 0): the map's right end (4112) is at screen x 32 + (4112 - 3840) / 2 = 168.
+    render::MapViewport view{.cell_x = 120, .cell_y = 0, .zoom = 2, .world_edge = true};
+    const Result r = draw_view(f, view);
+    CHECK(r.fb.at({400, 100}) == 0);
+    view.world_edge = false;
+    CHECK(same_where_drawn(r, draw_view(f, view), {32, 16, 448, 432}) > 1000);
 }
 
 TEST_CASE("map view, portals (Modern #133): drawn as the tunnel mouth of their line, Classic keeps the portal piece",

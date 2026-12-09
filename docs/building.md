@@ -680,7 +680,7 @@ shown in that palette (night, seasons).
 `mem_A0000.bin`): the runtime map layers and catalogue, the office-tower and vehicle tables, the camera, the deepest
 level, zoom, 180° flag, the view variables and the current palette then come from the same moment as the capture.
 `--cut` (alias `--level`) sets the deepest visible level, `--zoom 2` the half-size view, `--mesh 0` switches the grid
-off, `--world-edge` the Modern map edge (#132: only the part the original's camera can show, an earth band below it),
+off, `--world-edge` the Modern map edge (#132, #397: black behind the map, every map cell drawn),
 and `--rotate` draws the 180° picture of the camera `--view` (the mirrored camera is computed and clamped like
 the game does; the output line names the cell actually drawn). `--view` itself is used unclamped.
 
