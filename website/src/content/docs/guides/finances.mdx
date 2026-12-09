@@ -127,6 +127,11 @@ the month earns little. <Status kind="verified" />
 - **Borrowed cash raises the limit.** Cash counts in your assets, so the next day's limit is higher. With all five
   slots you can borrow about 1.5 times your assets in total. Each loan comes back in full on its due date: a missed
   repayment is bankruptcy.
+- **Do not refinance a losing company.** Loans are paid up front and cannot be repaid early, so borrowing again and
+  again to cover the last loan only drains the company (seen on Vancouver and Como). Selling subsidiaries before a
+  payment is cheaper: the gain is taxed once and their yearly wealth tax stops. Vancouver starts with five loans (all
+  due in May of year 2); selling about six subsidiaries in March or April of year 2 paid them, and the company then ran
+  ten years without new loans. <Status kind="verified" />
 - **Saving pays almost nothing:** 0.1 % a month on your lowest cash, about 1.2 % a year.
 
 <Screenshot shot="g-bank-window" scale={1} alt="The BANK window: loans due (empty), interest rate 9 percent, terms of 1, 2 or 3 years, the limit of 105,267,000 and the loan, interest and due date fields." caption="The bank window (BANK): the interest rate, a term of 1, 2 or 3 years, the largest loan you may take (assets times 70 percent) and the amount, interest and due date of the new loan." />
@@ -148,6 +153,8 @@ At every full hour the game checks <Status kind="code" />:
 - Cash can never go above 20 billion DM (bookings stop there), but you win at 19 billion first.
 - Messages congratulate you when cash passes 1, 5, 10, 15 and 17 billion DM, and when your track reaches 200, 500,
   1,000 and 2,000 pieces. When cash falls again, the level drops back (with a margin), so the message can come again.
+  The congratulation text only shows with the *Message* option on; without it the game still counts the step silently.
+  Falling below 900 million DM takes the 1-billion step back. <Status kind="verified" />
 - After the win the newspaper names you the world's number one; then a picture shows an ID and a code, and its OK
   ends the game. <Status kind="verified" />
 - The scenario descriptions set goals in words only. The code has **no scenario goals**: the scenario number only
@@ -243,8 +250,11 @@ interest and dividends). In the program the report adds up exactly these five in
   load* charges it.
 - **An unpaid bill resets the milestones:** a tax or loan repayment that cash cannot cover sets the cash milestone
   level back to 4, so the congratulations can come again (patch *No milestone marker*). <Status kind="verified" />
+- **Minus signs go missing in the Report:** the liabilities rows (loans, income tax, wealth tax) and the totals of
+  expenses, liabilities and income never show a minus; a negative number there looks positive. Assets and capital show
+  the sign. <Status kind="verified" />
 - **Share sales lower your taxes:** selling shares books 35 % of the sale value as a fee expense although you only
-  pay 1 %. See [stock market](/open-atrain4/guides/stock-market/). <Status kind="code" />
+  pay 1 %. See [stock market](/open-atrain4/guides/stock-market/). <Status kind="verified" />
 
 If you prefer a clean switch over quirks: the [EXE patches](/open-atrain4/modding/exe-patches/) include a no-tax and
 an always-open-bank patch.

@@ -123,6 +123,12 @@ Moskau and the other maps where he starts with 4,000, do this from the first wee
 free A-IV share on each working day from day 1 took the holding from 3,000 to 9,477 shares by early November and
 stopped the take-over for good. <Status kind="verified" /> Selling A-IV shares later opens the door again.
 
+On maps where the investor starts with about 4,100–4,300 A-IV shares and you hold 500–4,000 (CD maps 5, 9 and 10),
+buying everything every week is **not enough** in a slump: in the tests the company was taken in December of year 1.
+What helped: build a tiny HGV line at the map edge (about 5 million DM) and open its finished window once a week.
+Each opening repeats the newspaper story and raises the economy phase by one; from phase 4 (boom) the investor sells
+instead of buys. <Status kind="verified" /> See [Super Projects](/open-atrain4/guides/super-projects/#quirks).
+
 The remake's *Gameplay tweaks* page has **Full share volumes** (`tweak.full_share_volume`): every company releases the
 intended 4–9 %. That also lets the investor buy about three times as fast. **With this tweak, buy A-IV shares every
 week, otherwise a hostile take-over threatens:** in a slump Wien and Moskau are lost by the end of May of year 1
@@ -136,7 +142,7 @@ leaves the weekly volumes as in the original.
 You can **buy more than half** of any other company, but a majority **has no economic effect**. Every place in the
 program that reads the majority marks has been checked <Status kind="code" />; they do only three things:
 
-1. **A news message** the first time you pass 50 % in a company.
+1. **A news message** the first time you pass 50 % in a company (it also nudges your own A-IV price up by about 5 %). <Status kind="verified" />
 2. **A hint in the stock exchange:** when you open the exchange, the advisor names every company where this week's free volume
    would be enough to take the majority.
 3. **The end of the game:** the number of companies you control enters a numeric code that the ending composes from
@@ -159,8 +165,8 @@ less, see the weekly volume above), a majority takes at least 6 weeks, for large
 - **Shares are tax-free wealth.** Money parked in shares pays no wealth tax and still raises your loan limit.
 - **Selling lowers your income tax** (quirk): a sale books **35 %** of its value as a fee expense, although only 1 % is
   taken from your cash. Selling shares worth 10 million DM lowers a profitable year's income tax by 1.75 million DM;
-  buying and selling them costs 200,000 DM in fees. Read from the code, not yet tried in the running game.
-  <Status kind="code" />
+  buying and selling them costs 200,000 DM in fees. Seen in the running game.
+  <Status kind="verified" />
 
 <Advisor who="banker" title="Broker's note">
 Your own share is the cheapest insurance in the game. Half of it, and nobody can ever buy you out.
@@ -174,6 +180,12 @@ Your own share is the cheapest insurance in the game. Half of it, and nobody can
 - **"Expect crashes"**: the daily price routine does not start one in the original; booms are frequent.
 - **Majority news repeats** for the last four companies of the list: the game cannot remember their majority, so the
   message comes with every purchase.
+- **A hidden market key:** typing `@` in the exchange window starts a crash phase. The game ignores characters typed
+  with Shift or AltGr, so only keyboards with a plain `@` key (for example the Japanese layout) can trigger it. <Status kind="verified" />
+- **Buying with negative cash works:** the game compares the cost without the sign, so a purchase goes through even
+  when your cash is below zero. (From an emulator run of the original's code; not tried by hand.)
+- **Selling more than 5,000 shares in one visit** (net) shows the cover "Anteile zu verkaufen: A IV-Gruppe braucht
+  flüssige Mittel" (the group needs liquid funds) when you leave the exchange. <Status kind="verified" />
 - **No take-over check in a week without free A-IV shares**: if the investor already holds every share you do not,
   that week's check is skipped.
 
@@ -195,4 +207,3 @@ and the take-over pace. <Status kind="verified" /> In Modern each quirk has its 
 ## Open questions
 
 - What the end code that counts your majorities was used for.
-- The 35 % fee booking on sales has not been tried in the running game.

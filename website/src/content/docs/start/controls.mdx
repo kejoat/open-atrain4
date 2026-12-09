@@ -31,11 +31,19 @@ The map fills the middle of the screen. Around it <Status kind="code" />:
   the wheel scrolls as before. While you hold the thumb it gets a yellow frame.
 - The game uses one screen pixel per mouse step (no acceleration of its own), and the pointer's hotspot is one pixel
   below and right of the arrow's top-left corner. <Status kind="code" />
+- **The right panel works with a tool open:** while a build tool window is open, the scroll pad, movement index,
+  satellite map and its stage arrows, the train and bus numbers, display (zoom), 180-degree, level and codes buttons and
+  the split buttons all still work and the tool stays open; their small windows close with Esc or a right click without
+  ending the tool. The hourglass is the exception: with a tool open it only lights up and does nothing. <Status kind="verified" />
+- **Map edges:** moving the pointer into a screen corner scrolls the map, so do not park it there while you build. The
+  original's scroll limit stops the view at about row 114 of 127; the last rows only show when the window is taller than
+  the original's 432 pixels. In Modern the land is drawn right down to the bottom of the view and the area beyond the map
+  is black; Classic keeps the original picture. <Status kind="verified" />
 - **Hourglass** (high-speed mode, bottom of the right panel): a click lets time run at full speed; no commands are
   possible until a right click or Esc ends it. <Status kind="code" /> In the OpenA4 remake (Modern), each further
   left click (anywhere, the pointer is hidden meanwhile) makes time run faster still: ×1.5, ×2, ×3, ×4, ×5 (more clicks stay at ×5). A small box under
   the high-speed banner shows the multiplier (X1.5 and so on). The game itself is the same at every step: only more of
-  the same game time passes per second. A right click or Esc stops it at once at any step. Classic keeps the
+  the same game time passes per second. A right click or Esc stops it at once at any step (a left click on the map or Space does not). Classic keeps the
   original's single high-speed mode.
 
 ## Split views

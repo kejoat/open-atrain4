@@ -130,6 +130,12 @@ Karten, auf denen er mit 4.000 startet, tu das ab der ersten Woche. In einem Tes
 freien A-IV-Aktien an jedem Werktag ab Tag 1 den Bestand von 3.000 bis Anfang November auf 9.477 Aktien und stoppte die
 Übernahme endgültig. <Status kind="verified" /> Verkaufst du später A-IV-Aktien, öffnest du die Tür wieder.
 
+Auf Karten, auf denen der Investor schon mit etwa 4.100–4.300 A-IV-Aktien startet und du 500–4.000 hältst (CD-Karten 5,
+9 und 10), reicht es in einer Flaute **nicht**, jede Woche alles zu kaufen: In den Tests wurde die Firma im Dezember
+des ersten Jahres übernommen. Geholfen hat: eine winzige HGV-Strecke am Kartenrand bauen (etwa 5 Mio. DM) und ihr
+fertiges Fenster einmal pro Woche öffnen. Jedes Öffnen wiederholt die Zeitungsmeldung und hebt die Wirtschaftsphase um
+eins; ab Phase 4 (Hausse) verkauft der Investor statt zu kaufen. <Status kind="verified" /> Siehe [Super-Projekte](/open-atrain4/de/guides/super-projects/#eigenheiten).
+
 Im Remake gibt es auf der Seite *Spieltweaks* **Volle Aktienmengen** (`tweak.full_share_volume`): Jede Firma gibt die
 gedachten 4–9 % frei. Damit kauft aber auch der Investor etwa dreimal so schnell. **Mit diesem Tweak musst du
 regelmäßig A-IV-Aktien kaufen, sonst droht eine feindliche Übernahme:** In einer schlechten Phase sind Wien und Moskau
@@ -144,7 +150,7 @@ Du kannst von jeder anderen Firma **mehr als die Hälfte** kaufen, aber eine Meh
 Wirkung**. Jede Stelle im Programm, die die Mehrheitsmarken liest, ist geprüft <Status kind="code" />; sie tun nur
 dreierlei:
 
-1. **Eine Nachricht**, wenn du in einer Firma zum ersten Mal 50 % überschreitest.
+1. **Eine Nachricht**, wenn du in einer Firma zum ersten Mal 50 % überschreitest (sie hebt auch den Kurs deiner eigenen A-IV-Aktie um etwa 5 % an). <Status kind="verified" />
 2. **Ein Hinweis in der Börse:** Beim Öffnen nennt der Berater jede Firma, bei der die freie Menge dieser Woche für
    die Mehrheit reichen würde.
 3. **Das Spielende:** Die Zahl der Firmen, die du kontrollierst, geht in einen Zahlencode ein, den das Spielende aus
@@ -169,8 +175,7 @@ Woche höchstens 4–9 % einer Firma frei werden (oft weniger, siehe Wochenmenge
   Kreditrahmen.
 - **Verkaufen senkt die Ertragsteuer** (Eigenheit): Ein Verkauf bucht **35 %** seines Werts als Gebühr, obwohl nur 1 %
   von deinem Bargeld abgeht. Aktien für 10 Millionen DM zu verkaufen senkt die Ertragsteuer eines Gewinnjahres um
-  1,75 Millionen DM; Kauf und Verkauf kosten zusammen 200.000 DM Gebühren. Aus dem Code gelesen, im laufenden Spiel noch
-  nicht ausprobiert. <Status kind="code" />
+  1,75 Millionen DM; Kauf und Verkauf kosten zusammen 200.000 DM Gebühren. Im laufenden Spiel gesehen. <Status kind="verified" />
 
 <Advisor who="banker" title="Notiz vom Makler">
 Deine eigene Aktie ist die billigste Versicherung im Spiel. Die Hälfte davon, und niemand kann dich je aufkaufen.
@@ -185,6 +190,13 @@ Deine eigene Aktie ist die billigste Versicherung im Spiel. Die Hälfte davon, u
 - **„Rechne mit Crashs“**: Die tägliche Kursroutine startet im Original keine Baisse; Haussen sind häufig.
 - **Die Mehrheitsnachricht wiederholt sich** bei den letzten vier Firmen der Liste: Das Spiel kann sich ihre Mehrheit
   nicht merken, also kommt die Nachricht bei jedem Kauf.
+- **Eine versteckte Markttaste:** Ein `@` im Börsenfenster löst eine Baisse aus. Das Spiel ignoriert Zeichen, die mit
+  Umschalt oder AltGr getippt werden; nur Tastaturen mit einer einfachen `@`-Taste (zum Beispiel das japanische Layout)
+  können sie auslösen. <Status kind="verified" />
+- **Kaufen mit negativem Bargeld geht:** Das Spiel vergleicht die Kosten ohne Vorzeichen, ein Kauf läuft also auch bei
+  Bargeld unter null durch. (Aus einem Emulatorlauf des Original-Codes; nicht von Hand probiert.)
+- **Mehr als 5.000 Aktien (netto) in einem Besuch zu verkaufen** zeigt beim Verlassen der Börse das Titelbild „Anteile
+  zu verkaufen: A IV-Gruppe braucht flüssige Mittel“. <Status kind="verified" />
 - **Keine Übernahmeprüfung in einer Woche ohne freie A-IV-Aktien**: Hält der Investor schon alle Aktien, die du nicht
   hältst, entfällt die Prüfung dieser Woche.
 
@@ -207,4 +219,3 @@ eigenen Schalter:
 ## Offene Fragen
 
 - Wozu der Code am Spielende diente, in den deine Mehrheiten eingehen.
-- Die Buchung von 35 % Gebühr beim Verkauf ist im laufenden Spiel noch nicht ausprobiert.

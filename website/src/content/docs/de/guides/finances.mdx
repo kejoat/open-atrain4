@@ -133,6 +133,11 @@ Monat ausgibst, bringt also wenig. <Status kind="verified" />
 - **Geliehenes Geld erhöht den Rahmen.** Bargeld zählt zu den AKTIVA, also ist der Rahmen am nächsten Tag höher. Mit
   allen fünf Plätzen kannst du insgesamt etwa das 1,5-Fache deiner AKTIVA leihen. Jeder Kredit wird am Fälligkeitstag
   voll zurückgeholt: Fehlt das Geld, ist das Konkurs.
+- **Finanziere keine Verlustfirma weiter.** Kredite werden vorab ausgezahlt und sind nicht vorzeitig tilgbar; wer immer
+  wieder neu leiht, um den letzten Kredit zu decken, saugt die Firma nur aus (gesehen auf Vancouver und Como).
+  Tochterfirmen vor einer Zahlung zu verkaufen ist billiger: Der Gewinn wird einmal versteuert, und ihre jährliche
+  Vermögensteuer entfällt. Vancouver startet mit fünf Krediten (alle im Mai des 2. Jahres fällig); etwa sechs verkaufte
+  Tochterfirmen im März oder April des 2. Jahres zahlten sie, danach lief die Firma zehn Jahre ohne neue Kredite. <Status kind="verified" />
 - **Sparen lohnt sich kaum:** 0,1 % im Monat auf deinen niedrigsten Stand, etwa 1,2 % im Jahr.
 
 <Screenshot shot="g-bank-window" scale={1} alt="Das Fenster BANK: fällige Kredite (leer), Zinssatz 9 Prozent, Laufzeit 1, 2 oder 3 Jahre, der Höchstkredit von 992.585.880 und die Felder Kredit, Zinsen und Fällig." caption="Das Bankfenster: der Zinssatz, eine Laufzeit von 1, 2 oder 3 Jahren, der höchste Kredit (Aktiva mal 70 Prozent) und Betrag, Zinsen und Fälligkeit des neuen Kredits." />
@@ -156,6 +161,8 @@ Zu jeder vollen Stunde prüft das Spiel <Status kind="code" />:
 - Nachrichten gratulieren, wenn dein Bargeld 1, 5, 10, 15 und 17 Milliarden DM überschreitet und wenn dein Netz 200,
   500, 1.000 und 2.000 Gleisstücke erreicht. Sinkt das Bargeld wieder, fällt die Stufe zurück (mit etwas Abstand), und
   die Nachricht kann noch einmal kommen.
+  Der Glückwunschtext erscheint nur mit der Option *Nachricht* an; ohne sie zählt das Spiel die Stufe still weiter.
+  Fällt das Bargeld unter 900 Millionen DM, wird die Stufe für 1 Milliarde zurückgenommen. <Status kind="verified" />
 - Nach dem Sieg ernennt dich die Zeitung zur Nummer eins der Weltkonzerne; dann zeigt ein Bild eine Kennung und einen
   Code, und sein OK beendet das Spiel. <Status kind="verified" />
 - Die Szenariobeschreibungen nennen Ziele nur in Worten. Im Code gibt es **keine Szenarioziele**: Die
@@ -254,8 +261,11 @@ Zinsen und Dividenden). Im Programm addiert der Bericht genau diese fünf Einnah
 - **Eine unbezahlte Rechnung setzt die Meilensteine zurück:** eine Steuer oder Kreditrückzahlung, die das Bargeld nicht
   deckt, setzt die Bargeld-Meilensteinstufe auf 4 zurück, sodass die Glückwünsche noch einmal kommen können (Patch
   *Kein Meilenstein-Marker*). <Status kind="verified" />
+- **Minuszeichen fehlen im Bericht:** Die Zeilen der Verbindlichkeiten (Kredite, Ertragsteuer, Vermögensteuer) und die
+  Summen von Auslagen, Verbindlichkeiten und Erträgen zeigen nie ein Minus; eine negative Zahl sieht dort positiv aus.
+  Aktiva und Kapital zeigen das Vorzeichen. <Status kind="verified" />
 - **Aktienverkäufe senken die Steuer:** Ein Aktienverkauf bucht 35 % des Verkaufswerts als Gebühr, obwohl du nur 1 %
-  zahlst. Siehe [Börse](/open-atrain4/de/guides/stock-market/). <Status kind="code" />
+  zahlst. Siehe [Börse](/open-atrain4/de/guides/stock-market/). <Status kind="verified" />
 
 Wer statt Eigenheiten lieber einen sauberen Schalter will: Die [EXE-Patches](/open-atrain4/de/modding/exe-patches/)
 enthalten einen Patch ohne Steuern und einen für eine immer offene Bank.
