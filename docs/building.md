@@ -103,6 +103,14 @@ openA4 --import <image|drive|folder> [--import ...] [--no-audio]
 openA4 --version
 ```
 
+Display effects (#406, off by default, start parameters and `openA4.json` only): `--crt`, `--shader <preset>`,
+`--scanlines|--crt-mask|--curvature|--vignette <0..100>`, `--effect-strength`, `--effect-budget-ms`, `--renderer
+auto|gpu|compatible|software`. They need the GPU renderer (Direct3D 12 for now). `--gpu-shot <png> --frames <n>` opens a
+hidden window and writes the frame as the GPU drew it (effect screenshots, no visible window); the byte-exact check of
+the GPU path without an effect is `--renderer gpu --gpu-shot a.png --window-shot b.png` followed by
+`py -3 -I scripts/compare-shots.py a.png b.png --ignore <ImGui version text rectangle>`. Shaders: `src/platform/shaders/`,
+regenerate the committed blobs with `py -3 -I scripts/gen-shaders.py` (Windows SDK dxc).
+
 Without `--data` the game uses the imported game in the player data folder (`<user dir>/data`); when there is none it
 first shows the import screen (ImGui, German/English: CD drives, image and folder dialogs, progress, result;
 [installer.md](installer.md#first-start-the-import-screen), ADR 0018). `--import` imports without a window and exits.

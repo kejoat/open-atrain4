@@ -12,11 +12,20 @@
 #include <vector>
 
 #include "oa4/platform/events.hpp"
+#include "oa4/render/display_effects.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/geometry.hpp"
 #include "oa4/render/scaling.hpp"
 
 namespace oa4::platform {
+
+// Which SDL render driver the window asks for (start parameter --renderer, #406).
+//   automatic   today's choice (SDL's default order); the GPU driver first only when a display effect is requested,
+//               and always with a silent fallback (see kAutoPrefersGpu in window.cpp for the planned default)
+//   gpu         SDL's "gpu" driver (Direct3D 12 / Vulkan / Metal) with the effect shaders; falls back like automatic
+//   compatible  SDL's default order, never the GPU driver
+//   software    the software renderer
+enum class RendererChoice : std::uint8_t { automatic, gpu, compatible, software };
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 struct WindowOptions {
@@ -28,6 +37,9 @@ struct WindowOptions {
     bool fullscreen = false;  // borderless desktop fullscreen
     bool vsync = true;
     bool imgui = true;  // set up Dear ImGui (needed for begin_ui_frame)
+    RendererChoice renderer = RendererChoice::automatic;
+    bool want_effects = false;  // a display effect is requested: automatic tries the GPU driver
+    bool hidden = false;        // never shown (GPU read-back screenshots without a visible window)
     // Title-bar and task-switcher icon; empty = none. On Windows leave it empty: SDL's window class already loads the
     // executable's icon resource, which holds a hand-made image per size.
     render::Rgba32Image icon{};
@@ -39,6 +51,21 @@ struct RendererInfo {
     std::string name{};  // SDL render driver: "direct3d11", "opengl", "vulkan", "gpu", "software", ...
     std::int32_t max_texture_size = 0;
     bool vsync = false;
+    // The GPU render driver is in use ("gpu") and the effect shaders were created: set_display_effect can work.
+    bool gpu_effects = false;
+    std::string gpu_driver{};  // behind "gpu": "direct3d12", "vulkan", "metal"
+};
+
+// What became of the requested display effect (log line and tests).
+struct EffectStatus {
+    bool requested = false;
+    bool active = false;  // drawn now
+    bool cheap = false;   // running as the cheap preset (asked for, or after the watchdog)
+    int passes = 0;       // 0, 1 or 2
+    // Barrel amount (0..1) the picture is drawn with; callers that map the mouse (render::Presentation::curvature)
+    // copy it into their Presentation, and only a Presentation with curvature > 0 gets the warp.
+    float curvature = 0.0F;
+    std::string reason{};  // why it is not active / was reduced; empty when fine
 };
 // NOLINTEND(readability-redundant-member-init)
 
@@ -124,6 +151,11 @@ public:
     // The game pointer drawn by the window over the canvas and the bars (render/pointer_overlay.hpp), at window pixel
     // `top_left`; null = none. It must stay alive until the next call; uploaded again only when `generation` changes.
     void set_pointer_overlay(const render::Rgba32Image* sprite, std::uint64_t generation, render::Point top_left);
+    // Display effect chain (#406): takes effect from the next present(). A no-op with a logged reason when the renderer
+    // cannot do it (no GPU driver, no shader for its format, headless); effect off = today's single draw call, byte for
+    // byte. The watchdog (render::EffectWatchdog) reduces or switches the effect off when frames get too slow.
+    void set_display_effect(const render::DisplayEffect& effect);
+    [[nodiscard]] const EffectStatus& effect_status() const noexcept;
     // Screenshots: the next present() reads the finished frame (canvas and ImGui, in pixels) back just before it
     // presents and passes it to `sink` once. Works with the dummy video driver (--headless).
     void grab_next_frame(std::function<void(const render::Rgba32Image&)> sink);

@@ -19,5 +19,6 @@ openA4_add_module(render
         src/picking.cpp
         src/pointer_overlay.cpp
         src/satellite.cpp
+        src/display_effects.cpp
         src/scaling.cpp
     DEPS oa4::core oa4::formats oa4::world)

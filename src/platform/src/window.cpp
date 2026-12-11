@@ -6,10 +6,12 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>
 
+#include "display_shader_blobs.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/edge_fill.hpp"
 #include "sdl_error.hpp"
@@ -86,6 +88,53 @@ render::Size automatic_window_size() {
     return {base.w * k, base.h * k};
 }
 
+// automatic = the GPU driver first (silent fallback) once its byte-exact check passed on Windows, Linux and macOS
+// (owner decision 2026-12-11, #406). Until then only a requested display effect asks for it.
+constexpr bool kAutoPrefersGpu = false;
+
+// One uniform block for both effect passes (the HLSL cbuffer): 3 x float4.
+struct EffectUniforms {
+    float g0[4];  // source grid w, h, destination w, h
+    float g1[4];  // scanline strength, mask strength, barrel k, vignette
+    float g2[4];  // scanline gain, mask gain
+    friend bool operator==(const EffectUniforms&, const EffectUniforms&) = default;
+};
+
+// Keeps the average brightness roughly where it was: half of the exact compensation (the other half would clip whites).
+float half_gain(float average_scale) {
+    return 1.0F + 0.5F * (1.0F / std::max(average_scale, 0.25F) - 1.0F);
+}
+
+SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool want_effects, std::string& note) {
+    const char* hint = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
+    const std::string_view video = text_or(SDL_GetCurrentVideoDriver(), "");
+    // SDL_RENDER_DRIVER (debugging) and the dummy driver (headless) keep today's choice.
+    const bool fixed_by_env = (hint != nullptr && *hint != '\0') || video == "dummy";
+    const char* name = nullptr;
+    if (!fixed_by_env) {
+        switch (choice) {
+            case RendererChoice::software:
+                name = "software";
+                break;
+            case RendererChoice::gpu:
+                name = "gpu";
+                break;
+            case RendererChoice::automatic:
+                name = (kAutoPrefersGpu || want_effects) ? "gpu" : nullptr;
+                break;
+            case RendererChoice::compatible:
+                break;
+        }
+    }
+    if (name != nullptr) {
+        if (SDL_Renderer* r = SDL_CreateRenderer(window, name)) {
+            return r;
+        }
+        note = std::format("renderer '{}' unavailable ({}); using SDL's default", name, text_or(SDL_GetError(), "?"));
+    }
+    return SDL_CreateRenderer(window, nullptr);
+}
+
 }  // namespace
 
 struct Window::Impl {
@@ -121,6 +170,28 @@ struct Window::Impl {
     bool cursor_hidden = false;  // set_system_cursor_visible(false): re-applied after the ImGui backend touched it
     RendererInfo info;
 
+    // Display effect chain (#406). Only a "gpu" renderer with created shaders can run it.
+    struct Chain {
+        SDL_GPUDevice* device = nullptr;
+        SDL_GPUShader* scan_shader = nullptr;
+        SDL_GPUShader* mask_shader = nullptr;
+        SDL_GPURenderState* scan_state = nullptr;
+        SDL_GPURenderState* mask_state = nullptr;
+        SDL_Texture* mid = nullptr;  // pass 1's result in window pixels, input of the mask pass
+        render::Size mid_size{};
+    } chain;
+    std::string chain_error;  // why the chain cannot run (empty = it can, or not tried)
+    render::DisplayEffect requested{};
+    bool have_request = false;
+    bool degraded = false;      // the watchdog dropped to the cheap preset
+    bool switched_off = false;  // the watchdog (or a failing pass) switched the effect off
+    render::EffectWatchdog watchdog{};
+    std::chrono::steady_clock::time_point last_present{};
+    bool have_last_present = false;
+    EffectUniforms uniforms{};
+    bool uniforms_valid = false;
+    EffectStatus status;
+
     Impl() = default;
     Impl(const Impl&) = delete;
     Impl& operator=(const Impl&) = delete;
@@ -139,6 +210,7 @@ struct Window::Impl {
             ImGui::DestroyContext();
         }
         imgui = imgui_renderer = imgui_platform = imgui_context = false;
+        destroy_chain();
         if (texture != nullptr) {
             SDL_DestroyTexture(texture);
             texture = nullptr;
@@ -159,6 +231,236 @@ struct Window::Impl {
             SDL_DestroyWindow(window);
             window = nullptr;
         }
+    }
+
+    void destroy_chain() noexcept {
+        if (chain.mid != nullptr) {
+            SDL_DestroyTexture(chain.mid);
+            chain.mid = nullptr;
+        }
+        if (chain.scan_state != nullptr) {
+            SDL_DestroyGPURenderState(chain.scan_state);
+            chain.scan_state = nullptr;
+        }
+        if (chain.mask_state != nullptr) {
+            SDL_DestroyGPURenderState(chain.mask_state);
+            chain.mask_state = nullptr;
+        }
+        if (chain.device != nullptr) {
+            if (chain.scan_shader != nullptr) {
+                SDL_ReleaseGPUShader(chain.device, chain.scan_shader);
+            }
+            if (chain.mask_shader != nullptr) {
+                SDL_ReleaseGPUShader(chain.device, chain.mask_shader);
+            }
+        }
+        chain.scan_shader = chain.mask_shader = nullptr;
+        info.gpu_effects = false;
+    }
+
+    SDL_GPUShader* make_shader(const unsigned char* code, std::size_t size, const char* what) {
+        SDL_GPUShaderCreateInfo ci{};
+        ci.code = code;
+        ci.code_size = size;
+        ci.entrypoint = "main";
+        ci.format = SDL_GPU_SHADERFORMAT_DXIL;
+        ci.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
+        ci.num_samplers = 1;
+        ci.num_uniform_buffers = 1;
+        SDL_GPUShader* shader = SDL_CreateGPUShader(chain.device, &ci);
+        if (shader == nullptr) {
+            chain_error =
+                std::format("shader '{}' rejected by {}: {}", what, info.gpu_driver, text_or(SDL_GetError(), "?"));
+        }
+        return shader;
+    }
+
+    SDL_GPURenderState* make_state(SDL_GPUShader* shader, const char* what) {
+        SDL_GPURenderStateCreateInfo ci{};
+        ci.fragment_shader = shader;
+        SDL_GPURenderState* state = SDL_CreateGPURenderState(renderer, &ci);
+        if (state == nullptr) {
+            chain_error =
+                std::format("render state '{}' failed on {}: {}", what, info.gpu_driver, text_or(SDL_GetError(), "?"));
+        }
+        return state;
+    }
+
+    // Creates the shaders for the GPU renderer; any failure leaves the renderer as it is and only the effects off.
+    void init_chain() {
+        if (info.name != "gpu") {
+            chain_error = std::format("renderer '{}' has no GPU render states (start with --renderer gpu)", info.name);
+            return;
+        }
+        chain.device = SDL_GetGPURendererDevice(renderer);
+        if (chain.device == nullptr) {
+            chain_error = std::format("no GPU device behind the renderer: {}", text_or(SDL_GetError(), "?"));
+            return;
+        }
+        info.gpu_driver = text_or(SDL_GetGPUDeviceDriver(chain.device), "?");
+        const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(chain.device);
+        if ((formats & SDL_GPU_SHADERFORMAT_DXIL) == 0) {
+            chain_error =
+                std::format("no effect shader for the '{}' GPU backend (formats 0x{:x}; only DXIL is built in)",
+                            info.gpu_driver, static_cast<std::uint64_t>(formats));
+            return;
+        }
+        chain.scan_shader = make_shader(shaders::kScanDxil, sizeof shaders::kScanDxil, "scan");
+        chain.mask_shader =
+            chain.scan_shader != nullptr ? make_shader(shaders::kMaskDxil, sizeof shaders::kMaskDxil, "mask") : nullptr;
+        if (chain.mask_shader != nullptr) {
+            chain.scan_state = make_state(chain.scan_shader, "scan");
+        }
+        if (chain.scan_state != nullptr) {
+            chain.mask_state = make_state(chain.mask_shader, "mask");
+        }
+        if (chain.mask_state == nullptr) {
+            destroy_chain();
+            return;
+        }
+        info.gpu_effects = true;
+        OA4_LOG_INFO("platform", "display effect shaders ready on GPU backend {}", info.gpu_driver);
+    }
+
+    // The effect that is drawn this frame for this presentation, or nullopt (plain draw).
+    [[nodiscard]] std::optional<render::DisplayEffect> frame_effect(const render::Presentation& where) const {
+        if (!have_request || !info.gpu_effects || switched_off || !requested.enabled() || where.dest.empty()) {
+            return std::nullopt;
+        }
+        render::DisplayEffect e = requested;
+        if (degraded) {
+            e.cheap = true;
+            e.mask = 0.0F;
+            e.curvature = 0.0F;
+        }
+        if (where.curvature <= 0.0F) {
+            e.curvature = 0.0F;  // this caller does not map the mouse through the warp
+        }
+        const render::Size grid = where.effect_grid.w > 0 ? where.effect_grid : where.logical;
+        const float density = grid.w > 0 ? static_cast<float>(where.dest.w) / static_cast<float>(grid.w) : 1.0F;
+        e = render::effect_for_density(e, density);
+        return e.enabled() ? std::optional{e} : std::nullopt;
+    }
+
+    void update_status(const std::optional<render::DisplayEffect>& e) {
+        status.requested = have_request && requested.enabled();
+        status.active = e.has_value();
+        status.cheap = degraded || (e && e->cheap);
+        status.passes = e ? (render::effect_passes(*e).mask ? 2 : 1) : 0;
+        status.curvature = (e && !degraded) ? requested.curvature : 0.0F;  // before the per-caller gate in frame_effect
+    }
+
+    void ensure_mid(render::Size size) {
+        if (chain.mid != nullptr && chain.mid_size == size) {
+            return;
+        }
+        if (chain.mid != nullptr) {
+            SDL_DestroyTexture(chain.mid);
+            chain.mid = nullptr;
+        }
+        chain.mid = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, size.w, size.h);
+        if (chain.mid == nullptr) {
+            detail::warn_sdl_error("SDL_CreateTexture",
+                                   std::format("effect target {}x{} max={}", size.w, size.h, info.max_texture_size));
+            return;
+        }
+        chain.mid_size = size;
+        if (!SDL_SetTextureBlendMode(chain.mid, SDL_BLENDMODE_NONE) ||
+            !SDL_SetTextureScaleMode(chain.mid, SDL_SCALEMODE_NEAREST)) {
+            detail::warn_sdl_error("SDL_SetTexture*Mode", "effect target");
+        }
+    }
+
+    // Draws the canvas texture through the effect passes; false = nothing (or not everything) was drawn, the caller
+    // then draws it plainly. A failing pass switches the effect off for the session.
+    bool draw_effect(const render::DisplayEffect& e, const render::Presentation& where, const SDL_FRect& dst) {
+        const render::EffectPasses plan = render::effect_passes(e);
+        const render::Size grid = where.effect_grid.w > 0 ? where.effect_grid : where.logical;
+        EffectUniforms u{};
+        u.g0[0] = static_cast<float>(grid.w);
+        u.g0[1] = static_cast<float>(grid.h);
+        u.g0[2] = static_cast<float>(where.dest.w);
+        u.g0[3] = static_cast<float>(where.dest.h);
+        u.g1[0] = e.scanlines;
+        u.g1[1] = e.mask;
+        u.g1[2] = e.curvature * render::kMaxBarrel;
+        u.g1[3] = e.vignette;
+        u.g2[0] = half_gain(1.0F - e.scanlines / 3.0F);
+        u.g2[1] = half_gain(1.0F - 0.4F * e.mask);
+        if (!uniforms_valid || !(u == uniforms)) {
+            if (!SDL_SetGPURenderStateFragmentUniforms(chain.scan_state, 0, &u, sizeof u) ||
+                !SDL_SetGPURenderStateFragmentUniforms(chain.mask_state, 0, &u, sizeof u)) {
+                fail_chain("uniforms");
+                return false;
+            }
+            uniforms = u;
+            uniforms_valid = true;
+        }
+        bool ok = true;
+        if (plan.mask) {
+            ensure_mid({where.dest.w, where.dest.h});
+            ok = chain.mid != nullptr;
+            if (ok) {
+                const SDL_FRect whole{0.0F, 0.0F, static_cast<float>(where.dest.w), static_cast<float>(where.dest.h)};
+                ok = SDL_SetRenderTarget(renderer, chain.mid) && SDL_SetGPURenderState(renderer, chain.scan_state) &&
+                     SDL_RenderTexture(renderer, texture, nullptr, &whole);
+                SDL_SetGPURenderState(renderer, nullptr);
+                if (!SDL_SetRenderTarget(renderer, nullptr)) {
+                    detail::warn_sdl_error("SDL_SetRenderTarget", "window");
+                    ok = false;
+                }
+                ok = ok && SDL_SetGPURenderState(renderer, chain.mask_state) &&
+                     SDL_RenderTexture(renderer, chain.mid, nullptr, &dst);
+                SDL_SetGPURenderState(renderer, nullptr);
+            }
+        } else {
+            ok = SDL_SetGPURenderState(renderer, chain.scan_state) &&
+                 SDL_RenderTexture(renderer, texture, nullptr, &dst);
+            SDL_SetGPURenderState(renderer, nullptr);
+        }
+        if (!ok) {
+            fail_chain("draw");
+        }
+        return ok;
+    }
+
+    void fail_chain(const char* where) {
+        detail::warn_sdl_error("display effect", std::format("{} on {}: effect switched off", where, info.gpu_driver));
+        switched_off = true;
+        status.reason = std::format("GPU pass failed ({}); effect off", where);
+    }
+
+    // Frame-time watchdog: the time between two presents is the frame time the player sees.
+    void watch(std::chrono::steady_clock::time_point now) {
+        const bool running = have_request && info.gpu_effects && !switched_off && requested.enabled();
+        if (running && have_last_present) {
+            const float ms = std::chrono::duration<float, std::milli>(now - last_present).count();
+            switch (watchdog.feed(ms)) {
+                case render::EffectWatchdog::Action::go_cheap:
+                    OA4_LOG_WARN(
+                        "platform",
+                        "display effect: frames take {:.1f} ms on average (budget {:.1f} ms), switching to the "
+                        "cheap preset",
+                        watchdog.last_mean_ms(), requested.budget_ms);
+                    degraded = true;
+                    status.reason = "frames too slow: cheap preset";
+                    watchdog.reset(true);
+                    break;
+                case render::EffectWatchdog::Action::switch_off:
+                    OA4_LOG_WARN(
+                        "platform",
+                        "display effect: frames take {:.1f} ms on average (budget {:.1f} ms) even with the cheap "
+                        "preset, switching the effect off",
+                        watchdog.last_mean_ms(), requested.budget_ms);
+                    switched_off = true;
+                    status.reason = "frames too slow: effect off";
+                    break;
+                case render::EffectWatchdog::Action::none:
+                    break;
+            }
+        }
+        last_present = now;
+        have_last_present = true;
     }
 
     void ensure_texture(render::Size size, bool smooth) {
@@ -297,6 +599,9 @@ Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
                   options.size.h, options.fullscreen, options.vsync);
     const render::Size size = (options.size.w > 0 && options.size.h > 0) ? options.size : automatic_window_size();
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (options.hidden) {
+        flags |= SDL_WINDOW_HIDDEN;
+    }
     if (options.resizable) {
         flags |= SDL_WINDOW_RESIZABLE;
     }
@@ -311,7 +616,11 @@ Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
     if (!options.icon.bytes.empty()) {
         set_window_icon(impl_->window, options.icon);
     }
-    impl_->renderer = SDL_CreateRenderer(impl_->window, nullptr);
+    std::string renderer_note;
+    impl_->renderer = create_renderer(impl_->window, options.renderer, options.want_effects, renderer_note);
+    if (!renderer_note.empty()) {
+        OA4_LOG_WARN("platform", "{}", renderer_note);
+    }
     if (impl_->renderer == nullptr) {
         detail::throw_sdl_error("SDL_CreateRenderer",
                                 std::format("window={}x{} SDL_RENDER_DRIVER={}", size.w, size.h,
@@ -320,6 +629,7 @@ Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
     impl_->info.name = text_or(SDL_GetRendererName(impl_->renderer), "?");
     impl_->info.max_texture_size = static_cast<std::int32_t>(SDL_GetNumberProperty(
         SDL_GetRendererProperties(impl_->renderer), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0));
+    impl_->init_chain();
     set_vsync(options.vsync);
 
     if (options.imgui) {
@@ -615,6 +925,46 @@ void Window::set_text_input(bool enabled) {
     }
 }
 
+void Window::set_display_effect(const render::DisplayEffect& effect) {
+    Impl& m = *impl_;
+    if (m.have_request && m.requested == effect) {
+        return;
+    }
+    const bool was_requested = m.have_request && m.requested.enabled();
+    m.requested = effect;
+    m.have_request = true;
+    m.degraded = false;
+    m.switched_off = false;
+    m.status = {};
+    m.status.requested = effect.enabled();
+    m.uniforms_valid = false;
+    m.have_last_present = false;
+    m.watchdog = render::EffectWatchdog(effect.budget_ms);
+    m.watchdog.reset(effect.cheap);
+    if (!effect.enabled()) {
+        if (was_requested) {
+            OA4_LOG_INFO("platform", "display effect off");
+        }
+        return;
+    }
+    if (!m.info.gpu_effects) {
+        m.status.reason = m.chain_error.empty() ? "no GPU effect support" : m.chain_error;
+        OA4_LOG_WARN("platform", "display effect requested but not available, the picture stays plain: {}",
+                     m.status.reason);
+        return;
+    }
+    OA4_LOG_INFO(
+        "platform",
+        "display effect on: scanlines {:.2f}, mask {:.2f}, curvature {:.2f}, vignette {:.2f}{} (GPU backend {}, "
+        "budget {:.0f} ms)",
+        effect.scanlines, effect.mask, effect.curvature, effect.vignette, effect.cheap ? ", cheap" : "",
+        m.info.gpu_driver, effect.budget_ms);
+}
+
+const EffectStatus& Window::effect_status() const noexcept {
+    return impl_->status;
+}
+
 const RendererInfo& Window::renderer_info() const noexcept {
     return impl_->info;
 }
@@ -674,6 +1024,7 @@ void Window::grab_next_frame(std::function<void(const render::Rgba32Image&)> sin
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where,
                      const std::vector<render::Rect>* changed) {
     SDL_Renderer* r = impl_->renderer;
+    impl_->watch(std::chrono::steady_clock::now());
     // The opaque canvas covers the whole output when there are no bars around it: clearing first only costs a
     // full-screen fill (several ms at 4K on the software renderer) and changes no pixel.
     int out_w = 0;
@@ -693,7 +1044,10 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
                           canvas.bytes.size(), canvas.pitch() * static_cast<std::size_t>(canvas.size.h));
             throw PlatformError("present", "", "canvas byte count does not match its size");
         }
-        impl_->ensure_texture(canvas.size, where.smooth);
+        const std::optional<render::DisplayEffect> effect = impl_->frame_effect(where);
+        impl_->update_status(effect);
+        // Barrel distortion samples between source pixels: linear filtering keeps the curve smooth.
+        impl_->ensure_texture(canvas.size, where.smooth || (effect && effect->curvature > 0.0F));
         if (changed != nullptr && impl_->uploaded == &canvas) {
             // Only the changed parts of the image the texture already holds.
             const render::Rect all{0, 0, canvas.size.w, canvas.size.h};
@@ -719,7 +1073,9 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
         impl_->uploaded = changed != nullptr ? &canvas : nullptr;
         const SDL_FRect dst{static_cast<float>(where.dest.x), static_cast<float>(where.dest.y),
                             static_cast<float>(where.dest.w), static_cast<float>(where.dest.h)};
-        if (!SDL_RenderTexture(r, impl_->texture, nullptr, &dst)) {
+        // Off means off: without an effect this is the one plain draw call of every build before #406.
+        if (!(effect && impl_->draw_effect(*effect, where, dst)) &&
+            !SDL_RenderTexture(r, impl_->texture, nullptr, &dst)) {
             detail::warn_sdl_error("SDL_RenderTexture", std::format("dest {},{} {}x{}", where.dest.x, where.dest.y,
                                                                     where.dest.w, where.dest.h));
         }

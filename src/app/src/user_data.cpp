@@ -208,6 +208,55 @@ bool get_bool(const save::Json& obj, std::string_view key, bool fallback) {
     return v != nullptr && v->kind() == save::Json::Kind::boolean ? v->as_bool(fallback) : fallback;
 }
 
+// Display effect keys (#406). An unknown preset or a value outside 0..100 is logged and replaced by the default.
+void load_display_effect(const save::Json& j, render::EffectSpec& e) {
+    if (const save::Json* v = j.find("display_effect"); v != nullptr && v->kind() == save::Json::Kind::string) {
+        if (render::is_preset(v->as_string())) {
+            e.preset = v->as_string();
+        } else {
+            OA4_LOG_WARN("app", "settings: unknown \"display_effect\" '{}'; off is used", v->as_string());
+        }
+    }
+    const auto percent = [&](std::string_view key, int low, int high, int& out) {
+        if (const save::Json* v = j.find(key); v != nullptr && v->kind() == save::Json::Kind::number) {
+            const std::int64_t n = v->as_int(-1);
+            if (n < low || n > high) {
+                OA4_LOG_WARN("app", "settings: \"{}\" {} is outside {}..{}; ignored", key, n, low, high);
+                return;
+            }
+            out = static_cast<int>(n);
+        }
+    };
+    const auto optional_percent = [&](std::string_view key, int high, std::optional<int>& out) {
+        int v = -1;
+        percent(key, 0, high, v);
+        if (v >= 0) {
+            out = v;
+        }
+    };
+    percent("display_effect_strength", 0, 100, e.strength);
+    optional_percent("display_scanlines", 100, e.scanlines);
+    optional_percent("display_mask", 100, e.mask);
+    optional_percent("display_curvature", 100, e.curvature);
+    optional_percent("display_vignette", 100, e.vignette);
+    optional_percent("display_effect_budget_ms", 1000, e.budget_ms);
+}
+
+void store_display_effect(save::Json& j, const render::EffectSpec& e) {
+    j.set("display_effect", save::Json::string(e.preset));
+    j.set("display_effect_strength", save::Json::number(e.strength));
+    const auto put = [&](const char* key, const std::optional<int>& v) {
+        if (v.has_value()) {
+            j.set(key, save::Json::number(*v));
+        }
+    };
+    put("display_scanlines", e.scanlines);
+    put("display_mask", e.mask);
+    put("display_curvature", e.curvature);
+    put("display_vignette", e.vignette);
+    put("display_effect_budget_ms", e.budget_ms);
+}
+
 }  // namespace
 
 Settings load_settings(const fs::path& file, bool& found) {
@@ -251,6 +300,7 @@ Settings load_settings(const fs::path& file, bool& found) {
         if (const save::Json* zoom = j.find("zoom")) {
             s.zoom = static_cast<int>(std::clamp<std::int64_t>(zoom->as_int(0), 0, 16));
         }
+        load_display_effect(j, s.display_effect);
         if (const save::Json* ed = j.find("editor"); ed != nullptr && ed->is_object()) {
             if (const save::Json* scale = ed->find("ui_scale")) {
                 const auto v = static_cast<int>(std::clamp<std::int64_t>(scale->as_int(0), 0, 250));
@@ -598,6 +648,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("display_format", save::Json::string(std::string{format_key(s.display_format)}));
     j.set("resolution", save::Json::string(resolution_key(s.resolution)));
     j.set("zoom", save::Json::number(s.zoom));
+    store_display_effect(j, s.display_effect);
     save::Json ed = save::Json::object();
     ed.set("ui_scale", save::Json::number(s.editor_ui_scale));
     ed.set("dosbox_drive_c", save::Json::string(s.editor_dosbox_drive_c));

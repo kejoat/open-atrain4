@@ -1,8 +1,8 @@
 # GPU presentation and optional display shaders (#25, #406)
 
-Status 2026-12-09: **design proposal, nothing built.** Written by Claude for issues #25 (GPU presentation: palette
-lookup, HD art recolouring, optional filters, CPU fallback) and #406 (optional retro display shaders). The open
-questions for the owner are in section 12. Binding: ADR [0007](../decisions/0007-display-and-input.md) (scaling,
+Status 2026-12-11: **first steps built (section 13), owner decisions in section 12.** Written by Claude for issues #25 (GPU presentation: palette
+lookup, HD art recolouring, optional filters, CPU fallback) and #406 (optional retro display shaders). The owner's
+decisions are in section 12. Binding: ADR [0007](../decisions/0007-display-and-input.md) (scaling,
 Classic 640 × 480 reference mode), ADR [0009](../decisions/0009-fidelity-and-clean-room.md) (vanilla bit-exact), ADR
 [0015](../decisions/0015-presentation-sdl-renderer.md) (SDL_Renderer, software fallback), ADR
 [0017](../decisions/0017-license-agpl-dual.md) (AGPL-3.0 + commercial licence), [`hd-art.md`](hd-art.md) (HD canvas,
@@ -24,8 +24,8 @@ anchor formula).
   easymode, crt-pi) is copied: GPL code cannot go into the commercially licensed build. A small own pass library
   (scanlines, mask, curvature, vignette, glow, sharp scaling) covers #406; crt-lottes (public domain) and crt-hyllian
   (MIT) are allowed references after a header check.
-- **Classic stays pixel-exact by default.** Effects are off by default everywhere; in Classic they apply only when
-  the player turns on a separate "also in Classic" switch (owner question 1).
+- **Classic stays pixel-exact by default.** Effects are off by default everywhere and are chosen only by start
+  parameters and the config file, never in the options menu (owner decision 1, section 12).
 - **Screenshots and golden tests are unaffected by construction:** `--shot` and `--window-shot` are written from the
   CPU picture, never read back from the GPU after the effect chain. A new, separate GPU read-back is used only to test
   the GPU path itself.
@@ -226,7 +226,7 @@ same class as HD art.
   the mod's name; turning the mod off removes them and falls back to `off`.
 - Player docs: a new `docs/modding/display-presets.md` page (EN + DE) when step G is built.
 
-## 6. Settings UI
+## 6. Settings UI (superseded by owner decision 1 in section 12: start parameters and config file only)
 
 - **Modern Optionen, page GRAFIK / GRAPHICS** ([`spec/ui.md`](../spec/ui.md) section 17) gets three rows in the
   original's style:
@@ -318,20 +318,45 @@ All under milestone 1.1 like #25 and #406. Steps A–G close #406, H–I close #
 | I | HD anchor recolouring on the GPU (integer-exact), HD layers as draw order | H | M |
 | T2 | Feature test agent for H–I | I | — |
 
-## 12. Open questions for the owner
+## 12. Owner decisions (2026-12-11)
 
-1. **Classic and effects.** Recommendation: Classic stays pixel-exact by default; an effect reaches Classic only
-   through a separate switch "also in Classic" (off) on the Modern graphics page, the Classic options window stays
-   the original's. Alternative: never in Classic.
-2. **Use the GPU renderer automatically?** Recommendation: yes, `auto` tries SDL's `gpu` driver first and falls back to
-   today's choice silently (with a log line), after step A has passed the byte-exact test on all three OS. Alternative:
-   only when the player picks an effect (safer, but then two renderers are in normal use).
-3. **Shader code in mods / RetroArch presets.** Recommendation: not in 1.x; mods ship parameter presets over our
-   built-in passes only (safe, no runtime compiler, no GPL questions). Loading the player's own RetroArch `.slangp`
-   files could be a later, separate issue.
-4. **Sharp-bilinear "fill the screen" scaling in Modern.** Recommendation: offer it as an opt-in scaling mode (default
-   stays whole-number, ADR 0007), because it is the cleanest way to use the whole screen and the CRT presets look best
-   with it; Classic stays whole-number.
-5. **GPU palette lookup and HD recolouring (#25 core) only after a benchmark.** Recommendation: build A–G first and do
-   H–I only if `--bench-frames` shows more than ~3 ms CPU conversion + upload per frame in a 4K HD-art scene; today's
-   CPU path already gives day/night and fades, so the gain is speed, not looks.
+1. **Configuration only by start parameters and the config file.** Effects (`--crt`, `--shader <preset>`,
+   `--scanlines`, `--crt-mask`, `--curvature`, `--vignette`, `--effect-strength`, `--effect-budget-ms`; keys
+   `display_effect`, `display_effect_strength`, `display_scanlines`, `display_mask`, `display_curvature`,
+   `display_vignette`, `display_effect_budget_ms` in `openA4.json`) have **no entries in the in-game options menu, in
+   either mode** ("like the original"). This replaces the rows of section 6. Classic stays pixel-exact unless a start
+   parameter explicitly enables an effect; a Classic run ignores the config file's effect keys.
+2. **`auto` tries the `gpu` driver first**, with a silent fallback, once the byte-exact test (effect off, GPU read-back ==
+   CPU picture) passes on Windows, Linux and macOS. Until then `auto` asks for it only when an effect is requested
+   (`kAutoPrefersGpu` in `window.cpp` flips the default).
+3. **Mods and shader code: still open with the owner.** For now no: mods may only ship parameter presets over our own
+   passes (section 5.4).
+4. **"Fill the screen" scaling: check, do not build now.** Checked against `render/scaling.cpp`: Modern (`native` and
+   `ratio`) already adapts the canvas to the window (whole-number zoom, the canvas gets as many source pixels as fit), so
+   it fills the window except for at most `zoom - 1` source pixels at the edges. Only the fixed Classic 640 x 480 canvas
+   (and `fit` with its smooth filtering) leaves borders on screens that are not a whole multiple. **Open item:** sharp
+   bilinear fill for Classic on non-integer screens; it needs the owner's decision because it changes Classic's
+   pixel-exactness. Not built.
+5. **#25 (GPU palette lookup, HD recolouring) only if a benchmark shows it is needed**, measured against **weak hardware**
+   (integrated Intel/AMD graphics), not the owner's high-end GPU. Every effect has a cheap preset, effects are off by
+   default, and if the frame time exceeds the budget the effect switches itself off and logs it (the watchdog,
+   `render::EffectWatchdog`: after the warm-up, a window of 90 frames averaging above `budget_ms`, default 40 ms, drops to
+   the cheap preset, then off).
+
+## 13. Built so far (issue #406, branch `feat-406-shader-chain`)
+
+Steps A, C and E in a first, deliberately small form; the rest is split into issues of milestone 1.1 ("Part of #406").
+
+| Piece | Where |
+|---|---|
+| Renderer choice (`--renderer auto\|gpu\|compatible\|software`), GPU driver with fallback, `RendererInfo.gpu_effects` | `platform/src/window.cpp` |
+| Effect model, presets, density rules, warp + inverse, watchdog (pure, unit-tested) | `render/display_effects.*`, `tests/render/display_effects_test.cpp` |
+| Chain: pass 1 geometry + scanlines + vignette (own HLSL), pass 2 aperture-grille mask via a window-sized target | `platform/shaders/*.frag.hlsl`, `Window::draw_effect` |
+| DXIL blobs generated with the Windows SDK's dxc, committed | `scripts/gen-shaders.py`, `platform/src/display_shader_blobs.hpp` |
+| Mouse mapping through the curve | `Presentation::curvature`, `window_to_logical`, `logical_to_window` |
+| `--gpu-shot <png>`: hidden window, GPU read-back of the last frame (effect screenshots, byte-exact "off" check) | `app/main.cpp` |
+| Settings keys, start parameters | `app/src/user_data.cpp`, `app/main.cpp` |
+
+Off means off: with no effect `Window::present` makes the same single `SDL_RenderTexture` call as before. Headless runs use
+the software renderer, so golden tests cannot see an effect. Shaders are own code; the techniques (beam profile, barrel
+warp, grille mask) are common knowledge, no third-party shader code was read or used.

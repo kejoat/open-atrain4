@@ -1,7 +1,10 @@
 #include "oa4/render/scaling.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+
+#include "oa4/render/display_effects.hpp"
 
 namespace oa4::render {
 namespace {
@@ -130,6 +133,15 @@ Point window_to_logical(const Presentation& p, Point window_pixel) noexcept {
     if (p.dest.empty()) {
         return {};
     }
+    if (p.curvature > 0.0F) {
+        // Barrel distortion: the shader shows picture point warp_forward(c) at the window position c (pixel centre).
+        const Vec2 c{
+            (static_cast<float>(window_pixel.x - p.dest.x) + 0.5F) / static_cast<float>(p.dest.w) * 2.0F - 1.0F,
+            (static_cast<float>(window_pixel.y - p.dest.y) + 0.5F) / static_cast<float>(p.dest.h) * 2.0F - 1.0F};
+        const Vec2 s = warp_forward(c, p.curvature);
+        return {to_i32(static_cast<std::int64_t>(std::floor((s.x * 0.5F + 0.5F) * static_cast<float>(p.logical.w)))),
+                to_i32(static_cast<std::int64_t>(std::floor((s.y * 0.5F + 0.5F) * static_cast<float>(p.logical.h))))};
+    }
     // General form (also exact for fit): floor((x - dest.x) * logical.w / dest.w).
     const std::int64_t x = floor_div((std::int64_t{window_pixel.x} - p.dest.x) * p.logical.w, p.dest.w);
     const std::int64_t y = floor_div((std::int64_t{window_pixel.y} - p.dest.y) * p.logical.h, p.dest.h);
@@ -144,6 +156,13 @@ Point clamp_to_logical(const Presentation& p, Point logical) noexcept {
 Point logical_to_window(const Presentation& p, Point logical) noexcept {
     if (p.logical.w <= 0 || p.logical.h <= 0) {
         return {p.dest.x, p.dest.y};
+    }
+    if (p.curvature > 0.0F) {
+        const Vec2 s{static_cast<float>(logical.x) / static_cast<float>(p.logical.w) * 2.0F - 1.0F,
+                     static_cast<float>(logical.y) / static_cast<float>(p.logical.h) * 2.0F - 1.0F};
+        const Vec2 c = warp_inverse(s, p.curvature);
+        return {p.dest.x + static_cast<std::int32_t>(std::lround((c.x * 0.5F + 0.5F) * static_cast<float>(p.dest.w))),
+                p.dest.y + static_cast<std::int32_t>(std::lround((c.y * 0.5F + 0.5F) * static_cast<float>(p.dest.h)))};
     }
     // Smallest window pixel that maps to `logical`: ceil(logical * dest / canvas).
     const auto ceil_div = [](std::int64_t n, std::int64_t d) { return -floor_div(-n, d); };

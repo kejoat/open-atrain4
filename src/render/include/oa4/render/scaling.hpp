@@ -42,6 +42,11 @@ struct Presentation {
     Rect dest{};             // canvas position and size in window pixels; empty when the window has no area
     std::int32_t scale = 1;  // whole-number factor (dest = logical * scale); 0 in fit mode
     bool smooth = false;     // linear filtering (fit mode only); nearest neighbour otherwise
+    // Display effects (#406, render/display_effects.hpp): barrel distortion amount 0..1 of the effect on screen (the
+    // mouse mapping below follows it), and the grid of source pixels the scanlines follow ({} = logical; differs when
+    // the texture is a prescaled picture of the canvas).
+    float curvature = 0.0F;
+    Size effect_grid{};
     friend bool operator==(const Presentation&, const Presentation&) = default;
 };
 

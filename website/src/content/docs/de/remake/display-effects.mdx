@@ -1,0 +1,70 @@
+---
+title: Bildeffekte - Scanlines und CRT-Look
+description: Optionale Retro-Bildeffekte des Remakes (Scanlines, Farbstreifen, Vignette, leichte Wölbung), nur per Startparameter oder Einstellungsdatei einschaltbar, standardmäßig aus, mit Sparvariante und einem Wächter, der sie bei zu langsamem Bild abschaltet.
+sidebar:
+  order: 6
+---
+
+import Status from '../../../../components/Status.astro';
+
+OpenA4 kann sein Bild wie ein alter Röhrenmonitor zeichnen: dunkle Lücken zwischen den Pixelzeilen (**Scanlines**), feine
+rot-grün-blaue Streifen (**Maske**), dunklere Ecken (**Vignette**) und eine leichte Wölbung (**Krümmung**). Die Effekte
+sind **standardmäßig aus**, und das Bild bleibt genau wie es ist, solange du keinen anforderst. Sie ändern nur, wie das
+fertige Bild gezeigt wird: Regeln, Spielstände und Screenshots bleiben unberührt.
+
+Es gibt **keinen Eintrag im Optionen-Menü**, weder in Modern noch in Classic: Du schaltest einen Effekt per Startparameter
+oder in der Einstellungsdatei ein, wie im Original, das ebenfalls keinen solchen Schalter hatte. <Status kind="code" />
+
+## Was du brauchst
+
+Die Effekte zeichnet die Grafikkarte über SDLs *GPU*-Renderer. Unter Windows ist das Direct3D 12. Kann dein PC das nicht
+(virtuelle Maschine, Remote-Desktop, sehr alte Grafik), startet das Spiel trotzdem, schreibt eine Zeile ins Protokoll
+(`display effect requested but not available`) und zeigt das normale Bild. Die Vulkan- und Metal-Fassungen der Shader
+fehlen noch; unter Linux und macOS sind die Effekte daher noch nicht verfügbar.
+
+## Startparameter
+
+| Parameter | Bedeutung |
+|---|---|
+| `--crt` | das Preset `crt`: Scanlines, Farbstreifen, leichte Vignette |
+| `--shader <preset>` | ein Preset: `off`, `scanlines-light`, `scanlines`, `crt-cheap`, `crt`, `crt-curved` |
+| `--scanlines <0..100>` | Stärke der Scanlines in Prozent (schaltet sie ein, auch ohne Preset) |
+| `--crt-mask <0..100>` | Stärke der Farbstreifen |
+| `--curvature <0..100>` | Stärke der Bildwölbung |
+| `--vignette <0..100>` | Stärke der dunklen Ecken |
+| `--effect-strength <0..100>` | Gesamtstärke des Presets (Standard 100); die Einzelwerte oben sind genaue Werte |
+| `--effect-budget-ms <n>` | Zeitbudget pro Bild für den Wächter in Millisekunden (Standard 40, `0` = kein Wächter) |
+| `--renderer <auto\|gpu\|compatible\|software>` | welcher Renderer; die Effekte brauchen `gpu`, das `auto` bei einem Effekt selbst wählt |
+
+Beispiel: `openA4 --shader crt-curved --effect-strength 70` oder einfach `openA4 --scanlines 40`.
+
+**Classic** zeigt das Bild des Originals Pixel für Pixel, außer du nennst einen Effekt auf der Kommandozeile. Die
+Einstellungsdatei wird für Classic absichtlich ignoriert.
+
+## Einstellungsdatei
+
+Dieselben Angaben stehen in `openA4.json` (im Benutzerdatenordner); ein Startparameter ersetzt sie für diesen Lauf:
+
+```json
+{ "display_effect": "crt", "display_effect_strength": 80, "display_scanlines": 40 }
+```
+
+Schlüssel: `display_effect` (Preset-Name), `display_effect_strength`, `display_scanlines`, `display_mask`,
+`display_curvature`, `display_vignette`, `display_effect_budget_ms`. Ein unbekannter Name oder ein Wert außerhalb von 0 bis
+100 wird mit einer Zeile im Protokoll ignoriert.
+
+## Sparvariante, kleine Fenster und der Wächter
+
+- `crt-cheap`, `scanlines` und `scanlines-light` haben **einen** Durchgang, den auch ein alter Grafikchip im Prozessor
+  mühelos schafft. `crt` und `crt-curved` brauchen für die Farbstreifen einen zweiten Durchgang.
+- Scanlines und Streifen brauchen Platz: Bei weniger als **3 Bildschirmpixeln pro Spielpixel** entfallen die Streifen und
+  die Scanlines werden halbiert; unter 2 bleiben nur Vignette und Wölbung.
+- Die Scanlines folgen den Pixelzeilen des Spiels, eine vergrößerte Karte bekommt also keine dickeren Linien.
+- Ein **Wächter** misst die Zeit zwischen zwei Bildern. Liegt sie im Mittel über dem Budget (40 ms, unter 25 Bildern pro
+  Sekunde), fällt der Effekt erst auf die Sparvariante und schaltet sich, wenn das nicht hilft, selbst ab. Beide Schritte
+  stehen im Protokoll.
+- Bei Wölbung folgt die Maus der Krümmung, ein Klick landet also dort, wo der Zeiger gezeichnet wird. In den
+  Vollbild-Ansichten (Börse, Nachrichten) wird die Wölbung nicht angewandt.
+
+<Status kind="hypothesis" /> Wie die Presets auf einem 4K-Bildschirm und auf der Grafik eines Laptops aussehen, wird noch
+gemessen; melde dich, wenn ein Effekt dir Bilder kostet.

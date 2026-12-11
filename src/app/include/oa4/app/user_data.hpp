@@ -23,6 +23,7 @@
 #include "oa4/app/display_settings.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/content/image_export.hpp"
+#include "oa4/render/display_effects.hpp"
 #include "oa4/sim/rules.hpp"
 
 namespace oa4::app {
@@ -189,6 +190,10 @@ struct Settings {
     std::string editor_dosbox_drive_c{};  // map editor "Copy to DOSBox" target (a DOSBox drive C folder, UTF-8)
     bool editor_expert = false;           // map editor expert mode (#71); off = the simple mode for players
     int zoom = 0;  // whole-number zoom of the map screen canvas; 0 = automatic (render::auto_zoom)
+    // Display effects (#406, openA4.json "display_effect", "display_effect_strength", "display_scanlines",
+    // "display_mask", "display_curvature", "display_vignette", "display_effect_budget_ms"): off by default, no entry in
+    // the options menu; the start parameters (--crt, --shader ...) replace them, and a Classic run ignores them.
+    render::EffectSpec display_effect{};
     Extras extras{};
     ModChoices mods{};  // System > Mods
     // The player's own keys (#212, openA4.json "keys": action id -> chord text, only what differs from the table in

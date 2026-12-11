@@ -1,0 +1,70 @@
+---
+title: Display effects - scanlines and a CRT look
+description: Optional retro screen effects for the remake (scanlines, colour stripes, vignette, a slight screen curve), switched on only by start parameters or the settings file, off by default, with a cheap preset and a watchdog that switches them off when the picture gets slow.
+sidebar:
+  order: 6
+---
+
+import Status from '../../../components/Status.astro';
+
+OpenA4 can draw its picture like an old monitor: dark gaps between the rows of pixels (**scanlines**), fine red-green-blue
+stripes (**mask**), darker corners (**vignette**) and a slight bulge (**curvature**). The effects are **off by default**
+and the picture stays exactly as it is unless you ask for one. They change only how the finished picture is shown: rules,
+saves and screenshots are not affected.
+
+There is **no entry in the options menu**, in Modern as in Classic: you turn an effect on with a start parameter or in the
+settings file, like in the original, which also had no such switch. <Status kind="code" />
+
+## What you need
+
+The effects are drawn by the graphics card through SDL's *GPU* renderer. On Windows this is Direct3D 12. If your PC
+cannot do that (a virtual machine, remote desktop, very old graphics) the game starts anyway, writes one line to the
+log (`display effect requested but not available`) and shows the normal picture. The Vulkan and Metal versions of the
+shaders are still to come, so on Linux and macOS the effects are not available yet.
+
+## Start parameters
+
+| Parameter | Meaning |
+|---|---|
+| `--crt` | the `crt` preset: scanlines, colour stripes, light vignette |
+| `--shader <preset>` | a preset: `off`, `scanlines-light`, `scanlines`, `crt-cheap`, `crt`, `crt-curved` |
+| `--scanlines <0..100>` | strength of the scanlines in percent (switches them on; also without a preset) |
+| `--crt-mask <0..100>` | strength of the colour stripes |
+| `--curvature <0..100>` | strength of the screen bulge |
+| `--vignette <0..100>` | strength of the dark corners |
+| `--effect-strength <0..100>` | master strength of the preset (default 100); the single parts above are exact values |
+| `--effect-budget-ms <n>` | frame-time budget of the watchdog in milliseconds (default 40, `0` = no watchdog) |
+| `--renderer <auto\|gpu\|compatible\|software>` | which renderer to use; the effects need `gpu`, which `auto` chooses by itself when an effect is requested |
+
+Example: `openA4 --shader crt-curved --effect-strength 70`, or just `openA4 --scanlines 40`.
+
+**Classic** shows the original's picture pixel for pixel unless you name an effect on the command line. The settings file
+is ignored for Classic on purpose.
+
+## Settings file
+
+The same choices can be stored in `openA4.json` (in the user data folder); a start parameter replaces them for that run:
+
+```json
+{ "display_effect": "crt", "display_effect_strength": 80, "display_scanlines": 40 }
+```
+
+Keys: `display_effect` (preset name), `display_effect_strength`, `display_scanlines`, `display_mask`, `display_curvature`,
+`display_vignette`, `display_effect_budget_ms`. An unknown name or a value outside 0 to 100 is ignored with a line in the
+log.
+
+## Cheap preset, small windows and the watchdog
+
+- `crt-cheap`, `scanlines` and `scanlines-light` are **one-pass** presets that even an old integrated graphics chip
+  draws without trouble. `crt` and `crt-curved` use a second pass for the colour stripes.
+- Scanlines and stripes need room: with fewer than **3 screen pixels per game pixel** the stripes are left out and the
+  scanlines are halved; below 2 only the vignette and the curve remain.
+- The scanlines follow the game's own pixel rows, so a magnified map does not get thicker lines.
+- A **watchdog** looks at the time between two pictures. If it averages more than the budget (40 ms, below 25 pictures a
+  second) the effect first drops to the cheap preset and, if that does not help, switches itself off. Both steps are
+  written to the log.
+- With a curve, the mouse follows the bulge, so a click lands where the pointer is drawn. In the full-screen screens
+  (stock market, news) the curve is not applied.
+
+<Status kind="hypothesis" /> How the presets look on a 4K screen and on a laptop's integrated graphics is still being
+measured; tell us if an effect costs you frames.

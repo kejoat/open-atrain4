@@ -66,6 +66,7 @@
 #include "oa4/platform/platform.hpp"
 #include "oa4/platform/restart.hpp"
 #include "oa4/platform/window.hpp"
+#include "oa4/render/display_effects.hpp"
 #include "oa4/render/edge_fill.hpp"
 #include "oa4/render/focus_view.hpp"
 #include "oa4/render/map_view.hpp"
@@ -181,6 +182,17 @@ void print_usage(std::FILE* stream) {
         "                      copied to openA4.json.bak-<yyyymmdd-hhmmss> next to it (path in the log), then removed\n"
         "  --no-videos         do not play the CD's videos (intro, win/lose); Esc skips a list, Space a video\n"
         "  --no-news-anims     news show only the newspaper, no RE_*.FLC animation (the original's /NV, this run)\n"
+        "  --crt               display effect (Modern, GPU renderer): scanlines, colour stripes, vignette (#406)\n"
+        "  --shader <preset>   display effect preset: off, scanlines-light, scanlines, crt-cheap, crt, crt-curved\n"
+        "  --scanlines <0..100> --crt-mask <0..100> --curvature <0..100> --vignette <0..100>\n"
+        "                      strength of one part in percent (each switches that part on; after the preset)\n"
+        "  --effect-strength <0..100>  master strength of the preset (default 100)\n"
+        "  --effect-budget-ms <n>      frame-time budget of the effect watchdog, 0 = off (default 40): slower frames\n"
+        "                      switch the effect to its cheap preset, then off, and log it\n"
+        "                      Effects are off by default and only set here or in openA4.json (display_effect ...),\n"
+        "                      never in the options menu; a Classic run uses only these start parameters\n"
+        "  --renderer <r>      auto (default), gpu (SDL GPU driver, needed for effects), compatible, software\n"
+        "  --gpu-shot <png>    hidden window, GPU renderer: write the last frame as the GPU drew it (needs --frames)\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
         "                      the game by a fixed 1/60 s\n"
         "  --log-level <spec>  log levels, e.g. \"info,app=debug,sim=trace\"\n"
@@ -237,6 +249,11 @@ struct Options {
     std::string log_level;
     fs::path log_file;
     fs::path crash_dir;
+    oa4::render::EffectSpec effect;              // display effect start parameters (#406)
+    oa4::render::DisplayEffect effect_resolved;  // what run_game decided (start parameters or openA4.json)
+    bool effect_given = false;                   // any of them was on the command line: they replace openA4.json's keys
+    oa4::platform::RendererChoice renderer = oa4::platform::RendererChoice::automatic;
+    fs::path gpu_shot;  // --gpu-shot: hidden GPU window, the frame as the GPU drew it
 };
 
 bool take_option(std::string_view name, std::span<const std::string_view> args, std::size_t& index, std::string& value,
@@ -296,6 +313,9 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.reset_settings = true;
         } else if (arg == "--no-news-anims") {
             o.no_news_anims = true;
+        } else if (arg == "--crt") {
+            o.effect.preset = "crt";
+            o.effect_given = true;
         } else if (arg == "--fullscreen") {
             o.fullscreen = true;
         } else if (arg == "--editor") {
@@ -412,6 +432,48 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             } else if (it != kNames.end()) {
                 o.press = {it->second};
             }
+        } else if (take_option("--shader", args, i, v, error)) {
+            o.effect.preset = v;
+            o.effect_given = true;
+        } else if (take_option("--effect-strength", args, i, v, error)) {
+            if (error.empty() && !parse_number(v, o.effect.strength)) {
+                error = "--effect-strength needs a number 0..100, got '" + v + "'";
+            }
+            o.effect_given = true;
+        } else if (take_option("--effect-budget-ms", args, i, v, error)) {
+            int ms = 0;
+            if (error.empty() && !parse_number(v, ms)) {
+                error = "--effect-budget-ms needs a number 0..1000, got '" + v + "'";
+            }
+            o.effect.budget_ms = ms;
+            o.effect_given = true;
+        } else if (take_option("--scanlines", args, i, v, error) || take_option("--crt-mask", args, i, v, error) ||
+                   take_option("--curvature", args, i, v, error) || take_option("--vignette", args, i, v, error)) {
+            int pct = 0;
+            if (error.empty() && !parse_number(v, pct)) {
+                error = std::string{arg.substr(0, arg.find('='))} + " needs a number 0..100, got '" + v + "'";
+            }
+            const std::string_view name = arg.substr(0, arg.find('='));
+            (name == "--scanlines"   ? o.effect.scanlines
+             : name == "--crt-mask"  ? o.effect.mask
+             : name == "--curvature" ? o.effect.curvature
+                                     : o.effect.vignette) = pct;
+            o.effect_given = true;
+        } else if (take_option("--renderer", args, i, v, error)) {
+            using oa4::platform::RendererChoice;
+            if (v == "auto") {
+                o.renderer = RendererChoice::automatic;
+            } else if (v == "gpu") {
+                o.renderer = RendererChoice::gpu;
+            } else if (v == "compatible") {
+                o.renderer = RendererChoice::compatible;
+            } else if (v == "software") {
+                o.renderer = RendererChoice::software;
+            } else if (error.empty()) {
+                error = "--renderer needs auto, gpu, compatible or software, got '" + v + "'";
+            }
+        } else if (take_option("--gpu-shot", args, i, v, error)) {
+            o.gpu_shot = fs::path{v};
         } else if (take_option("--view", args, i, v, error)) {
             o.shot_view = v;
         } else if (take_option("--frames", args, i, v, error)) {
@@ -455,6 +517,22 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
     }
     if (o.bench_frames != 0 && o.frames == 0) {
         o.frames = o.bench_frames;
+    }
+    if (o.effect_given) {
+        std::string effect_error;
+        if (!oa4::render::resolve_effect(o.effect, &effect_error)) {
+            print(stderr, "openA4: " + effect_error + "\n");
+            return kExitUsage;
+        }
+    }
+    if (!o.gpu_shot.empty()) {
+        if (o.frames == 0 || o.headless) {
+            print(stderr, "openA4: --gpu-shot needs --frames and a real (not --headless) GPU window\n");
+            return kExitUsage;
+        }
+        if (o.renderer == oa4::platform::RendererChoice::automatic) {
+            o.renderer = oa4::platform::RendererChoice::gpu;
+        }
     }
     if ((!o.save_as.empty() || o.editor_expert.has_value() || !o.editor_script.empty()) && !o.editor) {
         print(stderr,
@@ -764,10 +842,14 @@ public:
     int run(oa4::platform::Window& window) {
         oa4::platform::FramePacer pacer(opts_.headless ? 0 : opts_.fps);
         oa4::render::Rgba32Image rgba;
+        oa4::render::Rgba32Image gpu_image;  // --gpu-shot
         std::uint64_t frame = 0;
         auto last = std::chrono::steady_clock::now();
         bool started = false;
         WindowGrabber grabber(window);
+        if (opts_.effect_resolved.enabled()) {
+            window.set_display_effect(opts_.effect_resolved);
+        }
         ScriptHost script_host{*this, window, rgba};
         std::optional<oa4::app::GameScriptRunner> script;
         if (!load_script(script_host, script)) {
@@ -785,6 +867,7 @@ public:
                 window.pixel_size(), app_.on_title_screen(), app_.settings().extras.classic_canvas,
                 app_.settings().zoom, app_.settings().display_format);
             where_ = oa4::render::compute_presentation(window.pixel_size(), scaling);
+            where_.curvature = window.effect_status().curvature;  // the mouse maps through the same warp
             app_.set_presentation_scale(where_.smooth ? 0 : where_.scale);
             app_.set_canvas(where_.logical);
             if (!started) {
@@ -861,12 +944,23 @@ public:
                 draw_overlay(pacer);
             }
             if (focus_view_) {
-                window.present(focus_rgba_, focus_.image);
+                oa4::render::Presentation focus_where = focus_.image;
+                focus_where.effect_grid = focus_.mouse.logical;  // scanlines follow the area's own pixels
+                window.present(focus_rgba_, focus_where);
             } else if (flat) {
                 const oa4::render::Rgba32Image& picture = composer_.window_picture();
-                window.present(picture, {.logical = picture.size, .dest = where_.dest, .scale = 1, .smooth = false},
+                window.present(picture,
+                               {.logical = picture.size,
+                                .dest = where_.dest,
+                                .scale = 1,
+                                .smooth = false,
+                                .curvature = where_.curvature,
+                                .effect_grid = where_.logical},
                                &flat_changed_);
             } else {
+                if (!opts_.gpu_shot.empty() && frame + 1 == opts_.frames) {
+                    window.grab_next_frame([&gpu_image](const oa4::render::Rgba32Image& img) { gpu_image = img; });
+                }
                 window.present(rgba, where_);
             }
             end_pointer_overlay();
@@ -902,6 +996,18 @@ public:
         }
         if (!opts_.shot.empty()) {
             if (const std::string e = write_canvas_png(opts_.shot, rgba); !e.empty()) {
+                OA4_LOG_ERROR("app", "{}", e);
+                result = kExitError;
+            }
+        }
+        if (!opts_.gpu_shot.empty()) {
+            OA4_LOG_INFO("app", "gpu shot: renderer '{}', effect {}", window.renderer_info().name,
+                         window.effect_status().active ? "active" : "off");
+            if (gpu_image.bytes.empty()) {
+                OA4_LOG_ERROR(
+                    "app", "--gpu-shot: no frame was read back (the last frame was not a plain map or title screen)");
+                result = kExitError;
+            } else if (const std::string e = write_canvas_png(opts_.gpu_shot, gpu_image); !e.empty()) {
                 OA4_LOG_ERROR("app", "{}", e);
                 result = kExitError;
             }
@@ -1383,12 +1489,32 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
     OA4_LOG_SCOPE("run_game", "data={} headless={} frames={}", o.data.string(), o.headless, o.frames);
     OA4_LOG_INFO("app", "{} starting: {}", oa4::version_string(), command_line);
     OA4_LOG_INFO("app", "player data folder {}{}", dirs.root.string(), dirs.portable ? " (portable)" : "");
+    // Display effect (#406): start parameters win; a Classic run takes nothing from openA4.json. Headless never.
+    {
+        oa4::render::EffectSpec spec = o.effect;
+        if (!o.effect_given && !o.classic && !o.headless && !o.editor) {
+            bool found = false;
+            const oa4::app::Settings stored = oa4::app::load_settings(dirs.config_file(), found);
+            if (found && !stored.extras.classic_canvas) {
+                spec = stored.display_effect;
+            }
+        }
+        std::string effect_error;
+        if (const auto effect = oa4::render::resolve_effect(spec, &effect_error)) {
+            o.effect_resolved = *effect;
+        } else {
+            OA4_LOG_WARN("app", "display effect ignored: {}", effect_error);
+        }
+    }
     oa4::platform::Platform platform({.app_name = "openA4", .headless = o.headless});
     // --bench-frames: no vsync, so present measures the work, not the wait for the display.
     oa4::platform::Window window({.title = "OpenA4",
                                   .size = o.window,
                                   .fullscreen = o.fullscreen,
                                   .vsync = o.bench_frames == 0,
+                                  .renderer = o.renderer,
+                                  .want_effects = o.effect_resolved.enabled(),
+                                  .hidden = !o.gpu_shot.empty(),
                                   .icon = window_icon()});
     const bool use_user_dir = !o.headless || !o.user_dir.empty();
     if (o.data.empty() && use_user_dir && oa4::app::has_imported_data(dirs.data)) {
