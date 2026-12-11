@@ -1248,7 +1248,8 @@ SlopeResult slope_click(Network& net, GameState& state, const SlopeRequest& req,
             }
             if (chosen && out.refusal.none()) {
                 // A ramp cell the piece writer would refuse (supports blocked, low ground) must not leave half a ramp:
-                // try on copies first; the preview (apply = false) asks the same, so a ghost never shows a refused ramp.
+                // try on copies first; the preview (apply = false) asks the same, so a ghost never shows a refused
+                // ramp.
                 Network work = net;
                 GameState ws = state;
                 int ok = 0;
@@ -1258,8 +1259,7 @@ SlopeResult slope_click(Network& net, GameState& state, const SlopeRequest& req,
                     std::uint8_t& wmh = work.map.mh[MapLayers::index(t.x, t.y)];
                     wmh = static_cast<std::uint8_t>((wmh & 0x3FU) | static_cast<unsigned>(i << 6));
                     ok += write_piece(work, ws, tool, t.x, t.y, level,
-                                      static_cast<std::uint8_t>(0x70 + 4 * k.cls + kSlopePiece[v]),
-                                      req.view_level) == 0
+                                      static_cast<std::uint8_t>(0x70 + 4 * k.cls + kSlopePiece[v]), req.view_level) == 0
                               ? 1
                               : 0;
                 }
