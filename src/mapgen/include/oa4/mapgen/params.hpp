@@ -13,8 +13,9 @@
 
 namespace oa4::mapgen {
 
-inline constexpr unsigned kGeneratorVersion = 6;  // 2: heightfield, water, rivers (#410); 3: smoother hills; 4:
-                                                  // vegetation (#411); 5: towns (#412); 6: transport network (#413)
+inline constexpr unsigned kGeneratorVersion =
+    7;  // 2: heightfield, water, rivers (#410); 3: smoother hills; 4:
+        // vegetation (#411); 5: towns (#412); 6: transport network (#413); 7: scenario (#414)
 
 enum class Region : std::uint8_t { island, coast, inland, archipelago, river_valley };
 enum class Hills : std::uint8_t { flat, gentle, medium, steep };

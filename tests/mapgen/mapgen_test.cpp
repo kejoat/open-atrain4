@@ -1,9 +1,11 @@
 // Map generator skeleton (#409): PRNG and sub-seeds, parameter JSON and validation, determinism by seed, and that the
 // result saves as a map folder that opens again and validates. Synthetic data only.
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 
@@ -12,6 +14,7 @@
 #include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/ground.hpp"
+#include "oa4/editor/scenario.hpp"
 #include "oa4/editor/tower.hpp"
 #include "oa4/editor/validator.hpp"
 #include "oa4/formats/byte_source.hpp"
@@ -19,7 +22,9 @@
 #include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/network.hpp"
 #include "oa4/mapgen/params.hpp"
+#include "oa4/mapgen/preview.hpp"
 #include "oa4/mapgen/random.hpp"
+#include "oa4/mapgen/scenario.hpp"
 #include "oa4/mapgen/towns.hpp"
 #include "oa4/mapgen/vegetation.hpp"
 #include "oa4/world/exe_tables.hpp"
@@ -311,13 +316,13 @@ TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
     Params empty = with_seed(1);
     empty.opt_vegetation = false;
     empty.opt_towns = false;
-    CHECK(generate(empty, tables)->state_hash() == "d0537a0b41ba5256a7ac61aeae20d3155546f6280c947fb66990a1657097238c");
+    CHECK(generate(empty, tables)->state_hash() == "e98710036764ab64701ae5d1e91720727d7341a4effcc38955b0360fd5213920");
     CHECK(generate(with_seed(1), tables)->state_hash() ==
-          "811acde3331f1163b4949efdc2a89806df36f39f6127d9a9a82885cda145e660");
+          "17d7c891f12ce7c6f039c62412268a4a40f37db7eb86c0dd631f9eff6cefc49d");
     CHECK(generate(make(2, Region::island, 40, Hills::steep), tables)->state_hash() ==
-          "08304692b25b841a9a3fb086598db6c1d40c1b48b3ecf6b28349f19cbcfc026f");
+          "673cabc76a1c205eb3ff9cbe810ce131de9d682f218260515224a40af674b3ec");
     CHECK(generate(make(3, Region::archipelago, 50, Hills::medium, 0), tables)->state_hash() ==
-          "18871dc01798ee1b497295806f8a8c14be593a27c027ec0dba12b24f9ac55582");
+          "932406f838107c79c16376a9e8f21eeb74f8f313f1a2929e079b5167184411bc");
 }
 
 TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]") {
@@ -662,5 +667,181 @@ TEST_CASE("mapgen: with the network option off there is no track at all", "[mapg
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     CHECK(generate(network_params(1, true), tables)->state_hash() ==
-          "7ca223213009e9d9085b641d3b381b74947368d09418e0a0a37273045e0a3299");
+          "52579d5d2fb956ec86465c852cfab87db95d8ef1466f8b1df39855c01bbba40d");
+}
+
+// --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---
+
+namespace {
+
+// The camera's top-left cell of window w as the generator stored it (AV 0x003E, 0x0042).
+std::pair<int, int> camera_of(const oa4::editor::Document& doc, std::size_t w) {
+    return {static_cast<int>(doc.av().word(0x003E + 2 * w)), static_cast<int>(doc.av().word(0x0042 + 2 * w))};
+}
+
+}  // namespace
+
+TEST_CASE("mapgen: camera_centred_on keeps the view inside the camera limits", "[mapgen][scenario]") {
+    CHECK(camera_centred_on(64, 64).x == 57);
+    CHECK(camera_centred_on(64, 64).y == 36);
+    CHECK(camera_centred_on(0, 0).x == 1);  // column 0 is never the left column
+    CHECK(camera_centred_on(0, 0).y == 0);
+    CHECK(camera_centred_on(127, 127).x == 111);
+    CHECK(camera_centred_on(127, 127).y == 60);
+    for (int y = 0; y < 128; ++y) {
+        CHECK(camera_centred_on(50, y).y % 2 == 0);  // the stagger of the view never changes
+    }
+}
+
+TEST_CASE("mapgen: difficulty sets the remake-only start cash and date", "[mapgen][scenario]") {
+    const oa4::editor::Tables tables{};
+    Params p = with_seed(5);
+    p.difficulty = Difficulty::easy;
+    const auto easy = generate(p, tables);
+    p.difficulty = Difficulty::hard;
+    const auto hard = generate(p, tables);
+    const auto oe = oa4::editor::scenario_options_from_json(easy->map_info());
+    const auto oh = oa4::editor::scenario_options_from_json(hard->map_info());
+    REQUIRE(oe.start_cash);
+    REQUIRE(oh.start_cash);
+    CHECK(*oe.start_cash > *oh.start_cash);
+    REQUIRE(oe.start_date);
+    CHECK((*oe.start_date)[0] == 1);
+    CHECK_FALSE(oa4::editor::check_scenario_options(oe).has_value());
+    CHECK_FALSE(oa4::editor::check_scenario_options(oh).has_value());
+    // The original's own start is the normal difficulty.
+    CHECK(*scenario_options(Difficulty::normal).start_cash == 12'500'000);
+    // The fields survive save and open (OPENA4.JSON map.remake_only).
+    const fs::path dir = oa4::test::unique_root("oa4-mapgen-scenario") / "out";
+    REQUIRE(easy->save(dir).ok());
+    oa4::save::IoReport io;
+    const auto reopened = oa4::editor::Document::open(dir, tables, io);
+    CHECK(oa4::editor::scenario_options_from_json(reopened->map_info()) == oe);
+}
+
+TEST_CASE("mapgen: name, slot and seed are stored in the map", "[mapgen][scenario]") {
+    const oa4::editor::Tables tables{};
+    Params p = with_seed(18446744073709551615ULL);  // the largest seed: JSON numbers could not hold it
+    p.slot = 4;
+    p.name = "DELTA";
+    const auto doc = generate(p, tables);
+    CHECK(doc->name() == "DELTA");
+    CHECK(doc->av().scenario() == 4);
+    const fs::path dir = oa4::test::unique_root("oa4-mapgen-seed") / "out";
+    REQUIRE(doc->save(dir).ok());
+    oa4::save::IoReport io;
+    const auto reopened = oa4::editor::Document::open(dir, tables, io);
+    const auto stored = params_from_map_info(reopened->map_info());
+    REQUIRE(stored.has_value());
+    CHECK(stored->seed == 18446744073709551615ULL);
+    CHECK(stored->slot == 4);
+    // Regenerating from the stored parameters gives the same map.
+    CHECK(generate(*stored, tables)->state_hash() == doc->state_hash());
+    // A map that was not generated has no parameters.
+    CHECK_FALSE(params_from_map_info(oa4::save::Json::object()).has_value());
+}
+
+TEST_CASE("mapgen: the start camera looks at a town, never at open water", "[mapgen][scenario]") {
+    const oa4::editor::Tables tables{};
+    for (const std::uint64_t seed : {1ULL, 2ULL}) {
+        for (const Region region : {Region::island, Region::coast}) {
+            Params p = make(seed, region, 40);
+            p.opt_vegetation = false;  // the replay below runs the same stages: heights, towns
+            const auto doc = generate(p, tables);
+            const std::pair<int, int> cam = camera_of(*doc, 0);
+            // The town the camera was set for lies inside the 14 x 54 view (modulo the camera limits).
+            const auto centre = camera_centred_on(cam.first + 7, cam.second + 27);
+            CHECK(centre.x == cam.first);
+            CHECK(centre.y == cam.second);
+            const auto towns_doc = oa4::editor::Document::create_blank(tables, 10, "T");
+            apply_heightfield(*towns_doc, make_heightfield(p, seed));
+            const TownReport towns = apply_towns(*towns_doc, p, seed);
+            if (!towns.towns.empty()) {
+                const CameraCell expect = camera_centred_on(towns.towns[0].x, towns.towns[0].y);
+                CHECK(cam.first == expect.x);
+                CHECK(cam.second == expect.y);
+                // ... and the town itself stands on land.
+                CHECK(oa4::editor::describe_cell(doc->map(), towns.towns[0].x, towns.towns[0].y).kind !=
+                      oa4::editor::CellKind::water);
+            }
+        }
+    }
+}
+
+TEST_CASE("mapgen: without towns the camera goes to land near the middle", "[mapgen][scenario]") {
+    const oa4::editor::Tables tables{};
+    Params p = make(9, Region::archipelago, 60);
+    p.opt_towns = false;
+    p.opt_vegetation = false;
+    const auto doc = generate(p, tables);
+    // Look at the cell in the middle of the view: it must be land.
+    const auto cam = camera_of(*doc, 0);
+    const auto info = oa4::editor::describe_cell(doc->map(), cam.first + 7, cam.second + 27);
+    CHECK(info.kind != oa4::editor::CellKind::water);
+    // The scenario stage reports where it looked.
+    const auto d2 = oa4::editor::Document::create_blank(tables, 10, "T");
+    apply_heightfield(*d2, make_heightfield(p, 9));
+    const ScenarioReport r = apply_scenario(*d2, p, {});
+    CHECK_FALSE(r.on_town);
+    CHECK(oa4::editor::describe_cell(d2->map(), r.focus_x, r.focus_y).kind != oa4::editor::CellKind::water);
+}
+
+TEST_CASE("mapgen: the preview is 256 x 256, shows water and land and is deterministic", "[mapgen][preview]") {
+    const oa4::editor::Tables tables{};
+    const auto doc = generate(make(11, Region::coast, 40), tables);
+    const std::vector<std::uint8_t> px = render_preview(*doc);
+    REQUIRE(px.size() == 256U * 256U * 4U);
+    CHECK(px == render_preview(*doc));
+    // One cell is a 2 x 2 block; every pixel is opaque; both a blue (water) and a green-ish (land) pixel exist.
+    bool water = false;
+    bool land = false;
+    for (std::size_t i = 0; i < px.size(); i += 4) {
+        CHECK(px[i + 3] == 255);
+        water = water || (px[i + 2] > px[i + 1] && px[i + 2] > px[i]);
+        land = land || (px[i + 1] > px[i + 2] && px[i] < px[i + 1] + 60);
+    }
+    CHECK(water);
+    CHECK(land);
+    for (const int y : {0, 50, 127}) {
+        for (const int x : {0, 63, 127}) {
+            const auto at = [&](int dx, int dy) {
+                const auto i = (static_cast<std::size_t>(y * 2 + dy) * 256 + static_cast<std::size_t>(x * 2 + dx)) * 4;
+                return std::array<std::uint8_t, 3>{px[i], px[i + 1], px[i + 2]};
+            };
+            CHECK(at(0, 0) == at(1, 0));
+            CHECK(at(0, 0) == at(0, 1));
+            CHECK(at(0, 0) == at(1, 1));
+        }
+    }
+    // A map with more water looks bluer: the water cells are blue and, at 70 percent, there are more of them.
+    const auto wet = render_preview(*generate(make(11, Region::coast, 70), tables));
+    const auto count_blue = [](const std::vector<std::uint8_t>& v) {
+        std::size_t n = 0;
+        for (std::size_t i = 0; i < v.size(); i += 4) {
+            n += v[i + 2] > v[i + 1] ? 1 : 0;
+        }
+        return n;
+    };
+    CHECK(count_blue(wet) > count_blue(px));
+}
+
+TEST_CASE("mapgen: write_preview puts THUMB.PNG next to the map and the map still validates", "[mapgen][preview]") {
+    const oa4::editor::Tables tables{};
+    const auto doc = generate(with_seed(21), tables);
+    const fs::path dir = oa4::test::unique_root("oa4-mapgen-preview") / "out";
+    REQUIRE(doc->save(dir).ok());
+    write_preview(*doc, dir);
+    const fs::path png = dir / "THUMB.PNG";
+    REQUIRE(fs::exists(png));
+    std::ifstream in(png, std::ios::binary);
+    char magic[8]{};
+    in.read(magic, 8);
+    CHECK(std::string(magic + 1, 3) == "PNG");
+    // The extra file does not disturb opening, the validator or the state hash.
+    oa4::save::IoReport io;
+    const auto reopened = oa4::editor::Document::open(dir, tables, io);
+    CHECK(reopened->state_hash() == doc->state_hash());
+    CHECK(oa4::editor::count_severity(oa4::editor::validate_folder(dir), oa4::editor::Severity::error) == 0);
+    // A missing folder is a clear error.
+    CHECK_THROWS_AS(write_preview(*doc, dir / "does-not-exist"), MapgenError);
 }

@@ -228,8 +228,17 @@ passes `map validate`. `--params` takes a JSON file or inline JSON (starting wit
 override it. Without a seed one is drawn and printed on the first line (`seed N`), so a run can be repeated: the same
 release, parameters and seed give identical files. The parameters (see `docs/design/random-map-generator.md`, section
 3) are stored in `OPENA4.JSON` under `map.generator`. Unknown keys and out-of-range values are refused with the field
-name (exit code 2). The generator is built up in steps: for now it writes a flat map with the name, slot and stored
-parameters; terrain, water, vegetation and towns follow.
+name (exit code 2). The generator is built up in steps; it makes terrain, water, vegetation, towns and the transport
+network so far.
+
+Scenario of a generated map: the name (default `RANDOM <seed>`, cut to 16 characters) and the slot (scenario profile)
+are set as for any map. The start camera of both map windows looks at the best town (the second window at the second
+town), or at land near the middle when there are no towns, never at open water. `difficulty` (easy, normal, hard) sets
+the remake-only start cash (20, 12.5 and 7.5 million units of 10 DM) and the start date (1 April year 1) in
+`OPENA4.JSON` under `map.remake_only`; DOSBox ignores these (use the "scenario as save" export). The seed is stored as
+a decimal string in `map.generator.parameters.seed`, so the map can be regenerated. Next to the 13 files `map generate`
+writes `THUMB.PNG`, a 256 x 256 preview (one cell = 2 x 2 pixels, heightfield and water only, no game pictures) for the
+map lists and the Generate dialog.
 
 ### Driving the editor window from a script (play-tests, screenshots)
 

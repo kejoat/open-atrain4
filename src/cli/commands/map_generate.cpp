@@ -20,6 +20,7 @@
 #include "oa4/editor/document.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mapgen/generator.hpp"
+#include "oa4/mapgen/preview.hpp"
 #include "oa4/world/exe_tables.hpp"
 
 namespace oa4::cli {
@@ -121,6 +122,7 @@ int run_map_generate(const Context& ctx) {
             OA4_LOG_ERROR("cli", "map generate: saving {} failed: {}", log::path_str(out_dir), report.summary());
             return kExitError;
         }
+        mapgen::write_preview(*doc, out_dir);  // THUMB.PNG for the Own maps list and the editor dialog
         out(std::format("map '{}' state {}\nsaved {}\n", doc->display_name(), doc->state_hash(),
                         log::path_str(out_dir)));
     } catch (const std::exception& e) {

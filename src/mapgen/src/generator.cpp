@@ -9,6 +9,7 @@
 #include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/network.hpp"
 #include "oa4/mapgen/random.hpp"
+#include "oa4/mapgen/scenario.hpp"
 #include "oa4/mapgen/towns.hpp"
 #include "oa4/mapgen/vegetation.hpp"
 
@@ -64,6 +65,10 @@ std::unique_ptr<editor::Document> generate(const Params& params, const editor::T
             apply_network(*doc, params, seed, towns.towns);
         }
     }
+
+    // Stage 8: the start camera on a town (else on land) and the remake-only start cash and date. The name and the
+    // slot (scenario profile) came with the blank document; the seed is stored with the parameters below.
+    apply_scenario(*doc, params, towns.towns);
 
     // The parameters go into OPENA4.JSON (map.generator) so the map can be regenerated.
     save::Json info = doc->map_info().is_object() ? doc->map_info() : save::Json::object();
