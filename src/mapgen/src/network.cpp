@@ -725,7 +725,10 @@ bool Builder::link(bool rail, int level, unsigned from, unsigned to, const std::
             const int start = path->cells.front();
             doc_.begin_bulk("network link");
             std::vector<int> culprits;
-            const bool built = build(*path, rail, level, culprits);
+            bool built = build(*path, rail, level, culprits);
+            if (built && path->terraform) {  // the terrain tool leaves soil on slopes that renders black
+                repair_black_cells(doc_);
+            }
             std::vector<int> bad;
             if (built && verify(*path, rail, level, bad)) {
                 doc_.commit();

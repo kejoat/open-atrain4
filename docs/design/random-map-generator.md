@@ -272,7 +272,9 @@ G1 and G2 already give a usable empty map; G3 to G5 are independent options afte
   levels them with the terrain tool (`level` to 12 on the four corners, neighbours follow within the spread rule, a
   refusal such as an occupied neighbour rolls the link back) and puts open ground on them. Measured over 5 regions x 3
   seeds (8 towns, medium hills, 3 rivers, 15 % forest): connected towns 88 -> 106 of 120, archipelago 9 -> 19 of 24
-  (that preset is mostly hilly land, so the levelling matters more than the bridges there).
+  (measured at 20 % water; the preset needs its 55 % water share to be islands). The terrain tool leaves soil on the
+  slopes it creates, which renders black; after a levelled link `repair_black_cells` puts every stack right again
+  (slopes carry nothing on level 3 and above), and `black_cell` is checked on every map of the connection-share test.
 - **Limits:** lines run on the towns' ground level; terraces above level 3 are not crossed (no tunnels), and a link
   between towns on different levels is not built. Monorail is never built. No vehicles.
   Needs the game's transport tables: with empty tables nothing is built; tests use the synthetic tables of

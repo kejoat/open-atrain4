@@ -683,7 +683,7 @@ struct ShareRun {
 };
 
 ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::uint64_t seed) {
-    Params p = make(seed, region, 20, Hills::medium, 3);
+    Params p = make(seed, region, region == Region::archipelago ? 55 : 20, Hills::medium, 3);  // islands need sea
     p.opt_towns = true;
     p.opt_vegetation = true;
     p.opt_network = true;
@@ -695,6 +695,17 @@ ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::ui
     const TownReport towns = apply_towns(*doc, p, seed);
     const NetworkReport r = apply_network(*doc, p, seed, towns.towns);
     CHECK(oa4::editor::count_severity(oa4::editor::validate(*doc), oa4::editor::Severity::error) == 0);
+    unsigned black = 0;  // soil left on slopes by the levelling renders black
+    for (int y = 0; y < 128; ++y) {
+        for (int x = 0; x < 128; ++x) {
+            if (black_cell(doc->map(), x, y)) {
+                if (black++ == 0) {
+                    INFO("first black cell (" << x << ", " << y << ")");
+                    CHECK(false);
+                }
+            }
+        }
+    }
     return {r.towns_connected, static_cast<unsigned>(towns.towns.size()), doc->state_hash()};
 }
 
@@ -728,14 +739,14 @@ TEST_CASE("mapgen: the network crosses forest, water and gentle slopes on river,
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     CHECK(generate(network_params(1, true), tables)->state_hash() ==
-          "2e90cb3fea38c4ea45963036a3312439c57d327a64cf8db8442419dea10bc79a");
+          "015d9c9f743f319fcb9e9b1c936ada6e6994c2c70e1317524ff8c605c9d703b7");
 }
 
 TEST_CASE("mapgen: golden state hash of a hilly map with network, towns and forests", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     Params p = make(1, Region::coast, 30, Hills::medium, 2);
     p.opt_network = true;
-    CHECK(generate(p, tables)->state_hash() == "561380a911d187696b293116bdc10f6e4644b82a1b63e22002feab764fd86660");
+    CHECK(generate(p, tables)->state_hash() == "f7e7c66f9b96f19e7fe6518987d9a8e100b4348e5679934cf29323e75d5569e5");
 }
 
 // --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---
