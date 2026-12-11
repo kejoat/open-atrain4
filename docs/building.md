@@ -105,11 +105,16 @@ openA4 --version
 
 Display effects (#406, off by default, start parameters and `openA4.json` only): `--crt`, `--shader <preset>`,
 `--scanlines|--crt-mask|--curvature|--vignette <0..100>`, `--effect-strength`, `--effect-budget-ms`, `--renderer
-auto|gpu|compatible|software`. They need the GPU renderer (Direct3D 12 for now). `--gpu-shot <png> --frames <n>` opens a
+auto|gpu|compatible|software`. They need the GPU renderer (Direct3D 12, Vulkan or Metal; on Linux a Vulkan driver is needed, in a VM Mesa's lavapipe works: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`; SDL picks the backend and the matching precompiled shader blob is loaded). `--gpu-shot <png> --frames <n>` opens a
 hidden window and writes the frame as the GPU drew it (effect screenshots, no visible window); the byte-exact check of
 the GPU path without an effect is `--renderer gpu --gpu-shot a.png --window-shot b.png` followed by
 `py -3 -I scripts/compare-shots.py a.png b.png --ignore <ImGui version text rectangle>`. Shaders: `src/platform/shaders/`,
-regenerate the committed blobs with `py -3 -I scripts/gen-shaders.py` (Windows SDK dxc).
+the blobs (DXIL, SPIR-V, MSL) are committed in `src/platform/src/shader_blobs/` so normal builds need no shader compiler.
+After editing a shader run `scripts/setup-shader-tools.sh linux win` once (pinned, hash-checked DirectX Shader Compiler
+v1.10.2611 and SPIRV-Cross vulkan-sdk-1.4.363.0, installed into `local/tools/shader`), then
+`py -3 -I scripts/gen-shaders.py --targets dxil` on Windows and `python3 scripts/gen-shaders.py --targets spirv,msl` on Linux
+or in WSL (`wsl -d Ubuntu -- python3 ...`), and commit the result. CI runs the same with `--check` and fails when a blob is
+out of date. Tool licences: DXC LLVM/NCSA-style, SPIRV-Cross Apache-2.0; build-time only, not shipped.
 
 Without `--data` the game uses the imported game in the player data folder (`<user dir>/data`); when there is none it
 first shows the import screen (ImGui, German/English: CD drives, image and folder dialogs, progress, result;
