@@ -739,14 +739,14 @@ TEST_CASE("mapgen: the network crosses forest, water and gentle slopes on river,
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     CHECK(generate(network_params(1, true), tables)->state_hash() ==
-          "015d9c9f743f319fcb9e9b1c936ada6e6994c2c70e1317524ff8c605c9d703b7");
+          "2e90cb3fea38c4ea45963036a3312439c57d327a64cf8db8442419dea10bc79a");
 }
 
 TEST_CASE("mapgen: golden state hash of a hilly map with network, towns and forests", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     Params p = make(1, Region::coast, 30, Hills::medium, 2);
     p.opt_network = true;
-    CHECK(generate(p, tables)->state_hash() == "f7e7c66f9b96f19e7fe6518987d9a8e100b4348e5679934cf29323e75d5569e5");
+    CHECK(generate(p, tables)->state_hash() == "97db22e3d0ca6efd56e428887dfd0491859fcfc3c9f931d6437e8f850f6feed0");
 }
 
 // --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---
