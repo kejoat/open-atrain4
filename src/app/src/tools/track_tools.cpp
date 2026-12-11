@@ -226,6 +226,9 @@ protected:
         set_picture_mirror(ctx, false);  // the old variant's picture back to normal before the variant changes
         variant_of(tool()) = icon;
         OA4_LOG_DEBUG("app", "track tool {}: variant {}", tool(), icon);
+        if (slope_variant() != 0 && build_step_ > kHighestBuildStep - 1) {
+            set_build_step(ctx, build_step_);  // L08 does not exist for ramps: back to L07
+        }
         draw_state(ctx);
         on_cursor(ctx, cursor_cell());
     }
@@ -446,7 +449,9 @@ private:
     // at that level (the original's underground track, its own start search); above ground the drag is given the
     // level, and a view cut below it is raised so the new track can be seen. Returning to L00 puts the view back.
     void set_build_step(WindowContext& ctx, int step) {
-        step = std::clamp(step, bridge() ? 0 : kLowestBuildStep, kHighestBuildStep);
+        // A ramp's top end sits one level up and the original's ramp refuses a start at L08 (#401, #420): L01..L07.
+        step = std::clamp(step, bridge() ? 0 : kLowestBuildStep,
+                          slope_variant() != 0 ? kHighestBuildStep - 1 : kHighestBuildStep);
         if (step == build_step_) {
             return;
         }

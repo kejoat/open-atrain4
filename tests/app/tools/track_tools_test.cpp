@@ -1736,3 +1736,20 @@ TEST_CASE("build level (#401): the ramp click carries the build level, ghost inc
     REQUIRE(!classic.issued.empty());
     CHECK(std::get<cmd::TrackSlope>(classic.issued.back()).height == -1);
 }
+
+TEST_CASE("build level (#401): the ramp tool's box tops out at L07; rail keeps L08, and L08 drops to L07 on a ramp",
+          "[app][tools][g2a][i401]") {
+    ToolContext ctx;
+    ctx.modern_ui_on = true;
+    ctx.world.net.rules.modern_construction = true;
+    open_fresh(ctx, "tool_rail");
+    for (int i = 0; i < 12; ++i) {
+        static_cast<void>(ctx.manager.build_height(ctx, 1));
+    }
+    CHECK(ctx.manager.build_height(ctx, 0) == 8);  // rail: L08
+    ctx.click(icon(1));                            // a ramp variant: L08 is always refused
+    CHECK(ctx.manager.build_height(ctx, 0) == 7);
+    CHECK(ctx.manager.build_height(ctx, 1) == 7);
+    ctx.click(icon(0));  // back to the plain rail: L08 is allowed again
+    CHECK(ctx.manager.build_height(ctx, 1) == 8);
+}

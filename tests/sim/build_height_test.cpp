@@ -316,7 +316,10 @@ namespace {
 SlopeRequest ramp_at(const BuildWorld& w, int height, int view = 15, int cursor_level = -1) {
     const Cell b{.x = 40, .y = 40};
     const Cell cursor = w.step(b, 1, 4);
-    return {.road = false, .variant = 1, .x = cursor.x, .ys = cursor.y - 2 * (cursor_level < 0 ? std::max(height, 3) : cursor_level),
+    return {.road = false,
+            .variant = 1,
+            .x = cursor.x,
+            .ys = cursor.y - 2 * (cursor_level < 0 ? std::max(height, 3) : cursor_level),
             .view_level = view,
             .height = height};
 }
@@ -351,9 +354,9 @@ TEST_CASE("build height (#401): a ramp starts on the chosen level when no end fi
             CHECK(v.piece(c.x, c.y, level - 1) == 0x3F);                    // pillar under it
         }
         // Elevated rail at that level, ending at the ramp's low cell, joins it (#400 plus #401).
-        CHECK(track_drag(v.net, v.state, at_height(TrackTool::rail, {.x = 40, .y = 40}, level, level, 1, 0), false,
-                         true)
-                  .ok());
+        CHECK(
+            track_drag(v.net, v.state, at_height(TrackTool::rail, {.x = 40, .y = 40}, level, level, 1, 0), false, true)
+                .ok());
     }
 }
 
@@ -371,8 +374,8 @@ TEST_CASE("build height (#401): Classic, a hidden level, an existing end and an 
     rm.remove = true;
     CHECK(slope_tool(w.net, w.state, rm, false, false).refusal.b == 0x39);  // removal ignores the height
     // An end that exists wins: rail ending at B (level 3) makes the ramp start at 3 whatever the height says.
-    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, w.step({.x = 40, .y = 40}, 5, 2), 3, -1, 1, 2),
-                       false, true)
+    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, w.step({.x = 40, .y = 40}, 5, 2), 3, -1, 1, 2), false,
+                       true)
                 .ok());
     r = slope_tool(w.net, w.state, ramp_at(w, 7, 15, 3), false, true);
     REQUIRE(r.ok());
@@ -451,4 +454,49 @@ TEST_CASE("build height (#420): a free-standing ramp can be removed again, map a
         CHECK(w.net.map.track_sprite(c.x, hidden_y, level + 2) == other);  // the other track stays
         CHECK(w.net.map.mh == before);
     }
+}
+
+TEST_CASE("build height (#401): a ramp joins an existing elevated track at its level, whatever height the box says",
+          "[transport][build][i401]") {
+    BuildWorld w;
+    modern(w);
+    w.state.cash = 1'000'000'000;
+    // Elevated rail at level 4 starting at the ramp's top end A = B + 5d (variant 1 rises in direction 1).
+    const Cell a = w.step({.x = 40, .y = 40}, 1, 5);
+    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, a, 4, 4, 1, 2), false, true).ok());
+    const SlopeResult r = slope_tool(w.net, w.state, ramp_at(w, 9, 15, 3), false,
+                                     true);  // the box says L09, the mouse is over the ground track
+    REQUIRE(r.ok());
+    CHECK(r.level == 3);  // the end search wins: the ramp starts on the ground, not on the box's level
+    CHECK(r.written == 4);
+    Cell c{.x = 40, .y = 40};
+    for (int k = 1; k <= 4; ++k) {
+        c = w.step(c, 1);
+        CHECK(w.net.tables.track_kind(w.piece(c.x, c.y, 3)) == 4);
+        CHECK(w.net.tables.track_kind(w.piece(c.x, c.y, 9)) == 0);  // nothing at the box's level
+    }
+}
+
+TEST_CASE("build height (#401): a track at the end that does not connect keeps the original's refusal",
+          "[transport][build][i401]") {
+    BuildWorld w;
+    modern(w);
+    w.state.cash = 1'000'000'000;
+    // Ground rail across B (direction 7, one cell either side): a track is found there, but no end joins the ramp.
+    REQUIRE(track_drag(w.net, w.state, at_height(TrackTool::rail, w.step({.x = 40, .y = 40}, 3, 1), 3, -1, 7, 2), false,
+                       true)
+                .ok());
+    const auto mh = w.net.map.mh;
+    const std::int64_t cash = w.state.cash;
+    const SlopeResult original = slope_tool(w.net, w.state, ramp_at(w, -1), false, false);
+    REQUIRE_FALSE(original.ok());
+    CHECK((original.refusal.b == 0x48 || original.refusal.b == 0x49));
+    for (const bool apply : {false, true}) {
+        const SlopeResult r = slope_tool(w.net, w.state, ramp_at(w, 6, 15, 3), false, apply);
+        CHECK_FALSE(r.ok());
+        CHECK(r.refusal.a == original.refusal.a);  // the original's message, not a new one
+        CHECK(r.refusal.b == original.refusal.b);
+    }
+    CHECK(w.net.map.mh == mh);
+    CHECK(w.state.cash == cash);
 }
