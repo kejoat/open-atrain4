@@ -283,7 +283,7 @@ Differences from the draft: the dialog is File > Generate map ... (there is no "
 ### Known limits
 
 - Terrain and forest character differ from the shipped maps: #426.
-- Towns are small and simple (no parks, protected towers or road pattern; the original's big cities are denser): #429.
+- Towns: one or two large dense cities (towers among blocks, business buildings, parks, a few protected towers, a plaza for stations) among medium towns and villages (#429). The shipped maps' cities are still larger and have a road pattern.
 - The network does not cross hills, water or forest (no slopes, bridges, tunnels, no pathfinding across them), so
   separated towns stay unconnected: #430.
 - The Own maps list shows `THUMB.PNG` as a 16 x 16 picture left of each name (#431); the editor writes it on every Save as / Save. Hovering a row shows the picture at 128 x 128 left of the list with the name, start money and start date (#434).

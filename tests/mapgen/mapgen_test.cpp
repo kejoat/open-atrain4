@@ -326,11 +326,11 @@ TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
     empty.opt_towns = false;
     CHECK(generate(empty, tables)->state_hash() == "f5d1d05782a08d31f4b0b986a47687857131ed96a91687bb8958fee1c0da7fd0");
     CHECK(generate(with_seed(1), tables)->state_hash() ==
-          "64739b9b78c5357679ba51b26576858db154c13f8954706eaff9dcdc0c52b79b");
+          "1fe158e4be44b3e4d1c91b818230e0cbfea840ea2917d998a30bfff8acda8af2");
     CHECK(generate(make(2, Region::island, 40, Hills::steep), tables)->state_hash() ==
-          "a2502679fce1c891fc31d6feec531a23639e910b2dbf6cc24cc3b8162ee90f5e");
+          "bb7ad8e98fa5722dcda37866aae11ea2012ff8cc6dbf8db890431c0a00a9e2ae");
     CHECK(generate(make(3, Region::archipelago, 50, Hills::medium, 0), tables)->state_hash() ==
-          "bcff2a38879b9f8934d8221cc23f90b1d2ea9d0676589ef157ea131bf5f7e45e");
+          "cb0aaaf3fbe2060ab22c821a0365975b6e887d20807840a5b134b9c40a604ac4");
 }
 
 TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]") {
@@ -675,14 +675,14 @@ TEST_CASE("mapgen: with the network option off there is no track at all", "[mapg
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     CHECK(generate(network_params(1, true), tables)->state_hash() ==
-          "52579d5d2fb956ec86465c852cfab87db95d8ef1466f8b1df39855c01bbba40d");
+          "68bb00fe32f957a5c5d5722597068bd65572eba5ede313c951480b2bb9da5b97");
 }
 
 TEST_CASE("mapgen: golden state hash of a hilly map with network, towns and forests", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     Params p = make(1, Region::coast, 30, Hills::medium, 2);
     p.opt_network = true;
-    CHECK(generate(p, tables)->state_hash() == "5a1385acb984473dd1753b38ecc3584985e7b3615a5eb0dea1f86f8af2b70b3a");
+    CHECK(generate(p, tables)->state_hash() == "40128d80c1a4a2092fd795746fd359a342041c961de59332b0b80efc695abadf");
 }
 
 // --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---

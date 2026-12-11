@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdlib>
 #include <format>
+#include <map>
 #include <queue>
 #include <set>
 #include <utility>
@@ -22,11 +23,20 @@ namespace oa4::mapgen {
 namespace {
 
 constexpr int kOffset = 16 * 512;
-constexpr int kWindow = 4;     // flat-patch window: (2 * 4 + 1)^2 cells around a candidate
-constexpr int kMaxRadius = 8;  // a town never grows further than this from its centre
+constexpr int kWindow = 4;      // flat-patch window: (2 * 4 + 1)^2 cells around a candidate
+constexpr int kMaxRadius = 26;  // no town grows further than this from its centre (cities; villages and towns less)
+constexpr int kBigWindow = 12;  // city sites: free cells in the (2 * 12 + 1)^2 window around a candidate
+// Maximum radius, per size class (village, town, city).
+constexpr std::array<int, 3> kClassRadius{6, 11, kMaxRadius};
+// Town business buildings the town growth itself builds (docs/spec/city-and-market.md 1.3: base 0xE8, 0xEB, 0xF0,
+// 0xF3, variant +0 / +1) and the parks of the park tool (tool 15 variants 0..3).
+constexpr std::array<std::uint8_t, 8> kBusiness{0xE8, 0xE9, 0xEB, 0xEC, 0xF0, 0xF1, 0xF3, 0xF4};
+constexpr std::uint8_t kParkFirst = 0xB4;
+constexpr int kMaxProtected = 3;  // protected towers (owned by the player at the start) per map
 constexpr int kNoWater = 99;
-constexpr std::array<int, 4> kSpacing{22, 16, 11, 8};  // minimum distance between towns, relaxed until one fits
-constexpr std::array<int, 3> kMinPatch{46, 32, 20};    // minimum flat cells in the window
+constexpr std::array<int, 5> kSpacing{30, 22, 16, 11, 8};  // minimum distance between towns, relaxed until one fits
+constexpr std::array<int, 3> kMinPatch{46, 32, 20};        // minimum flat cells in the window
+constexpr std::array<int, 4> kMinBig{260, 170, 100, 50};   // minimum free cells in the big window of a city site
 
 using Index = std::size_t;
 constexpr Index idx(int x, int y) {
@@ -97,15 +107,18 @@ struct Candidate {
     int x = 0;
     int y = 0;
     int patch = 0;
+    int big = 0;  // free cells in the big window
     int score = 0;
+    int city_score = 0;  // ranks city sites: room first
 };
 
 // The cell with the best score that keeps `spacing` to every chosen town and has `min_patch` flat cells around it.
 bool best_site(const std::vector<Candidate>& cands, const std::vector<TownSite>& chosen, int spacing, int min_patch,
-               Candidate& out) {
+               int min_big, Candidate& out) {
     bool found = false;
+    const auto rank = [&](const Candidate& c) { return min_big > 0 ? c.city_score : c.score; };
     for (const Candidate& c : cands) {
-        if (c.patch < min_patch || (found && c.score <= out.score)) {
+        if (c.patch < min_patch || c.big < min_big || (found && rank(c) <= rank(out))) {
             continue;
         }
         bool apart = true;
@@ -129,23 +142,24 @@ struct Blob {
 
 // Grows a blob of `want` cells from (cx, cy): the cheapest frontier cell first, cost = squashed squared distance plus
 // jitter, so the outline is oval and ragged like the original's towns.
-Blob grow(const Grid& g, int cx, int cy, unsigned want, Rng& rng, std::uint8_t town) {
+Blob grow(const Grid& g, int cx, int cy, unsigned want, int radius, Rng& rng) {
     const int ax = static_cast<int>(rng.range(8, 13));
     const int ay = static_cast<int>(rng.range(8, 13));
+    // Ragged outline: the jitter grows with the town, so a city is not a perfect oval either.
+    const auto jitter = static_cast<std::uint64_t>(900 + want * 12);
     using Entry = std::tuple<int, int, int>;  // cost, y, x (ties broken by position: deterministic)
     std::priority_queue<Entry, std::vector<Entry>, std::greater<>> frontier;
     std::set<std::pair<int, int>> seen;
     const auto push = [&](int x, int y) {
-        if (!inside(x, y) || std::abs(x - cx) > kMaxRadius || std::abs(y - cy) > kMaxRadius ||
-            !seen.insert({x, y}).second || g.free[idx(x, y)] == 0 || g.town_of[idx(x, y)] != 0xFF) {
+        if (!inside(x, y) || std::abs(x - cx) > radius || std::abs(y - cy) > radius || !seen.insert({x, y}).second ||
+            g.free[idx(x, y)] == 0 || g.town_of[idx(x, y)] != 0xFF) {
             return;
         }
         const int dx = (x - cx) * ax;
         const int dy = (y - cy) * ay;
-        const int cost = dx * dx + dy * dy + static_cast<int>(rng.below(900));
+        const int cost = dx * dx + dy * dy + static_cast<int>(rng.below(jitter));
         frontier.emplace(cost, y, x);
     };
-    (void)town;
     Blob blob;
     push(cx, cy);
     while (!frontier.empty() && blob.cells.size() < want) {
@@ -178,6 +192,24 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
     }
     water_distance(g);
 
+    // Free cells in any window by a summed-area table (cities need room, not only a flat 9 x 9 patch).
+    std::vector<int> sum((kGridSize + 1) * (kGridSize + 1), 0);
+    const auto sum_at = [&](int x, int y) -> int& {
+        return sum[static_cast<Index>(y) * (kGridSize + 1) + static_cast<Index>(x)];
+    };
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            sum_at(x + 1, y + 1) = sum_at(x, y + 1) + sum_at(x + 1, y) - sum_at(x, y) + g.free[idx(x, y)];
+        }
+    }
+    const auto window = [&](int x, int y, int r) {
+        const int x0 = std::max(0, x - r);
+        const int y0 = std::max(0, y - r);
+        const int x1 = std::min(kGridSize, x + r + 1);
+        const int y1 = std::min(kGridSize, y + r + 1);
+        return sum_at(x1, y1) - sum_at(x0, y1) - sum_at(x1, y0) + sum_at(x0, y0);
+    };
+
     // Candidate sites: the flat free cells around a cell, near water, plus a random tie-breaker.
     std::vector<Candidate> cands;
     for (int y = 0; y < kGridSize; ++y) {
@@ -185,30 +217,58 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
             if (g.free[idx(x, y)] == 0) {
                 continue;
             }
-            int patch = 0;
-            for (int dy = -kWindow; dy <= kWindow; ++dy) {
-                for (int dx = -kWindow; dx <= kWindow; ++dx) {
-                    patch += inside(x + dx, y + dy) ? g.free[idx(x + dx, y + dy)] : 0;
-                }
-            }
-            const int score = patch * 8 + water_bonus(g.water_dist[idx(x, y)]) + static_cast<int>(rng.below(160));
-            cands.push_back({.x = x, .y = y, .patch = patch, .score = score});
+            const int patch = window(x, y, kWindow);
+            const int big = window(x, y, kBigWindow);
+            const int bonus = water_bonus(g.water_dist[idx(x, y)]);
+            const int score = patch * 8 + bonus + static_cast<int>(rng.below(160));
+            const int city_score = big * 4 + bonus + static_cast<int>(rng.below(160));
+            cands.push_back({.x = x, .y = y, .patch = patch, .big = big, .score = score, .city_score = city_score});
         }
     }
 
-    TownReport report;
+    // How many cities (large dense towns): the owner's maps hold a few big ones among many small places.
     const unsigned wanted = params.towns;
+    unsigned cities = 0;
+    switch (params.town_size) {
+        case TownSize::small:
+            cities = 0;
+            break;
+        case TownSize::mixed:
+            cities = wanted >= 7 ? 2U : (wanted >= 2 ? 1U : 0U);
+            break;
+        case TownSize::large:
+            cities = wanted >= 2 ? std::max(1U, wanted / 3) : 0U;
+            break;
+    }
+
+    TownReport report;
     std::vector<TownSite> sites;
     std::vector<Blob> blobs;
     for (unsigned n = 0; n < wanted; ++n) {
         Candidate c;
         bool found = false;
-        for (const int spacing : kSpacing) {
-            for (const int patch : kMinPatch) {
-                found = best_site(cands, sites, spacing, patch, c);
+        unsigned size_class = 1;
+        if (n < cities) {
+            // A city wants room: relax the free area before the spacing.
+            for (const int spacing : kSpacing) {
+                for (const int big : kMinBig) {
+                    found = best_site(cands, sites, spacing, kMinPatch.back(), big, c);
+                    if (found) {
+                        break;
+                    }
+                }
                 if (found) {
                     break;
                 }
+            }
+            size_class = found ? 2U : 1U;
+        }
+        for (const int spacing : kSpacing) {
+            for (const int patch : kMinPatch) {
+                if (found) {
+                    break;
+                }
+                found = best_site(cands, sites, spacing, patch, 0, c);
             }
             if (found) {
                 break;
@@ -218,39 +278,39 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
             OA4_LOG_WARN("mapgen", "towns: only {} of {} sites found (no flat land left)", sites.size(), wanted);
             break;
         }
-        // Size class: the best site is never a village in "mixed" and "large" (the camera goes to the largest town).
-        unsigned size_class = 1;
-        switch (params.town_size) {
-            case TownSize::small:
-                size_class = rng.chance(1, 5) ? 1 : 0;
-                break;
-            case TownSize::large:
-                size_class = rng.chance(1, 3) ? 1 : 2;
-                break;
-            case TownSize::mixed: {
-                const auto roll = rng.below(10);
-                size_class = roll < 4 ? 0 : (roll < 8 ? 1 : 2);
-                if (n == 0) {
-                    size_class = std::max(size_class, 1U);
-                }
-                break;
+        if (n >= cities) {
+            // Villages and towns; the best of them is never a village (the camera goes to the first site).
+            switch (params.town_size) {
+                case TownSize::small:
+                    size_class = rng.chance(1, 5) ? 1 : 0;
+                    break;
+                case TownSize::large:
+                    size_class = rng.chance(1, 4) ? 0 : 1;
+                    break;
+                case TownSize::mixed:
+                    size_class = rng.chance(2, 5) ? 0 : 1;
+                    break;
+            }
+            if (n == 0) {
+                size_class = 1;
             }
         }
-        const unsigned want = size_class == 0   ? static_cast<unsigned>(rng.range(10, 22))
-                              : size_class == 1 ? static_cast<unsigned>(rng.range(30, 55))
-                                                : static_cast<unsigned>(rng.range(65, 110));
-        Blob blob = grow(g, c.x, c.y, want, rng, static_cast<std::uint8_t>(n));
+        const unsigned want = size_class == 0   ? static_cast<unsigned>(rng.range(12, 30))
+                              : size_class == 1 ? static_cast<unsigned>(rng.range(45, 130))
+                                                : static_cast<unsigned>(rng.range(450, 1200));
+        Blob blob = grow(g, c.x, c.y, want, kClassRadius[size_class], rng);
         for (const auto& [x, y] : blob.cells) {
             g.town_of[idx(x, y)] = static_cast<std::uint8_t>(n);
         }
-        OA4_LOG_DEBUG("mapgen", "town {}: centre ({}, {}) class {} wanted {} cells got {} (score {}, patch {})", n, c.x,
-                      c.y, size_class, want, blob.cells.size(), c.score, c.patch);
+        OA4_LOG_DEBUG("mapgen", "town {}: centre ({}, {}) class {} wanted {} cells got {} (score {}, patch {}, big {})",
+                      n, c.x, c.y, size_class, want, blob.cells.size(), c.score, c.patch, c.big);
         sites.push_back({.x = c.x, .y = c.y, .size_class = size_class, .cells = 0, .towers = 0});
         blobs.push_back(std::move(blob));
     }
 
-    // Build: towers in the centre, apartment blocks around them, small houses outside; a few cells stay open as
-    // streets and gardens. Towers go first, so the houses never lie where a tower is planned.
+    // Build: towers in the centre, apartment blocks around them, small houses outside, business buildings and parks
+    // in between; a few cells stay open as streets and gardens. Towers go first, so the houses never lie where a
+    // tower is planned.
     doc.begin_bulk("generate towns");
     std::set<std::pair<int, int>> combos;  // (what, level) already in the catalogue
     const auto budget_ok = [&](int what, int level) {
@@ -271,40 +331,94 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
             throw MapgenError(std::format("generator bug: towns: {} at ({}, {}): {}", what, x, y, r.message));
         }
     };
+    int protected_left = kMaxProtected;
     for (std::size_t t = 0; t < sites.size(); ++t) {
         TownSite& site = sites[t];
         const std::vector<std::pair<int, int>>& cells = blobs[t].cells;
         const auto n = static_cast<unsigned>(cells.size());
-        const unsigned tower_cells = site.size_class == 0   ? (rng.chance(1, 3) ? 1U : 0U)
-                                     : site.size_class == 1 ? std::max(1U, n / 14)
-                                                            : std::max(3U, n / 9);
-        const unsigned block_cells = n * (site.size_class == 0 ? 20U : 40U) / 100;
+        const unsigned tower_cells = site.size_class == 0 ? (rng.chance(1, 3) ? 1U : 0U)
+                                     : site.size_class == 1
+                                         ? std::max(1U, n / 14)
+                                         : n * 35 / 100;  // the core of a city: towers mixed with blocks
+        const unsigned block_cells = n * (site.size_class == 0 ? 20U : (site.size_class == 1 ? 40U : 25U)) / 100;
+        // Parks: 2 x 2 clusters of the park tool's sprites around seeds in the middle ring of towns and cities.
+        std::map<std::pair<int, int>, std::uint8_t> parks;
+        if (site.size_class >= 1 && n >= 40) {
+            const unsigned seeds = site.size_class == 2 ? n / 70 : 1U;
+            for (unsigned k = 0; k < seeds; ++k) {
+                const auto at = static_cast<unsigned>(rng.range(n / 5, n - 1));
+                const auto sprite = static_cast<std::uint8_t>(kParkFirst + rng.below(4));
+                for (const auto& [dx, dy] : {std::pair{0, 0}, {1, 0}, {0, 1}, {1, 1}}) {
+                    parks[{cells[at].first + dx, cells[at].second + dy}] = sprite;
+                }
+            }
+        }
+        const int most_storeys = site.size_class == 2 ? 7 : (site.size_class == 1 ? 4 : 2);
         for (unsigned i = 0; i < n; ++i) {
             const auto [x, y] = cells[i];
             const std::int32_t level = g.info[idx(x, y)].level;
-            // Streets: a lattice of free cells outside the centre.
-            const bool street =
-                i >= tower_cells + 4 && ((x - site.x) % 4 == 0 || (y - site.y) % 4 == 0) && rng.chance(2, 3);
+            const auto park = parks.find({x, y});
+            const bool is_park = park != parks.end() && i >= tower_cells / 3;
+            // Towers: the whole centre of a village or town; in a city a third of the core cells, among the blocks.
+            const bool tower_here = i < tower_cells && (site.size_class < 2 || rng.chance(1, 3));
+            // Streets: a lattice of free cells outside the centre (sparser in a city, which is mostly built up).
+            // A city keeps a plaza next to the core open: room for the stations of the network and for the player.
+            const bool plaza =
+                site.size_class == 2 && x - site.x >= 3 && x - site.x <= 8 && y - site.y >= -3 && y - site.y <= 2;
+            if (plaza) {
+                continue;
+            }
+            const bool street = !is_park && i >= (site.size_class == 2 ? n / 6 : tower_cells + 4) &&
+                                ((x - site.x) % 4 == 0 || (y - site.y) % 4 == 0) &&
+                                (site.size_class == 2 ? rng.chance(1, 2) : rng.chance(2, 3));
             if (street) {
                 continue;
             }
             // Storeys fall off from the centre; the roof must stay within level 15 (F-TOWER-RANGE), so high ground
             // gets apartment blocks instead.
-            const int most = std::min(13 - level, site.size_class == 2 ? 6 : (site.size_class == 1 ? 4 : 2));
-            if (i < tower_cells && most >= 1) {
-                const int target =
-                    static_cast<int>(rng.range(std::min(1, most), std::max(1, most - static_cast<int>(i) / 3)));
+            const int most = std::min(13 - level, most_storeys);
+            if (tower_here && most >= 1) {
+                const int target = static_cast<int>(
+                    rng.range(std::min(1, most), std::max(1, most - static_cast<int>(i * 6 / tower_cells))));
                 const int built = rng.chance(2, 3) ? target : static_cast<int>(rng.range(0, target));
                 const int sprite = 0x98 + static_cast<int>(rng.below(8));
                 if (!budget_ok(sprite, level)) {
                     continue;
                 }
-                run(
-                    editor::SetTower{
-                        .x = x, .y = y, .sprite = sprite, .built = built, .target = target, .growing = 1, .protect = 0},
+                // A few towers of the big cities are protected, like the ones the shipped maps start with.
+                const bool keep = site.size_class == 2 && protected_left > 0 && i % 9 == 4;
+                protected_left -= keep ? 1 : 0;
+                run(editor::SetTower{.x = x,
+                                     .y = y,
+                                     .sprite = sprite,
+                                     .built = built,
+                                     .target = target,
+                                     .growing = 1,
+                                     .protect = keep ? 1 : 0},
                     x, y, "tower");
                 ++site.towers;
                 ++report.tower_cells;
+                report.protected_towers += keep ? 1U : 0U;
+            } else if (is_park ||
+                       (site.size_class >= 1 && i < n * 7 / 10 && rng.chance(1, site.size_class == 2 ? 6U : 8U))) {
+                // Park or business building: the ground (houses surface) with the sprite on top.
+                const int sprite = is_park ? park->second : kBusiness[rng.below(kBusiness.size())];
+                if (!budget_ok(sprite, level)) {
+                    continue;
+                }
+                const editor::SurfacePlan plan =
+                    editor::surface_commands(doc.map(), x, y, editor::Surface::open_land, 0, {});
+                if (!plan.ok()) {
+                    OA4_LOG_ERROR("mapgen", "towns: cell ({}, {}) refused: refusal {}", x, y,
+                                  static_cast<int>(plan.refusal));
+                    doc.rollback();
+                    throw MapgenError(std::format("generator bug: towns refused at ({}, {})", x, y));
+                }
+                for (const editor::Command& command : plan.commands) {
+                    run(command, x, y, "ground");
+                }
+                run(editor::SetCellSprite{.x = x, .y = y, .level = level, .sprite = sprite}, x, y, "building");
+                ++(is_park ? report.park_cells : report.business_cells);
             } else {
                 const bool block = i < tower_cells + block_cells;
                 const editor::Surface surface = block ? editor::Surface::apartments : editor::Surface::houses;
@@ -365,7 +479,7 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
             town_cells += s.cells;
         }
         const std::size_t want =
-            std::min<std::size_t>(grove.size() * 55 / 100, std::max<unsigned>(12, town_cells * 4 / 5));
+            std::min<std::size_t>(grove.size() * 55 / 100, std::clamp<unsigned>(town_cells * 4 / 5, 12, 200));
         for (std::size_t r = 0; r < want; ++r) {
             const int x = static_cast<int>(grove[r] % kGridSize);
             const int y = static_cast<int>(grove[r] / kGridSize);
@@ -391,10 +505,11 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
     doc.commit();
     report.stacks_in_use = editor::catalogue_usage(doc.map()).db_used;
     OA4_LOG_INFO("mapgen",
-                 "towns: {} of {} placed, {} house, {} apartment, {} tower cells, {} grove cells, {} skipped by the "
-                 "budget, {} stacks in use",
+                 "towns: {} of {} placed, {} house, {} apartment, {} tower ({} protected), {} business, {} park, {} "
+                 "grove cells, {} skipped by the budget, {} stacks in use",
                  report.towns.size(), wanted, report.house_cells, report.apartment_cells, report.tower_cells,
-                 report.grove_cells, report.skipped_budget, report.stacks_in_use);
+                 report.protected_towers, report.business_cells, report.park_cells, report.grove_cells,
+                 report.skipped_budget, report.stacks_in_use);
     return report;
 }
 
