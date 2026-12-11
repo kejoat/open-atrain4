@@ -242,3 +242,23 @@ G1 and G2 already give a usable empty map; G3 to G5 are independent options afte
   until they exist every option set gives the same terrain.
 - `state_hash()` still covers only the 13 game files (it drives dirty detection and caches); the golden tests hash
   the files and the stored parameters differ per run anyway.
+
+## G5 implementation notes (#413, generator version 6)
+
+- Stage `network` (`src/mapgen/src/network.cpp`) runs after towns, only with `opt_network` and at least two towns. It
+  works through the game's own tools: `track_drag_command` (rail and road), `auto_station_command` (stations, bus
+  stops), executed as sim commands in free mode, one transaction per link (a refused link is rolled back).
+- **Roads:** Kruskal over the town pairs by distance; each pair of different components gets an A* route (road: odd
+  directions, 90 degree corners; cost for fields and houses, forest and slopes excluded) from the nearest road cell of
+  one component (or a free cell near the town centre) to a straight road cell of the other, so side roads join as T
+  junctions the game creates itself. The route is cut into straight drags; the game combines the pieces at the turns.
+- **Rail:** one starting line from the best connected town to its nearest neighbour on the same road tree, rail
+  headings with 45 degree turns, on cells the roads left free; a station at both ends (large type for cities), a bus
+  stop in every connected town.
+- **Checks:** a start/refused cell is avoided and the route retried (6 attempts, 3 end cells); after the drags the pieces
+  are checked for drivability (each step's two pieces have the facing side, via `route_next`); a link that still fails
+  is dropped and logged (`links_dropped`). Catalogue budget: 500 DB / 1000 DR rows.
+- **Limits (v1):** lines run on flat cells of the towns' ground level only, never on forest (a drag may not start there),
+  so water, hills and level differences between towns drop that link (no slopes, bridges or tunnels yet). No vehicles.
+  Needs the game's transport tables: with empty tables nothing is built; tests use the synthetic tables of
+  `tests/sim/build_test_util.hpp`, the renders in the issue use the real EXE.

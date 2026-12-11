@@ -5,6 +5,7 @@ openA4_add_module(mapgen
     SOURCES
         src/generator.cpp
         src/heightfield.cpp
+        src/network.cpp
         src/params.cpp
         src/random.cpp
         src/towns.cpp

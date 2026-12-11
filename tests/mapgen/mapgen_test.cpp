@@ -7,6 +7,7 @@
 #include <set>
 #include <string>
 
+#include "../sim/build_test_util.hpp"
 #include "../test_tmp.hpp"
 #include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/document.hpp"
@@ -16,6 +17,7 @@
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mapgen/generator.hpp"
 #include "oa4/mapgen/heightfield.hpp"
+#include "oa4/mapgen/network.hpp"
 #include "oa4/mapgen/params.hpp"
 #include "oa4/mapgen/random.hpp"
 #include "oa4/mapgen/towns.hpp"
@@ -554,4 +556,111 @@ TEST_CASE("mapgen: the town stage respects the catalogue budget on steep land", 
     p.town_size = TownSize::large;
     const auto doc = generate(p, tables);
     CHECK(oa4::editor::catalogue_usage(doc->map()).db_used <= 511);
+}
+
+namespace {
+
+// Synthetic game tables (tests/sim/build_test_util.hpp): the construction rules of transport.md 3.8 on invented but
+// consistent values, enough for the network stage without the player's EXE.
+oa4::editor::Tables network_tables() {
+    oa4::editor::Tables t;
+    t.transport = oa4::sim::test::make_build_tables();
+    return t;
+}
+
+// Flat open country, six towns: the land the network stage can always cross.
+Params network_params(std::uint64_t seed, bool network) {
+    Params p = make(seed, Region::inland, 0, Hills::flat, 0);
+    p.opt_towns = true;
+    p.opt_vegetation = false;
+    p.towns = 6;
+    p.opt_network = network;
+    return p;
+}
+
+struct TrackCount {
+    unsigned cells = 0;
+};
+
+TrackCount count_tracks(const oa4::editor::Document& doc) {
+    TrackCount c;
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            if (oa4::editor::describe_cell(doc.map(), x, y).track) {
+                ++c.cells;
+            }
+        }
+    }
+    return c;
+}
+
+}  // namespace
+
+TEST_CASE("mapgen: the network joins the towns by road and builds a rail line with stations", "[mapgen]") {
+    const oa4::editor::Tables tables = network_tables();
+    const auto doc = oa4::editor::Document::create_blank(tables, 10, "T");
+    const Params p = network_params(7, true);
+    apply_heightfield(*doc, make_heightfield(p, 7));
+    const TownReport towns = apply_towns(*doc, p, 7);
+    REQUIRE(towns.towns.size() == 6);
+    const NetworkReport r = apply_network(*doc, p, 7, towns.towns);
+    CHECK(r.towns_connected == 6);  // flat land: every town is on the one road tree
+    CHECK(r.links_dropped == 0);
+    CHECK(r.road_cells > 40);
+    CHECK(r.rail_cells > 5);
+    CHECK(r.stations == 2);
+    CHECK(r.bus_stops == 6);
+    CHECK(r.db_used <= kNetworkDbBudget);
+    CHECK(r.dr_used <= kNetworkDrBudget);
+    // The game's own station records: 2 stations, 6 bus stops, none at x = 0.
+    CHECK(doc->network().stations.active(0));
+    const auto findings = oa4::editor::validate(*doc);
+    CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::error) == 0);
+    CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::warning) == 0);
+}
+
+TEST_CASE("mapgen: the network is deterministic and validates over several seeds", "[mapgen]") {
+    const oa4::editor::Tables tables = network_tables();
+    for (const std::uint64_t seed : {1U, 2U, 3U}) {
+        INFO(seed);
+        const auto a = generate(network_params(seed, true), tables);
+        const auto b = generate(network_params(seed, true), tables);
+        CHECK(a->files() == b->files());
+        CHECK(count_tracks(*a).cells > 20);
+        const auto findings = oa4::editor::validate(*a);
+        CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::error) == 0);
+        CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::warning) == 0);
+    }
+    // With the game's real tables (A4_TEST_EXE, local only) the result must validate as well.
+    const oa4::editor::Tables real = test_tables();
+    if (oa4::sim::transport::neighbour(real.transport, 64, 64, 5).x != 64 ||
+        oa4::sim::transport::neighbour(real.transport, 64, 64, 5).y != 64) {
+        const auto doc = generate(network_params(4, true), real);
+        CHECK(oa4::editor::count_severity(oa4::editor::validate(*doc), oa4::editor::Severity::error) == 0);
+        CHECK(count_tracks(*doc).cells > 20);
+    }
+}
+
+TEST_CASE("mapgen: with the network option off there is no track at all", "[mapgen]") {
+    const oa4::editor::Tables tables = network_tables();
+    const auto off = generate(network_params(5, false), tables);
+    const auto on = generate(network_params(5, true), tables);
+    CHECK(count_tracks(*off).cells == 0);
+    CHECK(off->network().stations.active(0) == false);
+    CHECK(off->network().bus_stops.active(0) == false);
+    CHECK(count_tracks(*on).cells > 20);
+    CHECK(off->map().mh == on->map().mh);  // terrain unchanged by the option
+    CHECK(off->state_hash() != on->state_hash());
+    // Without towns there is nothing to connect, with or without the box.
+    Params no_towns = network_params(5, true);
+    no_towns.opt_towns = false;
+    CHECK(count_tracks(*generate(no_towns, tables)).cells == 0);
+    // Empty tables (no game data loaded) build nothing and do not fail.
+    CHECK(count_tracks(*generate(network_params(5, true), oa4::editor::Tables{})).cells == 0);
+}
+
+TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
+    const oa4::editor::Tables tables = network_tables();
+    CHECK(generate(network_params(1, true), tables)->state_hash() ==
+          "7ca223213009e9d9085b641d3b381b74947368d09418e0a0a37273045e0a3299");
 }

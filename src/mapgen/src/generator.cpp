@@ -7,6 +7,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/editor/validator.hpp"
 #include "oa4/mapgen/heightfield.hpp"
+#include "oa4/mapgen/network.hpp"
 #include "oa4/mapgen/random.hpp"
 #include "oa4/mapgen/towns.hpp"
 #include "oa4/mapgen/vegetation.hpp"
@@ -49,8 +50,19 @@ std::unique_ptr<editor::Document> generate(const Params& params, const editor::T
     }
 
     // Stage 5: towns and villages on flat land near water, with a few groves around them (the check box "towns").
+    TownReport towns;
     if (params.opt_towns) {
-        apply_towns(*doc, params, seed);
+        towns = apply_towns(*doc, params, seed);
+    }
+
+    // Stage 6: the towns joined by road and a starting rail line with the first stations, built with the game's own
+    // tools (the check box "transport network"). Needs towns; without them there is nothing to connect.
+    if (params.opt_network) {
+        if (towns.towns.empty()) {
+            OA4_LOG_INFO("mapgen", "network: no towns on the map (towns option off or no site), nothing to connect");
+        } else {
+            apply_network(*doc, params, seed, towns.towns);
+        }
     }
 
     // The parameters go into OPENA4.JSON (map.generator) so the map can be regenerated.
