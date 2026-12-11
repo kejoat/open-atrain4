@@ -334,8 +334,9 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
     const auto node = [](int cell, int heading) { return cell * 8 + heading; };
     std::vector<int> cost(kGridCells * 8, kInf);
     std::vector<int> parent(kGridCells * 8, kNone);
-    std::vector<Bridge> span(kGridCells * 8);  // the bridge that led into the node (water 0 = a plain step)
-    using Entry = std::tuple<int, int, int>;   // f, g, node
+    std::vector<int> span(kGridCells * 8, kNone);  // index into `jumps` of the bridge that led into the node, or none
+    std::vector<Bridge> jumps;                     // the bridges found (few), not one 32-byte slot per node
+    using Entry = std::tuple<int, int, int>;       // f, g, node
     std::priority_queue<Entry, std::vector<Entry>, std::greater<>> open;
     const auto [aim_x, aim_y] = pixel(aim);
     const auto heuristic = [&](int cell) {
@@ -383,7 +384,7 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
             if (g2 < cost[static_cast<Index>(n2)]) {
                 cost[static_cast<Index>(n2)] = g2;
                 parent[static_cast<Index>(n2)] = n;
-                span[static_cast<Index>(n2)] = Bridge{};
+                span[static_cast<Index>(n2)] = kNone;
                 open.emplace(g2 + heuristic(next), g2, n2);
             }
         }
@@ -400,7 +401,8 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
                 if (g2 < cost[static_cast<Index>(n2)]) {
                     cost[static_cast<Index>(n2)] = g2;
                     parent[static_cast<Index>(n2)] = n;
-                    span[static_cast<Index>(n2)] = br;
+                    span[static_cast<Index>(n2)] = static_cast<int>(jumps.size());
+                    jumps.push_back(br);
                     open.emplace(g2 + heuristic(land), g2, n2);
                 }
             }
@@ -415,8 +417,8 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
     for (int n = goal_node; n != kNone; n = parent[static_cast<Index>(n)]) {
         path.cells.push_back(n / 8);
         path.heads.push_back(n % 8);
-        const Bridge& jump = span[static_cast<Index>(n)];
-        if (jump.water > 0) {
+        if (const int j = span[static_cast<Index>(n)]; j != kNone) {
+            const Bridge& jump = jumps[static_cast<Index>(j)];
             int c = n / 8;
             for (std::size_t i = 0; i < jump.cells(); ++i) {
                 c = nb_[static_cast<Index>(c)][static_cast<Index>((n % 8 + 4) & 7)];
