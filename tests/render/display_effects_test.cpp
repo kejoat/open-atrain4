@@ -91,18 +91,32 @@ TEST_CASE("bad effect values give a one-line reason", "[render][effects]") {
     CHECK_FALSE(resolve_effect(spec, &error).has_value());
 }
 
-TEST_CASE("density rules reduce the effect at small sizes", "[render][effects]") {
+TEST_CASE("density rules keep scanlines visible from 2x up", "[render][effects]") {
     DisplayEffect e;
     e.scanlines = 0.5F;
     e.mask = 0.5F;
     e.vignette = 0.2F;
-    CHECK(effect_for_density(e, 3.0F) == e);
-    const DisplayEffect mid = effect_for_density(e, 2.5F);
-    CHECK(mid.mask == 0.0F);
-    CHECK(mid.scanlines == Approx(0.25F));
+    // 3x and more: everything stays, smooth beam
+    const DisplayEffect full = effect_for_density(e, 3.0F);
+    CHECK(full.scanlines == Approx(0.5F));
+    CHECK(full.mask == Approx(0.5F));
+    CHECK(full.scan_profile == ScanProfile::smooth);
+    // 2x: the classic one dark row per source row, full strength, no mask
+    const DisplayEffect two = effect_for_density(e, 2.0F);
+    CHECK(two.scan_profile == ScanProfile::row);
+    CHECK(two.scanlines == Approx(0.5F));
+    CHECK(two.mask == 0.0F);
+    // 2.25x (1080p): filtered smooth profile at full strength
+    const DisplayEffect hd = effect_for_density(e, 2.25F);
+    CHECK(hd.scan_profile == ScanProfile::smooth);
+    CHECK(hd.scanlines == Approx(0.5F));
+    CHECK(hd.mask == 0.0F);
+    // below 2x the scanlines go, vignette stays
     const DisplayEffect low = effect_for_density(e, 1.0F);
     CHECK(low.scanlines == 0.0F);
     CHECK(low.vignette == Approx(0.2F));
+    CHECK(scanlines_too_dense(1.5F));
+    CHECK_FALSE(scanlines_too_dense(2.0F));
 }
 
 TEST_CASE("the barrel warp and its inverse agree", "[render][effects]") {

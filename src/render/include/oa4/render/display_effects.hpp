@@ -15,9 +15,16 @@
 
 namespace oa4::render {
 
+// How the scanlines are drawn (set by effect_for_density, not by the player).
+enum class ScanProfile : std::uint8_t {
+    smooth,  // sine beam per source row, filtered over the pixel footprint (any density from 2x up)
+    row,     // exactly 2x: one dark window row per source row
+};
+
 // What the shaders draw. All strengths 0..1; 0 = that part is off.
 struct DisplayEffect {
     float scanlines = 0.0F;  // dark gaps between the rows of the source grid
+    ScanProfile scan_profile = ScanProfile::smooth;
     float mask = 0.0F;       // aperture-grille colour stripes in window pixels (second pass)
     float curvature = 0.0F;  // barrel distortion of the picture (mouse mapping follows, warp_forward)
     float vignette = 0.0F;   // darker edges
@@ -55,9 +62,13 @@ struct EffectSpec {
 // The effect for `spec`; nullopt with a one-line reason in `error` for an unknown preset or an out-of-range value.
 [[nodiscard]] std::optional<DisplayEffect> resolve_effect(const EffectSpec& spec, std::string* error);
 
-// Density = window pixels per source pixel. Scanlines and the mask need >= 3 for a clean structure (design 5.3): from 2
-// to 3 the mask goes and the scanlines are halved, below 2 only vignette and curvature remain.
+// Density = window pixels per source pixel. The mask needs >= 3 for a clean structure (design 5.3) and goes below that.
+// Scanlines keep their full strength from 2 up (#447): exactly 2 draws one dark row per source row, any other density
+// the filtered smooth profile. Below 2 the scanlines go; only vignette and curvature remain.
 [[nodiscard]] DisplayEffect effect_for_density(const DisplayEffect& effect, float density) noexcept;
+
+// True when the density is too low for any scanline structure (below 2 window pixels per source pixel).
+[[nodiscard]] bool scanlines_too_dense(float density) noexcept;
 
 // The curvature the mouse must be mapped through. It comes from the request, not from an effect that is already
 // active: with curvature as the only part the effect only starts once the mouse maps through it (#445).

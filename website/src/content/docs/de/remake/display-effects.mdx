@@ -57,8 +57,12 @@ Schlüssel: `display_effect` (Preset-Name), `display_effect_strength`, `display_
 
 - `crt-cheap`, `scanlines` und `scanlines-light` haben **einen** Durchgang, den auch ein alter Grafikchip im Prozessor
   mühelos schafft. `crt` und `crt-curved` brauchen für die Farbstreifen einen zweiten Durchgang.
-- Scanlines und Streifen brauchen Platz: Bei weniger als **3 Bildschirmpixeln pro Spielpixel** entfallen die Streifen und
-  die Scanlines werden halbiert; unter 2 bleiben nur Vignette und Wölbung.
+- Scanlines und Streifen brauchen Platz. Die Streifen brauchen **3 Bildschirmpixel pro Spielpixel** und entfallen darunter.
+  Scanlines bleiben ab **2** voll sichtbar: Bei genau 2 bekommt jede Spielzeile eine dunkle Bildschirmzeile (der
+  klassische Look, das Bild wird zum Ausgleich etwas aufgehellt); bei jeder anderen Größe, etwa 2,25 auf einem
+  1080p-Bildschirm, bekommt jede Spielzeile ein weiches, dunkles Band, das an die Zeilen des Spiels gebunden ist, damit
+  die Linien gleichmäßig bleiben und nicht flimmern. Darunter (ein Fenster kleiner als das Doppelte des Spielbilds)
+  entfallen die Scanlines mit einem Hinweis im Log; es bleiben nur Vignette und Wölbung.
 - Die Scanlines folgen den Pixelzeilen des Spiels, eine vergrößerte Karte bekommt also keine dickeren Linien.
 - Ein **Wächter** misst die Zeit zwischen zwei Bildern. Liegt sie im Mittel über dem Budget (40 ms, unter 25 Bildern pro
   Sekunde), fällt der Effekt erst auf die Sparvariante und schaltet sich, wenn das nicht hilft, selbst ab. Beide Schritte

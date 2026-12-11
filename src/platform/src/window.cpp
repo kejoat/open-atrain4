@@ -96,7 +96,7 @@ constexpr bool kAutoPrefersGpu = false;
 struct EffectUniforms {
     float g0[4];  // source grid w, h, destination w, h
     float g1[4];  // scanline strength, mask strength, barrel k, vignette
-    float g2[4];  // scanline gain, mask gain
+    float g2[4];  // scanline gain, mask gain, scanline profile
     friend bool operator==(const EffectUniforms&, const EffectUniforms&) = default;
 };
 
@@ -190,6 +190,7 @@ struct Window::Impl {
     bool have_last_present = false;
     EffectUniforms uniforms{};
     bool uniforms_valid = false;
+    mutable bool logged_density = false;  // the "scanlines dropped, window too small" note is logged once
     EffectStatus status;
 
     Impl() = default;
@@ -339,6 +340,13 @@ struct Window::Impl {
         const render::Size grid = where.effect_grid.w > 0 ? where.effect_grid : where.logical;
         const float density = grid.w > 0 ? static_cast<float>(where.dest.w) / static_cast<float>(grid.w) : 1.0F;
         e = render::effect_for_density(e, density);
+        if (requested.scanlines > 0.0F && e.scanlines <= 0.0F && !logged_density) {
+            logged_density = true;
+            OA4_LOG_INFO("platform",
+                         "display effect: scanlines dropped, the picture is only {:.2f} window pixels per game pixel "
+                         "(needs 2 or more)",
+                         density);
+        }
         return e.enabled() ? std::optional{e} : std::nullopt;
     }
 
@@ -388,7 +396,9 @@ struct Window::Impl {
         u.g1[1] = e.mask;
         u.g1[2] = e.curvature * render::kMaxBarrel;
         u.g1[3] = e.vignette;
-        u.g2[0] = half_gain(1.0F - e.scanlines / 3.0F);
+        // Both profiles darken by the scanline strength at their darkest and by half of it on average.
+        u.g2[0] = half_gain(1.0F - e.scanlines / 2.0F);
+        u.g2[2] = e.scan_profile == render::ScanProfile::row ? 1.0F : 0.0F;
         u.g2[1] = half_gain(1.0F - 0.4F * e.mask);
         if (!uniforms_valid || !(u == uniforms)) {
             if (!SDL_SetGPURenderStateFragmentUniforms(chain.scan_state, 0, &u, sizeof u) ||

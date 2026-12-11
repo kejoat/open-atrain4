@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 
 namespace oa4::render {
@@ -106,9 +107,17 @@ DisplayEffect effect_for_density(const DisplayEffect& effect, float density) noe
     DisplayEffect e = effect;
     if (density < 3.0F) {
         e.mask = 0.0F;
-        e.scanlines = density >= 2.0F ? e.scanlines * 0.5F : 0.0F;
     }
+    if (scanlines_too_dense(density)) {
+        e.scanlines = 0.0F;
+    }
+    // Within a hundredth of 2 the grid is a whole number of rows: the classic one-dark-row look.
+    e.scan_profile = std::abs(density - 2.0F) < 0.01F ? ScanProfile::row : ScanProfile::smooth;
     return e;
+}
+
+bool scanlines_too_dense(float density) noexcept {
+    return density < 1.99F;
 }
 
 float mouse_curvature(const DisplayEffect& requested, bool usable, bool degraded) noexcept {

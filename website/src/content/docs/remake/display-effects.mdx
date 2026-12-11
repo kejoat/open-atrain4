@@ -57,8 +57,12 @@ log.
 
 - `crt-cheap`, `scanlines` and `scanlines-light` are **one-pass** presets that even an old integrated graphics chip
   draws without trouble. `crt` and `crt-curved` use a second pass for the colour stripes.
-- Scanlines and stripes need room: with fewer than **3 screen pixels per game pixel** the stripes are left out and the
-  scanlines are halved; below 2 only the vignette and the curve remain.
+- Scanlines and stripes need room. The stripes need **3 screen pixels per game pixel** and are left out below that.
+  Scanlines stay fully visible from **2** up: at exactly 2 every game row gets one dark screen row (the classic look,
+  the picture is brightened a little to compensate); at any other size, for example 2.25 on a 1080p screen, each game
+  row gets a smooth, soft-edged dark band that is tied to the game's rows, so the lines are even and do not shimmer.
+  Below 2 (a window smaller than twice the game picture) the scanlines are left out, with a note in the log; only the
+  vignette and the curve remain.
 - The scanlines follow the game's own pixel rows, so a magnified map does not get thicker lines.
 - A **watchdog** looks at the time between two pictures. If it averages more than the budget (40 ms, below 25 pictures a
   second) the effect first drops to the cheap preset and, if that does not help, switches itself off. Both steps are

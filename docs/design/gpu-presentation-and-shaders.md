@@ -205,8 +205,10 @@ built-ins are also the examples.
 
 ### 5.3 Rules that keep it usable at every size
 
-- Density *d* = window pixels per source pixel (whole or not). Scanlines and masks need *d* ≥ 3; at 2 ≤ *d* < 3 the
-  preset drops `mask` and halves scanline strength; below 2 only `vignette`, `curvature` and `glow` remain. The
+- Density *d* = window pixels per source pixel (whole or not). The mask needs *d* ≥ 3 and goes below that. Scanlines keep full strength
+  from *d* ≥ 2 (#447): exactly 2 = one dark row per source row, otherwise a sine beam per source row, filtered over the
+  pixel footprint (amplitude times sin(πw)/(πw), w = source rows per window pixel) so non-integer zooms stay even. Below 2
+  only `vignette`, `curvature` and `glow` remain (logged once). The
   settings line says so ("reduced at this size").
 - Scanlines follow the **source grid**, so magnified map views (2×/3× magnifier) do not get thicker lines: the canvas
   grid is the CRT's grid, as on the original monitor.

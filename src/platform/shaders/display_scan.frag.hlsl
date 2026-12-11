@@ -7,7 +7,7 @@ SamplerState u_sampler : register(s0, space2);
 cbuffer Params : register(b0, space3) {
     float4 g0;  // source grid w, h, destination w, h (pixels)
     float4 g1;  // scanline strength, mask strength, barrel k, vignette
-    float4 g2;  // scanline gain, mask gain, unused, unused
+    float4 g2;  // scanline gain, mask gain, scanline profile (0 = smooth beam, 1 = one dark row per source row), unused
 };
 
 struct PSInput {
@@ -26,9 +26,21 @@ float4 main(PSInput input) : SV_Target {
         }
     }
     float4 col = u_texture.Sample(u_sampler, uv) * input.v_color;
-    // Row of the source grid: bright in the middle of a source row, darker towards its edges.
-    float d = frac(uv.y * g0.y) * 2.0 - 1.0;
-    float beam = 1.0 - g1.x * d * d;
+    // Position inside the source row (0 = upper edge). The pattern is locked to the game's rows at any zoom.
+    float row = uv.y * g0.y;
+    float y = frac(row);
+    float beam;
+    if (g2.z > 0.5) {
+        // Exactly 2x: the lower window row of every source row is dark.
+        beam = y >= 0.5 ? 1.0 - g1.x : 1.0;
+    } else {
+        // Sine beam, dark at the row edges. Averaged over the pixel's footprint (w source rows) the cosine loses
+        // sin(pi w) / (pi w) of its amplitude, which keeps non-integer zooms even and free of moire.
+        float w = clamp(fwidth(row), 0.001, 1.0);
+        float amp = sin(3.14159265 * w) / (3.14159265 * w);
+        float dark = 0.5 + 0.5 * amp * cos(6.2831853 * y);
+        beam = 1.0 - g1.x * dark;
+    }
     float vig = 1.0 - g1.w * dot(c, c) * 0.5;
     col.rgb = saturate(col.rgb * (beam * g2.x * vig));
     col.a = 1.0;
