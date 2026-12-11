@@ -8,6 +8,7 @@
 #include "oa4/editor/validator.hpp"
 #include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/random.hpp"
+#include "oa4/mapgen/towns.hpp"
 #include "oa4/mapgen/vegetation.hpp"
 
 namespace oa4::mapgen {
@@ -45,6 +46,11 @@ std::unique_ptr<editor::Document> generate(const Params& params, const editor::T
     // Stage 4: forests with growth stages and fields on flat land (the check box "vegetation").
     if (params.opt_vegetation) {
         apply_vegetation(*doc, params, seed);
+    }
+
+    // Stage 5: towns and villages on flat land near water, with a few groves around them (the check box "towns").
+    if (params.opt_towns) {
+        apply_towns(*doc, params, seed);
     }
 
     // The parameters go into OPENA4.JSON (map.generator) so the map can be regenerated.

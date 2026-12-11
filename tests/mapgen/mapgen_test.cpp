@@ -11,12 +11,14 @@
 #include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/ground.hpp"
+#include "oa4/editor/tower.hpp"
 #include "oa4/editor/validator.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mapgen/generator.hpp"
 #include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/params.hpp"
 #include "oa4/mapgen/random.hpp"
+#include "oa4/mapgen/towns.hpp"
 #include "oa4/mapgen/vegetation.hpp"
 #include "oa4/world/exe_tables.hpp"
 
@@ -306,13 +308,14 @@ TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
     // Vegetation off: the empty map of version 3 (terrain and water only) is unchanged by G3.
     Params empty = with_seed(1);
     empty.opt_vegetation = false;
+    empty.opt_towns = false;
     CHECK(generate(empty, tables)->state_hash() == "d0537a0b41ba5256a7ac61aeae20d3155546f6280c947fb66990a1657097238c");
     CHECK(generate(with_seed(1), tables)->state_hash() ==
-          "17758ce534f6c7501f46179730e67725e1a7835769f9490929fd5922b0584f25");
+          "811acde3331f1163b4949efdc2a89806df36f39f6127d9a9a82885cda145e660");
     CHECK(generate(make(2, Region::island, 40, Hills::steep), tables)->state_hash() ==
-          "d91d0ecf772aee05b5ab3a2be12d2affadb4743a125132227f6c8de01d8c52fb");
+          "08304692b25b841a9a3fb086598db6c1d40c1b48b3ecf6b28349f19cbcfc026f");
     CHECK(generate(make(3, Region::archipelago, 50, Hills::medium, 0), tables)->state_hash() ==
-          "cf620d255ed33c6d064d20ebe80903ac8bacd13622e140faa84de128afdd07cf");
+          "18871dc01798ee1b497295806f8a8c14be593a27c027ec0dba12b24f9ac55582");
 }
 
 TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]") {
@@ -413,6 +416,142 @@ TEST_CASE("mapgen: the catalogue budget guard caps the stack variety", "[mapgen]
     Params p = make(8, Region::inland, 10, Hills::steep);
     p.opt_vegetation = true;
     p.forest_share = 40;
+    const auto doc = generate(p, tables);
+    CHECK(oa4::editor::catalogue_usage(doc->map()).db_used <= 511);
+}
+
+// --- G4 (#412): towns or villages ---
+
+namespace {
+
+struct TownCounts {
+    unsigned houses = 0;
+    unsigned apartments = 0;
+    unsigned towers = 0;
+    unsigned misplaced = 0;  // town cells on a slope or in water
+    unsigned bad_tower = 0;  // a tower with built above target, or an MA byte without a tower
+};
+
+TownCounts count_towns(const oa4::editor::Document& doc) {
+    using oa4::editor::CellKind;
+    TownCounts c;
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            const auto info = oa4::editor::describe_cell(doc.map(), x, y);
+            const bool town =
+                info.kind == CellKind::houses || info.kind == CellKind::apartments || info.kind == CellKind::tower;
+            c.houses += info.kind == CellKind::houses ? 1 : 0;
+            c.apartments += info.kind == CellKind::apartments ? 1 : 0;
+            c.towers += info.kind == CellKind::tower ? 1 : 0;
+            c.misplaced += town && !info.flat ? 1 : 0;
+            const auto ma = doc.map().ma[static_cast<std::size_t>(y) * kGridSize + static_cast<std::size_t>(x)];
+            if (info.kind == CellKind::tower) {
+                const auto st = oa4::editor::tower_state(ma);
+                c.bad_tower += st.built > st.target ? 1 : 0;
+            } else {
+                c.bad_tower += ma != 0 ? 1 : 0;
+            }
+        }
+    }
+    return c;
+}
+
+Params with_towns(std::uint64_t seed, bool on, unsigned towns = 6, Region region = Region::coast) {
+    Params p = make(seed, region, 25);
+    p.opt_towns = on;
+    p.towns = towns;
+    return p;
+}
+
+}  // namespace
+
+TEST_CASE("mapgen: towns stand on flat land, as many as asked, spaced apart", "[mapgen]") {
+    const oa4::editor::Tables tables{};
+    for (const Region region : {Region::coast, Region::inland, Region::river_valley}) {
+        INFO(to_string(region));
+        const auto doc = generate(with_towns(12, true, 6, region), tables);
+        const TownCounts c = count_towns(*doc);
+        CHECK(c.houses > 20);
+        CHECK(c.apartments > 0);
+        CHECK(c.towers > 0);
+        CHECK(c.misplaced == 0);
+        CHECK(c.bad_tower == 0);
+    }
+    // The stage reports its sites: count, spacing and distance to water.
+    const auto doc = oa4::editor::Document::create_blank(tables, 10, "T");
+    Params p = with_towns(12, true, 6, Region::coast);
+    apply_heightfield(*doc, make_heightfield(p, 12));
+    const TownReport r = apply_towns(*doc, p, 12);
+    CHECK(r.towns.size() == 6);
+    for (std::size_t i = 0; i < r.towns.size(); ++i) {
+        for (std::size_t j = i + 1; j < r.towns.size(); ++j) {
+            CHECK(std::abs(r.towns[i].x - r.towns[j].x) + std::abs(r.towns[i].y - r.towns[j].y) >= 8);
+        }
+    }
+    CHECK(r.stacks_in_use <= kTownStackBudget + 3);
+}
+
+TEST_CASE("mapgen: towns are deterministic, validate and can be switched off", "[mapgen]") {
+    const oa4::editor::Tables tables = test_tables();
+    for (const std::uint64_t seed : {3U, 4U, 5U, 6U}) {
+        INFO(seed);
+        const auto a = generate(with_towns(seed, true), tables);
+        const auto b = generate(with_towns(seed, true), tables);
+        CHECK(a->files() == b->files());
+        const auto findings = oa4::editor::validate(*a);
+        CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::error) == 0);
+        CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::warning) == 0);
+    }
+    const auto on = generate(with_towns(3, true), tables);
+    const auto off = generate(with_towns(3, false), tables);
+    const TownCounts none = count_towns(*off);
+    CHECK(none.houses == 0);
+    CHECK(none.apartments == 0);
+    CHECK(none.towers == 0);
+    CHECK(off->state_hash() != on->state_hash());
+    CHECK(off->map().mh == on->map().mh);  // the terrain is the same with and without the option
+}
+
+TEST_CASE("mapgen: with the options off nothing is built", "[mapgen]") {
+    const oa4::editor::Tables tables{};
+    Params p = with_towns(9, false);
+    p.opt_vegetation = false;
+    const auto doc = generate(p, tables);
+    const TownCounts t = count_towns(*doc);
+    const Counts v = count_vegetation(*doc);
+    CHECK(t.houses + t.apartments + t.towers == 0);
+    CHECK(v.forest + v.field == 0);
+}
+
+TEST_CASE("mapgen: groves grow near towns only with vegetation on", "[mapgen]") {
+    const oa4::editor::Tables tables{};
+    Params p = with_towns(14, true);
+    p.opt_vegetation = true;
+    p.forest_share = 5;
+    const auto with_trees = generate(p, tables);
+    p.opt_vegetation = false;
+    const auto without = generate(p, tables);
+    CHECK(count_vegetation(*with_trees).forest > 0);
+    CHECK(count_vegetation(*without).forest == 0);
+    CHECK(count_towns(*without).houses > 0);  // towns do not need vegetation
+}
+
+TEST_CASE("mapgen: town sizes follow the town_size parameter", "[mapgen]") {
+    const oa4::editor::Tables tables{};
+    Params small = with_towns(15, true, 4);
+    small.town_size = TownSize::small;
+    Params large = small;
+    large.town_size = TownSize::large;
+    const TownCounts s = count_towns(*generate(small, tables));
+    const TownCounts l = count_towns(*generate(large, tables));
+    CHECK(l.houses + l.apartments + l.towers > s.houses + s.apartments + s.towers);
+}
+
+TEST_CASE("mapgen: the town stage respects the catalogue budget on steep land", "[mapgen]") {
+    const oa4::editor::Tables tables{};
+    Params p = make(8, Region::inland, 10, Hills::steep);
+    p.towns = 16;
+    p.town_size = TownSize::large;
     const auto doc = generate(p, tables);
     CHECK(oa4::editor::catalogue_usage(doc->map()).db_used <= 511);
 }

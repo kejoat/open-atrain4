@@ -1,0 +1,41 @@
+#pragma once
+// Stage 5 of the generator (design 4): towns and villages. A town is a blob of small houses (0xBD) and apartment
+// blocks (0xBC) around office towers (0x98..0x9F) that grow by their target storeys, as the game's own town growth
+// builds them (city-and-market.md 1.5). Placement: flat land near water, spaced apart. Towers are unprotected (no
+// subsidiary entry: the player does not own them). There is no road network inside a town: the game's towns have none
+// and tracks belong to the network option (G5). Groves of forest grow near the towns when vegetation is on.
+
+#include <cstdint>
+#include <vector>
+
+#include "oa4/editor/document.hpp"
+#include "oa4/mapgen/params.hpp"
+
+namespace oa4::mapgen {
+
+struct TownSite {
+    int x = 0;  // centre cell
+    int y = 0;
+    unsigned size_class = 0;  // 0 village, 1 town, 2 city
+    unsigned cells = 0;       // cells built (houses, blocks, towers)
+    unsigned towers = 0;
+};
+
+struct TownReport {
+    std::vector<TownSite> towns{};  // in placement order: the first is the best site (the camera goes there)
+    unsigned house_cells = 0;
+    unsigned apartment_cells = 0;
+    unsigned tower_cells = 0;
+    unsigned grove_cells = 0;     // forest next to the towns (only with vegetation on)
+    unsigned skipped_budget = 0;  // cells left open by the catalogue budget guard
+    unsigned stacks_in_use = 0;
+};
+
+// Stacks the stage may bring the catalogue to; the network option (G5) keeps the rest for tracks.
+inline constexpr unsigned kTownStackBudget = 480;
+
+// Pure function of (params, seed, the terrain and vegetation in `doc`); changes `doc` only through commands, as one
+// undo step. Throws MapgenError when a command is refused.
+TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_t seed);
+
+}  // namespace oa4::mapgen
