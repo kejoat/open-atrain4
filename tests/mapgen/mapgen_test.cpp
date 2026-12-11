@@ -147,6 +147,14 @@ TEST_CASE("mapgen: the default name is cut to 16 characters", "[mapgen]") {
     CHECK(effective_name(named) == "MINE");
 }
 
+TEST_CASE("mapgen: a lower-case name is stored in the game's capitals, no replacement characters (#433)", "[mapgen]") {
+    const oa4::editor::Tables tables{};
+    Params p = with_seed(5);
+    p.name = "mein plan";
+    const auto doc = generate(p, tables);
+    CHECK(doc->display_name() == "MEIN PLAN");
+}
+
 TEST_CASE("mapgen: generate refuses a missing seed and invalid parameters", "[mapgen]") {
     const oa4::editor::Tables tables{};
     CHECK_THROWS_AS(generate(Params{}, tables), MapgenError);

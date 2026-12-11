@@ -64,5 +64,5 @@ Szenariofelder. Die Golden-Tests (`tests/mapgen`) halten SHA-256 der erzeugten D
 
 Siehe Abschnitt "Known limits" im Entwurf: das Netz quert kein Wasser, keine Hügel und keinen Wald (#430), Städte sind
 kleiner als die großen Städte des Originals (#429), Gelände und Wald sehen anders aus als in den Originalkarten (#426),
-die Liste "Eigene Karten" zeigt `THUMB.PNG` noch nicht (#431). Fahrzeuge, Fabriken und Materialplätze werden nicht
+Fahrzeuge, Fabriken und Materialplätze werden nicht
 erzeugt.

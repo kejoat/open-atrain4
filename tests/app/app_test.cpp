@@ -3613,9 +3613,9 @@ TEST_CASE(
         CHECK(a.list_rows(sm::new_game)[9] == "EIGENE KARTEN >>");  // the first screen points at the own maps
         click(a, {240 + 28, 32 + 46});                              // the drive box: D: the original's, U: the own maps
         const auto rows = a.list_rows(sm::new_game);
-        REQUIRE(rows.size() == 4);  // no padding rows; the last one leads back
-        CHECK(rows[0] == "EIGENE AAA-BLANK");
-        CHECK(rows[1] == "EIGENE MEINPLAN");
+        REQUIRE(rows.size() == 4);               // no padding rows; the last one leads back
+        CHECK(rows[0] == "EIGENE AAA-BLANK\v");  // the separator = Modern row layout, room for the thumbnail (#431)
+        CHECK(rows[1] == "EIGENE MEINPLAN\v");
         CHECK(rows[3] == "<< ORIGINALKARTEN");
         REQUIRE(a.new_game(3));
         REQUIRE(a.session() != nullptr);

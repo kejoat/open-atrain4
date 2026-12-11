@@ -954,7 +954,8 @@ std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
                 std::string name = config_.maps[i].name;  // the list font has capitals only (folder names may not)
                 std::ranges::transform(name, name.begin(),
                                        [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-                rows.push_back((de ? "EIGENE " : "OWN ") + name);
+                // The separator selects the Modern row layout: the name starts right of the thumbnail (#431).
+                rows.push_back((de ? "EIGENE " : "OWN ") + name + std::string(1, ui::kModernRowSep));
             }
             if (maps.empty()) {
                 rows = de ? std::vector<std::string>{"NOCH KEINE EIGENE", "KARTE. IM EDITOR", "SPEICHERN UNTER..."}
@@ -1466,7 +1467,9 @@ std::string GameApp::slot_row_text(std::string_view name, std::string_view saved
 void GameApp::decorate_slot_list(ui::Desktop& desktop, std::uint16_t item, std::size_t first,
                                  std::span<const render::Rect> rows) {
     namespace sm = ui::system_menu;
-    if (settings_.extras.classic_canvas || (item != sm::load_game && item != sm::save_game) || !res_.palettes) {
+    const bool own_list = item == sm::new_game && !settings_.extras.classic_canvas;
+    if (settings_.extras.classic_canvas || (item != sm::load_game && item != sm::save_game && !own_list) ||
+        !res_.palettes) {
         return;
     }
     const PaletteChoice pc = palette();
@@ -1474,22 +1477,37 @@ void GameApp::decorate_slot_list(ui::Desktop& desktop, std::uint16_t item, std::
     if (pal == nullptr) {
         return;
     }
-    constexpr std::uint32_t kW = 24;
-    constexpr std::uint32_t kH = 16;
-    const std::vector<SlotId> slots = list_slots(item);
-    for (std::size_t i = 0; i < rows.size() && first + i < slots.size(); ++i) {
-        if (slots[first + i].index == 0) {
+    // Slots: 24 x 16 save thumbnail; own maps (#431): the generator's 256 x 256 preview shrunk to 16 x 16 and centred
+    // in the same 24 px cell.
+    const std::uint32_t kW = own_list ? 16 : 24;
+    const std::uint32_t kH = 16;
+    const std::int32_t pad = own_list ? 8 : 4;
+    std::vector<SlotId> slots;
+    std::vector<std::size_t> own_maps;
+    if (own_list) {
+        const std::vector<MapDrive> drives = map_drives();
+        if (drives.empty() || drives[std::min(drive_, drives.size() - 1)].letter != 'U') {
+            return;
+        }
+        own_maps = drives[std::min(drive_, drives.size() - 1)].maps;
+    } else {
+        slots = list_slots(item);
+    }
+    const std::size_t count = own_list ? own_maps.size() : slots.size();
+    for (std::size_t i = 0; i < rows.size() && first + i < count; ++i) {
+        if (!own_list && slots[first + i].index == 0) {
             continue;
         }
-        const std::filesystem::path folder = slot_path(config_.dirs, slots[first + i]);
+        const std::filesystem::path folder =
+            own_list ? config_.maps[own_maps[first + i]].folder : slot_path(config_.dirs, slots[first + i]);
         std::error_code ec;
         const auto stamp = std::filesystem::last_write_time(folder / std::string(kSlotThumbFile), ec);
         if (ec) {
-            continue;  // no thumbnail (an empty slot, or a save of the original)
+            continue;  // no thumbnail (an empty slot, a save of the original, a map saved by an older version)
         }
         CachedThumb& cached = thumb_cache_[folder.string()];
         if (cached.stamp != stamp || cached.picture.rgb.empty()) {
-            cached = {stamp, read_thumbnail(folder, kW, kH)};
+            cached = {stamp, own_list ? read_map_thumbnail(folder, kW, kH) : read_thumbnail(folder, kW, kH)};
         }
         if (cached.picture.rgb.size() != std::size_t{kW} * kH * 3) {
             continue;
@@ -1509,7 +1527,7 @@ void GameApp::decorate_slot_list(ui::Desktop& desktop, std::uint16_t item, std::
                         best = c;
                     }
                 }
-                desktop.canvas().pixel(rows[i].x + 4 + static_cast<std::int32_t>(x),
+                desktop.canvas().pixel(rows[i].x + pad + static_cast<std::int32_t>(x),
                                        rows[i].y + 1 + static_cast<std::int32_t>(y), static_cast<std::uint8_t>(best));
             }
         }

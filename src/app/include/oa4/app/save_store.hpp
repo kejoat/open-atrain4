@@ -92,6 +92,10 @@ struct ThumbRgb {
 };
 [[nodiscard]] ThumbRgb read_thumbnail(const std::filesystem::path& folder, std::uint32_t w, std::uint32_t h);
 
+// The 256 x 256 THUMB.PNG of an own map (the generator's preview, #431) as `w` x `h` RGB triples (box average), empty
+// when there is none or it is not a 256 x 256 true-colour picture.
+[[nodiscard]] ThumbRgb read_map_thumbnail(const std::filesystem::path& folder, std::uint32_t w, std::uint32_t h);
+
 // "12.3M" style money for the slot lists: `units` of 10 DM, shown in DM with K / M / B (at most 7 characters).
 [[nodiscard]] std::string compact_money(std::int64_t units);
 

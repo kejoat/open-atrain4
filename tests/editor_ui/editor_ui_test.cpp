@@ -236,6 +236,7 @@ TEST_CASE("original maps open read-only and are saved with Save as only (E8)", "
     const fs::path copy = shell.default_save_folder();
     CHECK(copy.parent_path() == editor::editor_dirs(dir / "user").maps);
     REQUIRE(shell.save_as(copy));
+    CHECK(fs::exists(copy / "THUMB.PNG"));  // #433: any saved map gets the preview of the Own maps list
     CHECK_FALSE(shell.read_only());
     CHECK_FALSE(editor_ui::is_original_folder(copy));
     CHECK(shell.save());

@@ -1,6 +1,7 @@
 #include "oa4/app/save_store.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <chrono>
 #include <ctime>
@@ -276,6 +277,52 @@ ThumbRgb read_thumbnail(const fs::path& folder, std::uint32_t w, std::uint32_t h
         }
     } catch (const std::exception& e) {
         OA4_LOG_DEBUG("app", "{}: thumbnail not readable: {}", log::path_str(folder), e.what());
+        out = {};
+    }
+    return out;
+}
+
+ThumbRgb read_map_thumbnail(const fs::path& folder, std::uint32_t w, std::uint32_t h) {
+    constexpr std::uint32_t kSrc = 256;
+    ThumbRgb out;
+    const fs::path file = folder / std::string(kSlotThumbFile);
+    std::ifstream in(file, std::ios::binary);
+    if (!in || w == 0 || h == 0 || w > kSrc || h > kSrc) {
+        return out;
+    }
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    try {
+        const content::DecodedPng png = content::decode_png(
+            bytes, log::path_str(file), {.width = kSrc, .height = kSrc, .max_pixels = std::uint64_t{kSrc} * kSrc});
+        if (!png.true_colour() || png.rgba.size() != std::size_t{kSrc} * kSrc * 4) {
+            OA4_LOG_DEBUG("app", "{}: map thumbnail is not a true-colour {}x{} picture; ignored", log::path_str(folder),
+                          kSrc, kSrc);
+            return out;
+        }
+        out.width = w;
+        out.height = h;
+        out.rgb.reserve(std::size_t{w} * h * 3);
+        for (std::uint32_t y = 0; y < h; ++y) {
+            for (std::uint32_t x = 0; x < w; ++x) {
+                const std::uint32_t x0 = x * kSrc / w, x1 = std::max(x0 + 1, (x + 1) * kSrc / w);
+                const std::uint32_t y0 = y * kSrc / h, y1 = std::max(y0 + 1, (y + 1) * kSrc / h);
+                std::array<std::uint64_t, 3> sum{};
+                for (std::uint32_t sy = y0; sy < y1; ++sy) {
+                    for (std::uint32_t sx = x0; sx < x1; ++sx) {
+                        const std::size_t i = (std::size_t{sy} * kSrc + sx) * 4;
+                        for (std::size_t c = 0; c < 3; ++c) {
+                            sum[c] += png.rgba[i + c];
+                        }
+                    }
+                }
+                const std::uint64_t n = std::uint64_t{x1 - x0} * (y1 - y0);
+                for (const std::uint64_t v : sum) {
+                    out.rgb.push_back(static_cast<std::uint8_t>(v / n));
+                }
+            }
+        }
+    } catch (const std::exception& e) {
+        OA4_LOG_DEBUG("app", "{}: map thumbnail not readable: {}", log::path_str(folder), e.what());
         out = {};
     }
     return out;

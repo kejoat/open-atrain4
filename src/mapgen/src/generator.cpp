@@ -6,6 +6,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/editor/validator.hpp"
+#include "oa4/formats/font.hpp"
 #include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/network.hpp"
 #include "oa4/mapgen/random.hpp"
@@ -35,7 +36,10 @@ std::unique_ptr<editor::Document> generate(const Params& params, const editor::T
 
     // Stage 1: the blank document (flat ground, no original bytes). Later stages each draw from
     // Rng rng(sub_seed(seed, Stage::x)) and change the document only through Document::execute.
-    auto doc = editor::Document::create_blank(tables, params.slot, effective_name(params));
+    auto doc = editor::Document::create_blank(tables, params.slot,
+                                              // The name is typed as UTF-8; the game's font has capitals only, so it is
+                                              // stored in the game's text codes (#433).
+                                              formats::utf8_to_game_text(effective_name(params)));
     if (!doc->mark_generated()) {
         throw MapgenError("generator bug: the blank document refused provenance 'generated'");
     }

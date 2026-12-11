@@ -176,7 +176,7 @@ tools.
 
 **Starting your map in OpenA4 (Modern):** the maps you saved with File > Save are in the **New game** window. The
 last row of the first screen reads **OWN MAPS >>** (`EIGENE KARTEN >>`); click it for the list of your maps (rows
-`OWN <name>` / `EIGENE <name>`, sorted by the shown name; the drive box shows U:). A map with a blank or default name
+`OWN <name>` / `EIGENE <name>`, sorted by the shown name; the drive box shows U:). Each row shows a small picture of the map (the `THUMB.PNG` that File > Save and Save as write next to the map; maps saved by older versions show none). A map with a blank or default name
 (`NEW MAP`) or the same name as another shows its folder name. Only real maps are listed; the last row **<< ORIGINAL
 MAPS** goes back. With no maps yet the list says to save one in the editor. Start cash and start date set in the editor
 are used. A saved folder that is not a complete valid map is left out of the list (the log names the reason).

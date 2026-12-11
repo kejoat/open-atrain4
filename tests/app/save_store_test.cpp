@@ -7,8 +7,10 @@
 #include <iterator>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "../test_tmp.hpp"
+#include "oa4/formats/png.hpp"
 
 namespace fs = std::filesystem;
 namespace app = oa4::app;
@@ -165,6 +167,31 @@ TEST_CASE("save store: the thumbnail is a 64 x 60 picture that reads back", "[ap
     CHECK(app::read_thumbnail(dir / "none", 24, 16).rgb.empty());
     write_all(dir / std::string(app::kSlotThumbFile), "damaged");
     CHECK(app::read_thumbnail(dir, 24, 16).rgb.empty());
+}
+
+TEST_CASE("save store: an own map's 256 x 256 preview is shrunk by averaging (#431)", "[app][saves]") {
+    std::vector<std::uint8_t> rgba(256 * 256 * 4, 255);
+    for (std::size_t y = 0; y < 256; ++y) {
+        for (std::size_t x = 0; x < 256; ++x) {
+            const std::size_t i = (y * 256 + x) * 4;
+            rgba[i] = x < 128 ? 200 : 0;  // left half red, right half black
+            rgba[i + 1] = 0;
+            rgba[i + 2] = 0;
+        }
+    }
+    const fs::path dir = scratch("store-map-thumb");
+    const std::vector<std::uint8_t> png = oa4::formats::encode_png_rgba(256, 256, rgba);
+    write_all(dir / std::string(app::kSlotThumbFile), std::string(png.begin(), png.end()));
+    const app::ThumbRgb t = app::read_map_thumbnail(dir, 16, 16);
+    REQUIRE(t.rgb.size() == 16 * 16 * 3);
+    CHECK(t.rgb[0] == 200);
+    CHECK(t.rgb[15 * 3] == 0);
+    CHECK(app::read_map_thumbnail(dir / "none", 16, 16).rgb.empty());
+    // A 64 x 60 save thumbnail is not a map preview.
+    const std::vector<std::uint8_t> small =
+        oa4::formats::encode_png_rgba(64, 60, std::vector<std::uint8_t>(64 * 60 * 4, 255));
+    write_all(dir / std::string(app::kSlotThumbFile), std::string(small.begin(), small.end()));
+    CHECK(app::read_map_thumbnail(dir, 16, 16).rgb.empty());
 }
 
 TEST_CASE("save store: compact money for the lists", "[app][saves]") {

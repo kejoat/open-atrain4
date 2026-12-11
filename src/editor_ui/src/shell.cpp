@@ -23,6 +23,7 @@
 #include "oa4/editor_ui/tool_texts.hpp"
 #include "oa4/editor_ui/ui_scale.hpp"
 #include "oa4/mapgen/generator.hpp"
+#include "oa4/mapgen/preview.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/save/sidecar.hpp"
 #include "oa4/ui/disabled.hpp"
@@ -256,6 +257,12 @@ bool EditorShell::save_as(const fs::path& folder) {
         OA4_LOG_ERROR("editor.io", "save as {} failed: {}", log::path_str(folder), report.summary());
         set_status(Str::status_save_failed, report.summary());
         return false;
+    }
+    // #433: every saved map gets the preview the Own maps list shows; a failure is no reason to fail the save.
+    try {
+        mapgen::write_preview(*doc_, folder);
+    } catch (const std::exception& e) {
+        OA4_LOG_WARN("editor.io", "no preview written to {}: {}", log::path_str(folder), e.what());
     }
     folder_ = folder;
     read_only_ = false;

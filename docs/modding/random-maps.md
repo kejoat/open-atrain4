@@ -89,5 +89,4 @@ change them only on an intended output change.
 ## Limits
 
 See the "Known limits" section of the design document: the network does not cross water, hills or forest (#430), towns
-are smaller than the original's cities (#429), terrain and forest character differ from the shipped maps (#426), the
-Own maps list does not show `THUMB.PNG` (#431). No vehicles, factories or material sites are generated.
+are smaller than the original's cities (#429), terrain and forest character differ from the shipped maps (#426). No vehicles, factories or material sites are generated.
