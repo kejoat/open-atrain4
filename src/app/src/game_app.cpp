@@ -2276,10 +2276,11 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
 
 constexpr std::int64_t kExitFadeUs = 500000;  // palette_fade_to_black(0x14): ~0.5 s measured
 
-// #407: the original's quit animation (picture_tile_wipe mode 1, 2767:045e): a grid of 40 px tiles, every tile's picture
-// shrinks to its centre; per pass each running tile counter drops by one and, at 20 or less, a rectangle outline of
-// half-size = counter is drawn in black. Start values 21 + 3 * ring (the two centre rows go on to 42). Then the
-// original fades the palette to black (~0.5 s measured), here a palette_layers() fade. Modern: a key or click skips it.
+// #407: the original's quit animation (picture_tile_wipe mode 1, 2767:045e): a grid of 40 px tiles, every tile's
+// picture shrinks to its centre; per pass each running tile counter drops by one and, at 20 or less, a rectangle
+// outline of half-size = counter is drawn in black. Start values 21 + 3 * ring (the two centre rows go on to 42). Then
+// the original fades the palette to black (~0.5 s measured), here a palette_layers() fade. Modern: a key or click skips
+// it.
 void GameApp::step_exit_wipe(std::int64_t elapsed_us) {
     constexpr std::int64_t kPassUs = 11000;  // ~0.45 s for 42 passes (DOSBox, 25,000 cycles/ms)
     constexpr std::int32_t kTile = 40;

@@ -1079,7 +1079,7 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK_FALSE(a.quit_requested());
     const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow, kMenuX800);
     click(a, {quit_at.x + 100, quit_at.y + 26 + 9});  // <OK>
-    CHECK_FALSE(a.quit_requested());  // the wipe plays first
+    CHECK_FALSE(a.quit_requested());                  // the wipe plays first
     play_exit_wipe(a);
     CHECK(a.quit_requested());
 }
@@ -5928,7 +5928,7 @@ void start_exit_wipe(app::GameApp& a, int quit_row = kTitleQuitRow) {
     REQUIRE(a.window_name() == "quit");
     const render::Point at = ui::system_menu_slot_position(quit_row);
     click(a, {at.x + 100, at.y + 26 + 9});  // <OK>
-    a.frame(0);  // the quit window closes, the wipe starts
+    a.frame(0);                             // the quit window closes, the wipe starts
     REQUIRE_FALSE(a.quit_requested());
     a.desktop()->canvas().framebuffer().fill(7);
 }
@@ -5954,7 +5954,7 @@ TEST_CASE("exit wipe: 42 passes, edge tiles first, then a 0.5 s fade, the cursor
     step(18);  // pass 19: the border tile's middle is still untouched
     CHECK(px(20, 20) == 7);
     CHECK(px(280, 200) == 7);  // the centre tile has not started
-    step(1);   // pass 20: s = 1 outline reaches the middle of a border tile
+    step(1);                   // pass 20: s = 1 outline reaches the middle of a border tile
     CHECK(px(20, 20) == 0);
     CHECK(px(280, 200) == 7);
     step(2);  // pass 22: the first outline of the two centre rows' middle tiles
