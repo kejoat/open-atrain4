@@ -5,10 +5,10 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <string>
 
+using Catch::Matchers::ContainsSubstring;
 using oa4::app::BenchContext;
 using oa4::app::BenchFrame;
 using oa4::app::BenchLog;
-using Catch::Matchers::ContainsSubstring;
 
 TEST_CASE("bench: statistics use nearest-rank p95", "[app][bench]") {
     std::vector<double> v;

@@ -51,7 +51,7 @@ BenchStat bench_stat(std::vector<double> samples) {
     return {.avg = sum / static_cast<double>(samples.size()), .p95 = samples[p95], .max = samples.back()};
 }
 
-BenchStat BenchLog::stat(double BenchFrame::*part, std::size_t skip) const {
+BenchStat BenchLog::stat(double BenchFrame::* part, std::size_t skip) const {
     std::vector<double> v;
     for (std::size_t i = std::min(skip, frames_.size()); i < frames_.size(); ++i) {
         v.push_back(frames_[i].*part);
@@ -75,14 +75,14 @@ std::string BenchLog::text(const BenchContext& c) const {
 
 std::string BenchLog::json(const BenchContext& c, std::size_t warmup) const {
     const auto b = [](bool v) { return v ? "true" : "false"; };
-    std::string out = std::format("{{\"schema\":1,\"run\":{{\"version\":{},\"renderer\":{},\"gpu_driver\":{},", quoted(c.version),
-                                  quoted(c.renderer), quoted(c.gpu_driver));
+    std::string out = std::format("{{\"schema\":1,\"run\":{{\"version\":{},\"renderer\":{},\"gpu_driver\":{},",
+                                  quoted(c.version), quoted(c.renderer), quoted(c.gpu_driver));
     out += std::format("\"gpu_synced\":{},\"effect\":{},\"effect_active\":{},\"classic\":{},", b(c.gpu_synced),
                        quoted(c.effect), b(c.effect_active), b(c.classic));
     out += std::format("\"window\":[{},{}],\"canvas\":[{},{}],\"scale\":{},\"dest\":[{},{}],\"speed\":{},", c.window_w,
                        c.window_h, c.canvas_w, c.canvas_h, c.scale, c.dest_w, c.dest_h, c.speed);
-    out += std::format("\"hd_map\":{},\"hd_pictures\":{},\"hd_pixels\":{}}},", b(c.hd_map), b(c.hd_pictures),
-                       c.hd_pixels);
+    out +=
+        std::format("\"hd_map\":{},\"hd_pictures\":{},\"hd_pixels\":{}}},", b(c.hd_map), b(c.hd_pictures), c.hd_pixels);
     const std::size_t skipped = std::min(warmup, frames_.size());
     out += std::format("\"frames\":{},\"warmup\":{},\"parts\":{{", frames_.size() - skipped, skipped);
     bool first = true;

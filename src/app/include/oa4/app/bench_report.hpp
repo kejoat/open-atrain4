@@ -54,7 +54,7 @@ public:
     void add(const BenchFrame& f) { frames_.push_back(f); }
     [[nodiscard]] std::size_t size() const noexcept { return frames_.size(); }
     // The frames to summarise: the first `skip` are warm-up (texture creation, caches) and left out.
-    [[nodiscard]] BenchStat stat(double BenchFrame::*part, std::size_t skip = 0) const;
+    [[nodiscard]] BenchStat stat(double BenchFrame::* part, std::size_t skip = 0) const;
 
     // The human table printed by --bench-frames (all frames, as before).
     [[nodiscard]] std::string text(const BenchContext& c) const;
