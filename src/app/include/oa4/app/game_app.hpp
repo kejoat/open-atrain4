@@ -882,6 +882,8 @@ private:
         std::int64_t fade_us = 0;   // the palette fade to black after the last pass
     } exit_wipe_;
     void step_exit_wipe(std::int64_t elapsed_us);
+    void snapshot_exit_frame();           // the complete frame at the quit confirmation, wiped instead of the UI
+    render::Framebuffer8 exit_snapshot_;  // (the confirm window closes in the UI, the original keeps it up)
     bool shift_held_ = false;
     bool ctrl_held_ = false;
     bool alt_held_ = false;

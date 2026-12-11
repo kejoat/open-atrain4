@@ -5974,6 +5974,24 @@ TEST_CASE("exit wipe: 42 passes, edge tiles first, then a 0.5 s fade, the cursor
     CHECK(a.quit_requested());
 }
 
+TEST_CASE("exit wipe: the confirm window is wiped with the picture, not closed first", "[app][quit][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    click(a, menu_item(kTitleQuitRow));
+    REQUIRE(a.window_name() == "quit");
+    const render::Point at = ui::system_menu_slot_position(kTitleQuitRow);
+    const render::Point probe{at.x + 8, at.y + 8};
+    const std::uint8_t with_window = a.framebuffer().at(probe);
+    click(a, {at.x + 100, at.y + 26 + 9});  // <OK>
+    a.frame(0);
+    REQUIRE_FALSE(a.quit_requested());
+    CHECK_FALSE(a.desktop()->cursor().visible());
+    CHECK(a.framebuffer().at(probe) == with_window);  // the window is still in the picture
+    play_exit_wipe(a);
+    CHECK(a.quit_requested());
+}
+
 TEST_CASE("exit wipe: Modern skips on a key or click, Classic does not", "[app][quit][ui]") {
     {
         Fixture fx;

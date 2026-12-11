@@ -119,6 +119,7 @@ public:
     void cover_system_menu() override { app_.flow_.cover(); }
     void request_quit() override {
         static_cast<void>(app_.record_replay());  // #266: the game ends with the program
+        app_.snapshot_exit_frame();
         app_.flow_.request_quit();
     }
     void return_to_main_menu() override { app_.end_to_main_menu(); }
@@ -2198,9 +2199,16 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     if (!desk_) {
         return;
     }
-    if (!exit_wipe_.done && flow_.quit_requested() && !editor_requested_ && !classic_restart_requested_) {
+    if (!exit_wipe_.done && !exit_wipe_.active && flow_.quit_requested() && !editor_requested_ &&
+        !classic_restart_requested_) {
         exit_wipe_.active = true;  // the quit was confirmed: play the original's closing animation first
         desk_->hide_cursor();      // the original switches the cursor off (1107(0)) for the whole sequence
+        // The original wipes the picture together with the confirm window (it stays up); the window has closed in the
+        // UI by now, so the frame as it was when OK was pressed comes back.
+        render::Framebuffer8& fb = desk_->canvas().framebuffer();
+        if (exit_snapshot_.size().w == fb.width() && exit_snapshot_.size().h == fb.height()) {
+            std::copy(exit_snapshot_.pixels().begin(), exit_snapshot_.pixels().end(), fb.pixels().begin());
+        }
     }
     if (exit_wipe_.active) {
         step_exit_wipe(elapsed_us);
@@ -2272,6 +2280,14 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
         update_map_screen(elapsed_us, mouse_inside);
     }
     quit_ = quit_ || (flow_.quit_requested() && (exit_wipe_.done || editor_requested_ || classic_restart_requested_));
+}
+
+void GameApp::snapshot_exit_frame() {
+    if (desk_) {
+        desk_->hide_cursor();  // the picture is shown without the cursor (and the button's hover highlight)
+        desk_->hover().clear(desk_->canvas());
+        exit_snapshot_ = desk_->canvas().framebuffer();
+    }
 }
 
 constexpr std::int64_t kExitFadeUs = 500000;  // palette_fade_to_black(0x14): ~0.5 s measured
