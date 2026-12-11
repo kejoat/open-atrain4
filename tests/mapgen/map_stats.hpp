@@ -401,4 +401,98 @@ inline unsigned sinuosity_of(const Group& g, const Mask& member) {
         s.town_cells, s.forest_near_town, s.land_near_town);
 }
 
+// Towns of a map (#429): groups of town cells (houses, apartments, towers, other buildings; 8-connected after a
+// one-cell dilation, so a street gap does not split a town), their size, the building mix and the protected towers.
+struct TownStats {
+    unsigned groups = 0;            // groups of at least 8 town cells
+    std::vector<unsigned> sizes{};  // town cells per group, largest first
+    unsigned town_cells = 0;        // in those groups
+    unsigned houses = 0;            // cells (all groups)
+    unsigned apartments = 0;
+    unsigned towers = 0;                              // single town towers 0x96..0xA7
+    unsigned protected_towers = 0;                    // MA bit 3
+    unsigned other = 0;                               // other buildings (parks, shops, hotels, ...)
+    unsigned parks = 0;                               // park tool sprites 0xB4..0xB7
+    std::vector<std::pair<int, unsigned>> sprites{};  // sprite -> cells for towers and other buildings
+    unsigned dense_share = 0;                         // permille of the group cells that are tower or apartment
+};
+
+[[nodiscard]] inline TownStats measure_towns(const sim::transport::MapLayers& map) {
+    using namespace stats_detail;
+    TownStats t;
+    Mask town(kN * kN, 0);
+    std::vector<std::uint8_t> kind(kN * kN, 0);  // 1 house, 2 apartment, 3 tower, 4 other
+    std::array<unsigned, 256> hist{};
+    for (int y = 0; y < kN; ++y) {
+        for (int x = 0; x < kN; ++x) {
+            const editor::CellInfo info = editor::describe_cell(map, x, y);
+            std::uint8_t k = 0;
+            switch (info.kind) {
+                case editor::CellKind::houses:
+                    k = 1;
+                    ++t.houses;
+                    break;
+                case editor::CellKind::apartments:
+                    k = 2;
+                    ++t.apartments;
+                    break;
+                case editor::CellKind::tower:
+                    k = 3;
+                    ++t.towers;
+                    t.protected_towers += (map.ma[at(x, y)] & 0x08) != 0 ? 1U : 0U;
+                    ++hist[info.sprite];
+                    break;
+                case editor::CellKind::building:
+                    k = 4;
+                    ++t.other;
+                    t.parks += (info.sprite >= 0xB4 && info.sprite <= 0xB7) ? 1U : 0U;
+                    ++hist[info.sprite];
+                    break;
+                default:
+                    break;
+            }
+            kind[at(x, y)] = k;
+            town[at(x, y)] = k != 0 ? 1 : 0;
+        }
+    }
+    for (std::size_t i = 0; i < hist.size(); ++i) {
+        if (hist[i] != 0) {
+            t.sprites.emplace_back(static_cast<int>(i), hist[i]);
+        }
+    }
+    unsigned dense = 0;
+    for (const Group& g : groups_of(dilate(town, 1))) {
+        unsigned n = 0;
+        for (const std::size_t i : g.cells) {
+            if (town[i] != 0) {
+                ++n;
+                dense += (kind[i] == 2 || kind[i] == 3) ? 1U : 0U;
+            }
+        }
+        if (n >= 8) {
+            t.sizes.push_back(n);
+            t.town_cells += n;
+        }
+    }
+    std::ranges::sort(t.sizes, std::greater<>{});
+    t.groups = static_cast<unsigned>(t.sizes.size());
+    t.dense_share = t.town_cells == 0 ? 0 : dense * 1000 / t.town_cells;
+    return t;
+}
+
+[[nodiscard]] inline std::string format_towns(const TownStats& t) {
+    std::string sizes;
+    for (const unsigned s : t.sizes) {
+        sizes += std::format(" {}", s);
+    }
+    std::string sprites;
+    for (const auto& [sprite, n] : t.sprites) {
+        sprites += std::format(" {:02X}:{}", sprite, n);
+    }
+    return std::format(
+        "towns {} cells {} sizes[{} ] house {} apt {} tower {} prot {} other {} parks {} dense {} | sprites[{} ]",
+        t.groups, t.town_cells, sizes, t.houses, t.apartments, t.towers, t.protected_towers, t.other, t.parks,
+        t.dense_share, sprites);
+}
+
 }  // namespace oa4::test
