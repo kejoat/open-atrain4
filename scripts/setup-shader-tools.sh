@@ -40,7 +40,9 @@ for t in $want; do
       if [ ! -f "$dest/dxc-win/bin/x64/dxc.exe" ]; then
         fetch "$dxc_win" "$dxc_win_sha"
         mkdir -p "$dest/dxc-win"
-        unzip -q -o "$dest/dl/$dxc_win" -d "$dest/dxc-win"
+        # no unzip in the Git Bash of windows-latest; Python is always there (also on dev machines)
+        py=$(command -v python3 || command -v python || command -v py)
+        "$py" -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$dest/dl/$dxc_win" "$dest/dxc-win"
       fi ;;
     *) echo "unknown target: $t" >&2; exit 2 ;;
   esac
