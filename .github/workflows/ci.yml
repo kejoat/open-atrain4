@@ -95,11 +95,13 @@ jobs:
           if [ "$full" = true ] && [ "$REF" = refs/heads/main ] && [ "$EVENT" != pull_request ]; then installer=true; fi
           echo "tier: full=$full installer=$installer (event $EVENT, branch $BRANCH)"
           { echo "full=$full"; echo "installer=$installer"; echo "windows_presets=$windows"; echo "linux_presets=$linux"; } >> "$GITHUB_OUTPUT"
-      # #75: an integration batch is fast-forwarded to main only after its own full run passed on the identical commit;
-      # the push to main would run the full tier a second time. Skip the build/test/package jobs then (guard and the
-      # website job still run). Only a push to main skips, and only when an earlier run of this workflow on the same
-      # SHA, on any branch, has a green full-tier job (windows-asan only exists in the full tier). The nightly run and
-      # workflow_dispatch never skip, and without such a run nothing is skipped.
+      # #75/#432: every merge fast-forwards main to a commit that already ran CI on its merge branch (*-rb, feature or
+      # int-batch*). The push to main would run the same matrix again and block the shared runners. Skip the build/test/
+      # package jobs then (guard and the website job still run, the gate still reports success). Only a push to main
+      # skips, and only when another run of this workflow on the same SHA, on any branch, has a successful job
+      # "gate (required jobs)" (the run conclusion is not used: a missing macOS runner makes it "failure", #186). The
+      # fast core on the branch is enough; the nightly run keeps the full coverage of main. Schedule, workflow_dispatch
+      # and pull_request runs never skip. Fail safe: if the API lookup fails or finds nothing, everything runs.
       - id: dup
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -108,10 +110,10 @@ jobs:
           RUN_ID: ${{ github.run_id }}
         run: |
           skip=false
-          ids="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=100"             --jq ".workflow_runs[] | select(.id != $RUN_ID and .conclusion == \"success\") | .id" || true)"
+          ids="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&status=completed&per_page=100" --jq ".workflow_runs[] | select(.id != $RUN_ID) | .id" || true)"
           for id in $ids; do
-            n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100"               --jq '[.jobs[] | select(.name == "windows (windows-asan)" and .conclusion == "success")] | length' || echo 0)"
-            if [ "$n" -gt 0 ]; then echo "run $id already passed the full tier on $SHA"; skip=true; break; fi
+            n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "gate (required jobs)" and .conclusion == "success")] | length' || echo 0)"
+            if [ "${n:-0}" -gt 0 ] 2>/dev/null; then echo "run $id already passed the gate on $SHA"; skip=true; break; fi
           done
           echo "skip_dup=$skip"
           echo "skip_dup=$skip" >> "$GITHUB_OUTPUT"
@@ -145,7 +147,7 @@ jobs:
           LAST_GREEN: ${{ steps.green.outputs.last_green }}
         run: |
           if [ "$SKIP_DUP" = true ]; then
-            echo "same SHA already green in the full tier: build, test and package jobs are skipped (#75)"
+            echo "same SHA already passed the gate on another branch: build, test and package jobs are skipped (#75, #432)"
             echo "code=false" >> "$GITHUB_OUTPUT"; echo "website=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           if [ "$EVENT" = schedule ] || { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && [ -z "$LAST_GREEN" ]; }; then

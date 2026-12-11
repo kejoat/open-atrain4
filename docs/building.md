@@ -822,14 +822,7 @@ branch (`gh workflow run ci.yml --ref <branch>`; #86). Outdated runs of the same
   (`gh workflow run ci.yml --ref <branch> -f full=true`), every push to `main` and the nightly run on `main`
   (`schedule`, 02:17 UTC).
 
-**No duplicate full run on main (#75):** an integration batch is fast-forwarded to `main` only after its own full run
-passed on the identical commit, so the push to `main` would repeat it and occupy every self-hosted runner. The `changes`
-job (step `dup`, read-only `actions: read` with `GITHUB_TOKEN`) therefore looks, on a push to `main` only, for an earlier
-successful `ci.yml` run on the same head SHA (any branch) whose job `windows (windows-asan)` succeeded (that job exists
-only in the full tier). If found, `code` is false, so `format`, `windows`, `linux`, `macos` and `package` are skipped;
-`guard` and `website` still run. The nightly run and `workflow_dispatch` never skip, and with no earlier green full run
-nothing is skipped. `main` has no branch protection, so skipped jobs need no extra handling (skipped counts as passed
-anyway).
+**No duplicate run on main (#75, #432):** every merge fast-forwards `main` to a commit that already ran CI on its merge branch (`*-rb`, feature or `int-batch*`), so the push to `main` would repeat the matrix and occupy every self-hosted runner. The `changes` job (step `dup`, read-only `actions: read` with `GITHUB_TOKEN`) therefore looks, on a push to `main` only, for another completed `ci.yml` run on the same head SHA (any branch) whose job `gate (required jobs)` succeeded (the run conclusion is not used, a missing macOS runner makes it fail). If found, `code` is false, so `format`, `windows`, `linux`, `macos` and `package` are skipped (the installer is still built on main); `guard` and `website` still run and the gate reports success. The nightly run keeps the full coverage of `main`; schedule, `workflow_dispatch` and pull-request runs never skip. If the API lookup fails or finds nothing, everything runs. Skipped jobs count as passed.
 
 An ordinary branch gets CI through a PR or a manual dispatch; integration batches get the sanitizers and macOS before they reach
 `main`. The path gating applies to both tiers. ctest runs one test per core in CI (`build.ps1`/`build.sh` set
