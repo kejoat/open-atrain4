@@ -16,12 +16,14 @@
 #include "oa4/core/log.hpp"
 #include "oa4/mods/art_check.hpp"
 #include "oa4/mods/asset_check.hpp"
+#include "oa4/mods/display_preset.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/mods/mod_texts.hpp"
 #include "oa4/mods/resolver.hpp"
 #include "oa4/mods/rule_patch.hpp"
 #include "oa4/mods/vfs_layer.hpp"
+#include "oa4/render/display_effects.hpp"
 #include "oa4/save/av_codec.hpp"
 #include "oa4/scripting/lua_hooks.hpp"
 #include "oa4/scripting/lua_lint.hpp"
@@ -86,6 +88,7 @@ public:
         vfs_.mount(std::make_shared<mods::PackageLayer>(package_));
         check_compat();
         check_art();
+        check_presets();
         check_rules();
         check_texts();
         check_maps();
@@ -165,6 +168,23 @@ private:
     }
 
     // Rule files over a RuleSet with placeholder EXE tables: keys, types and ranges are checked, not your EXE's values.
+    // Display-effect presets (assets/display/presets/<id>.json, #441): strict format, built-in effect names.
+    void check_presets() {
+        std::size_t files = 0;
+        for (const mods::PackageFile& f : package_.files) {
+            files += f.path.starts_with(mods::kDisplayPresetDir) ? 1U : 0U;
+        }
+        if (files == 0) {
+            return;
+        }
+        std::size_t errors = 0;
+        for (const mods::PackageError& e : mods::check_display_presets(package_, render::preset_names())) {
+            add(CheckSeverity::error, "presets", e.file, e.message);
+            ++errors;
+        }
+        report_.notes.push_back(std::format("presets: {} display preset file(s), {} error(s)", files, errors));
+    }
+
     void check_rules() {
         const auto& files = manifest().contents.rules;
         if (files.empty()) {

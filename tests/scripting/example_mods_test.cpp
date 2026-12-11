@@ -14,12 +14,14 @@
 #include "../sim/sim_test_util.hpp"
 #include "../test_tmp.hpp"
 #include "oa4/mods/art_check.hpp"
+#include "oa4/mods/display_preset.hpp"
 #include "oa4/mods/mod_texts.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/mods/resolver.hpp"
 #include "oa4/mods/rule_patch.hpp"
 #include "oa4/mods/vfs_layer.hpp"
 #include "oa4/mods/zip_writer.hpp"
+#include "oa4/render/display_effects.hpp"
 #include "oa4/scripting/lua_hooks.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/economy.hpp"
@@ -232,5 +234,19 @@ TEST_CASE("sample mod hd_colours: valid package, its true-colour HD sprite passe
         const auto sprite = std::ranges::count_if(
             pkg->files, [](const mods::PackageFile& f) { return f.path == "hd/2x/sprites/T01.X32/0.png"; });
         CHECK(sprite == 1);
+    }
+}
+
+TEST_CASE("sample mod display_presets: valid package, both presets pass the preset check", "[mods][sample][i441]") {
+    const mods::Package folder = read_example("display_presets");
+    const mods::Package zip = as_zip(folder);
+    CHECK(zip.hash == folder.hash);
+    for (const mods::Package* pkg : {&folder, &zip}) {
+        CHECK(mods::check_display_presets(*pkg, render::preset_names()).empty());
+        CHECK(mods::list_display_presets(*pkg) == std::vector<std::string>{"night-glass", "soft-crt"});
+        for (const std::string& id : mods::list_display_presets(*pkg)) {
+            const auto loaded = mods::load_display_preset(*pkg, id, render::preset_names());
+            CHECK(loaded.preset.has_value());
+        }
     }
 }

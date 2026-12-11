@@ -41,6 +41,7 @@
 #include "oa4/app/game_script.hpp"
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/keymap.hpp"
+#include "oa4/app/mod_effect.hpp"
 #include "oa4/app/mouse_confine.hpp"
 #include "oa4/app/pointer_input.hpp"
 #include "oa4/app/user_data.hpp"
@@ -59,6 +60,7 @@
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/font.hpp"
 #include "oa4/formats/png.hpp"
+#include "oa4/mods/display_preset.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/platform/audio.hpp"
@@ -184,7 +186,8 @@ void print_usage(std::FILE* stream) {
         "  --no-videos         do not play the CD's videos (intro, win/lose); Esc skips a list, Space a video\n"
         "  --no-news-anims     news show only the newspaper, no RE_*.FLC animation (the original's /NV, this run)\n"
         "  --crt               display effect (Modern, GPU renderer): scanlines, colour stripes, vignette (#406)\n"
-        "  --shader <preset>   display effect preset: off, scanlines-light, scanlines, crt-cheap, crt, crt-curved\n"
+        "  --shader <preset>   display effect preset: off, scanlines-light, scanlines, crt-cheap, crt, crt-curved,\n"
+        "                      or <mod>:<preset> (a preset file of an enabled mod)\n"
         "  --scanlines <0..100> --crt-mask <0..100> --curvature <0..100> --vignette <0..100>\n"
         "                      strength of one part in percent (each switches that part on; after the preset)\n"
         "  --effect-strength <0..100>  master strength of the preset (default 100)\n"
@@ -1508,7 +1511,15 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
             }
         }
         std::string effect_error;
-        if (const auto effect = oa4::render::resolve_effect(spec, &effect_error)) {
+        // "<mod>:<preset>" (#441): the mods are read here, before the window, because the effect decides the renderer.
+        std::optional<oa4::render::EffectSpec> resolved = spec;
+        if (oa4::mods::looks_like_preset_ref(spec.preset)) {
+            bool found = false;
+            const oa4::app::Settings stored = oa4::app::load_settings(dirs.config_file(), found);
+            const oa4::app::GameMods preset_mods(dirs.mods, "en", stored.mods);
+            resolved = oa4::app::apply_mod_preset(spec, preset_mods.loaded(), &effect_error);
+        }
+        if (const auto effect = resolved ? oa4::render::resolve_effect(*resolved, &effect_error) : std::nullopt) {
             o.effect_resolved = *effect;
         } else {
             OA4_LOG_WARN("app", "display effect ignored: {}", effect_error);

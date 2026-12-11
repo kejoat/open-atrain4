@@ -50,6 +50,7 @@ openA4_add_module(app
         src/game_input.cpp
         src/game_script.cpp
         src/game_mods.cpp
+        src/mod_effect.cpp
         src/news_notices.cpp
         src/original_texts.cpp
         src/picture_job.cpp
