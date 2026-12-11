@@ -196,6 +196,9 @@ public:
     [[nodiscard]] bool can_undo() const noexcept { return depth_ == 0 && history_.can_undo(); }
     [[nodiscard]] bool can_redo() const noexcept { return depth_ == 0 && history_.can_redo(); }
     [[nodiscard]] const History& history() const noexcept { return history_; }
+    // Forgets every undo and redo step (the map stays as it is, the dirty state too). For a map that was just built by
+    // the generator: the player's own editing starts with an empty history. Refused inside a transaction.
+    bool clear_history();
     [[nodiscard]] const Journal& journal() const noexcept { return journal_; }
 
     // --- saving ---

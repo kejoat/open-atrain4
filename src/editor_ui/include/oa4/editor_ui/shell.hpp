@@ -26,6 +26,7 @@
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/export.hpp"
 #include "oa4/editor/ground.hpp"
+#include "oa4/editor_ui/generate_dialog.hpp"
 #include "oa4/editor_ui/ghost.hpp"
 #include "oa4/editor_ui/panels/catalogue_panel.hpp"
 #include "oa4/editor_ui/picture_list.hpp"
@@ -110,6 +111,12 @@ public:
     // --- files (menus, command line, tests); failures are logged and shown in the status line ---
     void new_blank(unsigned profile = 1);
     bool new_cleared_copy();
+    // #415: a generated map (mapgen::generate) replaces the document, unsaved, with an empty undo history. Runs on the
+    // calling thread (scripts, tests; the dialog generates on a worker). False with the reason in the status line.
+    bool generate_map(const mapgen::Params& params);
+    // Waits for the dialog's generation and opens its result like "Open this map" (scripts, tests); false without one.
+    bool accept_generated();
+    [[nodiscard]] GenerateDialog& generate_dialog() noexcept { return generate_; }
     bool open(const std::filesystem::path& folder);
     // Writes to `folder`. Refused for the folder of an original map and for an existing folder the editor did not
     // write (the original stays vanilla, E8).
@@ -407,6 +414,7 @@ private:
     int layout_scale_ = 0;           // panel scale the dock layout was built for
     std::optional<Action> pending_;  // waits for "discard changes?"
     bool open_dialog_ = false;
+    GenerateDialog generate_;
     bool save_dialog_ = false;
     std::array<char, 1024> path_buf_{};  // open dialog
     std::array<char, 64> name_buf_{};    // save-as dialog

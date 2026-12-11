@@ -258,6 +258,57 @@ constexpr UiText kNoJunctions{"keine Einträge", "no records"};
 constexpr UiText kBranch{"Abzweig", "Branch"};
 }  // namespace vehicle
 
+namespace generate {
+constexpr UiText kMenu{"Karte erzeugen ...", "Generate map ..."};
+constexpr UiText kTitle{"Karte erzeugen", "Generate map"};
+constexpr UiText kRegion{"Landschaft", "Region"};
+constexpr std::array<UiText, 5> kRegions{{{"Insel", "Island"},
+                                          {"Küste", "Coast"},
+                                          {"Binnenland", "Inland"},
+                                          {"Inselgruppe", "Archipelago"},
+                                          {"Flusstal", "River valley"}}};
+constexpr UiText kSeed{"Startwert (Seed)", "Seed"};
+constexpr UiText kRandom{"Zufall", "Random"};
+constexpr UiText kSeedTip{"Gleicher Startwert und gleiche Einstellungen ergeben dieselbe Karte (in dieser Version).",
+                          "The same seed and settings give the same map (in this version)."};
+constexpr UiText kExtent{"Größe der Karte (% von 128 x 128)", "Map size (% of 128 x 128)"};
+constexpr UiText kWater{"Wasseranteil (%)", "Water share (%)"};
+constexpr UiText kHills{"Hügel", "Hills"};
+constexpr std::array<UiText, 4> kHillNames{
+    {{"flach", "flat"}, {"sanft", "gentle"}, {"mittel", "medium"}, {"steil", "steep"}}};
+constexpr UiText kRivers{"Flüsse", "Rivers"};
+constexpr UiText kForest{"Waldanteil an Land (%)", "Forest share of land (%)"};
+constexpr UiText kTowns{"Anzahl Städte und Dörfer", "Number of towns and villages"};
+constexpr UiText kTownSize{"Größe der Städte", "Town size"};
+constexpr std::array<UiText, 3> kTownSizes{{{"klein", "small"}, {"gemischt", "mixed"}, {"groß", "large"}}};
+constexpr UiText kOptions{"Was soll erzeugt werden?", "What to generate"};
+constexpr UiText kEmpty{"Leere Karte (nur Gelände und Wasser)", "Empty map (terrain and water only)"};
+constexpr UiText kOptTowns{"Städte und Dörfer", "Towns and villages"};
+constexpr UiText kOptVegetation{"Pflanzen (Wald, Felder)", "Vegetation (forest, fields)"};
+constexpr UiText kOptNetwork{"Verkehrsnetz (Straßen, erste Bahnlinie)", "Transport network (roads, first rail line)"};
+constexpr UiText kScenario{"Szenario", "Scenario"};
+constexpr UiText kName{"Kartenname (16 Zeichen, leer = Zufallsname)", "Map name (16 characters, empty = random name)"};
+constexpr UiText kDifficulty{"Schwierigkeit (Startkapital)", "Difficulty (start cash)"};
+constexpr std::array<UiText, 3> kDifficulties{{{"leicht", "easy"}, {"normal", "normal"}, {"schwer", "hard"}}};
+constexpr UiText kSlot{"Szenario-Profil (Ziel-Slot MAPnn)", "Scenario profile (target slot MAPnn)"};
+constexpr UiText kGenerate{"Erzeugen", "Generate"};
+constexpr UiText kAgain{"Neu erzeugen", "Generate again"};
+constexpr UiText kUse{"Diese Karte öffnen", "Open this map"};
+constexpr UiText kBusy{"Die Karte wird erzeugt ...", "Generating the map ..."};
+constexpr UiText kPreview{"Vorschau: Höhen und Wasser, 1 Zelle = 2 Bildpunkte",
+                          "Preview: heights and water, 1 cell = 2 pixels"};
+constexpr UiText kStale{"Die Einstellungen haben sich geändert: erneut erzeugen.",
+                        "The settings changed: generate again."};
+constexpr UiText kSeedBad{"Der Startwert muss eine Zahl sein (0 bis 18446744073709551615).",
+                          "The seed must be a number (0 to 18446744073709551615)."};
+constexpr UiText kFailed{"Erzeugen fehlgeschlagen", "Generation failed"};
+constexpr UiText kHint{
+    "Die neue Karte ersetzt die aktuelle als ungespeicherte Karte ohne Rückgängig-Schritte; "
+    "danach wie gewohnt bearbeiten und speichern.",
+    "The new map replaces the current one as an unsaved map with an empty undo history; edit and "
+    "save it as usual."};
+}  // namespace generate
+
 // Every entry of the tool tables above, flat, for the completeness test.
 inline std::vector<UiText> all_tool_texts() {
     std::vector<UiText> out;
@@ -398,6 +449,41 @@ inline std::vector<UiText> all_tool_texts() {
     out.push_back(terrain::kHeightLabel);
     out.push_back(terrain::kLevel3);
     out.push_back(terrain::kLakeSea);
+    out.push_back(generate::kMenu);
+    out.push_back(generate::kTitle);
+    out.push_back(generate::kRegion);
+    out.push_back(generate::kSeed);
+    out.push_back(generate::kRandom);
+    out.push_back(generate::kSeedTip);
+    out.push_back(generate::kExtent);
+    out.push_back(generate::kWater);
+    out.push_back(generate::kHills);
+    out.push_back(generate::kRivers);
+    out.push_back(generate::kForest);
+    out.push_back(generate::kTowns);
+    out.push_back(generate::kTownSize);
+    out.push_back(generate::kOptions);
+    out.push_back(generate::kEmpty);
+    out.push_back(generate::kOptTowns);
+    out.push_back(generate::kOptVegetation);
+    out.push_back(generate::kOptNetwork);
+    out.push_back(generate::kScenario);
+    out.push_back(generate::kName);
+    out.push_back(generate::kDifficulty);
+    out.push_back(generate::kSlot);
+    out.push_back(generate::kGenerate);
+    out.push_back(generate::kAgain);
+    out.push_back(generate::kUse);
+    out.push_back(generate::kBusy);
+    out.push_back(generate::kPreview);
+    out.push_back(generate::kStale);
+    out.push_back(generate::kSeedBad);
+    out.push_back(generate::kFailed);
+    out.push_back(generate::kHint);
+    out.insert(out.end(), generate::kRegions.begin(), generate::kRegions.end());
+    out.insert(out.end(), generate::kHillNames.begin(), generate::kHillNames.end());
+    out.insert(out.end(), generate::kTownSizes.begin(), generate::kTownSizes.end());
+    out.insert(out.end(), generate::kDifficulties.begin(), generate::kDifficulties.end());
     return out;
 }
 

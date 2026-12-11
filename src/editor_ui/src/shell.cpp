@@ -20,7 +20,9 @@
 #include "oa4/editor/ground.hpp"
 #include "oa4/editor/scenario.hpp"
 #include "oa4/editor_ui/plain.hpp"
+#include "oa4/editor_ui/tool_texts.hpp"
 #include "oa4/editor_ui/ui_scale.hpp"
+#include "oa4/mapgen/generator.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/save/sidecar.hpp"
 #include "oa4/ui/disabled.hpp"
@@ -81,7 +83,8 @@ EditorShell::EditorShell(const EditorResources& resources, EditorConfig config)
       config_(std::move(config)),
       lang_(config_.lang),
       ui_scale_(clamp_ui_scale(config_.ui_scale)),
-      expert_(config_.expert) {
+      expert_(config_.expert),
+      generate_(resources.tables) {
     if (res_.graphics == nullptr) {
         throw editor::EditorError("editor shell: no map graphics");
     }
@@ -153,6 +156,35 @@ void EditorShell::new_blank(unsigned profile) {
     OA4_LOG_SCOPE("EditorShell::new_blank", "profile={}", profile);
     replace_document(editor::Document::create_blank(res_.tables, profile), {}, false);
     set_status(Str::status_opened, doc_->display_name());
+}
+
+bool EditorShell::generate_map(const mapgen::Params& params) {
+    OA4_LOG_SCOPE("EditorShell::generate_map", "seed={}",
+                  params.seed ? std::to_string(*params.seed) : std::string{"-"});
+    try {
+        auto doc = mapgen::generate(params, res_.tables);
+        doc->clear_history();
+        replace_document(std::move(doc), {}, false);
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("editor.ui", "generate map: {}", e.what());
+        status_ = e.what();
+        return false;
+    }
+    set_status(Str::status_opened, doc_->display_name());
+    return true;
+}
+
+bool EditorShell::accept_generated() {
+    generate_.wait();
+    auto doc = generate_.take();
+    if (!doc) {
+        status_ = generate_.error().empty() ? "no generated map to open" : generate_.error();
+        OA4_LOG_WARN("editor.ui", "accept generated map: {}", status_);
+        return false;
+    }
+    replace_document(std::move(doc), {}, false);
+    set_status(Str::status_opened, doc_->display_name());
+    return true;
 }
 
 bool EditorShell::new_cleared_copy() {
@@ -854,7 +886,7 @@ void EditorShell::apply(const Shortcut& s) {
 }
 
 void EditorShell::request(Action action) {
-    const bool replaces = action == Action::new_blank || action == Action::open;
+    const bool replaces = action == Action::new_blank || action == Action::new_generated || action == Action::open;
     if (replaces && doc_ && doc_->dirty()) {
         pending_ = action;
         return;
@@ -909,6 +941,9 @@ void EditorShell::run_action(Action action) {
             break;
         case Action::new_blank:
             new_blank();
+            break;
+        case Action::new_generated:
+            generate_.open();
             break;
         case Action::toggle_half_size:
             view_.set_zoom(view_.zoom() == 1 ? 2 : 1);
@@ -1514,6 +1549,9 @@ void EditorShell::ui_menu() {
     if (ImGui::BeginMenu(title(t(Str::menu_file), "###file").c_str())) {
         if (ImGui::MenuItem(t(Str::file_new_blank), key_text(app::KeyAction::editor_new).c_str())) {
             request(Action::new_blank);
+        }
+        if (ImGui::MenuItem(pick_text(tt::generate::kMenu, lang_))) {
+            request(Action::new_generated);
         }
         if (ImGui::MenuItem(t(Str::file_new_cleared), nullptr, false, has_doc)) {
             new_cleared_copy();
@@ -2208,6 +2246,10 @@ void EditorShell::ui_dialogs() {
         ImGui::EndPopup();
     }
     ui_export_dialog();
+    if (auto generated = generate_.ui(lang_)) {
+        replace_document(std::move(generated), {}, false);
+        set_status(Str::status_opened, doc_->display_name());
+    }
 }
 
 void EditorShell::ui_export_dialog() {

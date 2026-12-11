@@ -43,7 +43,8 @@ enum class Action : std::uint8_t {
     save_as,
     open,
     new_blank,
-    select_tool,  // Shortcut::tool says which
+    new_generated,  // #415: the Generate map dialog
+    select_tool,    // Shortcut::tool says which
     toggle_half_size,
     toggle_rotated,
     toggle_mesh,

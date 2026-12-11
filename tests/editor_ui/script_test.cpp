@@ -10,11 +10,14 @@
 #include <vector>
 
 #include "../sim/build_test_util.hpp"
+#include "../test_tmp.hpp"
 #include "oa4/editor/commands.hpp"
 #include "oa4/editor/ground.hpp"
 #include "oa4/editor_ui/choices.hpp"
 #include "oa4/editor_ui/preview.hpp"
 #include "oa4/editor_ui/shell.hpp"
+#include "oa4/mapgen/params.hpp"
+#include "oa4/mapgen/preview.hpp"
 
 using namespace oa4;
 using Catch::Matchers::ContainsSubstring;
@@ -184,4 +187,71 @@ TEST_CASE("editor script: a bus 21..30 is bought in slot 52, and undo / redo kee
     CHECK_FALSE(net.extra_buses_used());
     CHECK(run(shell, host, "{\"do\":\"redo\"}\n").empty());
     CHECK(net.vehicles[52].model == 43);
+}
+
+TEST_CASE("editor script: generate makes an unsaved map with an empty undo history that saves (#415)",
+          "[editor_ui][script][mapgen]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.lang = editor_ui::Lang::en, .autosave = false});
+    shell.new_blank(1);
+    FakeHost host;
+    CHECK_THAT(run(shell, host, "{\"do\":\"generate\",\"params\":{\"region\":\"island\"}}\n"),
+               ContainsSubstring("seed"));
+    CHECK_THAT(run(shell, host, "{\"do\":\"generate\",\"params\":{\"seed\":\"7\",\"towns\":99}}\n"),
+               ContainsSubstring("towns"));
+    REQUIRE(run(shell, host,
+                "{\"do\":\"generate\",\"params\":{\"seed\":\"4242\",\"water_share\":30,\"opt_towns\":false,"
+                "\"opt_vegetation\":false,\"opt_network\":false,\"name\":\"GEN TEST\"}}\n")
+                .empty());
+    REQUIRE(shell.document() != nullptr);
+    CHECK(shell.document()->name() == "GEN TEST");
+    CHECK(shell.document()->provenance().origin == editor::Origin::generated);
+    CHECK_FALSE(shell.document()->can_undo());  // the player's editing starts with a clean history
+    CHECK(shell.document()->dirty());           // unsaved
+    CHECK(run(shell, host, "{\"do\":\"undo\"}\n").find("nothing to undo") != std::string::npos);
+
+    const auto dir = oa4::test::unique_root("oa4-i415");
+    const auto out = dir / "GEN";
+    CHECK(run(shell, host, "{\"do\":\"save_as\",\"folder\":\"" + out.generic_string() + "\"}\n").empty());
+    CHECK(std::filesystem::exists(out / "OPENA4.JSON"));
+    CHECK_FALSE(shell.document()->dirty());
+    // The same parameters are the same map; one edit afterwards is the first undo step.
+    const std::string hash = shell.document()->state_hash();
+    REQUIRE(run(shell, host,
+                "{\"do\":\"generate\",\"params\":{\"seed\":\"4242\",\"water_share\":30,\"opt_towns\":false,"
+                "\"opt_vegetation\":false,\"opt_network\":false,\"name\":\"GEN TEST\"}}\n")
+                .empty());
+    CHECK(shell.document()->state_hash() == hash);
+}
+
+TEST_CASE("the Generate dialog: form to parameters, worker, stale result, accept (#415)", "[editor_ui][mapgen]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.lang = editor_ui::Lang::en, .autosave = false});
+    shell.new_blank(1);
+    auto& dialog = shell.generate_dialog();
+    mapgen::Params preset;
+    preset.seed = 99;
+    preset.opt_towns = false;
+    preset.opt_vegetation = false;
+    dialog.open(preset);
+    const auto p = dialog.params();
+    REQUIRE(p.has_value());
+    CHECK(*p->seed == 99);
+    CHECK_FALSE(p->opt_towns);
+    CHECK(p->region == mapgen::Region::coast);
+
+    REQUIRE(dialog.start());
+    CHECK(dialog.busy());
+    CHECK_FALSE(dialog.start());  // one at a time
+    dialog.wait();
+    CHECK_FALSE(dialog.busy());
+    REQUIRE(dialog.has_result());
+    CHECK(dialog.preview().size() == mapgen::kPreviewSize * mapgen::kPreviewSize * 4U);
+    CHECK(dialog.error().empty());
+
+    REQUIRE(shell.accept_generated());
+    CHECK(shell.document()->provenance().origin == editor::Origin::generated);
+    CHECK_FALSE(shell.document()->can_undo());
+    CHECK_FALSE(dialog.has_result());
+    CHECK_FALSE(shell.accept_generated());  // nothing left to open
 }

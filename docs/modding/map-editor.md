@@ -25,6 +25,7 @@ Undo is Ctrl+Z, redo Ctrl+Y. Nothing is final until you save.
 | Menu | What it does |
 |---|---|
 | File > New blank map (Ctrl+N) | Flat ground, nothing built. Contains no game data, so the result can be shared (section 6). |
+| File > Generate map ... | The random map generator: a form for region, seed (with a **Random** button), water share, hills, rivers, forest, number and size of towns, the check boxes **Empty map** (terrain and water only), **Towns and villages**, **Vegetation**, **Transport network**, and the scenario fields (name, difficulty = start cash, slot). **Generate** builds the map on a worker thread (a spinner shows it is working, the editor stays responsive) and shows the 256 x 256 preview (heights and water). **Open this map** makes it the open document: unsaved, with an empty undo history, saved like any map with Save as. Changing a field marks the preview as outdated. The same seed and settings give the same map in the same release. Start it later from New game > Own maps. |
 | File > New: cleared copy of this map | The open map with everything built removed. |
 | File > Open ... (Ctrl+O) | A `MAPnn` or `SAVnn` folder, or one of the "known maps" in the list. |
 | File > Save (Ctrl+S), Save as ... (Ctrl+Shift+S) | Writes into `<user data>/editor/maps/<name>/`. |
@@ -260,6 +261,9 @@ A line with `"cmd"` is an editor command in the journal's format and is one undo
 {"do": "shot", "file": "a.png"}               # the map picture after the next frame; "window": true = the whole window
 {"do": "expect", "tool": "ground", "dirty": true, "status": "text"}   # fail the script when it differs; also "zoom", "level" (null = ground), "help", "tooltip": "rail" + "contains": "R"
 {"do": "undo"}   {"do": "redo"}   {"do": "save_as", "folder": "out"}
+{"do": "generate", "params": {"seed": "4242", "opt_network": true}}   # the generator (section 2) as a new unsaved map; same keys as `map generate --params`
+{"do": "generate_dialog", "params": {...}}    # open the Generate map dialog filled with these parameters (no seed = a random one)
+{"do": "generate_run"}   {"do": "generate_accept"}   # press Generate (worker thread); wait for it and open the result (needs generate_dialog first)
 ```
 
 A refused click fails its step (`"allow_refusal": true` goes on); the first failure stops the run with exit code 1 and

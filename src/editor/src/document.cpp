@@ -455,6 +455,16 @@ void Document::restore(const FileImage& image) {
     }
 }
 
+bool Document::clear_history() {
+    if (depth_ > 0) {
+        OA4_LOG_WARN("editor", "clear_history refused inside the transaction '{}'", txn_.label);
+        return false;
+    }
+    OA4_LOG_DEBUG("editor", "history cleared ({} steps dropped)", history_.steps().size());
+    history_.clear();
+    return true;
+}
+
 bool Document::mark_generated() {
     if (provenance_.derived_from_original()) {
         OA4_LOG_ERROR("editor", "mark_generated refused: '{}' is derived from an original map ({})", display_name(),

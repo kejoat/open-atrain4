@@ -13,6 +13,7 @@
 #include "oa4/editor_ui/choices.hpp"
 #include "oa4/editor_ui/shell.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/mapgen/params.hpp"
 #include "oa4/sim/transport/map_layers.hpp"
 
 namespace oa4::editor_ui {
@@ -514,6 +515,29 @@ std::string run_script_step(EditorShell& s, ScriptHost& host, const ScriptStep& 
         }
     } else if (what == "expect") {
         return expect(s, f);
+    } else if (what == "generate" || what == "generate_dialog") {
+        // "params": the generator's parameter object (mapgen/params.hpp); generate needs a seed, the dialog draws one.
+        const Json* p = step.json.find("params");
+        const auto parsed = mapgen::from_json(p != nullptr ? *p : Json::object());
+        if (!parsed.ok()) {
+            return std::format("params: {}", parsed.errors.front());
+        }
+        if (what == "generate_dialog") {
+            s.generate_dialog().open(parsed.params);
+        } else if (!parsed.params.seed) {
+            return "params: \"seed\" is missing";
+        } else if (!s.generate_map(parsed.params)) {
+            result = s.status();
+        }
+    } else if (what == "generate_run") {
+        if (!s.generate_dialog().start()) {
+            result = s.generate_dialog().error().empty() ? "the dialog cannot start (busy or invalid form)"
+                                                         : s.generate_dialog().error();
+        }
+    } else if (what == "generate_accept") {
+        if (!s.accept_generated()) {
+            result = s.status();
+        }
     } else if (what == "save_as") {
         const std::string folder = f.text("folder", true);
         if (f.error.empty() && !s.save_as(utf8_path(folder))) {
