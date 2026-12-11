@@ -719,8 +719,9 @@ TEST_CASE("mapgen: the network crosses forest and water on river and hilly maps 
         }
     }
     INFO(connected << " of " << total << " towns connected");
-    // The game's tables (local runs) bridge water and clear forest; the synthetic ones only the flat dry land.
-    CHECK(connected * 100 >= total * (have_exe ? 75U : 40U));
+    // Measured (seeds 1-2): 32 of 32 with the game's tables, 31 of 32 with the synthetic ones; margin for generator
+    // tweaks.
+    CHECK(connected * 100 >= total * (have_exe ? 85U : 80U));
 }
 
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
@@ -733,7 +734,7 @@ TEST_CASE("mapgen: golden state hash of a hilly map with network, towns and fore
     const oa4::editor::Tables tables = network_tables();
     Params p = make(1, Region::coast, 30, Hills::medium, 2);
     p.opt_network = true;
-    CHECK(generate(p, tables)->state_hash() == "5a1385acb984473dd1753b38ecc3584985e7b3615a5eb0dea1f86f8af2b70b3a");
+    CHECK(generate(p, tables)->state_hash() == "ebfb4e12cb63945338b7d23d8fc0f9c441e2179546305db22d7d750890ae01c4");
 }
 
 // --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---
