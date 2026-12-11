@@ -11,17 +11,26 @@ alignas(4) inline constexpr unsigned char kScanDxil[] = {
 alignas(4) inline constexpr unsigned char kMaskDxil[] = {
 #include "shader_blobs/display_mask.dxil.inc"
 };
+alignas(4) inline constexpr unsigned char kGlowDxil[] = {
+#include "shader_blobs/display_glow.dxil.inc"
+};
 alignas(4) inline constexpr unsigned char kScanSpirv[] = {
 #include "shader_blobs/display_scan.spv.inc"
 };
 alignas(4) inline constexpr unsigned char kMaskSpirv[] = {
 #include "shader_blobs/display_mask.spv.inc"
 };
+alignas(4) inline constexpr unsigned char kGlowSpirv[] = {
+#include "shader_blobs/display_glow.spv.inc"
+};
 inline constexpr unsigned char kScanMsl[] = {
 #include "shader_blobs/display_scan.msl.inc"
 };
 inline constexpr unsigned char kMaskMsl[] = {
 #include "shader_blobs/display_mask.msl.inc"
+};
+inline constexpr unsigned char kGlowMsl[] = {
+#include "shader_blobs/display_glow.msl.inc"
 };
 
 }  // namespace oa4::platform::shaders

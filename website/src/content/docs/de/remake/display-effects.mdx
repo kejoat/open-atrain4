@@ -27,11 +27,13 @@ fehlen noch; unter Linux und macOS sind die Effekte daher noch nicht verfügbar.
 | Parameter | Bedeutung |
 |---|---|
 | `--crt` | das Preset `crt`: Scanlines, Farbstreifen, leichte Vignette |
-| `--shader <preset>` | ein Preset: `off`, `scanlines-light`, `scanlines`, `crt-cheap`, `crt`, `crt-curved` |
+| `--shader <preset>` | ein Preset: `off`, `scanlines-light`, `scanlines`, `glow-cheap`, `glow`, `soft-edge`, `crt-cheap`, `crt`, `crt-curved` |
 | `--scanlines <0..100>` | Stärke der Scanlines in Prozent (schaltet sie ein, auch ohne Preset) |
 | `--crt-mask <0..100>` | Stärke der Farbstreifen |
 | `--curvature <0..100>` | Stärke der Bildwölbung |
 | `--vignette <0..100>` | Stärke der dunklen Ecken |
+| `--glow <0..100>` | Stärke des Leuchtens um helle Bereiche |
+| `--soft-edge <0..100>` | wie weit die Bildränder auslaufen (bis zu 6 % der Bildschirmhöhe) |
 | `--effect-strength <0..100>` | Gesamtstärke des Presets (Standard 100); die Einzelwerte oben sind genaue Werte |
 | `--effect-budget-ms <n>` | Zeitbudget pro Bild für den Wächter in Millisekunden (Standard 40, `0` = kein Wächter) |
 | `--renderer <auto\|gpu\|compatible\|software>` | welcher Renderer; die Effekte brauchen `gpu`, das `auto` bei einem Effekt selbst wählt |
@@ -50,13 +52,20 @@ Dieselben Angaben stehen in `openA4.json` (im Benutzerdatenordner); ein Startpar
 ```
 
 Schlüssel: `display_effect` (Preset-Name), `display_effect_strength`, `display_scanlines`, `display_mask`,
-`display_curvature`, `display_vignette`, `display_effect_budget_ms`. Ein unbekannter Name oder ein Wert außerhalb von 0 bis
+`display_curvature`, `display_vignette`, `display_glow`, `display_soft_edge`, `display_effect_budget_ms`. Ein unbekannter Name oder ein Wert außerhalb von 0 bis
 100 wird mit einer Zeile im Protokoll ignoriert.
 
 ## Sparvariante, kleine Fenster und der Wächter
 
 - `crt-cheap`, `scanlines` und `scanlines-light` haben **einen** Durchgang, den auch ein alter Grafikchip im Prozessor
   mühelos schafft. `crt` und `crt-curved` brauchen für die Farbstreifen einen zweiten Durchgang.
+- **Glow** (Leuchten) verwischt die hellen Teile des Bildes auf einer kleinen Kopie (ein Achtel der Bildschirmhöhe, bei 4K
+  ein Sechzehntel) und legt sie zurück über das Bild, die Größe bleibt also bei jeder Auflösung gleich im Verhältnis zum
+  Bild. Der zusätzliche Durchgang ist kurz und auch auf integrierter Grafik günstig; `glow-cheap` macht die Kopie noch
+  gröber und nimmt weniger Stichproben (darauf schaltet auch der Wächter), und `crt-curved` enthält ein leichtes
+  Leuchten. Glow funktioniert bei jeder Fenstergröße.
+- **Soft edge** (weicher Rand) blendet das Bild an den Rändern nach Schwarz aus, was in einem breiten Fenster mit
+  Balken sanfter wirkt. Es gehört zum ersten Durchgang und kostet praktisch nichts.
 - Scanlines und Streifen brauchen Platz. Die Streifen brauchen **3 Bildschirmpixel pro Spielpixel** und entfallen darunter.
   Scanlines bleiben ab **2** voll sichtbar: Bei genau 2 bekommt jede Spielzeile eine dunkle Bildschirmzeile (der
   klassische Look, das Bild wird zum Ausgleich etwas aufgehellt); bei jeder anderen Größe, etwa 2,25 auf einem

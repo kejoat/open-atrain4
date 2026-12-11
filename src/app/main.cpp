@@ -188,8 +188,11 @@ void print_usage(std::FILE* stream) {
         "  --no-videos         do not play the CD's videos (intro, win/lose); Esc skips a list, Space a video\n"
         "  --no-news-anims     news show only the newspaper, no RE_*.FLC animation (the original's /NV, this run)\n"
         "  --crt               display effect (Modern, GPU renderer): scanlines, colour stripes, vignette (#406)\n"
-        "  --shader <preset>   display effect preset: off, scanlines-light, scanlines, crt-cheap, crt, crt-curved\n"
-        "  --scanlines <0..100> --crt-mask <0..100> --curvature <0..100> --vignette <0..100>\n"
+        "  --shader <preset>   display effect preset: off, scanlines-light, scanlines, glow-cheap, glow, soft-edge, "
+        "crt-cheap, crt,\n"
+        "                      crt-curved\n"
+        "  --scanlines <0..100> --crt-mask <0..100> --curvature <0..100> --vignette <0..100> --glow <0..100> "
+        "--soft-edge <0..100>\n"
         "                      strength of one part in percent (each switches that part on; after the preset)\n"
         "  --effect-strength <0..100>  master strength of the preset (default 100)\n"
         "  --effect-budget-ms <n>      frame-time budget of the effect watchdog, 0 = off (default 40): slower frames\n"
@@ -462,7 +465,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.effect.budget_ms = ms;
             o.effect_given = true;
         } else if (take_option("--scanlines", args, i, v, error) || take_option("--crt-mask", args, i, v, error) ||
-                   take_option("--curvature", args, i, v, error) || take_option("--vignette", args, i, v, error)) {
+                   take_option("--curvature", args, i, v, error) || take_option("--vignette", args, i, v, error) ||
+                   take_option("--glow", args, i, v, error) || take_option("--soft-edge", args, i, v, error)) {
             int pct = 0;
             if (error.empty() && !parse_number(v, pct)) {
                 error = std::string{arg.substr(0, arg.find('='))} + " needs a number 0..100, got '" + v + "'";
@@ -471,7 +475,9 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             (name == "--scanlines"   ? o.effect.scanlines
              : name == "--crt-mask"  ? o.effect.mask
              : name == "--curvature" ? o.effect.curvature
-                                     : o.effect.vignette) = pct;
+             : name == "--vignette"  ? o.effect.vignette
+             : name == "--glow"      ? o.effect.glow
+                                     : o.effect.soft_edge) = pct;
             o.effect_given = true;
         } else if (take_option("--renderer", args, i, v, error)) {
             using oa4::platform::RendererChoice;

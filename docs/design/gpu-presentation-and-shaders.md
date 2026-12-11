@@ -194,8 +194,8 @@ position. The shader uses the same formula and constant. Curvature is mild by de
 | `mask` | type aperture / slot / shadow, strength | phosphor pattern in window pixels; needs ≥ 3 px per source pixel |
 | `curvature` | amount, corner radius | barrel warp; mouse mapping follows (4.4) |
 | `vignette` | strength | darker edges, cheap |
-| `glow` | strength, radius | second pass on a half-size target, added back (phosphor bloom) |
-| `soft_edge` | width | soft fade into the bars in widescreen (issue #25's "soft widescreen edge") |
+| `glow` | strength | bright-pass + box downsample into a target of window size / 8 (1080p; /16 at 4K), added back with additive blending and linear upscale (phosphor bloom); built in #439, the radius follows the window height, cheap variant = coarser target and 2 taps per axis |
+| `soft_edge` | width | fade to black at the picture edges (up to 6 % of the height), part of the first pass; built in #439 |
 
 ### 5.2 Presets shipped
 

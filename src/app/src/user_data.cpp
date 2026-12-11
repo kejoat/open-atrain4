@@ -239,6 +239,8 @@ void load_display_effect(const save::Json& j, render::EffectSpec& e) {
     optional_percent("display_mask", 100, e.mask);
     optional_percent("display_curvature", 100, e.curvature);
     optional_percent("display_vignette", 100, e.vignette);
+    optional_percent("display_glow", 100, e.glow);
+    optional_percent("display_soft_edge", 100, e.soft_edge);
     optional_percent("display_effect_budget_ms", 1000, e.budget_ms);
 }
 
@@ -254,6 +256,8 @@ void store_display_effect(save::Json& j, const render::EffectSpec& e) {
     put("display_mask", e.mask);
     put("display_curvature", e.curvature);
     put("display_vignette", e.vignette);
+    put("display_glow", e.glow);
+    put("display_soft_edge", e.soft_edge);
     put("display_effect_budget_ms", e.budget_ms);
 }
 
