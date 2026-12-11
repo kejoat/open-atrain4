@@ -776,7 +776,7 @@ and never calls `SDL_ShowWindow` or raises/focuses a window: `--headless`, `--ga
 `--headless`, `--frames` and `--shot` of the viewer. `--gpu-shot` and `--bench-frames` still use the GPU renderer,
 just on a hidden window. `oa4::platform::set_windows_hidden()` / `windows_hidden()` (`window.hpp`) carry the mode;
 a headless Platform turns it on, and the environment variable `OA4_HIDE_WINDOWS=1` forces it. Safety net like the
-audio one: CTest sets `SDL_VIDEO_DRIVER=offscreen`, `SDL_VIDEODRIVER=offscreen` and `OA4_HIDE_WINDOWS=1` for every
+audio one: CTest sets `SDL_VIDEO_DRIVER=offscreen` and `OA4_HIDE_WINDOWS=1` for every
 test (`CMakeLists.txt`, `tests/CMakeLists.txt`) and `build.ps1` exports them around `ctest`; do the same in your own
 scripts that start OpenA4 for tests. Test: `tests/platform/window_hidden_test.cpp`.
 

@@ -22,14 +22,19 @@ TEST_CASE("hidden mode and WindowOptions::hidden hide a window of a non-headless
     const oa4::platform::Platform platform({.app_name = "oa4-window-test", .headless = false});
     {
         oa4::platform::set_windows_hidden(true);
-        oa4::platform::Window window({.title = "oa4-hidden-mode", .size = {320, 240}, .imgui = false,
+        oa4::platform::Window window({.title = "oa4-hidden-mode",
+                                      .size = {320, 240},
+                                      .imgui = false,
                                       .renderer = oa4::platform::RendererChoice::software});
         CHECK(window.hidden());
     }
     {
         oa4::platform::set_windows_hidden(false);
-        oa4::platform::Window window({.title = "oa4-hidden-option", .size = {320, 240}, .imgui = false,
-                                      .renderer = oa4::platform::RendererChoice::software, .hidden = true});
+        oa4::platform::Window window({.title = "oa4-hidden-option",
+                                      .size = {320, 240},
+                                      .imgui = false,
+                                      .renderer = oa4::platform::RendererChoice::software,
+                                      .hidden = true});
         CHECK(window.hidden());
     }
     oa4::platform::set_windows_hidden(false);
