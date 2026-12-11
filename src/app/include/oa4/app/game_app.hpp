@@ -877,9 +877,11 @@ private:
     struct ExitWipe {
         bool active = false;
         bool done = false;
-        std::int32_t pass = 0;      // 0..42, one pass over all tiles per step
-        std::int64_t carry_us = 0;  // time not yet spent on passes
-        std::int64_t fade_us = 0;   // the palette fade to black after the last pass
+        std::int32_t pass = 0;              // 0..passes, one pass over all tiles per step
+        std::int32_t passes = 0;            // 42 on 640x480, more on a larger canvas (the centre tiles start later)
+        std::vector<std::int64_t> pass_us;  // wall time of every pass (set when the wipe starts)
+        std::int64_t carry_us = 0;          // time not yet spent on passes
+        std::int64_t fade_us = 0;           // the palette fade to black after the last pass
     } exit_wipe_;
     void step_exit_wipe(std::int64_t elapsed_us);
     void snapshot_exit_frame();           // the complete frame at the quit confirmation, wiped instead of the UI

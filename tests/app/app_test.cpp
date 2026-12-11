@@ -2,6 +2,7 @@
 // title -> new game -> map screen -> save -> load -> windows -> quit.
 #include <algorithm>
 #include <array>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <cmath>
@@ -6077,7 +6078,33 @@ void start_exit_wipe(app::GameApp& a, int quit_row = kTitleQuitRow) {
 }
 }  // namespace
 
-TEST_CASE("exit wipe: 42 passes, edge tiles first, then a 0.5 s fade, the cursor hidden", "[app][quit][ui]") {
+namespace {
+// Share of black pixels on the canvas (the wipe fills it with index 7 first).
+double black_share(app::GameApp& a) {
+    const auto& fb = a.framebuffer();
+    long black = 0;
+    for (int y = 0; y < fb.height(); ++y) {
+        for (int x = 0; x < fb.width(); ++x) {
+            black += fb.at({x, y}) == 0 ? 1 : 0;
+        }
+    }
+    return static_cast<double>(black) / (static_cast<double>(fb.width()) * fb.height());
+}
+
+// Steps in 1 ms frames; returns the ms until the palette fade starts (the wipe has finished), 0 if it never does.
+int ms_until_fade(app::GameApp& a, int limit_ms) {
+    for (int ms = 1; ms <= limit_ms; ++ms) {
+        a.frame(1000);
+        if (a.palette_layers().fade_percent < 100) {
+            return ms;
+        }
+    }
+    return 0;
+}
+}  // namespace
+
+TEST_CASE("exit wipe: edge tiles first, black share grows about linearly (#425), then a 0.5 s fade, cursor hidden",
+          "[app][quit][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
@@ -6085,36 +6112,55 @@ TEST_CASE("exit wipe: 42 passes, edge tiles first, then a 0.5 s fade, the cursor
     CHECK_FALSE(a.desktop()->cursor().visible());
     CHECK(a.palette_layers().fade_percent == 100);
     const auto px = [&](int x, int y) { return a.framebuffer().at({x, y}); };
-    int frames = 0;
-    const auto step = [&](int n) {
-        for (int i = 0; i < n; ++i, ++frames) {
-            a.frame(kWipePassUs);
+    int ms = 0;
+    const auto run_to = [&](int target_ms) {
+        for (; ms < target_ms; ++ms) {
+            a.frame(1000);
         }
     };
-    step(1);  // pass 1: the border ring (start 21) draws its outermost outline, the centre tiles (start 42) not yet
+    run_to(13);  // pass 1 (12.6 ms): the border ring (start 21) drew its outermost outline, the centre tiles (42) not
     CHECK(px(0, 0) == 0);
     CHECK(px(280, 200) == 7);
-    step(18);  // pass 19: the border tile's middle is still untouched
-    CHECK(px(20, 20) == 7);
+    // Measured in the original (70 Hz capture, 640x480): 31 % black after 0.14 s, 59 % after 0.27 s, 87 % after 0.40 s,
+    // all black at 0.47 s: about linear (a constant pass time would give about 53 % after 0.1 s).
+    run_to(140);
+    CHECK(black_share(a) == Catch::Approx(0.31).margin(0.07));
     CHECK(px(280, 200) == 7);  // the centre tile has not started
-    step(1);                   // pass 20: s = 1 outline reaches the middle of a border tile
-    CHECK(px(20, 20) == 0);
-    CHECK(px(280, 200) == 7);
-    step(2);  // pass 22: the first outline of the two centre rows' middle tiles
-    CHECK(px(280, 200) == 0);
+    run_to(270);
+    CHECK(black_share(a) == Catch::Approx(0.59).margin(0.07));
+    run_to(400);
+    CHECK(black_share(a) == Catch::Approx(0.87).margin(0.07));
+    const int fade_at = ms + ms_until_fade(a, 1000);
+    CHECK(fade_at > 440);  // 0.47 s in the original
+    CHECK(fade_at < 520);
+    CHECK(black_share(a) == 1.0);
     CHECK_FALSE(a.desktop()->cursor().visible());
-    step(20);  // pass 42: wipe complete, no fade yet
-    REQUIRE(frames == 42);
-    CHECK(a.palette_layers().fade_percent == 100);
-    step(23);  // about half of the fade
+    for (int i = 0; i < 250; ++i) {
+        a.frame(1000);
+    }
     const int mid = a.palette_layers().fade_percent;
     CHECK(mid > 30);
     CHECK(mid < 70);
-    step(22);  // 87 frames: 495 ms into the fade, still running
     CHECK_FALSE(a.quit_requested());
-    CHECK(a.palette_layers().fade_percent < 5);
-    step(1);  // 88: the program ends
+    for (int i = 0; i < 260; ++i) {
+        a.frame(1000);
+    }
     CHECK(a.quit_requested());
+}
+
+TEST_CASE("exit wipe: every tile of a wider canvas has finished before the fade starts, in about the same time",
+          "[app][quit][ui]") {
+    for (const render::Size size : {render::Size{960, 540}, render::Size{1720, 720}, render::Size{640, 480}}) {
+        CAPTURE(size.w, size.h);
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        a.set_canvas(size);
+        start_exit_wipe(a);
+        const int ms = ms_until_fade(a, 2000);
+        REQUIRE(ms > 0);
+        CHECK(ms < 520);  // never slower than the 640x480 wipe (0.47 s)
+        CHECK(black_share(a) == 1.0);
+    }
 }
 
 TEST_CASE("exit wipe: the confirm window is wiped with the picture, not closed first", "[app][quit][ui]") {

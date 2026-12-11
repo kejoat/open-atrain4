@@ -5,6 +5,7 @@
 #include <cctype>
 #include <chrono>
 #include <climits>
+#include <cmath>
 #include <exception>
 #include <format>
 #include <fstream>
@@ -2345,27 +2346,78 @@ void GameApp::snapshot_exit_frame() {
 
 constexpr std::int64_t kExitFadeUs = 500000;  // palette_fade_to_black(0x14): ~0.5 s measured
 
+namespace {
+constexpr std::int32_t kWipeTile = 40;
+
+// Start value of the tile counter (21 + 3 * ring, the two centre rows continue towards the middle). On 640x480
+// (16 x 12 tiles) the largest is 42; a larger canvas has more rings and so a larger maximum.
+std::int32_t wipe_start(std::int32_t r, std::int32_t c, std::int32_t cols, std::int32_t rows) {
+    const std::int32_t edge_c = std::min(c, cols - 1 - c);
+    const std::int32_t edge_r = std::min(r, rows - 1 - r);
+    const std::int32_t mid = rows / 2;
+    const bool centre_row = (r == mid - 1 || r == mid) && edge_c >= edge_r;
+    return 21 + 3 * (centre_row ? edge_c : std::min(edge_c, edge_r));
+}
+
+// Wall time of every pass. The original has no timer: a pass costs what its drawing costs. Fitted to a 70 Hz capture of
+// the original (headless DOSBox, 25,000 cycles/ms, #425): about 1.29 ms per pass plus 1.39 us per black pixel drawn
+// (a tile outline of half-size s adds 8 s - 4 pixels), which makes the black share grow almost linearly: 0.47 s on
+// 640x480. A larger canvas has more tiles and more passes; it is sped up so the whole wipe never takes longer than the
+// 640x480 one (every tile finishes its shrink before the fade starts).
+std::vector<std::int64_t> wipe_pass_times(std::int32_t cols, std::int32_t rows, bool scale_to_reference) {
+    constexpr double kPassOverheadUs = 1290.0;
+    constexpr double kPixelUs = 1.39;
+    std::int32_t passes = 0;
+    for (std::int32_t r = 0; r < rows; ++r) {
+        for (std::int32_t c = 0; c < cols; ++c) {
+            passes = std::max(passes, wipe_start(r, c, cols, rows));
+        }
+    }
+    std::vector<double> us(static_cast<std::size_t>(passes));
+    double total = 0.0;
+    for (std::int32_t p = 1; p <= passes; ++p) {
+        double pixels = 0.0;
+        for (std::int32_t r = 0; r < rows; ++r) {
+            for (std::int32_t c = 0; c < cols; ++c) {
+                const std::int32_t s = wipe_start(r, c, cols, rows) - p;
+                if (s >= 1 && s <= 20) {
+                    pixels += 8 * s - 4;
+                }
+            }
+        }
+        us[static_cast<std::size_t>(p - 1)] = kPassOverheadUs + kPixelUs * pixels;
+        total += us[static_cast<std::size_t>(p - 1)];
+    }
+    double scale = 1.0;
+    if (scale_to_reference) {
+        double ref_total = 0.0;
+        for (const std::int64_t v : wipe_pass_times(16, 12, false)) {
+            ref_total += static_cast<double>(v);
+        }
+        scale = std::min(1.0, ref_total / total);
+    }
+    std::vector<std::int64_t> out(us.size());
+    for (std::size_t i = 0; i < us.size(); ++i) {
+        out[i] = std::max<std::int64_t>(1, std::llround(us[i] * scale));
+    }
+    return out;
+}
+}  // namespace
+
 // #407: the original's quit animation (picture_tile_wipe mode 1, 2767:045e): a grid of 40 px tiles, every tile's
 // picture shrinks to its centre; per pass each running tile counter drops by one and, at 20 or less, a rectangle
-// outline of half-size = counter is drawn in black. Start values 21 + 3 * ring (the two centre rows go on to 42). Then
-// the original fades the palette to black (~0.5 s measured), here a palette_layers() fade. Modern: a key or click skips
-// it.
+// outline of half-size = counter is drawn in black. Then the original fades the palette to black (~0.5 s measured),
+// here a palette_layers() fade. Modern: a key or click skips it. Pacing and the larger-canvas rule: wipe_pass_times.
 void GameApp::step_exit_wipe(std::int64_t elapsed_us) {
-    constexpr std::int64_t kPassUs = 11000;  // ~0.45 s for 42 passes (DOSBox, 25,000 cycles/ms)
-    constexpr std::int32_t kTile = 40;
-    constexpr std::int32_t kPasses = 42;
+    constexpr std::int32_t kTile = kWipeTile;
     ExitWipe& w = exit_wipe_;
     ui::Canvas& canvas = desk_->canvas();
     const std::int32_t cols = (canvas.framebuffer().width() + kTile - 1) / kTile;
     const std::int32_t rows = (canvas.framebuffer().height() + kTile - 1) / kTile;
-    // Outside the 640x480 original the grid is larger; the rings (and the centre rows) follow the same rule.
-    const std::int32_t mid = rows / 2;
-    const auto start = [&](std::int32_t r, std::int32_t c) {
-        const std::int32_t edge_c = std::min(c, cols - 1 - c);
-        const std::int32_t edge_r = std::min(r, rows - 1 - r);
-        const bool centre_row = (r == mid - 1 || r == mid) && edge_c >= edge_r;
-        return 21 + 3 * (centre_row ? edge_c : std::min(edge_c, edge_r));
-    };
+    if (w.pass_us.empty()) {
+        w.pass_us = wipe_pass_times(cols, rows, true);
+        w.passes = static_cast<std::int32_t>(w.pass_us.size());
+    }
     if (!settings_.extras.classic_canvas && input().has_pending()) {
         input().discard_pending();  // Modern: any key or click ends the animation (Classic is not skippable)
         w.active = false;
@@ -2374,12 +2426,12 @@ void GameApp::step_exit_wipe(std::int64_t elapsed_us) {
         return;
     }
     w.carry_us += elapsed_us;
-    while (w.pass < kPasses && w.carry_us >= kPassUs) {
-        w.carry_us -= kPassUs;
+    while (w.pass < w.passes && w.carry_us >= w.pass_us[static_cast<std::size_t>(w.pass)]) {
+        w.carry_us -= w.pass_us[static_cast<std::size_t>(w.pass)];
         ++w.pass;
         for (std::int32_t c = 0; c < cols; ++c) {
             for (std::int32_t r = 0; r < rows; ++r) {
-                const std::int32_t s = start(r, c) - w.pass;
+                const std::int32_t s = wipe_start(r, c, cols, rows) - w.pass;
                 if (s < 0 || s > 20) {
                     continue;
                 }
@@ -2387,7 +2439,7 @@ void GameApp::step_exit_wipe(std::int64_t elapsed_us) {
             }
         }
     }
-    if (w.pass >= kPasses) {
+    if (w.pass >= w.passes) {
         w.fade_us += w.carry_us;
         w.carry_us = 0;
         if (w.fade_us >= kExitFadeUs) {
