@@ -33,3 +33,7 @@ The project is released under the [AGPL-3.0-only](LICENSE) and also offered unde
 > I agree to the CLA in CONTRIBUTING.md
 
 Pull requests without this line will not be merged. This is a simple CLA, not legal advice.
+
+## Code formatting
+
+Before pushing C++ changes run `scripts/check-format.sh` (use `--fix` to format, `--install-hook` for an opt-in pre-push hook); details in `docs/building.md`, section "Format check before you push".

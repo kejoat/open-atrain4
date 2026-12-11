@@ -723,6 +723,20 @@ touching anyone else's work.
 
 All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` define formatting and static analysis.
 
+### Format check before you push
+
+CI rejects code that is not clang-format 21 clean. Run the same check locally (Git Bash, Linux, macOS):
+
+```
+scripts/check-format.sh                  # C++ files changed vs origin/main (--dry-run --Werror)
+scripts/check-format.sh --fix            # format them in place
+scripts/check-format.sh --all            # every file under src/ and tests/
+scripts/check-format.sh --install-hook   # opt in: run the check automatically before every git push
+```
+
+The first run creates a private venv with the pinned `clang-format~=21.1.0` in `local/tools/fmt-venv` (override with
+`FORMAT_VENV`); the system Python is not touched. Remove `.git/hooks/pre-push` to opt out of the hook.
+
 Third-party libraries come from vcpkg (`vcpkg.json`): spdlog, cpptrace, Catch2, libFLAC (BSD-3-Clause, with
 libogg; CD audio to FLAC in the importer, [`installer.md`](installer.md)), **libzip** (BSD-3-Clause, with zlib;
 reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **zlib** (zlib licence;
