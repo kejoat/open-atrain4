@@ -3553,13 +3553,15 @@ fs::path write_own_map(const fs::path& maps, const std::string& folder, const st
 
 }  // namespace
 
-TEST_CASE("own maps: the editor's saved maps are listed after the others, start like a shipped map and honour the "
-          "remake-only start values",
-          "[app][own_maps]") {
+TEST_CASE(
+    "own maps: the editor's saved maps are listed after the others, start like a shipped map and honour the "
+    "remake-only start values",
+    "[app][own_maps]") {
     Fixture fx;
     const fs::path maps = fx.root / "editor" / "maps";
     write_own_map(maps, "aaa-plain", "MEINPLAN", std::nullopt, false);
     write_own_map(maps, "bbb-rich", "MEINREICH", 777'000, true, 2);
+    write_own_map(maps, "aaa-blank", "NEW MAP", std::nullopt, false);  // default name: the folder name is shown (#423)
     // Invalid ones are skipped: a short file, a folder without map files, a plain file.
     const fs::path broken = write_own_map(maps, "ccc-broken", "KAPUTT", std::nullopt, false);
     std::ofstream(broken / "MB.DAT", std::ios::binary | std::ios::trunc) << "short";
@@ -3568,17 +3570,18 @@ TEST_CASE("own maps: the editor's saved maps are listed after the others, start 
 
     app::GameData game;
     game.maps = fx.config().maps;
-    CHECK(app::add_own_maps(game, maps) == 2);
+    CHECK(app::add_own_maps(game, maps) == 3);
     CHECK(app::add_own_maps(game, fx.root / "no-such-folder") == 0);
-    REQUIRE(game.maps.size() == 3);
+    REQUIRE(game.maps.size() == 4);
     CHECK(game.maps[1].own);
-    CHECK(game.maps[1].name == "MEINPLAN");
-    CHECK(game.maps[1].scenario == 1);  // AV word 0: slot 1's rules
-    CHECK(game.maps[2].scenario == 2);
-    CHECK_FALSE(game.maps[1].start.cash.has_value());
-    CHECK(game.maps[2].start.cash == 777'000);
-    REQUIRE(game.maps[2].start.date.has_value());
-    CHECK((*game.maps[2].start.date)[0] == 3);
+    CHECK(game.maps[1].name == "aaa-blank");  // sorted by the shown name, "aaa-blank" before "MEINPLAN"
+    CHECK(game.maps[2].name == "MEINPLAN");
+    CHECK(game.maps[2].scenario == 1);  // AV word 0: slot 1's rules
+    CHECK(game.maps[3].scenario == 2);
+    CHECK_FALSE(game.maps[2].start.cash.has_value());
+    CHECK(game.maps[3].start.cash == 777'000);
+    REQUIRE(game.maps[3].start.date.has_value());
+    CHECK((*game.maps[3].start.date)[0] == 3);
 
     app::AppConfig config = fx.config();
     config.maps = game.maps;
@@ -3587,10 +3590,14 @@ TEST_CASE("own maps: the editor's saved maps are listed after the others, start 
         a.set_canvas({640, 480});
         namespace sm = ui::system_menu;
         a.press(sm::new_game);
-        click(a, {240 + 28, 32 + 46});  // the drive box: D: the original's, U: the own maps
+        CHECK(a.list_rows(sm::new_game)[9] == "EIGENE KARTEN >>");  // the first screen points at the own maps
+        click(a, {240 + 28, 32 + 46});                              // the drive box: D: the original's, U: the own maps
         const auto rows = a.list_rows(sm::new_game);
-        CHECK(rows[0] == "EIGENE MEINPLAN");
-        REQUIRE(a.new_game(2));
+        REQUIRE(rows.size() == 4);  // no padding rows; the last one leads back
+        CHECK(rows[0] == "EIGENE AAA-BLANK");
+        CHECK(rows[1] == "EIGENE MEINPLAN");
+        CHECK(rows[3] == "<< ORIGINALKARTEN");
+        REQUIRE(a.new_game(3));
         REQUIRE(a.session() != nullptr);
         CHECK(a.session()->scenario() == 2);
         CHECK(a.session()->name() == "MEINREICH");
@@ -3614,6 +3621,21 @@ TEST_CASE("own maps: the editor's saved maps are listed after the others, start 
         const auto rows = a.list_rows(sm::new_game);
         CHECK(rows[0] == "PLAN TESTSTADT");
         CHECK(rows[1] == "PLAN --------");
+        CHECK(rows[9] == "PLAN --------");  // no link to the own maps in Classic
+    }
+    {
+        // No own maps yet: the list says how to make some.
+        app::AppConfig none = fx.config();
+        app::GameApp a(fx.resources(), none, app::Settings{});
+        a.set_canvas({640, 480});
+        namespace sm = ui::system_menu;
+        a.press(sm::new_game);
+        CHECK(a.list_rows(sm::new_game)[9] == "EIGENE KARTEN >>");
+        click(a, {240 + 28, 32 + 46});
+        const auto rows = a.list_rows(sm::new_game);
+        REQUIRE(rows.size() == 4);
+        CHECK(rows[0] == "NOCH KEINE EIGENE");
+        CHECK(rows[2] == "SPEICHERN UNTER...");
     }
 }
 
@@ -7050,7 +7072,7 @@ TEST_CASE("new-game list: the drive box cycles D: (preferred edition), M: (mod m
     a.set_canvas({640, 480});
     const auto first_rows = [&a] {
         const auto rows = a.list_rows(ui::system_menu::new_game);
-        REQUIRE(rows.size() == 10);
+        REQUIRE(rows.size() >= 3);
         return std::vector<std::string>(rows.begin(), rows.begin() + 3);
     };
     CHECK(first_rows() == std::vector<std::string>{"PLAN ALPHA", "PLAN BETA", "PLAN --------"});
@@ -7060,6 +7082,8 @@ TEST_CASE("new-game list: the drive box cycles D: (preferred edition), M: (mod m
     click(a, drive_box);
     CHECK(first_rows() == std::vector<std::string>{"PLAN DELTA", "PLAN --------", "PLAN --------"});
     click(a, drive_box);
+    CHECK(a.list_rows(ui::system_menu::new_game)[0] == "NOCH KEINE EIGENE");  // U: own maps, none yet (Modern)
+    click(a, drive_box);
     CHECK(first_rows() == std::vector<std::string>{"PLAN GAMMA", "PLAN --------", "PLAN --------"});
     click(a, drive_box);
     CHECK(first_rows()[0] == "PLAN ALPHA");
@@ -7068,6 +7092,7 @@ TEST_CASE("new-game list: the drive box cycles D: (preferred edition), M: (mod m
     click(a, menu_item(0));
     REQUIRE(a.list_open());
     CHECK(first_rows()[0] == "PLAN ALPHA");
+    click(a, drive_box);
     click(a, drive_box);
     click(a, drive_box);
     click(a, {240 + 70, 32 + 30});  // first row of C:

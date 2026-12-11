@@ -184,7 +184,8 @@ std::size_t add_own_maps(GameData& game, const fs::path& maps_dir) {
             continue;
         }
         MapEntry entry{.scenario = scenario, .folder = folder, .name = read_map_name(folder), .own = true};
-        if (entry.name.empty()) {
+        // A blank or default name tells maps apart badly: the folder name stands in (#423).
+        if (entry.name.empty() || entry.name == "NEW MAP" || entry.name == "NEUE KARTE") {
             entry.name = leaf;
         }
         // The remake-only start cash and date (map.json content kept in OPENA4.JSON, map-editor.md E6).
@@ -226,6 +227,26 @@ std::size_t add_own_maps(GameData& game, const fs::path& maps_dir) {
         game.maps.push_back(std::move(entry));
         ++added;
     }
+    // The list shows the names, so it is sorted by them (case-blind; #423). Maps with the same name show their
+    // folder names instead, so no two rows look alike.
+    const auto first_own = std::ranges::find_if(game.maps, [](const MapEntry& m) { return m.own; });
+    std::vector<bool> twins;
+    for (auto a = first_own; a != game.maps.end(); ++a) {
+        twins.push_back(
+            std::any_of(first_own, game.maps.end(), [&](const MapEntry& b) { return &b != &*a && b.name == a->name; }));
+    }
+    for (auto a = first_own; a != game.maps.end(); ++a) {
+        if (twins[static_cast<std::size_t>(a - first_own)]) {
+            a->name = a->folder.filename().string();
+        }
+    }
+    std::stable_sort(first_own, game.maps.end(), [](const MapEntry& a, const MapEntry& b) {
+        const auto lower = [](std::string t) {
+            std::ranges::transform(t, t.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return t;
+        };
+        return lower(a.name) < lower(b.name);
+    });
     return added;
 }
 

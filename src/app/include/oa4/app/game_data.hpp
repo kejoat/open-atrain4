@@ -68,9 +68,9 @@ struct GameData {
 std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language language);
 
 // Own maps (#416): every folder of `maps_dir` (the editor's <user data>/editor/maps) that holds a complete map (13
-// files of the exact sizes, the map validator passes, scenario 1..10) is appended to `game.maps`, in folder-name
-// order, with the remake-only start cash and date of its OPENA4.JSON. An unusable folder is skipped and logged at WARN (module
-// "app") with the reason. Returns the number added. A missing folder adds none.
+// files of the exact sizes, the map validator passes, scenario 1..10) is appended to `game.maps`, in name
+// order, with the remake-only start cash and date of its OPENA4.JSON. An unusable folder is skipped and logged at WARN
+// (module "app") with the reason. Returns the number added. A missing folder adds none.
 std::size_t add_own_maps(GameData& game, const std::filesystem::path& maps_dir);
 
 // Map name from the AV.DAT of a map/save folder (16 characters at 0x20, trailing spaces/NULs removed); empty when the

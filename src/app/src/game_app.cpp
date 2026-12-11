@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <climits>
 #include <exception>
@@ -903,8 +904,9 @@ std::vector<GameApp::MapDrive> GameApp::map_drives() const {
     int editions = 0;
     for (const std::size_t i : new_game_maps()) {
         const MapEntry& m = config_.maps[i];
-        const std::string key =
-            m.own ? std::string{"own"} : m.mod.empty() ? "edition:" + m.edition : std::string{"mods"};
+        const std::string key = m.own           ? std::string{"own"}
+                                : m.mod.empty() ? "edition:" + m.edition
+                                                : std::string{"mods"};
         auto it = std::ranges::find(keys, key);
         if (it == keys.end()) {
             char letter = m.own ? 'U' : 'M';  // U: "Own maps" (the editor's maps, #416), Modern only
@@ -919,9 +921,20 @@ std::vector<GameApp::MapDrive> GameApp::map_drives() const {
         }
         drives[static_cast<std::size_t>(it - keys.begin())].maps.push_back(i);
     }
+    // Modern always has the own-maps drive, so the list can say how to fill it (#423).
+    if (!settings_.extras.classic_canvas && std::ranges::find(keys, std::string{"own"}) == keys.end()) {
+        drives.push_back({.letter = 'U', .maps = {}});
+    }
     std::ranges::sort(drives, {}, [](const MapDrive& d) { return (d.letter - 'D' + 26) % 26; });
     return drives;
 }
+
+namespace {
+// The row of the first screen that opens the own maps: the last of the ten places (or after more maps).
+std::size_t own_maps_link_row(std::size_t maps) {
+    return maps < ui::system_menu::list_rows ? ui::system_menu::list_rows - 1 : maps;
+}
+}  // namespace
 
 std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
     std::vector<std::string> rows(ui::system_menu::list_rows);
@@ -932,13 +945,33 @@ std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
         const std::vector<MapDrive> drives = map_drives();
         const std::vector<std::size_t> none;
         const std::vector<std::size_t>& maps = drives.empty() ? none : drives[std::min(drive_, drives.size() - 1)].maps;
-        // The drive of the editor's own maps (#416) reads "EIGENE <name>" / "OWN <name>" (the list's "Own maps").
-        const bool own_drive = !maps.empty() && config_.maps[maps.front()].own;
-        const std::string prefix = own_drive ? (de ? "EIGENE " : "OWN ") : (de ? "PLAN " : "MAP ");
+        const bool own_drive = !drives.empty() && drives[std::min(drive_, drives.size() - 1)].letter == 'U';
+        if (own_drive) {
+            // #423: only real entries (no free-looking places), then the way back; an empty list says how to fill it.
+            rows.clear();
+            for (const std::size_t i : maps) {
+                std::string name = config_.maps[i].name;  // the list font has capitals only (folder names may not)
+                std::ranges::transform(name, name.begin(),
+                                       [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+                rows.push_back((de ? "EIGENE " : "OWN ") + name);
+            }
+            if (maps.empty()) {
+                rows = de ? std::vector<std::string>{"NOCH KEINE EIGENE", "KARTE. IM EDITOR", "SPEICHERN UNTER..."}
+                          : std::vector<std::string>{"NO OWN MAPS YET.", "SAVE ONE IN THE", "MAP EDITOR."};
+            }
+            rows.push_back(de ? "<< ORIGINALKARTEN" : "<< ORIGINAL MAPS");
+            return rows;
+        }
+        const std::string prefix = de ? "PLAN " : "MAP ";
         rows.assign(std::max(rows.size(), maps.size()), prefix + "--------");
         for (std::size_t i = 0; i < maps.size(); ++i) {
             const MapEntry& m = config_.maps[maps[i]];
             rows[i] = prefix + (m.name.empty() ? std::format("MAP{:02}", m.scenario) : m.name);
+        }
+        if (!settings_.extras.classic_canvas && !drives.empty()) {
+            // The first screen points at the own maps (#423); the row is the last of the ten places.
+            rows.resize(std::max(rows.size(), maps.size() + 1));
+            rows[own_maps_link_row(maps.size())] = de ? "EIGENE KARTEN >>" : "OWN MAPS >>";
         }
         return rows;
     }
@@ -1016,9 +1049,24 @@ void GameApp::on_menu_item(std::uint16_t c) {
             if (drives.empty()) {
                 return;
             }
-            if (const std::vector<std::size_t>& maps = drives[std::min(drive_, drives.size() - 1)].maps;
-                row < maps.size()) {
+            const MapDrive& current = drives[std::min(drive_, drives.size() - 1)];
+            const std::vector<std::size_t>& maps = current.maps;
+            if (current.letter == 'U') {
+                if (row + 1 == list_rows(item).size()) {  // the way back to the original's maps
+                    drive_ = 0;
+                    flow_.refresh_list(*desk_, true);
+                } else if (row < maps.size()) {
+                    static_cast<void>(new_game(maps[row]));
+                }
+            } else if (row < maps.size()) {
                 static_cast<void>(new_game(maps[row]));
+            } else if (!settings_.extras.classic_canvas && row == own_maps_link_row(maps.size())) {
+                for (std::size_t d = 0; d < drives.size(); ++d) {
+                    if (drives[d].letter == 'U') {
+                        drive_ = d;
+                    }
+                }
+                flow_.refresh_list(*desk_, true);
             }
         } else if (settings_.extras.classic_canvas) {
             if (item == sm::load_game) {

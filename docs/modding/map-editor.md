@@ -171,9 +171,12 @@ again before every export.
 and rule `F-AV-ZOOM` refuses an export with a zoom other than 1 or 2. You only meet the error with maps from other
 tools.
 
-**Starting your map in OpenA4 (Modern):** the maps you saved with File > Save are in the **New game** window: switch the
-drive box to **U:** (rows read `OWN <name>` / `EIGENE <name>`) and pick the map. Start cash and start date set in the
-editor are used. A saved folder that is not a complete valid map is left out of the list (the log names the reason).
+**Starting your map in OpenA4 (Modern):** the maps you saved with File > Save are in the **New game** window. The
+last row of the first screen reads **OWN MAPS >>** (`EIGENE KARTEN >>`); click it for the list of your maps (rows
+`OWN <name>` / `EIGENE <name>`, sorted by the shown name; the drive box shows U:). A map with a blank or default name
+(`NEW MAP`) or the same name as another shows its folder name. Only real maps are listed; the last row **<< ORIGINAL
+MAPS** goes back. With no maps yet the list says to save one in the editor. Start cash and start date set in the editor
+are used. A saved folder that is not a complete valid map is left out of the list (the log names the reason).
 Classic lists only the original's ten slots.
 
 **Starting your map in DOSBox:** start the game, **Neues Spiel / New game**, switch the drive in the map dialog to
