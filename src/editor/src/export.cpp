@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <ctime>
 #include <format>
 #include <fstream>
 #include <map>
@@ -402,9 +403,141 @@ fs::path dosbox_slot_folder(const fs::path& drive_c, unsigned slot) {
     return drive_c / "INFOGRAM" / "A4" / std::format("MAP{:02}", slot);
 }
 
-ExportResult copy_to_dosbox(const fs::path& map_folder, const fs::path& drive_c, unsigned slot, bool overwrite) {
-    OA4_LOG_SCOPE("editor::copy_to_dosbox", "source={} drive_c={} slot={} overwrite={}", log::path_str(map_folder),
-                  log::path_str(drive_c), slot, overwrite);
+fs::path dosbox_save_folder(const fs::path& drive_c, unsigned slot) {
+    return drive_c / "INFOGRAM" / "A4" / std::format("SAV{:02}", slot);
+}
+
+namespace {
+
+std::string slot_name(SlotKind kind, unsigned slot) {
+    return std::format("{}{:02}", kind == SlotKind::map ? "MAP" : "SAV", slot);
+}
+
+fs::path slot_folder(const fs::path& drive_c, unsigned slot, SlotKind kind) {
+    return kind == SlotKind::map ? dosbox_slot_folder(drive_c, slot) : dosbox_save_folder(drive_c, slot);
+}
+
+bool holds_files(const fs::path& folder) {
+    std::error_code ec;
+    return fs::is_directory(folder, ec) && !fs::is_empty(folder, ec);
+}
+
+// Local time stamp for backup folder names.
+std::string stamp() {
+    const std::time_t t = std::time(nullptr);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof buf, "%Y%m%d-%H%M%S", &tm);
+    return buf;
+}
+
+}  // namespace
+
+std::vector<DosboxSlot> list_dosbox_slots(const fs::path& drive_c, SlotKind kind) {
+    std::vector<DosboxSlot> out;
+    for (unsigned slot = 1; slot <= 10; ++slot) {
+        DosboxSlot s{
+            .slot = slot, .folder = slot_folder(drive_c, slot, kind), .profile = kind == SlotKind::map ? slot : 0U};
+        std::error_code ec;
+        if (fs::exists(s.folder / "AV.DAT", ec)) {
+            s.state = editor_written(s.folder) ? SlotState::own : SlotState::original;
+            if (kind == SlotKind::map) {
+            }
+            try {
+                save::IoReport report;
+                const save::SaveSet set = save::SaveSet::read(
+                    s.folder, kind == SlotKind::map ? save::SetKind::map : save::SetKind::save, report);
+                s.name = formats::game_text_to_utf8(set.av().name());
+            } catch (const std::exception& e) {
+                OA4_LOG_WARN("editor.export", "{}: name unreadable: {}", log::path_str(s.folder), e.what());
+            }
+        }
+        out.push_back(std::move(s));
+    }
+    return out;
+}
+
+ExportResult backup_dosbox_slot(const fs::path& drive_c, unsigned slot, SlotKind kind) {
+    OA4_LOG_SCOPE("editor::backup_dosbox_slot", "drive_c={} slot={} kind={}", log::path_str(drive_c), slot,
+                  kind == SlotKind::map ? "map" : "save");
+    if (slot < 1 || slot > 10) {
+        return refused(std::format("backup refused: slot {} outside 1..10", slot));
+    }
+    const fs::path source = slot_folder(drive_c, slot, kind);
+    if (!holds_files(source)) {
+        return {.ok = true, .message = std::format("{} is empty: nothing to back up", log::path_str(source))};
+    }
+    const fs::path base = drive_c / "INFOGRAM" / "BACKUP";
+    const std::string leaf = slot_name(kind, slot) + "-" + stamp();
+    fs::path target = base / leaf;
+    std::error_code ec;
+    for (unsigned n = 2; fs::exists(target, ec) && n < 100; ++n) {
+        target = base / std::format("{}-{}", leaf, n);
+    }
+    fs::create_directories(base, ec);
+    if (!ec) {
+        fs::copy(source, target, fs::copy_options::recursive, ec);
+    }
+    if (ec) {
+        return refused(
+            std::format("backup of {} to {} failed: {}", log::path_str(source), log::path_str(target), ec.message()));
+    }
+    ExportResult r{.ok = true, .written = target};
+    r.message = std::format("backed up {} to {}", log::path_str(source), log::path_str(target));
+    OA4_LOG_INFO("editor.export", "{}", r.message);
+    return r;
+}
+
+ExportResult export_scenario_save_to_dosbox(Document& doc, const fs::path& drive_c, unsigned slot,
+                                            const ExportOptions& options, bool backup, const sim::RuleOptions& rules) {
+    OA4_LOG_SCOPE("editor::export_scenario_save_to_dosbox", "map={} drive_c={} slot={} overwrite={} backup={}",
+                  doc.name(), log::path_str(drive_c), slot, options.overwrite, backup);
+    std::error_code ec;
+    if (slot < 1 || slot > 10) {
+        return refused(
+            std::format("save export refused: slot {} outside 1..10 (the original lists SAV01..SAV10)", slot));
+    }
+    if (!fs::is_directory(drive_c / "INFOGRAM" / "A4", ec)) {
+        return refused(
+            std::format("save export refused: {} is not a DOSBox drive C with the installed game "
+                        "(INFOGRAM\\A4 is missing)",
+                        log::path_str(drive_c)));
+    }
+    const fs::path target = dosbox_save_folder(drive_c, slot);
+    // The game ships SAVnn folders that only hold an empty marker file: a slot without AV.DAT is free.
+    const bool free_slot = !fs::exists(target / "AV.DAT", ec);
+    ExportOptions effective = options;
+    effective.overwrite = options.overwrite || free_slot;
+    if (auto bad = check_export_target(target, effective.overwrite)) {
+        return refused("save export refused: " + *bad);
+    }
+    // A refused export (validator) after the backup leaves a spare copy, never a lost save.
+    const fs::path backup_note = [&]() -> fs::path {
+        if (!backup) {
+            return {};
+        }
+        ExportResult b = backup_dosbox_slot(drive_c, slot, SlotKind::save);
+        return b.ok ? b.written : fs::path{};
+    }();
+    ExportResult r = export_scenario_save(doc, target, effective, rules);
+    if (r.ok && !backup_note.empty()) {
+        r.notes.push_back(std::format("the replaced save was backed up to {}", log::path_str(backup_note)));
+    }
+    if (r.ok) {
+        r.notes.push_back(std::format("load it in the game: System > load game, slot {}", slot));
+    }
+    return r;
+}
+
+ExportResult copy_to_dosbox(const fs::path& map_folder, const fs::path& drive_c, unsigned slot, bool overwrite,
+                            bool backup) {
+    OA4_LOG_SCOPE("editor::copy_to_dosbox", "source={} drive_c={} slot={} overwrite={} backup={}",
+                  log::path_str(map_folder), log::path_str(drive_c), slot, overwrite, backup);
     if (slot < 1 || slot > 10) {
         return refused(
             std::format("copy to DOSBox refused: slot {} outside 1..10 (the original lists MAP01..MAP10)", slot));
@@ -431,6 +564,14 @@ ExportResult copy_to_dosbox(const fs::path& map_folder, const fs::path& drive_c,
     const fs::path target = dosbox_slot_folder(drive_c, slot);
     if (auto bad = check_export_target(target, overwrite)) {
         return refused("copy to DOSBox refused: " + *bad);
+    }
+    std::string backed_up;
+    if (backup && holds_files(target)) {
+        const ExportResult b = backup_dosbox_slot(drive_c, slot, SlotKind::map);
+        if (!b.ok) {
+            return b;  // never replace what could not be saved
+        }
+        backed_up = log::path_str(b.written);
     }
     fs::create_directories(target, ec);
     if (ec) {
@@ -459,9 +600,40 @@ ExportResult copy_to_dosbox(const fs::path& map_folder, const fs::path& drive_c,
         r.notes.push_back(std::format("the original starts MAP{:02} with scenario profile {}, the map's profile is {}",
                                       slot, slot, profile));
     }
+    if (!backed_up.empty()) {
+        r.notes.push_back(std::format("the replaced map was backed up to {}", backed_up));
+    }
     r.message = std::format("copied {} into the DOSBox slot {} ({} files)", log::path_str(map_folder),
                             log::path_str(target), names.size());
     OA4_LOG_INFO("editor.export", "{}", r.message);
+    return r;
+}
+
+ExportResult export_to_dosbox(Document& doc, const fs::path& drive_c, unsigned slot, const fs::path& staging,
+                              const DosboxExportOptions& options) {
+    OA4_LOG_SCOPE("editor::export_to_dosbox", "map={} drive_c={} slot={} replace={} backup={} save_slot={}", doc.name(),
+                  log::path_str(drive_c), slot, options.replace, options.backup,
+                  options.save_slot ? static_cast<int>(*options.save_slot) : 0);
+    ExportResult staged = export_map(doc, staging, {.validate = options.validate, .overwrite = true});
+    if (!staged.ok) {
+        return staged;
+    }
+    ExportResult r = copy_to_dosbox(staging, drive_c, slot, options.replace, options.backup);
+    if (!r.ok || !options.save_slot) {
+        return r;
+    }
+    const ExportResult sv = export_scenario_save_to_dosbox(
+        doc, drive_c, *options.save_slot, {.validate = options.validate, .overwrite = options.replace}, options.backup);
+    if (!sv.ok) {
+        r.ok = false;  // the map is in place, the save is not: say so
+        r.message += "; " + sv.message;
+        r.blocking = sv.blocking;
+    } else {
+        r.message += "; " + sv.message;
+    }
+    for (const std::string& n : sv.notes) {
+        r.notes.push_back(n);
+    }
     return r;
 }
 

@@ -118,6 +118,9 @@ Map list (name = 16 bytes at `AV.DAT+0x20`):
 of that drive. On `C:` the current directory is `\INFOGRAM\A4`, so `C:\INFOGRAM\A4\MAP01..02` show up as
 *PLAN COMO* and *PLAN VANCOUVER* (empty slots show `PLAN --------`). Como was loaded and played in the CD engine.
 8 more slots are free on C: for further maps (any save can serve as a map, see formats).
+Verified 2026-12-11 (#417, headless): the selector cycles D: -> Y: -> C: -> D: (one click each; a generated map exported by
+`openA4-cli map dosbox/generate --drive-c` into `C:\INFOGRAM\A4\MAP04` is listed there as *PLAN <name>*, starts on 1 April with
+the slot's profile and runs; an exported `SAV01` shows in *Spiel laden* as `PL 4 01 APR J 001 00:00`).
 
 ### Corrections to `summary.md`
 

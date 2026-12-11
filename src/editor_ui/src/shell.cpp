@@ -336,7 +336,21 @@ bool EditorShell::export_package(const fs::path& out, const editor::PackageSetti
         editor::export_package(*doc_, out, settings, originals(), {.validate = {}, .overwrite = overwrite}));
 }
 
-bool EditorShell::copy_to_dosbox(unsigned slot, bool overwrite) {
+bool EditorShell::export_scenario_save_to_dosbox(unsigned slot, bool overwrite, bool backup) {
+    if (!doc_) {
+        return false;
+    }
+    if (config_.dosbox_drive_c.empty()) {
+        return finish_export({.ok = false, .message = "set the DOSBox drive C folder first"});
+    }
+    if (stroke_open_) {
+        end_stroke();
+    }
+    return finish_export(editor::export_scenario_save_to_dosbox(*doc_, config_.dosbox_drive_c, slot,
+                                                                {.validate = {}, .overwrite = overwrite}, backup));
+}
+
+bool EditorShell::copy_to_dosbox(unsigned slot, bool overwrite, bool backup) {
     if (!doc_) {
         return false;
     }
@@ -348,7 +362,7 @@ bool EditorShell::copy_to_dosbox(unsigned slot, bool overwrite) {
     if (!export_map(staging, true)) {
         return false;
     }
-    return finish_export(editor::copy_to_dosbox(staging, config_.dosbox_drive_c, slot, overwrite));
+    return finish_export(editor::copy_to_dosbox(staging, config_.dosbox_drive_c, slot, overwrite, backup));
 }
 
 void EditorShell::set_dosbox_drive_c(const fs::path& drive_c) {
@@ -2276,6 +2290,9 @@ void EditorShell::ui_export_dialog() {
             default:
                 to_buffer(dosbox_buf_, log::path_str(config_.dosbox_drive_c));
                 export_slot_ = static_cast<int>(std::clamp<unsigned>(doc_->av().scenario(), 1, 10));
+                export_save_slot_ = 1;
+                export_with_save_ = false;
+                slots_key_.clear();  // refresh the lists
                 break;
         }
         export_overwrite_ = false;
@@ -2288,13 +2305,64 @@ void EditorShell::ui_export_dialog() {
     if (!begin_modal(t(heading), "###export")) {
         return;
     }
+    bool dosbox_blocked = false;   // the chosen slot belongs to the game
+    bool dosbox_replaces = false;  // the chosen slot holds an own map
     if (dialog_kind_ == 4) {
         ImGui::SetNextItemWidth(480.0F);
         ImGui::InputText(t(Str::export_drive_c), dosbox_buf_.data(), dosbox_buf_.size());
-        ImGui::SliderInt(t(Str::export_slot), &export_slot_, 1, 10, "MAP%02d");
-        ImGui::Text(
-            "-> %s",
-            log::path_str(editor::dosbox_slot_folder(dosbox_buf_.data(), static_cast<unsigned>(export_slot_))).c_str());
+        const fs::path drive{std::string{dosbox_buf_.data()}};
+        if (slots_key_ != log::path_str(drive)) {  // drive C changed or dialog just opened
+            slots_key_ = log::path_str(drive);
+            map_slots_ = editor::list_dosbox_slots(drive, editor::SlotKind::map);
+            save_slots_ = editor::list_dosbox_slots(drive, editor::SlotKind::save);
+        }
+        ImGui::TextUnformatted(t(Str::dosbox_slots));
+        const auto state_text = [&](editor::SlotState st) {
+            return t(st == editor::SlotState::empty ? Str::dosbox_slot_free
+                     : st == editor::SlotState::own ? Str::dosbox_slot_own
+                                                    : Str::dosbox_slot_original);
+        };
+        if (ImGui::BeginTable("###dosbox_slots", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
+            ImGui::TableSetupColumn(t(Str::export_slot));
+            ImGui::TableSetupColumn("");
+            ImGui::TableSetupColumn("");
+            ImGui::TableSetupColumn(t(Str::dosbox_profile));
+            for (const editor::DosboxSlot& sl : map_slots_) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                const bool chosen = static_cast<int>(sl.slot) == export_slot_;
+                if (ImGui::Selectable(std::format("MAP{:02}###slot{}", sl.slot, sl.slot).c_str(), chosen,
+                                      ImGuiSelectableFlags_SpanAllColumns)) {
+                    export_slot_ = static_cast<int>(sl.slot);
+                }
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(state_text(sl.state));
+                ImGui::TableNextColumn();
+                ImGui::TextUnformatted(sl.name.c_str());
+                ImGui::TableNextColumn();
+                ImGui::Text("%u", sl.slot);
+            }
+            ImGui::EndTable();
+        }
+        const editor::DosboxSlot& chosen = map_slots_[static_cast<std::size_t>(std::clamp(export_slot_, 1, 10) - 1)];
+        dosbox_blocked = chosen.state == editor::SlotState::original;
+        dosbox_replaces = chosen.state == editor::SlotState::own;
+        ImGui::Text("-> %s", log::path_str(chosen.folder).c_str());
+        if (dosbox_blocked) {
+            ImGui::TextColored(ImVec4(1.0F, 0.5F, 0.4F, 1.0F), "%s", t(Str::dosbox_original_hint));
+        } else if (dosbox_replaces) {
+            ImGui::TextColored(ImVec4(1.0F, 0.8F, 0.3F, 1.0F), "%s", t(Str::dosbox_replace_hint));
+            ImGui::Checkbox(t(Str::dosbox_backup), &export_backup_);
+        }
+        ImGui::Checkbox(t(Str::dosbox_with_save), &export_with_save_);
+        if (export_with_save_) {
+            ImGui::SliderInt(t(Str::dosbox_save_slot), &export_save_slot_, 1, 10, "SAV%02d");
+            const editor::DosboxSlot& sv =
+                save_slots_[static_cast<std::size_t>(std::clamp(export_save_slot_, 1, 10) - 1)];
+            ImGui::Text("   %s", state_text(sv.state));
+            dosbox_blocked = dosbox_blocked || sv.state == editor::SlotState::original;
+            dosbox_replaces = dosbox_replaces || sv.state == editor::SlotState::own;
+        }
     } else {
         ImGui::SetNextItemWidth(480.0F);
         ImGui::InputText(t(Str::export_target), export_path_.data(), export_path_.size());
@@ -2311,8 +2379,11 @@ void EditorShell::ui_export_dialog() {
             ImGui::TextDisabled("%s", t(Str::export_save_hint));
         }
     }
-    ImGui::Checkbox(t(Str::export_overwrite), &export_overwrite_);
-    if (ImGui::Button(t(Str::ok))) {
+    if (dialog_kind_ != 4) {
+        ImGui::Checkbox(t(Str::export_overwrite), &export_overwrite_);
+    }
+    ImGui::BeginDisabled(dosbox_blocked);
+    if (ImGui::Button(dosbox_replaces ? t(Str::dosbox_replace) : t(Str::ok))) {
         ImGui::CloseCurrentPopup();
         const fs::path target{std::string{export_path_.data()}};
         switch (dialog_kind_) {
@@ -2337,10 +2408,15 @@ void EditorShell::ui_export_dialog() {
             }
             default:
                 set_dosbox_drive_c(fs::path{std::string{dosbox_buf_.data()}});
-                copy_to_dosbox(static_cast<unsigned>(export_slot_), export_overwrite_);
+                // The button text told the player that an own map is replaced: that is the confirmation.
+                if (copy_to_dosbox(static_cast<unsigned>(export_slot_), true, export_backup_) && export_with_save_) {
+                    export_scenario_save_to_dosbox(static_cast<unsigned>(export_save_slot_), true, export_backup_);
+                }
+                slots_key_.clear();
                 break;
         }
     }
+    ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button(t(Str::cancel))) {
         ImGui::CloseCurrentPopup();

@@ -5,6 +5,9 @@
 //   export_scenario_save  "scenario as save" (E6): the new game the remake would start, written as a SAVnn folder, so
 //                         the original honours the remake-only start cash and date ("load game" instead of "new game")
 //   copy_to_dosbox        copies a written map folder into a DOSBox drive-C slot C:\INFOGRAM\A4\MAPnn
+//   list_dosbox_slots     which MAPnn / SAVnn slots of a DOSBox drive C are free, own (editor) or the game's
+//   backup_dosbox_slot    copies a slot folder to C:\INFOGRAM\BACKUP before it is replaced
+//   export_scenario_save_to_dosbox  the "scenario as save" straight into a slot C:\INFOGRAM\A4\SAVnn
 //   export_package        a mod package (mod.json + maps/<folder>/ with the 13 files and map.json), folder or zip
 //   import_package_map    opens a map of a mod package as a Document
 //
@@ -14,6 +17,7 @@
 // Packages are refused for documents derived from an original map and for any file whose size and SHA-256 equal a
 // known original game file (E5: "we do not ship original maps"; such documents stay local).
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -83,7 +87,48 @@ struct PackageMap {
 // Copies the 13 files, the MAP marker and OPENA4.JSON of `map_folder` (a written map folder that passes
 // validate_folder) into the DOSBox slot `slot` (1..10). `drive_c` must hold the installed game (INFOGRAM/A4).
 [[nodiscard]] ExportResult copy_to_dosbox(const std::filesystem::path& map_folder, const std::filesystem::path& drive_c,
-                                          unsigned slot, bool overwrite = false);
+                                          unsigned slot, bool overwrite = false, bool backup = false);
+
+enum class SlotKind : std::uint8_t { map, save };
+enum class SlotState : std::uint8_t {
+    empty,     // no folder, or a folder without AV.DAT (the game ships empty SAVnn folders)
+    own,       // written by the editor or the map generator (OPENA4.JSON provenance): may be replaced after asking
+    original,  // a map or save the editor did not write: never replaced (E8)
+};
+struct DosboxSlot {
+    unsigned slot = 0;               // 1..10
+    std::filesystem::path folder{};  // <drive_c>/INFOGRAM/A4/MAPnn or SAVnn
+    SlotState state = SlotState::empty;
+    std::string name{};    // UTF-8 map name (empty slots: empty)
+    unsigned profile = 0;  // scenario profile a map gets in this slot = the slot number (maps only)
+};
+// The ten slots of `kind`, in order. A drive C without INFOGRAM\A4 gives ten empty slots.
+[[nodiscard]] std::vector<DosboxSlot> list_dosbox_slots(const std::filesystem::path& drive_c,
+                                                        SlotKind kind = SlotKind::map);
+// <drive_c>/INFOGRAM/A4/SAVnn.
+[[nodiscard]] std::filesystem::path dosbox_save_folder(const std::filesystem::path& drive_c, unsigned slot);
+// Copies the slot folder (if it holds files) to <drive_c>/INFOGRAM/BACKUP/<MAPnn|SAVnn>-<date>-<time>[-n]. The result's
+// `written` is the backup folder; ok with an empty `written` when there was nothing to save.
+[[nodiscard]] ExportResult backup_dosbox_slot(const std::filesystem::path& drive_c, unsigned slot,
+                                              SlotKind kind = SlotKind::map);
+// The "scenario as save" (export_scenario_save) written into <drive_c>/INFOGRAM/A4/SAVnn, with the same guards as the
+// map copy: never over a save of the player (E8), an existing own save only with `options.overwrite`, `backup` copies
+// it first.
+[[nodiscard]] ExportResult export_scenario_save_to_dosbox(Document& doc, const std::filesystem::path& drive_c,
+                                                          unsigned slot, const ExportOptions& options = {},
+                                                          bool backup = false, const sim::RuleOptions& rules = {});
+
+struct DosboxExportOptions {
+    ValidateOptions validate{};
+    bool replace = false;                 // replace an own map (never an original's) in the slot; the caller asked
+    bool backup = false;                  // copy the replaced folder to INFOGRAM\\BACKUP first
+    std::optional<unsigned> save_slot{};  // also write the scenario as save SAVnn (start cash and date)
+};
+// Map + optional save into a DOSBox drive C in one go: the map is written to `staging` (a scratch folder, replaced),
+// checked, and copied into MAPnn; then the SAVnn follows. Stops at the first refusal; `notes` carry both parts.
+[[nodiscard]] ExportResult export_to_dosbox(Document& doc, const std::filesystem::path& drive_c, unsigned slot,
+                                            const std::filesystem::path& staging,
+                                            const DosboxExportOptions& options = {});
 
 // Writes the mod package to `out` (a folder, or a .zip with PackageSettings::zip) and checks it with the package reader
 // and `originals` (what `openA4-cli mod validate` does).

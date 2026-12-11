@@ -137,7 +137,10 @@ public:
                         bool overwrite = false);
     // Writes the map into <user root>/editor/dosbox/<name> and copies it into slot `slot` of the DOSBox drive C
     // (EditorConfig::dosbox_drive_c).
-    bool copy_to_dosbox(unsigned slot, bool overwrite = false);
+    // `backup`: the replaced slot folder is copied to INFOGRAM\BACKUP first.
+    bool copy_to_dosbox(unsigned slot, bool overwrite = false, bool backup = false);
+    // The "scenario as save" straight into SAVnn of the DOSBox drive C (start cash and date for the original).
+    bool export_scenario_save_to_dosbox(unsigned slot, bool overwrite = false, bool backup = false);
     void set_dosbox_drive_c(const std::filesystem::path& drive_c);
     [[nodiscard]] const std::filesystem::path& dosbox_drive_c() const noexcept { return config_.dosbox_drive_c; }
     // Findings of the last refused export (empty after a successful one).
@@ -427,6 +430,12 @@ private:
     std::array<char, 64> license_buf_{};
     std::array<char, 64> mod_id_buf_{};
     int export_slot_ = 1;
+    int export_save_slot_ = 1;
+    bool export_backup_ = true;
+    bool export_with_save_ = false;
+    std::vector<editor::DosboxSlot> map_slots_{};  // the DOSBox dialog's slot lists, refreshed with drive_c_key_
+    std::vector<editor::DosboxSlot> save_slots_{};
+    std::string slots_key_{};
     bool export_zip_ = false;
     bool export_overwrite_ = false;
     std::vector<editor::Finding> blocking_{};

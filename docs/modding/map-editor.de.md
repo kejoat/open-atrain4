@@ -145,7 +145,7 @@ Zuerst prüfen: Das Feld **Prüfung** darf keine Fehler zeigen. Mit Fehlern wird
 
 | Datei > Exportieren | Ergebnis |
 |---|---|
-| **In DOSBox kopieren ...** | Schreibt die Karte nach `INFOGRAM\A4\MAPnn` deines DOSBox-Laufwerks C. Laufwerk-C-Ordner und Platz wählen; der Ordner wird gemerkt. |
+| **In DOSBox kopieren ...** | Schreibt die Karte nach `INFOGRAM\A4\MAPnn` deines DOSBox-Laufwerks C. Laufwerk-C-Ordner wählen, dann einen Platz in der Liste anklicken: Sie zeigt, welche der Plätze `MAP01` bis `MAP10` frei sind, welche eigene Karten enthalten und welche zum Spiel gehören (werden nie überschrieben). Eine eigene Karte wird nur mit dem Knopf **Ersetzen** überschrieben (CLI: `--force`); „Ersetzten Ordner vorher sichern“ kopiert ihn vorher nach `INFOGRAM\BACKUP`. „Auch als Spielstand SAVnn schreiben“ legt den Szenario-Spielstand für Startgeld und -datum dazu. |
 | **Kartenordner MAPnn ...** | Ordner mit den 13 Kartendateien zum Selberkopieren. |
 | **Szenario als Spielstand SAVnn ...** | Spielstand von Tag 1 mit Startgeld und -datum der Karte (eine reine Karte kann sie nicht tragen: das Original startet immer mit eigenen Werten). |
 | **Mod-Paket ...** | Teilbarer Ordner oder `.zip` (Abschnitt 6). |
@@ -154,7 +154,9 @@ Kommandozeile, gleiches Ergebnis:
 
 ```
 openA4-cli map export <Ordner> --as map --out MAP03
-openA4-cli map dosbox <Kartenordner> --drive-c <DOSBox-Laufwerk-C-Ordner> --slot 3
+openA4-cli map dosbox <Kartenordner> --drive-c <DOSBox-Laufwerk-C-Ordner> --slot 3 [--force] [--backup] [--save-slot 1]
+openA4-cli map dosbox --list --drive-c <DOSBox-Laufwerk-C-Ordner>      # Plätze, Zustand, Profil
+openA4-cli map generate --seed 7 --slot 4 --out <Ordner> --drive-c <DOSBox-Laufwerk-C-Ordner> [--replace-slot] [--backup] [--save-slot 1]
 ```
 
 **Plätze.** Das Original lädt Karten aus `MAP01` bis `MAP10`, mehr gibt es nicht. Die Platznummer ist zugleich das

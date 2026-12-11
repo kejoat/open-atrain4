@@ -1,7 +1,9 @@
 // map export <folder> --as map|save|package [--out <path>] ...: the editor's writers (roadmap M9.11,
 // docs/design/map-editor.md 5.3). The validator must pass; refusals print the reason and the blocking findings.
 // map dosbox <map-folder> --drive-c <dir> --slot <1..10> [--force]: copies a written map folder into a DOSBox slot
-// C:\INFOGRAM\A4\MAPnn (local helper; never writes into the game media).
+// C:\INFOGRAM\A4\MAPnn (local helper; never writes into the game media). An own map in the slot is replaced only with
+// --force, --backup copies it to C:\INFOGRAM\BACKUP first, --save-slot <1..10> also writes the scenario as SAVnn
+// (start cash and date), --list shows the ten MAPnn and SAVnn slots of the drive with their state and profile.
 // Exit code 0 = written, 1 = refused or failed, 2 = usage, 3 = the source cannot be read.
 #include <array>
 #include <charconv>
@@ -25,9 +27,7 @@
 
 namespace oa4::cli {
 
-namespace {
-
-int report(const editor::ExportResult& r) {
+int report_export(const editor::ExportResult& r) {
     for (const editor::Finding& f : r.blocking) {
         const std::string cell = f.has_cell() ? std::format(" ({}, {})", f.x, f.y) : std::string{};
         out(std::format("{}: [{}]{}: {}\n", editor::severity_name(f.severity), f.rule, cell, f.message));
@@ -38,6 +38,21 @@ int report(const editor::ExportResult& r) {
     out(r.message + "\n");
     return r.ok ? kExitOk : kExitError;
 }
+
+void print_dosbox_slots(const std::filesystem::path& drive_c) {
+    for (const editor::SlotKind kind : {editor::SlotKind::map, editor::SlotKind::save}) {
+        for (const editor::DosboxSlot& s : editor::list_dosbox_slots(drive_c, kind)) {
+            const char* state = s.state == editor::SlotState::empty
+                                    ? "free"
+                                    : (s.state == editor::SlotState::own ? "own map" : "original (kept)");
+            const std::string leaf = std::format("{}{:02}", kind == editor::SlotKind::map ? "MAP" : "SAV", s.slot);
+            out(std::format("{}  {:<16} {}{}\n", leaf, state, s.name,
+                            kind == editor::SlotKind::map ? std::format("  (profile {})", s.profile) : std::string{}));
+        }
+    }
+}
+
+namespace {
 
 std::optional<unsigned> parse_slot(const std::string& text) {
     unsigned v = 0;
@@ -96,10 +111,10 @@ int run_map_export(const Context& ctx) {
     if (as == "map") {
         const std::filesystem::path out_dir =
             args->value("--out").value_or(std::format("MAP{:02}", doc->av().scenario()));
-        return report(editor::export_map(*doc, out_dir, options));
+        return report_export(editor::export_map(*doc, out_dir, options));
     }
     if (as == "save") {
-        return report(editor::export_scenario_save(*doc, args->value("--out").value_or("SAV01"), options));
+        return report_export(editor::export_scenario_save(*doc, args->value("--out").value_or("SAV01"), options));
     }
     editor::PackageSettings s;
     s.mod_id = args->value("--id").value_or("");
@@ -112,23 +127,51 @@ int run_map_export(const Context& ctx) {
     if (s.zip && out_path.extension() != ".zip") {
         out_path += ".zip";
     }
-    return report(editor::export_package(*doc, out_path, s, originals, options));
+    return report_export(editor::export_package(*doc, out_path, s, originals, options));
 }
 
 int run_map_dosbox(const Context& ctx) {
     std::string error;
-    constexpr std::array<std::string_view, 2> kValues{"--drive-c", "--slot"};
-    constexpr std::array<std::string_view, 1> kFlags{"--force"};
+    constexpr std::array<std::string_view, 3> kValues{"--drive-c", "--slot", "--save-slot"};
+    constexpr std::array<std::string_view, 3> kFlags{"--force", "--backup", "--list"};
     const auto args = parse_args(ctx.args, kValues, kFlags, error);
+    constexpr std::string_view usage =
+        "usage: map dosbox <map folder> --drive-c <DOSBox drive C folder> --slot <1..10> [--force] [--backup] "
+        "[--save-slot <1..10>]  |  map dosbox --list --drive-c <folder>";
+    if (args && args->has("--list") && args->value("--drive-c") && args->positional.size() == 1) {
+        print_dosbox_slots(*args->value("--drive-c"));
+        return kExitOk;
+    }
     const auto slot = args ? parse_slot(args->value("--slot").value_or("")) : std::nullopt;
-    if (!args || args->positional.size() != 2 || !args->value("--drive-c") || !slot) {
-        OA4_LOG_ERROR("cli",
-                      "map dosbox: {} (usage: map dosbox <map folder> --drive-c <DOSBox drive C folder> --slot <1..10> "
-                      "[--force])",
-                      error.empty() ? "expected one map folder, --drive-c and --slot 1..10" : error);
+    const auto save_text = args ? args->value("--save-slot") : std::nullopt;
+    const auto save_slot = save_text ? parse_slot(*save_text) : std::nullopt;
+    if (!args || args->positional.size() != 2 || !args->value("--drive-c") || !slot || (save_text && !save_slot)) {
+        OA4_LOG_ERROR("cli", "map dosbox: {} ({})",
+                      error.empty() ? "expected one map folder, --drive-c and --slot 1..10 (--save-slot 1..10)" : error,
+                      usage);
         return kExitUsage;
     }
-    return report(editor::copy_to_dosbox(args->positional[1], *args->value("--drive-c"), *slot, args->has("--force")));
+    const std::filesystem::path drive_c(*args->value("--drive-c"));
+    OA4_LOG_SCOPE("MapDosbox", "map={} drive_c={} slot={} save_slot={}", args->positional[1], log::path_str(drive_c),
+                  *slot, save_slot ? static_cast<int>(*save_slot) : 0);
+    editor::ExportResult r =
+        editor::copy_to_dosbox(args->positional[1], drive_c, *slot, args->has("--force"), args->has("--backup"));
+    if (!r.ok || !save_slot) {
+        return report_export(r);
+    }
+    // The SAVnn needs the map as a document (start cash and date come from its OPENA4.JSON).
+    try {
+        save::IoReport io;
+        const auto doc = editor::Document::open(args->positional[1], {}, io);
+        const editor::ExportResult sv = editor::export_scenario_save_to_dosbox(
+            *doc, drive_c, *save_slot, {.validate = {}, .overwrite = args->has("--force")}, args->has("--backup"));
+        const int map_code = report_export(r);
+        const int save_code = report_export(sv);
+        return map_code == kExitOk ? save_code : map_code;
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("cli", "map dosbox: the map was copied but the save export failed: {}", e.what());
+        return kExitError;
+    }
 }
 
 }  // namespace oa4::cli

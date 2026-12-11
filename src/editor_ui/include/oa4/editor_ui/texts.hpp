@@ -133,6 +133,17 @@ enum class Str : std::uint16_t {
     validation_blocking,
     export_local_only,
     export_save_hint,
+    dosbox_slots,  // heading of the slot list
+    dosbox_slot_free,
+    dosbox_slot_own,
+    dosbox_slot_original,
+    dosbox_backup,        // check box: back up the replaced folder first
+    dosbox_replace,       // button when the chosen slot holds an own map
+    dosbox_replace_hint,  // "this replaces ..."
+    dosbox_original_hint,
+    dosbox_with_save,  // check box: also write the scenario as save SAVnn
+    dosbox_save_slot,
+    dosbox_profile,
     view_expert,   // #71: Ansicht > Expertenmodus
     expert_badge,  // the status mark while expert mode is on
     panel_info,    // the Inspector panel in simple mode ("what is here?")

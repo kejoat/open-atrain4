@@ -144,7 +144,7 @@ Check first: the **Validation** panel must show no errors. Export is refused whi
 
 | File > Export | Result |
 |---|---|
-| **Copy to DOSBox ...** | Writes the map into `INFOGRAM\A4\MAPnn` of your DOSBox drive C. Choose the drive-C folder and the slot; the folder is remembered. |
+| **Copy to DOSBox ...** | Writes the map into `INFOGRAM\A4\MAPnn` of your DOSBox drive C. Choose the drive-C folder, then click a slot in the list: it shows which of `MAP01` to `MAP10` are free, which hold your own maps and which belong to the game (never overwritten). An own map is replaced only with the **Replace** button (the CLI needs `--force`); "Back up the replaced folder first" copies it to `INFOGRAM\BACKUP` beforehand. "Also write as save SAVnn" adds the scenario save for start cash and date. |
 | **Map folder MAPnn ...** | A folder with the 13 map files, to copy by hand. |
 | **Scenario as save SAVnn ...** | A saved game of day 1 with the start cash and date set in the map (a plain map cannot carry them: the original always starts with its own values). |
 | **Mod package ...** | A shareable folder or `.zip` (section 6). |
@@ -153,7 +153,9 @@ Command line, same result:
 
 ```
 openA4-cli map export <folder> --as map --out MAP03
-openA4-cli map dosbox <map folder> --drive-c <DOSBox drive C folder> --slot 3
+openA4-cli map dosbox <map folder> --drive-c <DOSBox drive C folder> --slot 3 [--force] [--backup] [--save-slot 1]
+openA4-cli map dosbox --list --drive-c <DOSBox drive C folder>      # slots, state, profile
+openA4-cli map generate --seed 7 --slot 4 --out <folder> --drive-c <DOSBox drive C folder> [--replace-slot] [--backup] [--save-slot 1]
 ```
 
 **Slots.** The original loads maps from the folders `MAP01` to `MAP10` and has no more slots. The slot number is also

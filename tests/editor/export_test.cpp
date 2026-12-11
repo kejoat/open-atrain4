@@ -234,6 +234,70 @@ TEST_CASE("export: copy to a DOSBox drive-C slot", "[editor][export]") {
     CHECK_FALSE(copy_to_dosbox(dir / "out", drive_c, 4).ok);
 }
 
+TEST_CASE("export: DOSBox slots are listed, replaced only when allowed and backed up (#417)",
+          "[editor][export][i417]") {
+    const fs::path dir = temp_dir("dosbox-slots");
+    auto doc = own_map(3);
+    REQUIRE(export_map(*doc, dir / "out").ok);
+    const fs::path drive_c = dir / "drive_c";
+    CHECK(list_dosbox_slots(drive_c).size() == 10);                 // no installed game: ten free slots
+    fs::create_directories(drive_c / "INFOGRAM" / "A4" / "SAV02");  // the game ships empty SAVnn folders
+    {
+        std::ofstream marker(drive_c / "INFOGRAM" / "A4" / "SAV02" / "SAV", std::ios::binary);
+    }
+    REQUIRE(copy_to_dosbox(dir / "out", drive_c, 3).ok);
+    REQUIRE(copy_to_dosbox(dir / "out", drive_c, 5).ok);
+    fs::remove(drive_c / "INFOGRAM" / "A4" / "MAP05" / "OPENA4.JSON");  // now "the game's"
+    const auto slots = list_dosbox_slots(drive_c);
+    REQUIRE(slots.size() == 10);
+    CHECK(slots[0].state == SlotState::empty);
+    CHECK(slots[2].state == SlotState::own);
+    CHECK(slots[2].name == "SEESTADT");
+    CHECK(slots[2].profile == 3);
+    CHECK(slots[4].state == SlotState::original);
+    CHECK(list_dosbox_slots(drive_c, SlotKind::save)[1].state == SlotState::empty);
+
+    // Backup: the replaced folder is copied, a free slot has nothing to copy, an original is refused even with backup.
+    ExportResult r = copy_to_dosbox(dir / "out", drive_c, 3, true, true);
+    INFO(r.message);
+    REQUIRE(r.ok);
+    REQUIRE(r.notes.size() == 1);
+    const ExportResult none = backup_dosbox_slot(drive_c, 9);
+    CHECK(none.ok);
+    CHECK(none.written.empty());
+    std::size_t backups = 0;
+    for (const auto& e : fs::directory_iterator(drive_c / "INFOGRAM" / "BACKUP")) {
+        CHECK(fs::is_regular_file(e.path() / "AV.DAT"));
+        ++backups;
+    }
+    CHECK(backups == 1);
+    CHECK_FALSE(copy_to_dosbox(dir / "out", drive_c, 5, true, true).ok);
+    CHECK_FALSE(fs::exists(dosbox_slot_folder(drive_c, 5) / "OPENA4.JSON"));
+
+    // Scenario as save: into a free SAVnn at once, over an own save only after confirming.
+    // A slot without AV.DAT is free, even with that marker.
+    const ExportResult s1 = export_scenario_save_to_dosbox(*doc, drive_c, 2);
+    INFO(s1.message);
+    REQUIRE(s1.ok);
+    CHECK_FALSE(export_scenario_save_to_dosbox(*doc, drive_c, 2).ok);  // now an own save: asks first
+    CHECK(fs::is_regular_file(drive_c / "INFOGRAM" / "A4" / "SAV02" / "CE.DAT"));
+    CHECK(list_dosbox_slots(drive_c, SlotKind::save)[1].state == SlotState::own);
+    const ExportResult s2 = export_scenario_save_to_dosbox(*doc, drive_c, 2, {.validate = {}, .overwrite = true}, true);
+    REQUIRE(s2.ok);
+    CHECK(s2.notes.size() == 2);  // backup + how to load
+    CHECK_FALSE(export_scenario_save_to_dosbox(*doc, drive_c, 11).ok);
+
+    // The combined export: map and save in one go through a staging folder.
+    const ExportResult both = export_to_dosbox(*doc, drive_c, 8, dir / "staging", {.save_slot = 4U});
+    INFO(both.message);
+    REQUIRE(both.ok);
+    CHECK(fs::is_regular_file(dosbox_slot_folder(drive_c, 8) / "AV.DAT"));
+    CHECK(fs::is_regular_file(dosbox_save_folder(drive_c, 4) / "CE.DAT"));
+    CHECK_FALSE(export_to_dosbox(*doc, drive_c, 8, dir / "staging", {}).ok);  // exists: not replaced unasked
+    CHECK(export_to_dosbox(*doc, drive_c, 8, dir / "staging", {.replace = true, .backup = true}).ok);
+    fs::remove_all(dir);
+}
+
 TEST_CASE("export: packaging a map derived from an original map is refused (E5)", "[editor][export]") {
     const fs::path dir = temp_dir("derived");
     auto doc = own_map();

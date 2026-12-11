@@ -266,6 +266,12 @@ TEST_CASE("shell export: MAPnn, scenario save, package, DOSBox copy and package 
     REQUIRE(packaged);
     REQUIRE(shell.copy_to_dosbox(2));
     CHECK(fs::is_regular_file(dir / "drive_c" / "INFOGRAM" / "A4" / "MAP02" / "AV.DAT"));
+    // #417: replacing needs the explicit flag, a backup keeps the old folder, the save goes to SAVnn.
+    CHECK_FALSE(shell.copy_to_dosbox(2));
+    REQUIRE(shell.copy_to_dosbox(2, true, true));
+    CHECK(fs::is_directory(dir / "drive_c" / "INFOGRAM" / "BACKUP"));
+    REQUIRE(shell.export_scenario_save_to_dosbox(3));
+    CHECK(fs::is_regular_file(dir / "drive_c" / "INFOGRAM" / "A4" / "SAV03" / "CE.DAT"));
     // A package map opens read-only; Save as copies it.
     REQUIRE(shell.open(dir / "pkg"));
     CHECK(shell.read_only());

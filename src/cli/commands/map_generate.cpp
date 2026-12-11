@@ -1,7 +1,10 @@
 // map generate [--params <file|inline JSON>] [--seed N] [--slot 1..10] [--name NAME] --out <folder> [--exe <_.EXE>]
 //              [--force]: generates a random map (docs/design/random-map-generator.md) and saves it as an editor map
-//              folder (the same files as `map edit`). --seed, --slot and --name override the parameter set; without a
-//              seed one is drawn and printed, so the run can be repeated. The result passes `map validate`.
+//              folder (the same files as `map edit`). --drive-c <DOSBox drive C> also copies it into the slot --slot
+//              (MAPnn; an own map there is replaced only with --replace-slot, --backup saves it first, --save-slot
+//              <1..10> adds the scenario as SAVnn for start cash and date). --seed, --slot and --name override the
+//              parameter set; without a seed one is drawn and printed, so the run can be repeated. The result passes
+//              `map validate`.
 // Exit code 0 = saved, 1 = generation or saving failed, 2 = usage or invalid parameters, 3 = a file cannot be read.
 #include <array>
 #include <charconv>
@@ -18,6 +21,7 @@
 #include "command.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor/export.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mapgen/generator.hpp"
 #include "oa4/mapgen/preview.hpp"
@@ -25,11 +29,13 @@
 
 namespace oa4::cli {
 
+int report_export(const editor::ExportResult& r);  // map_export.cpp
+
 namespace {
 
 constexpr std::string_view kUsage =
     "usage: map generate [--params <file|inline JSON>] [--seed N] [--slot 1..10] [--name NAME] --out <folder> "
-    "[--exe <_.EXE>] [--force]";
+    "[--exe <_.EXE>] [--force] [--drive-c <DOSBox drive C> [--replace-slot] [--backup] [--save-slot 1..10]]";
 
 template <class T>
 bool parse_number(const std::string& text, T& out) {
@@ -41,8 +47,9 @@ bool parse_number(const std::string& text, T& out) {
 
 int run_map_generate(const Context& ctx) {
     std::string error;
-    constexpr std::array<std::string_view, 6> kValues{"--params", "--seed", "--slot", "--name", "--out", "--exe"};
-    constexpr std::array<std::string_view, 1> kFlags{"--force"};
+    constexpr std::array<std::string_view, 8> kValues{"--params", "--seed", "--slot",    "--name",
+                                                      "--out",    "--exe",  "--drive-c", "--save-slot"};
+    constexpr std::array<std::string_view, 3> kFlags{"--force", "--replace-slot", "--backup"};
     const auto args = parse_args(ctx.args, kValues, kFlags, error);
     // positional[0] is the subcommand name itself ("generate").
     if (!args || args->positional.size() != 1 || !args->value("--out")) {
@@ -87,6 +94,15 @@ int run_map_generate(const Context& ctx) {
     if (const auto v = args->value("--name")) {
         params.name = *v;
     }
+    std::optional<unsigned> save_slot;
+    if (const auto v = args->value("--save-slot")) {
+        unsigned n = 0;
+        if (parse_number(*v, n) && n >= 1 && n <= 10 && args->value("--drive-c")) {
+            save_slot = n;
+        } else {
+            errors.push_back(std::format("--save-slot: '{}' is not 1..10, or --drive-c is missing", *v));
+        }
+    }
     if (errors.empty()) {  // the overrides are checked too; a parse error was reported already
         errors = mapgen::validate(params);
     }
@@ -125,6 +141,17 @@ int run_map_generate(const Context& ctx) {
         mapgen::write_preview(*doc, out_dir);  // THUMB.PNG for the Own maps list and the editor dialog
         out(std::format("map '{}' state {}\nsaved {}\n", doc->display_name(), doc->state_hash(),
                         log::path_str(out_dir)));
+        if (const auto drive = args->value("--drive-c")) {
+            // Exported through a scratch folder inside the output folder; removed again.
+            const std::filesystem::path staging = out_dir / "dosbox-staging";
+            const editor::ExportResult r = editor::export_to_dosbox(*doc, *drive, params.slot, staging,
+                                                                    {.validate = {},
+                                                                     .replace = args->has("--replace-slot"),
+                                                                     .backup = args->has("--backup"),
+                                                                     .save_slot = save_slot});
+            std::filesystem::remove_all(staging, ec);
+            return report_export(r);
+        }
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("cli", "map generate: {}", e.what());
         return kExitError;
