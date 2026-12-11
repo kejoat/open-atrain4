@@ -3482,7 +3482,8 @@ TEST_CASE("mod map: appears in the new-game list after the original maps and sta
         std::ofstream(mod / "mod.json") << R"({"manifest":1,"id":"new_town","name":"New town","version":"1.0.0",)"
                                            R"("authors":["Test"],"license":"MIT","game":"*"})";
         std::ofstream(mod / "maps" / "Neustadt" / "map.json") << R"({"name":{"de":"NEUSTADT","en":"NEW TOWN"},)"
-                                                                 R"("scenario":2})";
+                                                                 R"("scenario":2,"remake_only":{"start_cash":777000,)"
+                                                                 R"("start_date":{"year":3,"month":1,"day":1}}})";
         std::ofstream(mod / "maps" / "Broken" / "map.json") << R"({"name":{"en":"BROKEN"}})";
         std::ofstream(mod / "maps" / "Broken" / "MB.DAT", std::ios::binary | std::ios::trunc) << "short";
     }
@@ -3513,6 +3514,24 @@ TEST_CASE("mod map: appears in the new-game list after the original maps and sta
     REQUIRE(a.session() != nullptr);
     CHECK(a.session()->scenario() == 2);
     CHECK(a.session()->name() == "TESTSTADT");  // the AV.DAT name field of the map itself
+    // #422: map.json's remake-only start cash and date apply in Modern and mark the save remake-only.
+    CHECK(a.session()->state().year == 3);
+    CHECK(a.session()->state().cash < 12'000'000);
+    CHECK(a.session()->replay_origin().start.cash == 777'000);
+    const fs::path saved = fx.root / "saved422";
+    REQUIRE(a.session()->save(saved).ok());
+    save::IoReport report;
+    save::SaveSet back = save::SaveSet::read(saved, save::SetKind::save, report);
+    CHECK(back.sidecar().remake_only);
+    CHECK_FALSE(back.sidecar().vanilla);
+    {
+        app::Settings classic;
+        classic.extras.classic_canvas = true;
+        app::GameApp c(fx.resources(), config, classic);
+        REQUIRE(c.new_game(1));
+        CHECK(c.session()->state().year == 1);  // Classic starts like the original
+        CHECK_FALSE(c.session()->replay_origin().start.cash.has_value());
+    }
 }
 
 namespace {

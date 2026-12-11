@@ -278,7 +278,10 @@ std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language 
                        .name = m.name_in(language_code(language)),
                        .mod = m.mod,
                        .files = std::move(files)};
-        OA4_LOG_INFO("app", "mod map '{}' from {} (scenario {})", entry.name, m.layer, entry.scenario);
+        entry.start.cash = m.start_cash;  // remake-only start values of map.json (#422); Modern only (GameApp::new_game)
+        entry.start.date = m.start_date;
+        OA4_LOG_INFO("app", "mod map '{}' from {} (scenario {}{}{})", entry.name, m.layer, entry.scenario,
+                     entry.start.cash ? ", own start cash" : "", entry.start.date ? ", own start date" : "");
         game.maps.push_back(std::move(entry));
         ++added;
     }

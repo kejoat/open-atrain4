@@ -1148,12 +1148,14 @@ bool GameApp::new_game(std::size_t map_index) {
     }
     const MapEntry& m = config_.maps[map_index];
     std::unique_ptr<GameSession> s;
+    // The start cash and date of a map are remake-only: Classic starts like the original (#422).
+    const save::StartOverrides start = settings_.extras.classic_canvas ? save::StartOverrides{} : m.start;
     try {
         const sim::city::BasePriceSource bases = stock_bases();
         s = m.files ? GameSession::new_game(*m.files, m.folder.generic_string(), m.scenario, res_.tables, new_rules_,
-                                            {}, config_.mods.get(), &bases, intro_pending_, m.start)
+                                            {}, config_.mods.get(), &bases, intro_pending_, start)
                     : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_, {}, config_.mods.get(),
-                                            &bases, intro_pending_, m.start);
+                                            &bases, intro_pending_, start);
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "new game on map {:02} '{}' failed: {}", m.scenario, m.name, e.what());
         notify(Text::load_failed);

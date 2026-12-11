@@ -294,7 +294,8 @@ size) and a `map.json`:
   number of A-IV shares).
 - `remake_only` (optional, written by the map editor): `{"start_cash": 5000000, "start_date": {"year": 3, "month": 1,
   "day": 1}, "dosbox_ignores": true}`: start cash (units of 10 DM, 0 to 2,000,000,000) and start date (year 1 to 999)
-  that only the remake uses; DOSBox always starts with 12,500,000 and 1 April year 1.
+  that only the remake uses; DOSBox always starts with 12,500,000 and 1 April year 1. A new game on such a map applies
+  them in Modern and marks its save as remake-only; Classic ignores them.
 
 The map editor writes such a package for you: *Datei > Exportieren > Mod-Paket* or
 `openA4-cli map export <map folder> --as package --author <name> --license <id> [--zip]`. Maps made from an original
