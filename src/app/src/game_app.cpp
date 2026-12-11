@@ -896,18 +896,19 @@ std::vector<GameApp::MapDrive> GameApp::map_drives() const {
     // The original lists the ten maps of one drive and the drive box cycles the drives (D: CD, Y:, C: the installed
     // floppy maps; ui.md 5.4). Remake mapping (decided by Claude, pending owner review): the preferred edition's maps
     // are drive D:, the maps only another imported edition has are C: (where the original installs the floppy maps),
-    // further editions E:, F:, ..., mod maps M:; drives without maps are left out. The box cycles them in letter
-    // order from D: with wrap-around, like the original's drive scan.
+    // further editions E:, F:, ..., mod maps M:, own maps U: (#416); drives without maps are left out. The box cycles
+    // them in letter order from D: with wrap-around, like the original's drive scan.
     std::vector<std::string> keys;
     std::vector<MapDrive> drives;
     int editions = 0;
     for (const std::size_t i : new_game_maps()) {
         const MapEntry& m = config_.maps[i];
-        const std::string key = m.mod.empty() ? "edition:" + m.edition : std::string{"mods"};
+        const std::string key =
+            m.own ? std::string{"own"} : m.mod.empty() ? "edition:" + m.edition : std::string{"mods"};
         auto it = std::ranges::find(keys, key);
         if (it == keys.end()) {
-            char letter = 'M';
-            if (m.mod.empty()) {
+            char letter = m.own ? 'U' : 'M';  // U: "Own maps" (the editor's maps, #416), Modern only
+            if (m.mod.empty() && !m.own) {
                 letter = editions == 0 ? 'D' : editions == 1 ? 'C' : static_cast<char>('E' + editions - 2);
                 letter = letter >= 'M' && editions >= 2 ? static_cast<char>(letter + 1) : letter;
                 ++editions;
@@ -928,10 +929,12 @@ std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
     if (item == ui::system_menu::new_game) {
         // The maps of the chosen drive as "PLAN <name>", free places "PLAN --------" (captures title/02, 12, 13);
         // more than ten make the list scroll (remake extra, ui.md 5.4).
-        const std::string prefix = de ? "PLAN " : "MAP ";
         const std::vector<MapDrive> drives = map_drives();
         const std::vector<std::size_t> none;
         const std::vector<std::size_t>& maps = drives.empty() ? none : drives[std::min(drive_, drives.size() - 1)].maps;
+        // The drive of the editor's own maps (#416) reads "EIGENE <name>" / "OWN <name>" (the list's "Own maps").
+        const bool own_drive = !maps.empty() && config_.maps[maps.front()].own;
+        const std::string prefix = own_drive ? (de ? "EIGENE " : "OWN ") : (de ? "PLAN " : "MAP ");
         rows.assign(std::max(rows.size(), maps.size()), prefix + "--------");
         for (std::size_t i = 0; i < maps.size(); ++i) {
             const MapEntry& m = config_.maps[maps[i]];
@@ -1100,9 +1103,9 @@ bool GameApp::new_game(std::size_t map_index) {
     try {
         const sim::city::BasePriceSource bases = stock_bases();
         s = m.files ? GameSession::new_game(*m.files, m.folder.generic_string(), m.scenario, res_.tables, new_rules_,
-                                            {}, config_.mods.get(), &bases, intro_pending_)
+                                            {}, config_.mods.get(), &bases, intro_pending_, m.start)
                     : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_, {}, config_.mods.get(),
-                                            &bases, intro_pending_);
+                                            &bases, intro_pending_, m.start);
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "new game on map {:02} '{}' failed: {}", m.scenario, m.name, e.what());
         notify(Text::load_failed);
@@ -4323,7 +4326,12 @@ std::vector<std::size_t> GameApp::new_game_maps() const {
     std::vector<std::size_t> out;
     for (std::size_t i = 0; i < config_.maps.size(); ++i) {
         const std::string& mod = config_.maps[i].mod;
-        if (mod.empty() || !know_mods || std::ranges::find(loaded, mod) != loaded.end()) {
+        if (config_.maps[i].own) {
+            // Own maps (#416) are a Modern feature; Classic lists the original's slots only.
+            if (!settings_.extras.classic_canvas) {
+                out.push_back(i);
+            }
+        } else if (mod.empty() || !know_mods || std::ranges::find(loaded, mod) != loaded.end()) {
             out.push_back(i);
         }
     }

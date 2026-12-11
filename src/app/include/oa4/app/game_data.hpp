@@ -16,6 +16,7 @@
 #include "data_set.hpp"  // oa4::viewer::DataSet (src/viewer, shared data-folder scan)
 #include "oa4/app/texts.hpp"
 #include "oa4/mods/mod_maps.hpp"
+#include "oa4/save/new_game.hpp"
 #include "oa4/save/save_set.hpp"
 
 namespace oa4::app {
@@ -33,6 +34,8 @@ struct MapEntry {
     std::string mod{};             // mod id of a mod map, empty for an original map
     std::string edition{};         // edition id of an imported original map (e.g. "en-floppy-a"), else empty
     std::shared_ptr<const save::SaveSet> files{};  // a mod map's files (read from the VFS, never from disk)
+    bool own = false;                              // a map the editor saved in the user data folder (#416)
+    save::StartOverrides start{};                  // remake-only start cash and date (own maps; unset = the original's)
 };
 
 struct GameData {
@@ -63,6 +66,12 @@ struct GameData {
 // maps, named in `language`. A rejected map is logged at WARN in module "mods" with mod, folder and reason (D5).
 // Returns the number of maps added.
 std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language language);
+
+// Own maps (#416): every folder of `maps_dir` (the editor's <user data>/editor/maps) that holds a complete map (13
+// files of the exact sizes, the map validator passes, scenario 1..10) is appended to `game.maps`, in folder-name
+// order, with the remake-only start cash and date of its OPENA4.JSON. An unusable folder is skipped and logged at WARN (module
+// "app") with the reason. Returns the number added. A missing folder adds none.
+std::size_t add_own_maps(GameData& game, const std::filesystem::path& maps_dir);
 
 // Map name from the AV.DAT of a map/save folder (16 characters at 0x20, trailing spaces/NULs removed); empty when the
 // file is missing or short.

@@ -51,6 +51,7 @@
 #include "oa4/core/crash.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
+#include "oa4/editor/autosave.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor_ui/preview.hpp"
 #include "oa4/editor_ui/run.hpp"
@@ -1258,6 +1259,9 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
         res.tables = oa4::editor::tables_from_game(data->tables);
         res.palette = *pal;
         for (const oa4::app::MapEntry& m : data->game.maps) {
+            if (m.own) {
+                continue;  // the editor lists its own maps itself (File > Open)
+            }
             // The AV.DAT name is in the game's encoding (umlauts as f/g/h): the editor's UI font needs UTF-8 (#307).
             res.maps.push_back(
                 {.name = oa4::formats::game_text_to_utf8(m.name), .folder = m.folder, .edition = m.edition});
@@ -1466,6 +1470,8 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
     const auto game_mods = std::make_shared<const oa4::app::GameMods>(
         dirs.mods, language == oa4::app::Language::de ? "de" : "en", settings.mods);
     add_mods(*data, o.data, *game_mods);
+    // The editor's saved maps join the Modern new-game list ("Own maps", #416).
+    static_cast<void>(oa4::app::add_own_maps(data->game, oa4::editor::editor_dirs(dirs.root).maps));
     static_cast<void>(data->art->set_text_language(language));
     data->art->apply_mods(game_mods.get());  // cosmetic content: the player's current selection (D3 (c))
     if (o.editor) {

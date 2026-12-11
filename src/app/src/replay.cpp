@@ -76,6 +76,16 @@ void write_replay(const ReplayFile& file, const fs::path& folder) {
         root.set("new_game_setup", Json::boolean(*file.start.new_game_setup));
     }
     root.set("rules", save::options_to_json(file.start.rules));
+    if (file.start.start.cash) {
+        root.set("start_cash", Json::number(*file.start.start.cash));
+    }
+    if (file.start.start.date) {
+        Json d = Json::array();
+        for (const unsigned part : *file.start.start.date) {
+            d.push_back(Json::number(part));
+        }
+        root.set("start_date", std::move(d));
+    }
     root.set("ticks", Json::number(static_cast<std::int64_t>(file.ticks)));
     Json end = Json::object();
     end.set("year", Json::number(file.end_year));
@@ -151,6 +161,16 @@ ReplayFile read_replay(const fs::path& folder) {
         f.start.day_night = flag("day_night", false);
         if (const Json* v = root.find("new_game_setup")) {
             f.start.new_game_setup = v->as_bool(false);
+        }
+        if (const Json* v = root.find("start_cash"); v != nullptr && v->kind() == Json::Kind::number) {
+            f.start.start.cash = static_cast<std::int32_t>(v->as_int(0));
+        }
+        if (const Json* v = root.find("start_date"); v != nullptr && v->is_array() && v->items().size() == 3) {
+            std::array<unsigned, 3> d{};
+            for (std::size_t i = 0; i < 3; ++i) {
+                d[i] = static_cast<unsigned>(v->items()[i].as_int(0));
+            }
+            f.start.start.date = d;
         }
         if (const Json* rules = root.find("rules")) {
             f.start.rules = save::options_from_json(*rules);
@@ -238,7 +258,7 @@ std::unique_ptr<GameSession> start_replay_session(const ReplayFile& file, const 
         s = GameSession::load(file.start.files, file.start.origin, tables, file.start.rules, {}, mods, &bases);
     } else {
         s = GameSession::new_game(file.start.files, file.start.origin, file.start.scenario, tables, file.start.rules,
-                                  {}, mods, &bases, file.start.first_of_run);
+                                  {}, mods, &bases, file.start.first_of_run, file.start.start);
     }
     s->simulation().set_modern_construction(file.modern);
     if (file.start.new_game_setup) {

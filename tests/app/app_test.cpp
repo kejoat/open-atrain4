@@ -3517,6 +3517,108 @@ TEST_CASE("mod map: appears in the new-game list after the original maps and sta
 
 namespace {
 
+// An editor-style map folder `<maps>/<folder>`: the 13 files of write_map (own name) and the map object of OPENA4.JSON.
+fs::path write_own_map(const fs::path& maps, const std::string& folder, const std::string& name,
+                       std::optional<std::int64_t> cash, bool date, std::uint16_t scenario = 0) {
+    const fs::path tmp = write_map(maps / (folder + ".tmp"));
+    save::IoReport report;
+    save::SaveSet set = save::SaveSet::read(tmp, save::SetKind::map, report);
+    save::AvImage av = set.av();
+    std::fill(av.raw.begin() + save::av::name, av.raw.begin() + save::av::name + 16, '\0');
+    std::copy(name.begin(), name.end(), av.raw.begin() + save::av::name);
+    av.set_word(save::av::scenario, scenario);
+    set.set_av(av, save::AvWriteMode::preserve);
+    save::Json info = save::Json::object();
+    if (cash || date) {
+        save::Json r = save::Json::object();
+        if (cash) {
+            r.set("start_cash", save::Json::number(*cash));
+        }
+        if (date) {
+            save::Json d = save::Json::object();
+            d.set("year", save::Json::number(3));
+            d.set("month", save::Json::number(1));
+            d.set("day", save::Json::number(1));
+            r.set("start_date", std::move(d));
+        }
+        info.set("remake_only", std::move(r));
+    }
+    set.sidecar().unknown.set("map", std::move(info));
+    const fs::path out = maps / folder;
+    set.write(out, save::WriteKind::map_folder, report);
+    REQUIRE(report.ok());
+    fs::remove_all(maps / (folder + ".tmp"));
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("own maps: the editor's saved maps are listed after the others, start like a shipped map and honour the "
+          "remake-only start values",
+          "[app][own_maps]") {
+    Fixture fx;
+    const fs::path maps = fx.root / "editor" / "maps";
+    write_own_map(maps, "aaa-plain", "MEINPLAN", std::nullopt, false);
+    write_own_map(maps, "bbb-rich", "MEINREICH", 777'000, true, 2);
+    // Invalid ones are skipped: a short file, a folder without map files, a plain file.
+    const fs::path broken = write_own_map(maps, "ccc-broken", "KAPUTT", std::nullopt, false);
+    std::ofstream(broken / "MB.DAT", std::ios::binary | std::ios::trunc) << "short";
+    fs::create_directories(maps / "ddd-empty");
+    std::ofstream(maps / "note.txt") << "not a folder";
+
+    app::GameData game;
+    game.maps = fx.config().maps;
+    CHECK(app::add_own_maps(game, maps) == 2);
+    CHECK(app::add_own_maps(game, fx.root / "no-such-folder") == 0);
+    REQUIRE(game.maps.size() == 3);
+    CHECK(game.maps[1].own);
+    CHECK(game.maps[1].name == "MEINPLAN");
+    CHECK(game.maps[1].scenario == 1);  // AV word 0: slot 1's rules
+    CHECK(game.maps[2].scenario == 2);
+    CHECK_FALSE(game.maps[1].start.cash.has_value());
+    CHECK(game.maps[2].start.cash == 777'000);
+    REQUIRE(game.maps[2].start.date.has_value());
+    CHECK((*game.maps[2].start.date)[0] == 3);
+
+    app::AppConfig config = fx.config();
+    config.maps = game.maps;
+    {
+        app::GameApp a(fx.resources(), config, app::Settings{});  // Modern
+        a.set_canvas({640, 480});
+        namespace sm = ui::system_menu;
+        a.press(sm::new_game);
+        click(a, {240 + 28, 32 + 46});  // the drive box: D: the original's, U: the own maps
+        const auto rows = a.list_rows(sm::new_game);
+        CHECK(rows[0] == "EIGENE MEINPLAN");
+        REQUIRE(a.new_game(2));
+        REQUIRE(a.session() != nullptr);
+        CHECK(a.session()->scenario() == 2);
+        CHECK(a.session()->name() == "MEINREICH");
+        CHECK(a.session()->state().year == 3);
+        CHECK(a.session()->state().cash < 12'000'000);
+    }
+    {
+        app::GameApp a(fx.resources(), config, app::Settings{});
+        REQUIRE(a.new_game(1));
+        CHECK(a.session()->state().year == 1);  // no overrides: the original's start
+        CHECK(a.session()->state().cash > 12'000'000);
+    }
+    {
+        app::Settings classic;
+        classic.extras.classic_canvas = true;
+        app::GameApp a(fx.resources(), config, classic);
+        a.set_canvas({640, 480});
+        namespace sm = ui::system_menu;
+        a.press(sm::new_game);
+        click(a, {240 + 28, 32 + 46});  // the drive box: only one drive in Classic, nothing to switch to
+        const auto rows = a.list_rows(sm::new_game);
+        CHECK(rows[0] == "PLAN TESTSTADT");
+        CHECK(rows[1] == "PLAN --------");
+    }
+}
+
+namespace {
+
 // A started game on an 800x600 map screen.
 void start_map_game(app::GameApp& a) {
     a.set_canvas({640, 480});

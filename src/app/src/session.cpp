@@ -441,18 +441,20 @@ void GameSession::setup_transport(const world::GameTables& tables, const std::st
 std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsigned scenario,
                                                    const world::GameTables* tables, const sim::RuleOptions& rules_in,
                                                    const RulePatchHook& patch, const GameMods* mods,
-                                                   const sim::city::BasePriceSource* bases, bool first_of_run) {
+                                                   const sim::city::BasePriceSource* bases, bool first_of_run,
+                                                   const save::StartOverrides& start) {
     sim::RuleOptions rules = rules_in;
     OA4_LOG_SCOPE("GameSession::new_game", "folder={} scenario={} transport={}", folder.string(), scenario,
                   tables != nullptr);
     return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods, bases,
-                    first_of_run);
+                    first_of_run, start);
 }
 
 std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const std::string& origin, unsigned scenario,
                                                    const world::GameTables* tables, const sim::RuleOptions& rules_in,
                                                    const RulePatchHook& patch, const GameMods* mods,
-                                                   const sim::city::BasePriceSource* bases, bool first_of_run) {
+                                                   const sim::city::BasePriceSource* bases, bool first_of_run,
+                                                   const save::StartOverrides& start) {
     sim::RuleOptions rules = rules_in;
     const std::string& folder = origin;
     std::unique_ptr<GameSession> s(new GameSession());
@@ -463,7 +465,8 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
                   .rules = rules_in,
                   .first_of_run = first_of_run,
                   .day_night = bases != nullptr && bases->day_night,
-                  .new_game_setup = std::nullopt};
+                  .new_game_setup = std::nullopt,
+                  .start = start};
     s->set_ = std::move(files);
     if (mods != nullptr) {
         s->mods_ = SessionMods::for_new_game(*mods);
@@ -517,7 +520,7 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
     }
     save::NewGameResult result;
     try {
-        result = save::start_new_game(s->set_, scenario, s->world(), hooks, rules);
+        result = save::start_new_game(s->set_, scenario, s->world(), hooks, rules, start);
     } catch (const std::exception& e) {
         throw SessionError(std::format("new game on {} (scenario {}) failed: {}", folder, scenario, e.what()));
     }
@@ -923,7 +926,12 @@ void GameSession::sync_set() {
     if (extras_used) {
         sc.remake_only = true;
     }
-    sc.vanilla = r.vanilla() && sc.mods.empty() && !extras_used;
+    // #416: a map's own start cash or date is a remake-only start; Classic refuses such a save.
+    const bool start_used = origin_.start.cash.has_value() || origin_.start.date.has_value();
+    if (start_used) {
+        sc.remake_only = true;
+    }
+    sc.vanilla = r.vanilla() && sc.mods.empty() && !extras_used && !start_used;
     if (net_) {
         // The layers last: a map beyond 511 stacks marks the sidecar remake-only (catalogue_ext.hpp, M9.16).
         save::store_map_layers(net_->map, set_);

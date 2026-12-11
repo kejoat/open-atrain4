@@ -28,6 +28,10 @@ namespace oa4::app {
 
 namespace fs = std::filesystem;
 
+namespace {
+constexpr std::int64_t kMaxStartCash = 2'000'000'000;  // as the editor's range check
+}  // namespace
+
 const std::vector<std::string>& required_game_files() {
     static const std::vector<std::string> kFiles{
         "A4.FMT",       "ASC16L.M16",   "ASC16S.M16",   "ASC08L.M08",   "ASC08S.M08",   "DIALH.TXT",
@@ -102,7 +106,128 @@ std::optional<std::string> map_grids(const fs::path& folder) {
     return out;
 }
 
+// The map validator (world::MapData) on a complete 13-file set; empty = fine, else the reason.
+std::string map_validator_problem(save::SaveSet& files, const std::string& origin) {
+    try {
+        static_cast<void>(world::MapData::from_files({.mb = files.file(save::SaveFile::mb),
+                                                      .mr = files.file(save::SaveFile::mr),
+                                                      .mh = files.file(save::SaveFile::mh),
+                                                      .ma = files.file(save::SaveFile::ma),
+                                                      .db = files.file(save::SaveFile::db),
+                                                      .dr = files.file(save::SaveFile::dr),
+                                                      .dc = files.file(save::SaveFile::dc),
+                                                      .av = files.file(save::SaveFile::av),
+                                                      .at = files.file(save::SaveFile::at),
+                                                      .mx = {},
+                                                      .pieces = {},
+                                                      .at_extra = {}},
+                                                     origin));
+    } catch (const std::exception& e) {
+        return e.what();
+    }
+    return {};
+}
+
 }  // namespace
+
+std::size_t add_own_maps(GameData& game, const fs::path& maps_dir) {
+    std::error_code ec;
+    if (maps_dir.empty() || !fs::is_directory(maps_dir, ec)) {
+        return 0;
+    }
+    std::vector<fs::path> folders;
+    for (const fs::directory_entry& e : fs::directory_iterator(maps_dir, ec)) {
+        if (e.is_directory(ec)) {
+            folders.push_back(e.path());
+        }
+    }
+    std::ranges::sort(folders);
+    std::size_t added = 0;
+    for (const fs::path& folder : folders) {
+        const std::string leaf = folder.filename().string();
+        save::IoReport report;
+        std::string problem;
+        std::optional<save::SaveSet> set;
+        try {
+            set = save::SaveSet::read(folder, save::SetKind::map, report);
+            // The original tolerates short or long files; an own map must have the exact sizes (like a mod map).
+            for (const save::FileIssue& issue : report.issues) {
+                if (issue.kind != save::IssueKind::bad_sidecar && issue.kind != save::IssueKind::newer_sidecar) {
+                    problem += (problem.empty() ? "" : "; ") + (issue.message.empty() ? issue.file : issue.message);
+                }
+            }
+            if (report.original_failed && problem.empty()) {
+                problem = report.summary();
+            }
+        } catch (const std::exception& e) {
+            problem = e.what();
+        }
+        if (problem.empty()) {
+            problem = map_validator_problem(*set, folder.generic_string());
+        }
+        unsigned scenario = 0;
+        if (problem.empty()) {
+            try {
+                scenario = set->av().scenario();
+            } catch (const std::exception& e) {
+                problem = e.what();
+            }
+            if (problem.empty() && scenario == 0) {
+                OA4_LOG_WARN("app", "own map {}: no scenario number in AV.DAT; slot 1's start rules are used", leaf);
+                scenario = 1;
+            } else if (problem.empty() && scenario > 10) {
+                problem = std::format("the scenario number {} is outside 1..10", scenario);
+            }
+        }
+        if (!problem.empty()) {
+            OA4_LOG_WARN("app", "own map {} skipped: {}", folder.string(), problem);
+            continue;
+        }
+        MapEntry entry{.scenario = scenario, .folder = folder, .name = read_map_name(folder), .own = true};
+        if (entry.name.empty()) {
+            entry.name = leaf;
+        }
+        // The remake-only start cash and date (map.json content kept in OPENA4.JSON, map-editor.md E6).
+        if (const auto& sidecar = set->sidecar_opt()) {
+            if (const save::Json* info = sidecar->unknown.find("map"); info != nullptr && info->is_object()) {
+                if (const save::Json* r = info->find("remake_only"); r != nullptr && r->is_object()) {
+                    if (const save::Json* v = r->find("start_cash");
+                        v != nullptr && v->kind() == save::Json::Kind::number) {
+                        const std::int64_t cash = v->as_int(-1);
+                        if (cash >= 0 && cash <= kMaxStartCash) {
+                            entry.start.cash = static_cast<std::int32_t>(cash);
+                        } else {
+                            OA4_LOG_WARN("app", "own map {}: start_cash {} outside 0..{}; ignored", leaf, cash,
+                                         kMaxStartCash);
+                        }
+                    }
+                    if (const save::Json* d = r->find("start_date"); d != nullptr && d->is_object()) {
+                        std::array<unsigned, 3> date{};
+                        bool good = true;
+                        const std::array<std::string_view, 3> keys{"year", "month", "day"};
+                        for (std::size_t k = 0; k < 3; ++k) {
+                            const save::Json* f = d->find(keys[k]);
+                            const bool number = f != nullptr && f->kind() == save::Json::Kind::number;
+                            const std::int64_t n = number ? f->as_int(-1) : -1;
+                            good = good && n >= 0 && n <= 65535;
+                            date[k] = good ? static_cast<unsigned>(n) : 0U;
+                        }
+                        if (good) {
+                            entry.start.date = date;
+                        } else {
+                            OA4_LOG_WARN("app", "own map {}: start_date is not year/month/day numbers; ignored", leaf);
+                        }
+                    }
+                }
+            }
+        }
+        OA4_LOG_INFO("app", "own map '{}' in {} (scenario {}{}{})", entry.name, folder.string(), scenario,
+                     entry.start.cash ? ", own start cash" : "", entry.start.date ? ", own start date" : "");
+        game.maps.push_back(std::move(entry));
+        ++added;
+    }
+    return added;
+}
 
 std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language language) {
     std::size_t added = 0;
@@ -121,23 +246,7 @@ std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language 
             }
         }
         if (problem.empty()) {
-            try {
-                static_cast<void>(world::MapData::from_files({.mb = files->file(save::SaveFile::mb),
-                                                              .mr = files->file(save::SaveFile::mr),
-                                                              .mh = files->file(save::SaveFile::mh),
-                                                              .ma = files->file(save::SaveFile::ma),
-                                                              .db = files->file(save::SaveFile::db),
-                                                              .dr = files->file(save::SaveFile::dr),
-                                                              .dc = files->file(save::SaveFile::dc),
-                                                              .av = files->file(save::SaveFile::av),
-                                                              .at = files->file(save::SaveFile::at),
-                                                              .mx = {},
-                                                              .pieces = {},
-                                                              .at_extra = {}},
-                                                             m.mod + "/maps/" + m.folder));
-            } catch (const std::exception& e) {
-                problem = e.what();
-            }
+            problem = map_validator_problem(*files, m.mod + "/maps/" + m.folder);
         }
         if (!problem.empty()) {
             OA4_LOG_WARN("mods", "{}: map maps/{} rejected: {}", m.layer, m.folder, problem);

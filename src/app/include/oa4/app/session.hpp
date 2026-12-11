@@ -27,6 +27,7 @@
 #include "oa4/app/message_log.hpp"
 #include "oa4/app/windows/map_panel.hpp"
 #include "oa4/render/camera.hpp"
+#include "oa4/save/new_game.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/rules.hpp"
@@ -90,6 +91,7 @@ struct ReplayOrigin {
     bool first_of_run = false;
     bool day_night = false;              // BasePriceSource::day_night
     std::optional<bool> new_game_setup;  // set by mark_loaded_before_first_game()
+    save::StartOverrides start{};        // a map's remake-only start cash and date (#416)
 };
 
 // State hash checkpoints of a running game: every kReplayCheckpointTicks ticks the first 16 hex digits of state_hash().
@@ -114,12 +116,14 @@ public:
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(
         const std::filesystem::path& folder, unsigned scenario, const world::GameTables* tables,
         const sim::RuleOptions& rules = {}, const RulePatchHook& patch = {}, const GameMods* mods = nullptr,
-        const sim::city::BasePriceSource* bases = nullptr, bool first_of_run = false);
+        const sim::city::BasePriceSource* bases = nullptr, bool first_of_run = false,
+        const save::StartOverrides& start = {});
     // Same from map files already in memory (a mod map, M8.5); `origin` names the map in logs and errors.
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(
         save::SaveSet files, const std::string& origin, unsigned scenario, const world::GameTables* tables,
         const sim::RuleOptions& rules = {}, const RulePatchHook& patch = {}, const GameMods* mods = nullptr,
-        const sim::city::BasePriceSource* bases = nullptr, bool first_of_run = false);
+        const sim::city::BasePriceSource* bases = nullptr, bool first_of_run = false,
+        const save::StartOverrides& start = {});
     // Loads a save folder (SAVnn) with the original's load rules (saves.md 4.4). The rule options stored in its
     // OPENA4.JSON win over `rules` (options belong to the game); without a sidecar `rules` is used. Throws
     // SessionError.
