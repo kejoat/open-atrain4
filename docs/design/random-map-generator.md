@@ -229,6 +229,15 @@ G1 and G2 already give a usable empty map; G3 to G5 are independent options afte
   0..3: none); **shore cells** (some corners on land, lowest corner below the ground) carry the water sprite too.
   Water share counts these shore cells, like the original's picture.
 - **Provenance** `generated` (`Origin::generated`): shareable like blank, written to OPENA4.JSON, survives save/open.
+- **Vegetation (G3, version 4):** stage `vegetation` runs only with `opt_vegetation`, on flat open land inside the used
+  box (the ground tool's rule: never slopes, water, tracks or buildings; every surface goes through the editor's
+  `surface_commands`). Forest: the highest values of a clustering noise (period 14 cells), as many cells as `forest_share`
+  % of the land (at most 85 % of the flat land); growth stage from the rank inside the forest (tall inside, young at the
+  edge, a quarter of the cells one stage off). Fields: patches of a second noise (period 9) on about 9 % of the remaining
+  flat land. Scatter ids `0x30..0x32` are not placed (their meaning is unclear: `0x30` is also the passage track sprite).
+  Budget guard: a surface on a level not used yet adds a catalogue row; no new (surface, level) combination is started once
+  440 rows are in use, such cells stay open land. Version history: 2 heightfield, 3 smoother hills and meandering rivers,
+  4 vegetation.
 - **Options:** with all three options off the result is the empty map; G3..G5 add stages after the water stage, so
   until they exist every option set gives the same terrain.
 - `state_hash()` still covers only the 13 game files (it drives dirty detection and caches); the golden tests hash

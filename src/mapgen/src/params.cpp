@@ -53,10 +53,18 @@ void check_range(std::vector<std::string>& errors, std::string_view field, unsig
 
 }  // namespace
 
-std::string_view to_string(Region v) noexcept { return enum_name(kRegions, v); }
-std::string_view to_string(Hills v) noexcept { return enum_name(kHills, v); }
-std::string_view to_string(TownSize v) noexcept { return enum_name(kTownSizes, v); }
-std::string_view to_string(Difficulty v) noexcept { return enum_name(kDifficulties, v); }
+std::string_view to_string(Region v) noexcept {
+    return enum_name(kRegions, v);
+}
+std::string_view to_string(Hills v) noexcept {
+    return enum_name(kHills, v);
+}
+std::string_view to_string(TownSize v) noexcept {
+    return enum_name(kTownSizes, v);
+}
+std::string_view to_string(Difficulty v) noexcept {
+    return enum_name(kDifficulties, v);
+}
 
 std::vector<std::string> validate(const Params& p) {
     std::vector<std::string> errors;

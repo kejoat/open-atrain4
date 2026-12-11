@@ -6,13 +6,20 @@ namespace oa4::mapgen {
 
 std::string_view stage_name(Stage s) noexcept {
     switch (s) {
-        case Stage::blank: return "blank";
-        case Stage::heights: return "heights";
-        case Stage::water: return "water";
-        case Stage::vegetation: return "vegetation";
-        case Stage::towns: return "towns";
-        case Stage::network: return "network";
-        case Stage::scenario: return "scenario";
+        case Stage::blank:
+            return "blank";
+        case Stage::heights:
+            return "heights";
+        case Stage::water:
+            return "water";
+        case Stage::vegetation:
+            return "vegetation";
+        case Stage::towns:
+            return "towns";
+        case Stage::network:
+            return "network";
+        case Stage::scenario:
+            return "scenario";
     }
     return "?";
 }

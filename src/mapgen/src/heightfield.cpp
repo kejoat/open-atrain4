@@ -6,11 +6,11 @@
 #include <queue>
 #include <utility>
 
+#include "noise.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/editor/ground.hpp"
 #include "oa4/editor/terrain.hpp"
 #include "oa4/mapgen/generator.hpp"
-#include "noise.hpp"
 #include "oa4/mapgen/random.hpp"
 
 namespace oa4::mapgen {
@@ -222,11 +222,13 @@ std::vector<std::uint8_t> quantise(const Quantiser& q, int t) {
                 const int quarters = q.levels * 4;  // hills rise in quarter levels: gentle slopes, plains stay flat
                 // smoothstep from the plain to the top: no sudden first step, no steep crest
                 const std::int64_t ramp = std::clamp<std::int64_t>(
-                    d < flat ? 0 : static_cast<std::int64_t>(d - flat) * 1024 / std::max(1, (span - flat) * 2 / 5), 0, 1024);  // hills reach full height early: a flat top, tight slopes
-                const int rise = quarters == 0
-                                     ? 0
-                                     : static_cast<int>(std::min<std::int64_t>(
-                                           quarters, ramp * ramp * (3 * 1024 - 2 * ramp) / (1024 * 1024) * quarters / 1024));
+                    d < flat ? 0 : static_cast<std::int64_t>(d - flat) * 1024 / std::max(1, (span - flat) * 2 / 5), 0,
+                    1024);  // hills reach full height early: a flat top, tight slopes
+                const int rise =
+                    quarters == 0
+                        ? 0
+                        : static_cast<int>(std::min<std::int64_t>(
+                              quarters, ramp * ramp * (3 * 1024 - 2 * ramp) / (1024 * 1024) * quarters / 1024));
                 value = kLand + rise;
             } else {
                 value = -d <= 70 ? kShallow : -d <= 170 ? kMid : kDeep;

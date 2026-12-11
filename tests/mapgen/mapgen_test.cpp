@@ -8,13 +8,16 @@
 #include <string>
 
 #include "../test_tmp.hpp"
+#include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor/ground.hpp"
 #include "oa4/editor/validator.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mapgen/generator.hpp"
 #include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/params.hpp"
 #include "oa4/mapgen/random.hpp"
+#include "oa4/mapgen/vegetation.hpp"
 #include "oa4/world/exe_tables.hpp"
 
 using namespace oa4::mapgen;
@@ -300,12 +303,16 @@ TEST_CASE("mapgen: generated maps pass the validator in every region", "[mapgen]
 TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
     // A change that alters these values is intentional: bump kGeneratorVersion and update the table in review.
     const oa4::editor::Tables tables{};
+    // Vegetation off: the empty map of version 3 (terrain and water only) is unchanged by G3.
+    Params empty = with_seed(1);
+    empty.opt_vegetation = false;
+    CHECK(generate(empty, tables)->state_hash() == "d0537a0b41ba5256a7ac61aeae20d3155546f6280c947fb66990a1657097238c");
     CHECK(generate(with_seed(1), tables)->state_hash() ==
-          "d0537a0b41ba5256a7ac61aeae20d3155546f6280c947fb66990a1657097238c");
+          "17758ce534f6c7501f46179730e67725e1a7835769f9490929fd5922b0584f25");
     CHECK(generate(make(2, Region::island, 40, Hills::steep), tables)->state_hash() ==
-          "4d1db19ea73da3026af65fcbca1a9138cc46c1babb164c244202602fd66ab126");
+          "d91d0ecf772aee05b5ab3a2be12d2affadb4743a125132227f6c8de01d8c52fb");
     CHECK(generate(make(3, Region::archipelago, 50, Hills::medium, 0), tables)->state_hash() ==
-          "13d7641d47fbf5e51d924d6656811f474e907bd7d7dac866edc33cc728322f06");
+          "cf620d255ed33c6d064d20ebe80903ac8bacd13622e140faa84de128afdd07cf");
 }
 
 TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]") {
@@ -317,4 +324,95 @@ TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]")
     const auto reopened = oa4::editor::Document::open(dir, tables, io);
     CHECK(reopened->provenance().origin == oa4::editor::Origin::generated);
     CHECK_FALSE(reopened->provenance().derived_from_original());
+}
+
+// --- G3 (#411): vegetation ---
+
+namespace {
+
+struct Counts {
+    unsigned forest = 0;
+    unsigned field = 0;
+    unsigned misplaced = 0;  // forest or field on a cell that is not flat
+};
+
+Counts count_vegetation(const oa4::editor::Document& doc) {
+    Counts c;
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            const auto info = oa4::editor::describe_cell(doc.map(), x, y);
+            if (info.kind == oa4::editor::CellKind::forest || info.kind == oa4::editor::CellKind::field) {
+                (info.kind == oa4::editor::CellKind::forest ? c.forest : c.field) += 1;
+                c.misplaced += info.flat ? 0 : 1;
+            }
+        }
+    }
+    return c;
+}
+
+Params with_vegetation(std::uint64_t seed, bool on, unsigned forest_share = 15) {
+    Params p = make(seed, Region::inland, 15, Hills::gentle);
+    p.opt_towns = false;
+    p.opt_vegetation = on;
+    p.forest_share = forest_share;
+    return p;
+}
+
+}  // namespace
+
+TEST_CASE("mapgen: vegetation lies only on flat land and follows forest_share", "[mapgen]") {
+    const oa4::editor::Tables tables{};
+    const auto doc = generate(with_vegetation(5, true, 20), tables);
+    const Counts c = count_vegetation(*doc);
+    CHECK(c.forest > 0);
+    CHECK(c.field > 0);
+    CHECK(c.misplaced == 0);
+    unsigned land = 0;
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            land += oa4::editor::describe_cell(doc->map(), x, y).kind != oa4::editor::CellKind::water ? 1 : 0;
+        }
+    }
+    CHECK(c.forest * 100 >= land * 19);  // 20 % of the land, unless the flat land is too small
+    CHECK(c.forest * 100 <= land * 21);
+    // Growth stages are used (young and tall forest).
+    std::set<int> stages;
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            const auto info = oa4::editor::describe_cell(doc->map(), x, y);
+            if (info.kind == oa4::editor::CellKind::forest) {
+                stages.insert(info.stage);
+            }
+        }
+    }
+    CHECK(stages.size() >= 3);
+    CHECK(oa4::editor::catalogue_usage(doc->map()).db_used <= kVegetationStackBudget + 2);
+}
+
+TEST_CASE("mapgen: vegetation is deterministic, validates and can be switched off", "[mapgen]") {
+    const oa4::editor::Tables tables = test_tables();
+    const auto a = generate(with_vegetation(6, true), tables);
+    const auto b = generate(with_vegetation(6, true), tables);
+    CHECK(a->files() == b->files());
+    const auto findings = oa4::editor::validate(*a);
+    CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::error) == 0);
+    CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::warning) == 0);
+
+    const auto off = generate(with_vegetation(6, false), tables);
+    const Counts none = count_vegetation(*off);
+    CHECK(none.forest == 0);
+    CHECK(none.field == 0);
+    CHECK(off->state_hash() != a->state_hash());
+    // The terrain is the same with and without the option.
+    CHECK(off->map().mh == a->map().mh);
+}
+
+TEST_CASE("mapgen: the catalogue budget guard caps the stack variety", "[mapgen]") {
+    // Steep hills give many plateau levels; the stage must stay within its budget and never fail.
+    const oa4::editor::Tables tables{};
+    Params p = make(8, Region::inland, 10, Hills::steep);
+    p.opt_vegetation = true;
+    p.forest_share = 40;
+    const auto doc = generate(p, tables);
+    CHECK(oa4::editor::catalogue_usage(doc->map()).db_used <= 511);
 }

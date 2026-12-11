@@ -32,7 +32,8 @@ inline std::int64_t value_noise(std::uint64_t seed, std::int64_t px, std::int64_
 }
 
 // Fractal sum: every octave halves the period (min 2 cells) and the weight. Result 0..1023.
-inline std::int64_t fbm(std::uint64_t seed, std::int64_t px, std::int64_t py, std::int64_t period, int octaves) noexcept {
+inline std::int64_t fbm(std::uint64_t seed, std::int64_t px, std::int64_t py, std::int64_t period,
+                        int octaves) noexcept {
     std::int64_t sum = 0;
     std::int64_t weights = 0;
     for (int i = 0; i < octaves; ++i) {
