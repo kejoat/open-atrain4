@@ -105,7 +105,7 @@ openA4 --version
 
 Display effects (#406, off by default, start parameters and `openA4.json` only): `--crt`, `--shader <preset>`,
 `--scanlines|--crt-mask|--curvature|--vignette <0..100>`, `--effect-strength`, `--effect-budget-ms`, `--renderer
-auto|gpu|compatible|software`. They need the GPU renderer (Direct3D 12, Vulkan or Metal; SDL picks the backend and the matching precompiled shader blob is loaded). `--gpu-shot <png> --frames <n>` opens a
+auto|gpu|compatible|software`. They need the GPU renderer (Direct3D 12, Vulkan or Metal; on Linux a Vulkan driver is needed, in a VM Mesa's lavapipe works: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`; SDL picks the backend and the matching precompiled shader blob is loaded). `--gpu-shot <png> --frames <n>` opens a
 hidden window and writes the frame as the GPU drew it (effect screenshots, no visible window); the byte-exact check of
 the GPU path without an effect is `--renderer gpu --gpu-shot a.png --window-shot b.png` followed by
 `py -3 -I scripts/compare-shots.py a.png b.png --ignore <ImGui version text rectangle>`. Shaders: `src/platform/shaders/`,
