@@ -347,7 +347,10 @@ struct Window::Impl {
         status.active = e.has_value();
         status.cheap = degraded || (e && e->cheap);
         status.passes = e ? (render::effect_passes(*e).mask ? 2 : 1) : 0;
-        status.curvature = (e && !degraded) ? requested.curvature : 0.0F;  // before the per-caller gate in frame_effect
+        // Seeded from the request, not from the active frame: curvature alone only becomes active once the caller
+        // maps the mouse through the warp (gate in frame_effect), which needs this value first.
+        const bool can_warp = have_request && info.gpu_effects && !switched_off;
+        status.curvature = render::mouse_curvature(requested, can_warp, degraded);
     }
 
     void ensure_mid(render::Size size) {

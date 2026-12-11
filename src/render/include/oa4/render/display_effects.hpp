@@ -35,8 +35,8 @@ struct DisplayEffect {
 // How a run asks for an effect: a preset, a master strength and optional per-part overrides, all in percent. The
 // same struct comes from the command line and from openA4.json.
 struct EffectSpec {
-    std::string preset = "off";  // see preset_names()
-    int strength = 100;          // master value 0..100 that scales every part of the preset
+    std::string preset = "off";    // see preset_names()
+    int strength = 100;            // master value 0..100 that scales every part of the preset
     std::optional<int> scanlines;  // override of a part (0..100), applied after the master strength
     std::optional<int> mask;
     std::optional<int> curvature;
@@ -58,6 +58,10 @@ struct EffectSpec {
 // Density = window pixels per source pixel. Scanlines and the mask need >= 3 for a clean structure (design 5.3): from 2
 // to 3 the mask goes and the scanlines are halved, below 2 only vignette and curvature remain.
 [[nodiscard]] DisplayEffect effect_for_density(const DisplayEffect& effect, float density) noexcept;
+
+// The curvature the mouse must be mapped through. It comes from the request, not from an effect that is already
+// active: with curvature as the only part the effect only starts once the mouse maps through it (#445).
+[[nodiscard]] float mouse_curvature(const DisplayEffect& requested, bool usable, bool degraded) noexcept;
 
 // The passes the effect needs: the geometry/scanline pass runs always when anything is on; the mask pass only with a
 // mask (and never in the cheap preset).

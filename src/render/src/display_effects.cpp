@@ -111,6 +111,10 @@ DisplayEffect effect_for_density(const DisplayEffect& effect, float density) noe
     return e;
 }
 
+float mouse_curvature(const DisplayEffect& requested, bool usable, bool degraded) noexcept {
+    return (usable && !degraded && requested.enabled()) ? requested.curvature : 0.0F;
+}
+
 EffectPasses effect_passes(const DisplayEffect& effect) noexcept {
     EffectPasses p;
     p.scan = effect.scanlines > 0.0F || effect.curvature > 0.0F || effect.vignette > 0.0F;

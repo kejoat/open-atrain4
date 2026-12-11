@@ -943,6 +943,9 @@ public:
             if (overlay_) {
                 draw_overlay(pacer);
             }
+            if (!opts_.gpu_shot.empty() && frame + 1 == opts_.frames) {  // every branch below (focus view, flat, plain)
+                window.grab_next_frame([&gpu_image](const oa4::render::Rgba32Image& img) { gpu_image = img; });
+            }
             if (focus_view_) {
                 oa4::render::Presentation focus_where = focus_.image;
                 focus_where.effect_grid = focus_.mouse.logical;  // scanlines follow the area's own pixels
@@ -958,9 +961,6 @@ public:
                                 .effect_grid = where_.logical},
                                &flat_changed_);
             } else {
-                if (!opts_.gpu_shot.empty() && frame + 1 == opts_.frames) {
-                    window.grab_next_frame([&gpu_image](const oa4::render::Rgba32Image& img) { gpu_image = img; });
-                }
                 window.present(rgba, where_);
             }
             end_pointer_overlay();
@@ -1004,8 +1004,7 @@ public:
             OA4_LOG_INFO("app", "gpu shot: renderer '{}', effect {}", window.renderer_info().name,
                          window.effect_status().active ? "active" : "off");
             if (gpu_image.bytes.empty()) {
-                OA4_LOG_ERROR(
-                    "app", "--gpu-shot: no frame was read back (the last frame was not a plain map or title screen)");
+                OA4_LOG_ERROR("app", "--gpu-shot: no frame was read back (the last frame was not drawn)");
                 result = kExitError;
             } else if (const std::string e = write_canvas_png(opts_.gpu_shot, gpu_image); !e.empty()) {
                 OA4_LOG_ERROR("app", "{}", e);

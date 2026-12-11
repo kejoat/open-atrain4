@@ -165,3 +165,29 @@ TEST_CASE("a budget of zero turns the watchdog off", "[render][effects][watchdog
         CHECK(dog.feed(500.0F * 0.1F) == EffectWatchdog::Action::none);
     }
 }
+
+TEST_CASE("any single effect part activates the chain, curvature alone too", "[render][effects][i445]") {
+    std::string error;
+    for (int part = 0; part < 4; ++part) {
+        EffectSpec spec;
+        (part == 0 ? spec.scanlines : part == 1 ? spec.mask : part == 2 ? spec.curvature : spec.vignette) = 40;
+        CHECK(spec.requests_effect());
+        const auto e = resolve_effect(spec, &error);
+        REQUIRE(e.has_value());
+        CHECK(e->enabled());
+        const EffectPasses passes = effect_passes(*e);
+        CHECK(passes.scan);
+        CHECK(passes.mask == (part == 1));
+        // a window at density 1 still keeps curvature and vignette
+        CHECK(effect_for_density(*e, 1.0F).enabled() == (part >= 2));
+    }
+    EffectSpec spec;
+    spec.curvature = 60;
+    const auto e = resolve_effect(spec, &error);
+    REQUIRE(e.has_value());
+    // the mouse warp is seeded from the request while nothing is drawn yet
+    CHECK(mouse_curvature(*e, true, false) == Approx(0.6F));
+    CHECK(mouse_curvature(*e, false, false) == 0.0F);
+    CHECK(mouse_curvature(*e, true, true) == 0.0F);
+    CHECK(mouse_curvature(DisplayEffect{}, true, false) == 0.0F);
+}
