@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Local clang-format check, same pin and flags as the CI "format" job (#427).
-#   scripts/check-format.sh                 check C++ files changed vs origin/main
+#   scripts/check-format.sh                 check C++ files changed vs origin/main (committed, staged, unstaged, untracked)
 #   scripts/check-format.sh --all           check every C++ file under src/ and tests/
 #   scripts/check-format.sh --fix [--all]   format in place instead
 #   scripts/check-format.sh --install-hook  install an opt-in git pre-push hook that runs the check
@@ -48,9 +48,11 @@ if [ $all = 1 ]; then
   mapfile -t files < <(git ls-files -- "${pat[@]}")
 else
   base=origin/main
+  git fetch -q origin main 2>/dev/null || echo "warning: fetch failed, origin/main may be stale" >&2
   git rev-parse -q --verify "$base" >/dev/null || { echo "error: $base not found (git fetch)" >&2; exit 1; }
   mapfile -t files < <({ git diff --name-only --diff-filter=d "$base"...HEAD -- "${pat[@]}"
-                         git diff --name-only --diff-filter=d HEAD -- "${pat[@]}"; } | sort -u)
+                         git diff --name-only --diff-filter=d HEAD -- "${pat[@]}"
+                         git ls-files --others --exclude-standard -- "${pat[@]}"; } | sort -u)
 fi
 [ ${#files[@]} -gt 0 ] || { echo "no C++ files to check"; exit 0; }
 echo "$mode: ${#files[@]} files"
