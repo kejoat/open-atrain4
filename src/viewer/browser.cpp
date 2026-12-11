@@ -303,6 +303,7 @@ render::Presentation Browser::layout(const platform::Window& window) {
     p.scale = k;
     p.dest = {panel_px + (avail_w - kCanvasSize.w * k) / 2, (px.h - kCanvasSize.h * k) / 2, kCanvasSize.w * k,
               kCanvasSize.h * k};
+    p.curvature = window.effect_status().curvature;  // clicks map through the same warp (#442)
     return p;
 }
 
@@ -351,7 +352,8 @@ void Browser::handle_event(const platform::Event& event, platform::Window& windo
     }
 }
 
-std::uint64_t Browser::run(platform::Window& window, std::uint64_t max_frames, std::int32_t fps) {
+std::uint64_t Browser::run(platform::Window& window, std::uint64_t max_frames, std::int32_t fps,
+                           const std::filesystem::path& gpu_shot) {
     OA4_LOG_SCOPE("Browser::run", "max_frames={} fps={}", max_frames, fps);
     window.set_title("OpenA4 viewer - " + data_.root().string());
     platform::FramePacer pacer(fps);
@@ -369,6 +371,12 @@ std::uint64_t Browser::run(platform::Window& window, std::uint64_t max_frames, s
         window.begin_ui_frame();
         draw_ui(window);
         render::to_rgba32(canvas, current_palette(), rgba);
+        if (!gpu_shot.empty() && max_frames != 0 && frame + 1 == max_frames) {
+            window.grab_next_frame([&gpu_shot](const render::Rgba32Image& img) {
+                formats::write_png_rgba(gpu_shot, static_cast<std::uint32_t>(img.size.w),
+                                        static_cast<std::uint32_t>(img.size.h), img.bytes);
+            });
+        }
         window.present(rgba, where_);
         ++frame;
         if (max_frames != 0 && frame >= max_frames) {
@@ -516,6 +524,12 @@ void Browser::draw_layout(render::Framebuffer8& canvas) {
 }
 
 void Browser::label_canvas_text(render::Point at, const std::string& text, std::uint32_t color) const {
+    if (where_.curvature > 0.0F) {  // the label follows the warped picture (#442)
+        const render::Point w = render::logical_to_window(where_, at);
+        ImGui::GetBackgroundDrawList()->AddText(
+            ImVec2(static_cast<float>(w.x) / density_, static_cast<float>(w.y) / density_), color, text.c_str());
+        return;
+    }
     const auto scale = static_cast<float>(where_.scale);
     const ImVec2 pos((static_cast<float>(where_.dest.x) + static_cast<float>(at.x) * scale) / density_,
                      (static_cast<float>(where_.dest.y) + static_cast<float>(at.y) * scale) / density_);

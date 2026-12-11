@@ -67,8 +67,21 @@ Schlüssel: `display_effect` (Preset-Name), `display_effect_strength`, `display_
 - Ein **Wächter** misst die Zeit zwischen zwei Bildern. Liegt sie im Mittel über dem Budget (40 ms, unter 25 Bildern pro
   Sekunde), fällt der Effekt erst auf die Sparvariante und schaltet sich, wenn das nicht hilft, selbst ab. Beide Schritte
   stehen im Protokoll.
-- Bei Wölbung folgt die Maus der Krümmung, ein Klick landet also dort, wo der Zeiger gezeichnet wird. In den
-  Vollbild-Ansichten (Börse, Nachrichten) wird die Wölbung nicht angewandt.
+- Bei Wölbung folgt die Maus der Krümmung, ein Klick landet also dort, wo der Zeiger gezeichnet wird. Das gilt auf
+  jedem Bildschirm: Karte, Vollbild-Ansichten (Börse, Nachrichten, das Intro-Bild), Karteneditor und Asset-Betrachter
+  (`openA4-viewer --crt`, dort auch `--curvature`). Im Editor folgen die Umrisse von Auswahl und Pinsel der Krümmung;
+  Menüs und Felder liegen gerade darüber.
+
+## Skalierung
+
+Einen eigenen Skalierungsschalter gibt es nicht. Modern füllt das Fenster schon: das Bild wird ganzzahlig vergrößert
+und der Spielbildschirm bekommt so viele Spielpixel, wie hineinpassen; höchstens ein paar Pixel am Rand bleiben übrig. Die
+Vollbild-Ansichten werden erst ganzzahlig vergrößert und den Rest mit einem leichten Filter gestreckt, damit die Pixel
+gleichmäßig bleiben. Classic behält die ganzzahlige Skalierung mit schwarzen Rändern, damit es pixelgenau bleibt.
+<Status kind="code" />
+
+Um einen Look ohne sichtbares Fenster zu prüfen, zeichnet `--gpu-shot <datei.png> --frames <n>` (auch mit `--editor`)
+das letzte Bild in einem versteckten Fenster und speichert es.
 
 <Status kind="hypothesis" /> Wie die Presets auf einem 4K-Bildschirm und auf der Grafik eines Laptops aussehen, wird noch
 gemessen; melde dich, wenn ein Effekt dir Bilder kostet.

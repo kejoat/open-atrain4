@@ -4,6 +4,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 
+#include "oa4/render/focus_view.hpp"
+#include "oa4/render/pointer_overlay.hpp"
 #include "oa4/render/scaling.hpp"
 
 using Catch::Approx;
@@ -204,4 +206,72 @@ TEST_CASE("any single effect part activates the chain, curvature alone too", "[r
     CHECK(mouse_curvature(*e, false, false) == 0.0F);
     CHECK(mouse_curvature(*e, true, true) == 0.0F);
     CHECK(mouse_curvature(DisplayEffect{}, true, false) == 0.0F);
+}
+
+// #442: every view that goes through the presenter maps the mouse through the curve it is drawn with. The views differ
+// only in the Presentation they build; what is checked here is that a click on the window position where a canvas pixel
+// is *shown* returns exactly that pixel, and that the mapping really differs from the straight one.
+namespace {
+
+void check_round_trip(const Presentation& p, std::initializer_list<Point> canvas_points) {
+    for (const Point logical : canvas_points) {
+        const Point w = logical_to_window(p, logical);
+        // the window pixel after the shown corner still lies in the pixel (or its neighbour at a rounding edge)
+        const Point back = window_to_logical(p, {w.x + 1, w.y + 1});
+        CHECK(std::abs(back.x - logical.x) <= 1);
+        CHECK(std::abs(back.y - logical.y) <= 1);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("input mapping through the curve: focus view", "[render][effects][focus][i442]") {
+    const FocusView view{.area = {640, 300, 640, 480}, .display = {640, 480}};
+    const FocusPresentation flat = focus_presentation({1920, 1080}, view);
+    const FocusPresentation bent = focus_presentation({1920, 1080}, view, 0.8F);
+    CHECK(flat.image.curvature == 0.0F);
+    CHECK(bent.image.curvature == Approx(0.8F));
+    CHECK(bent.mouse.curvature == Approx(0.8F));  // the picture and the mouse use one curve
+    CHECK(bent.image.dest == flat.image.dest);
+    // the window centre is the area centre either way
+    const Point centre{960, 540};
+    CHECK(focus_to_canvas(bent, view, centre) == focus_to_canvas(flat, view, centre));
+    // near the corner the curve shows a different canvas pixel than the straight mapping
+    const Point near_corner{bent.mouse.dest.x + 20, bent.mouse.dest.y + 20};
+    CHECK_FALSE(focus_to_canvas(bent, view, near_corner) == focus_to_canvas(flat, view, near_corner));
+    // and every result stays inside the area (the bars map to the nearest edge pixel)
+    for (const Point w : {Point{0, 0}, Point{1919, 1079}, Point{240, 0}, Point{960, 1079}}) {
+        const Point c = focus_to_canvas(bent, view, w);
+        CHECK(c.x >= view.area.x);
+        CHECK(c.x < view.area.x + view.area.w);
+        CHECK(c.y >= view.area.y);
+        CHECK(c.y < view.area.y + view.area.h);
+    }
+    check_round_trip(bent.mouse, {{0, 0}, {10, 400}, {320, 240}, {630, 20}, {639, 479}});
+}
+
+TEST_CASE("input mapping through the curve: editor and viewer presentations", "[render][effects][i442]") {
+    // editor: native canvas of the whole window
+    ScalingSettings native;
+    native.mode = AspectMode::native;
+    for (const Size window : {Size{1920, 1080}, Size{2560, 1080}, Size{1280, 720}}) {
+        Presentation editor = compute_presentation(window, native);
+        editor.curvature = 0.6F;
+        const Size c = editor.logical;
+        check_round_trip(editor, {{0, 0}, {c.w / 2, c.h / 2}, {c.w - 1, c.h - 1}, {c.w / 5, c.h * 4 / 5}});
+        // the window centre maps to the canvas centre; an off-centre point differs from the straight mapping
+        Presentation straight = editor;
+        straight.curvature = 0.0F;
+        const Point centre{window.w / 2, window.h / 2};
+        CHECK(std::abs(window_to_logical(editor, centre).x - window_to_logical(straight, centre).x) <= 1);
+        const Point off{window.w / 10, window.h / 10};
+        CHECK_FALSE(window_to_logical(editor, off) == window_to_logical(straight, off));
+    }
+    // viewer browser: a 640x480 canvas at k=2 right of a panel
+    const Presentation viewer{
+        .logical = {640, 480}, .dest = {420, 20, 1280, 960}, .scale = 2, .smooth = false, .curvature = 0.5F};
+    check_round_trip(viewer, {{0, 0}, {320, 240}, {639, 479}, {50, 400}});
+    // the cursor sprite of the Modern title follows the curve too
+    CHECK(pointer_window_pos(viewer, {100, 100}) ==
+          logical_to_window(viewer, {100 - kPointerHotspot, 100 - kPointerHotspot}));
 }
