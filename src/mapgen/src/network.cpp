@@ -4,8 +4,10 @@
 #include <array>
 #include <cstdlib>
 #include <format>
+#include <map>
 #include <optional>
 #include <queue>
+#include <string>
 #include <tuple>
 #include <utility>
 
@@ -127,6 +129,25 @@ constexpr int kMaxLand = 12;     // elevated land cells on each side of the wate
 constexpr int kLevelCost = 30;   // extra cost of a cell that has to be levelled
 constexpr int kBridgeCost = 90;  // extra cost of a crossing: ramps and pillars are dear and ugly
 
+// Headings a line must leave its first cell and enter its goal cell in (-1: any), for a station's straight track row.
+struct LineEnds {
+    int start_heading = -1;
+    int goal_heading = -1;
+    std::vector<int> pre{};  // straight track row laid before the start cell (cells in order, last one next to it)
+    int pre_heading = 0;
+    std::vector<int> post{};  // and after the goal cell
+    int post_heading = 0;
+};
+
+// A rail station site: the station tool's cursor and type, the track row (5 straight cells) and the end the line uses.
+struct Site {
+    editor::MapCell cursor{};
+    int type = 0;
+    int end = 0;               // cell of the track row the line meets
+    int outward = 0;           // heading from `end` away from the row
+    std::vector<int> cells{};  // both rows
+};
+
 struct Group {  // the towns of one ground level, networked on their own
     int level = 3;
     std::vector<unsigned> towns{};
@@ -238,16 +259,20 @@ private:
     [[nodiscard]] std::vector<int> hubs(unsigned town, int level) const;
     [[nodiscard]] Bridge bridge_span(int from, int heading, const std::vector<std::uint8_t>& goals) const;
     [[nodiscard]] std::optional<Path> route(bool rail, int level, const std::vector<int>& starts,
-                                            const std::vector<std::uint8_t>& goals, int aim) const;
+                                            const std::vector<std::uint8_t>& goals, int aim,
+                                            const LineEnds& ends = {}) const;
     [[nodiscard]] bool build(const Path& path, bool rail, int level, std::vector<int>& culprits);
     [[nodiscard]] bool level_cell(int c, int level);
     [[nodiscard]] bool build_bridge(const Path& path, const Bridge& br, bool rail, std::vector<int>& culprits);
     [[nodiscard]] bool verify(const Path& path, bool rail, int level, std::vector<int>& bad) const;
     bool link(bool rail, int level, unsigned from, unsigned to, const std::vector<std::uint8_t>& goals,
-              const std::vector<int>& own);
+              const std::vector<int>& own, const LineEnds& ends = {}, const std::vector<int>& first = {});
     void connect_group(const Group& g);
     void rail_line(const Group& g);
     void place_stations(const std::vector<int>& cells, unsigned town, bool bus, int level);
+    [[nodiscard]] std::vector<Site> station_sites(unsigned town, int level);
+    [[nodiscard]] bool station_line(const Group& g, unsigned a, unsigned b);
+    std::map<std::string, unsigned> site_refusals_{};  // why a rail station site was refused, for the log
     [[nodiscard]] bool room() {
         const editor::CatalogueUsage u = editor::catalogue_usage(doc_.map());
         return u.db_used < kNetworkDbBudget && u.dr_used < kNetworkDrBudget;
@@ -360,7 +385,7 @@ Bridge Builder::bridge_span(int from, int heading, const std::vector<std::uint8_
 // A* over (cell, heading). Rail turns by 45 degrees, road by 90 degrees (the game's pieces); the start may leave in any
 // heading. A goal cell ends the route (it is entered, never crossed). Integer costs, ties broken by node number.
 std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>& starts,
-                                   const std::vector<std::uint8_t>& goals, int aim) const {
+                                   const std::vector<std::uint8_t>& goals, int aim, const LineEnds& ends) const {
     constexpr int kInf = 1 << 28;
     const auto node = [](int cell, int heading) { return cell * 8 + heading; };
     std::vector<int> cost(kGridCells * 8, kInf);
@@ -378,6 +403,9 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
     for (const int start : starts) {
         is_start[static_cast<Index>(start)] = 1;
         for (int h = rail ? 0 : 1; h < 8; h += rail ? 1 : 2) {
+            if (ends.start_heading >= 0 && h != ends.start_heading) {
+                continue;
+            }
             cost[static_cast<Index>(node(start, h))] = 0;
             open.emplace(heuristic(start), 0, node(start, h));
         }
@@ -392,18 +420,24 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
         }
         const int cell = n / 8;
         const int heading = n % 8;
-        if (is_start[static_cast<Index>(cell)] == 0 && goals[static_cast<Index>(cell)] != 0) {
+        if (is_start[static_cast<Index>(cell)] == 0 && goals[static_cast<Index>(cell)] != 0 &&
+            (ends.goal_heading < 0 || heading == ends.goal_heading)) {
             goal_node = n;
             break;
         }
         const std::array<int, 3> turns = rail ? std::array<int, 3>{0, 1, 7} : std::array<int, 3>{0, 2, 6};
+        const bool straight_only = is_start[static_cast<Index>(cell)] != 0 && ends.start_heading >= 0;
         for (const int turn : turns) {
+            if (straight_only && turn != 0) {
+                continue;  // a station's track row runs on straight from its end
+            }
             const int h2 = (heading + turn) & 7;
             const int next = nb_[static_cast<Index>(cell)][static_cast<Index>(h2)];
             if (next == kNone) {
                 continue;
             }
-            const bool is_goal = goals[static_cast<Index>(next)] != 0;
+            const bool is_goal =
+                goals[static_cast<Index>(next)] != 0 && (ends.goal_heading < 0 || h2 == ends.goal_heading);
             const bool slope_ok = terra_ && !is_goal && levellable(next, level);
             if (!is_goal && !passable(next, level) && !slope_ok) {
                 continue;
@@ -695,27 +729,29 @@ bool Builder::verify(const Path& path, bool rail, int level, std::vector<int>& b
 
 // One link: route, build in one transaction, verify; on a refusal avoid the culprit cells and try again.
 bool Builder::link(bool rail, int level, unsigned from, unsigned to, const std::vector<std::uint8_t>& goals,
-                   const std::vector<int>& own) {
+                   const std::vector<int>& own, const LineEnds& ends, const std::vector<int>& first) {
     OA4_LOG_SCOPE("mapgen::network::link", "{} {} -> {} level {}", rail ? "rail" : "road", from, to, level);
     const int aim = town_cell(to);
-    for (int hub_try = 0; hub_try < (own.empty() ? kHubTries : 1); ++hub_try) {
+    for (int hub_try = 0; hub_try < (own.empty() && first.empty() ? kHubTries : 1); ++hub_try) {
         for (int attempt = 0; attempt < kBuildAttempts; ++attempt) {
             if (!room()) {
                 OA4_LOG_WARN("mapgen", "network: catalogue budget reached, no more links");
                 return false;
             }
             std::vector<int> starts = own;
-            if (own.empty()) {
-                const std::vector<int> ends = hubs(from, level);
-                if (static_cast<int>(ends.size()) <= hub_try) {
+            if (!first.empty()) {
+                starts = first;
+            } else if (own.empty()) {
+                const std::vector<int> hub_cells = hubs(from, level);
+                if (static_cast<int>(hub_cells.size()) <= hub_try) {
                     break;
                 }
-                starts.push_back(ends[static_cast<Index>(hub_try)]);
+                starts.push_back(hub_cells[static_cast<Index>(hub_try)]);
             }
-            std::optional<Path> path = route(rail, level, starts, goals, aim);
+            std::optional<Path> path = route(rail, level, starts, goals, aim, ends);
             if (!path && !terra_) {  // no flat way: allow gentle slopes, levelled when the line is built
                 terra_ = true;
-                path = route(rail, level, starts, goals, aim);
+                path = route(rail, level, starts, goals, aim, ends);
                 terra_ = false;
             }
             if (!path) {
@@ -723,6 +759,20 @@ bool Builder::link(bool rail, int level, unsigned from, unsigned to, const std::
                 break;
             }
             const int start = path->cells.front();
+            if (!ends.pre.empty() || !ends.post.empty()) {  // the station rows are part of the line
+                const std::size_t shift = ends.pre.size();
+                std::vector<int> cells = ends.pre;
+                cells.insert(cells.end(), path->cells.begin(), path->cells.end());
+                cells.insert(cells.end(), ends.post.begin(), ends.post.end());
+                std::vector<int> heads(ends.pre.size(), ends.pre_heading);
+                heads.insert(heads.end(), path->heads.begin(), path->heads.end());
+                heads.insert(heads.end(), ends.post.size(), ends.post_heading);
+                path->cells = std::move(cells);
+                path->heads = std::move(heads);
+                for (Bridge& br : path->bridges) {
+                    br.at += shift;
+                }
+            }
             doc_.begin_bulk("network link");
             std::vector<int> culprits;
             bool built = build(*path, rail, level, culprits);
@@ -904,7 +954,172 @@ void Builder::place_stations(const std::vector<int>& cells, unsigned town, bool 
                           cell_y(c), r.message);
         }
     }
+    ++report_.stations_missing;
     OA4_LOG_WARN("mapgen", "network: no room for a {} in town {}", bus ? "bus stop" : "station", town);
+}
+
+// Where a rail station fits at `town`: free flat 5 x 2 slabs near it (plaza first, then nearest), each in the four
+// orientations, accepted by the station tool itself (a dry run that lays the missing straight rails, #456). The line
+// meets the track row at its last cell and leaves along the row.
+std::vector<Site> Builder::station_sites(unsigned town, int level) {
+    const tr::Tables& tables = doc_.network().tables;
+    constexpr std::array<int, 4> row_dir{3, 5, 5, 3};
+    constexpr std::array<int, 4> track_dir{1, 7, 3, 5};
+    const int centre = town_cell(town);
+    const long long limit = static_cast<long long>(kStationRadius) * 32;
+    struct Cand {
+        int cell = 0;
+        int type = 0;
+        bool plaza = false;
+        long long d = 0;
+    };
+    std::vector<Cand> cands;
+    const bool city = towns_[town].size_class == 2;
+    for (int c = 0; c < static_cast<int>(kGridCells); ++c) {
+        const long long d = pixel_distance2(c, centre);
+        if (d > limit * limit || !passable(c, level)) {
+            continue;
+        }
+        for (int o = 0; o < 4; ++o) {
+            cands.push_back({.cell = c, .type = (city ? 4 : 0) + o, .plaza = in_plaza(town, c), .d = d});
+            if (city) {
+                cands.push_back({.cell = c, .type = o, .plaza = in_plaza(town, c), .d = d + limit * limit});
+            }
+        }
+    }
+    std::ranges::sort(cands, [](const Cand& l, const Cand& r) {
+        return std::tie(r.plaza, l.d, l.cell, l.type) < std::tie(l.plaza, r.d, r.cell, r.type);
+    });
+    std::vector<Site> out;
+    const auto refuse = [&](const std::string& why) { ++site_refusals_[why]; };
+    for (const Cand& cand : cands) {
+        if (out.size() >= 6) {
+            break;
+        }
+        const int o = cand.type & 3;
+        const int a = row_dir[static_cast<Index>(o)];
+        const int c = track_dir[static_cast<Index>(o)];
+        const int cx = cell_x(cand.cell);
+        const int cy = cell_y(cand.cell);
+        Site site;
+        site.cursor = {cx, cy};
+        site.type = cand.type;
+        bool ok = true;
+        std::string why;
+        tr::Cell track = tr::neighbour(tables, cx, cy, c);
+        tr::Cell build{cx, cy};
+        for (int j = 0; j < 5 && ok; ++j) {
+            for (const tr::Cell& t : {build, track}) {
+                if (!tr::MapLayers::inside(t.x, t.y) || !box_.contains(t.x, t.y)) {
+                    ok = false;
+                    why = "off the map";
+                    break;
+                }
+                const int i = idx(t.x, t.y);
+                const editor::CellInfo& ci = info_[static_cast<Index>(i)];
+                if (!passable(i, level) || !start_ok(ci)) {
+                    ok = false;
+                    why = ci.kind == editor::CellKind::water ? "water"
+                          : !ci.flat                         ? "slope"
+                          : ci.level != level                ? "other level"
+                          : ci.track                         ? "track"
+                                                             : "building or blocked";
+                    break;
+                }
+                site.cells.push_back(i);
+            }
+            build = tr::neighbour(tables, build.x, build.y, a);
+            track = tr::neighbour(tables, track.x, track.y, a);
+        }
+        if (!ok) {
+            refuse(why);
+            continue;
+        }
+        sim::cmd::StationTool cmd = editor::station_command(false, cand.type, false, site.cursor, level);
+        cmd.rails = 1;
+        const editor::Result r = doc_.try_command(editor::SimCommand{cmd}).result;
+        if (!r.ok()) {
+            refuse("tool: " + r.message);
+            continue;
+        }
+        // The track row is cells[1], [3], ... (build row first in each pair); the line meets its last cell j = 4 and
+        // leaves along the row (the station tool's rail drag ends there; at j = 0 it would not merge with the line's
+        // end piece), so the cell beyond must be free.
+        const int end = site.cells[9];
+        const int beyond = nb_[static_cast<Index>(end)][static_cast<Index>(a)];
+        if (beyond == kNone || !passable(beyond, level)) {
+            refuse("no way out of the track row");
+            continue;
+        }
+        site.end = end;
+        site.outward = a;
+        out.push_back(std::move(site));
+    }
+    if (out.empty()) {
+        OA4_LOG_WARN("mapgen", "network: no site for a rail station in town {}", town);
+    }
+    return out;
+}
+
+// A rail line between the stations of towns `a` and `b`: both stations are laid out first, the line is routed from
+// the end of one straight track row to the end of the other, so the pieces meet along the row (#456).
+bool Builder::station_line(const Group& g, unsigned a, unsigned b) {
+    const std::vector<Site> sa = station_sites(a, g.level);
+    const std::vector<Site> sb = station_sites(b, g.level);
+    for (const Site& s1 : sa) {
+        for (const Site& s2 : sb) {
+            if (std::ranges::any_of(s2.cells,
+                                    [&](int c) { return std::ranges::find(s1.cells, c) != s1.cells.end(); })) {
+                continue;
+            }
+            const std::vector<std::uint8_t> saved = avoid_;
+            for (const Site* s : {&s1, &s2}) {
+                for (const int c : s->cells) {
+                    avoid_[static_cast<Index>(c)] = 1;  // the goal cell is entered along its heading regardless
+                }
+            }
+            std::vector<std::uint8_t> goals(kGridCells, 0);
+            goals[static_cast<Index>(s2.end)] = 1;
+            LineEnds ends{.start_heading = s1.outward, .goal_heading = (s2.outward + 4) & 7};
+            for (std::size_t j = 0; j < 4; ++j) {  // track row cells j = 0..3 of each station (cells[2 j + 1])
+                ends.pre.push_back(s1.cells[2 * j + 1]);
+                ends.post.insert(ends.post.begin(), s2.cells[2 * j + 1]);
+            }
+            ends.pre_heading = s1.outward;
+            ends.post_heading = (s2.outward + 4) & 7;
+            OA4_LOG_TRACE("mapgen",
+                          "network: station pair town {} cursor ({}, {}) type {} end ({}, {}) out {}; town {} cursor "
+                          "({}, {}) type {} end ({}, {}) out {}",
+                          a, s1.cursor.x, s1.cursor.y, s1.type, cell_x(s1.end), cell_y(s1.end), s1.outward, b,
+                          s2.cursor.x, s2.cursor.y, s2.type, cell_x(s2.end), cell_y(s2.end), s2.outward);
+            const bool built = link(true, g.level, a, b, goals, {}, ends, {s1.end});
+            avoid_ = saved;
+            if (!built) {
+                continue;
+            }
+            for (const auto& [town, s] : {std::pair{a, &s1}, std::pair{b, &s2}}) {
+                sim::cmd::StationTool cmd = editor::station_command(false, s->type, false, s->cursor, g.level);
+                cmd.rails = 1;
+                const editor::Result r = doc_.execute(editor::SimCommand{cmd});
+                if (r.ok()) {
+                    ++report_.stations;
+                    OA4_LOG_INFO("mapgen", "network: station for town {} at ({}, {}) type {}", town, s->cursor.x,
+                                 s->cursor.y, s->type);
+                } else {
+                    ++report_.stations_missing;
+                    OA4_LOG_WARN("mapgen", "network: no room for a station in town {}: {}", town, r.message);
+                    for (std::size_t k = 1; k < s->cells.size(); k += 2) {
+                        OA4_LOG_DEBUG("mapgen", "network:   row cell ({}, {}) piece {:#x}{}", cell_x(s->cells[k]),
+                                      cell_y(s->cells[k]),
+                                      doc_.map().track_sprite(cell_x(s->cells[k]), cell_y(s->cells[k]), g.level),
+                                      s->cells[k] == s->end ? " (line end)" : "");
+                    }
+                }
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 // The starting rail line: from the best town to the nearest other town of the group, on cells the roads left free.
@@ -929,7 +1144,13 @@ void Builder::rail_line(const Group& g) {
     if (others.size() > 3) {
         others.resize(3);
     }
-    for (const unsigned other : others) {
+    for (const unsigned other : others) {  // stations first: the line runs between their track rows (#456)
+        if (station_line(g, best, other)) {
+            return;
+        }
+    }
+    for (const unsigned other :
+         others) {  // fallback: any hub cells, stations on the line afterwards (may find no room)
         const std::vector<int> ends = hubs(other, g.level);
         if (ends.empty()) {
             continue;
@@ -999,6 +1220,9 @@ NetworkReport Builder::run() {
                 place_stations(road_cells_, t, true, g.level);
             }
         }
+    }
+    for (const auto& [why, n] : site_refusals_) {
+        OA4_LOG_INFO("mapgen", "network: station site refused {} x: {}", n, why);
     }
     const editor::CatalogueUsage u = editor::catalogue_usage(doc_.map());
     report_.db_used = u.db_used;

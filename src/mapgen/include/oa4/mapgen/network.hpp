@@ -38,7 +38,8 @@ struct NetworkReport {
     unsigned rail_cells = 0;
     unsigned stations = 0;
     unsigned bus_stops = 0;
-    unsigned towns_connected = 0;  // towns on a road tree of at least two towns
+    unsigned stations_missing = 0;  // stations and bus stops no site was found for (#456); the design wants 0
+    unsigned towns_connected = 0;   // towns on a road tree of at least two towns
     unsigned db_used = 0;
     unsigned dr_used = 0;
 };

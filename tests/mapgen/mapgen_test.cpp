@@ -680,6 +680,8 @@ struct ShareRun {
     unsigned connected = 0;
     unsigned towns = 0;
     std::string hash{};
+    unsigned stations = 0;
+    unsigned missing = 0;  // stations and bus stops the network step found no room for
 };
 
 ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::uint64_t seed) {
@@ -706,7 +708,8 @@ ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::ui
             }
         }
     }
-    return {r.towns_connected, static_cast<unsigned>(towns.towns.size()), doc->state_hash()};
+    return {r.towns_connected, static_cast<unsigned>(towns.towns.size()), doc->state_hash(), r.stations,
+            r.stations_missing};
 }
 
 }  // namespace
@@ -736,17 +739,41 @@ TEST_CASE("mapgen: the network crosses forest, water and gentle slopes on river,
     CHECK(connected * 100 >= total * (have_exe ? 75U : 70U));
 }
 
+TEST_CASE("mapgen: every rail station and bus stop finds its place on all five regions (#456)", "[mapgen][network]") {
+    const oa4::editor::Tables real = test_tables();
+    const bool have_exe = oa4::sim::transport::neighbour(real.transport, 64, 64, 5).x != 64 ||
+                          oa4::sim::transport::neighbour(real.transport, 64, 64, 5).y != 64;
+    const oa4::editor::Tables tables = have_exe ? real : network_tables();
+    unsigned missing = 0;
+    unsigned stations = 0;
+    unsigned maps = 0;
+    for (const Region region :
+         {Region::island, Region::coast, Region::inland, Region::archipelago, Region::river_valley}) {
+        for (const std::uint64_t seed : {1U, 2U, 3U}) {
+            INFO(to_string(region) << " " << seed);
+            const ShareRun a = network_share(tables, region, seed);
+            CHECK(a.missing == 0);
+            missing += a.missing;
+            stations += a.stations;
+            ++maps;
+        }
+    }
+    INFO(missing << " placement failures, " << stations << " rail stations on " << maps << " maps");
+    CHECK(missing == 0);
+    CHECK(stations > 0);
+}
+
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     CHECK(generate(network_params(1, true), tables)->state_hash() ==
-          "2e90cb3fea38c4ea45963036a3312439c57d327a64cf8db8442419dea10bc79a");
+          "0a244a46d3aaf7513f50654b129dff84abb4ac06faadadc918fd8519562d34f0");
 }
 
 TEST_CASE("mapgen: golden state hash of a hilly map with network, towns and forests", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     Params p = make(1, Region::coast, 30, Hills::medium, 2);
     p.opt_network = true;
-    CHECK(generate(p, tables)->state_hash() == "97db22e3d0ca6efd56e428887dfd0491859fcfc3c9f931d6437e8f850f6feed0");
+    CHECK(generate(p, tables)->state_hash() == "07c9b489e76403581d04a6f641a29761eda8232bc5694263177d680a37f2c48b");
 }
 
 // --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---
