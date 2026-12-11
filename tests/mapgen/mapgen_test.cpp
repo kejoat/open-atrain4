@@ -373,7 +373,7 @@ TEST_CASE("mapgen: vegetation lies only on flat land and follows forest_share", 
     unsigned land = 0;
     for (int y = 0; y < kGridSize; ++y) {
         for (int x = 0; x < kGridSize; ++x) {
-            land += oa4::editor::describe_cell(doc->map(), x, y).kind != oa4::editor::CellKind::water ? 1 : 0;
+            land += oa4::editor::describe_cell(doc->map(), x, y).kind != oa4::editor::CellKind::water ? 1U : 0U;
         }
     }
     CHECK(c.forest * 100 >= land * 19);  // 20 % of the land, unless the flat land is too small

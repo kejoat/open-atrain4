@@ -38,7 +38,7 @@ inline std::int64_t fbm(std::uint64_t seed, std::int64_t px, std::int64_t py, st
     std::int64_t weights = 0;
     for (int i = 0; i < octaves; ++i) {
         const std::int64_t w = 1024 >> (2 * i);  // gain 1/4: the fine octaves only roughen the slopes
-        sum += value_noise(seed + static_cast<std::uint64_t>(i) * 0x1000193ULL, px, py,
+        sum += value_noise(seed + static_cast<std::uint64_t>(i) * std::uint64_t{0x1000193}, px, py,
                            std::max<std::int64_t>(4, period >> i)) *
                w;
         weights += w;
