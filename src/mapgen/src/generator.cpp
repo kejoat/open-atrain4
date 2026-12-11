@@ -1,0 +1,55 @@
+#include "oa4/mapgen/generator.hpp"
+
+#include <format>
+#include <random>
+#include <string>
+
+#include "oa4/core/log.hpp"
+#include "oa4/editor/validator.hpp"
+#include "oa4/mapgen/random.hpp"
+
+namespace oa4::mapgen {
+
+std::uint64_t random_seed() {
+    std::random_device rd;
+    return (static_cast<std::uint64_t>(rd()) << 32) ^ rd();
+}
+
+std::unique_ptr<editor::Document> generate(const Params& params, const editor::Tables& tables) {
+    OA4_LOG_SCOPE("mapgen::generate", "version={} region={} slot={}", params.version, to_string(params.region),
+                  params.slot);
+    if (const auto errors = validate(params); !errors.empty()) {
+        OA4_LOG_ERROR("mapgen", "invalid parameters: {}", errors.front());
+        throw MapgenError(std::format("invalid parameters: {}", errors.front()));
+    }
+    if (!params.seed) {
+        throw MapgenError("seed: not set (the caller draws one with random_seed() and shows it)");
+    }
+    const std::uint64_t seed = *params.seed;
+    OA4_LOG_INFO("mapgen", "generating: seed {} (blank sub-seed {})", seed, sub_seed(seed, Stage::blank));
+
+    // Stage 1: the blank document (flat ground, no original bytes). G2..G6 add their stages here, each with
+    // Rng rng(sub_seed(seed, Stage::x)), and change the document only through Document::execute.
+    auto doc = editor::Document::create_blank(tables, params.slot, effective_name(params));
+
+    // The parameters go into OPENA4.JSON (map.generator) so the map can be regenerated.
+    save::Json info = doc->map_info().is_object() ? doc->map_info() : save::Json::object();
+    save::Json generator = save::Json::object();
+    generator.set("version", save::Json::number(params.version));
+    generator.set("parameters", to_json(params));
+    info.set("generator", std::move(generator));
+    doc->set_map_info(std::move(info));
+
+    // Final stage: an error from the validator is a generator bug, the map is never emitted.
+    for (const editor::Finding& f : editor::validate(*doc)) {
+        if (f.severity == editor::Severity::error) {
+            OA4_LOG_ERROR("mapgen", "validator: {} at ({}, {}): {}", f.rule, f.x, f.y, f.message);
+            throw MapgenError(std::format("generator bug: {} at ({}, {}): {}", f.rule, f.x, f.y, f.message));
+        }
+        OA4_LOG_WARN("mapgen", "validator: {} at ({}, {}): {}", f.rule, f.x, f.y, f.message);
+    }
+    OA4_LOG_INFO("mapgen", "map '{}' ready: hash {}", doc->display_name(), doc->state_hash());
+    return doc;
+}
+
+}  // namespace oa4::mapgen

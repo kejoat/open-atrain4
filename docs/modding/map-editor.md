@@ -216,6 +216,21 @@ the game's tables (needed to build what the game builds). If a line is refused n
 `--keep-going`. The tool rules of the editor apply (`--strictness game_rules`, the default: no portals or raw track
 pieces, no EXPAND or REDUCE of a small station; `--strictness format_only` allows what the shipped maps contain). A complete example script is `tests/acceptance/m913/neustadt.jsonl` in the source tree.
 
+### Random maps from the command line (work in progress)
+
+```
+openA4-cli map generate --seed 4242 --params my-params.json --out out/RANDOM
+openA4-cli map validate out/RANDOM
+```
+
+`map generate` writes an editor map folder (the same files as `map edit`) from a parameter set; the result always
+passes `map validate`. `--params` takes a JSON file or inline JSON (starting with `{`); `--seed`, `--slot` and `--name`
+override it. Without a seed one is drawn and printed on the first line (`seed N`), so a run can be repeated: the same
+release, parameters and seed give identical files. The parameters (see `docs/design/random-map-generator.md`, section
+3) are stored in `OPENA4.JSON` under `map.generator`. Unknown keys and out-of-range values are refused with the field
+name (exit code 2). The generator is built up in steps: for now it writes a flat map with the name, slot and stored
+parameters; terrain, water, vegetation and towns follow.
+
 ### Driving the editor window from a script (play-tests, screenshots)
 
 `openA4 --editor [folder] --headless --editor-script steps.jsonl` runs the real editor shell (panels, tools, choice

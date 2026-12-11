@@ -4,7 +4,7 @@
 file(GLOB OA4_CLI_COMMANDS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/commands/*.cpp")
 add_executable(openA4-cli main.cpp command.cpp args.cpp mod_check.cpp mods_folder.cpp ${OA4_CLI_COMMANDS})
 target_include_directories(openA4-cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(openA4-cli PRIVATE oa4::app_texts oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::scripting oa4::save oa4::editor oa4::render)
+target_link_libraries(openA4-cli PRIVATE oa4::app_texts oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::scripting oa4::save oa4::editor oa4::mapgen oa4::render)
 openA4_configure_target(openA4-cli)
 openA4_add_program_icon(openA4-cli)  # a console tool, but it shows the project's icon in Explorer like openA4.exe
 
@@ -55,6 +55,22 @@ if(OPENA4_BUILD_TESTS)
     add_test(NAME cli.map-validate-missing
              COMMAND openA4-cli map validate "${CMAKE_CURRENT_BINARY_DIR}/no-such-map")
     set_tests_properties(cli.map-validate-missing PROPERTIES TIMEOUT 120 WILL_FAIL TRUE)
+    # The map generator skeleton (#409): the same seed writes the same map, which `map validate` accepts; invalid
+    # parameters are a usage error (exit 2) and name the field.
+    add_test(NAME cli.map-generate
+             COMMAND openA4-cli map generate --seed 4242 --params "${PROJECT_SOURCE_DIR}/tests/cli/map_generate.json"
+                     --out "${CMAKE_CURRENT_BINARY_DIR}/map-generate-out" --force)
+    set_tests_properties(cli.map-generate PROPERTIES TIMEOUT 120 FIXTURES_SETUP cli_map_generate
+        PASS_REGULAR_EXPRESSION "seed 4242.*map 'CTEST GEN' state [0-9a-f]+.*saved ")
+    add_test(NAME cli.map-generate-validate
+             COMMAND openA4-cli map validate "${CMAKE_CURRENT_BINARY_DIR}/map-generate-out")
+    set_tests_properties(cli.map-generate-validate PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED cli_map_generate
+        PASS_REGULAR_EXPRESSION "map-generate-out: 0 errors, [0-9]+ warnings, [0-9]+ info")
+    add_test(NAME cli.map-generate-bad-params
+             COMMAND openA4-cli map generate --seed 1 --params "${PROJECT_SOURCE_DIR}/tests/cli/map_generate_bad.json"
+                     --out "${CMAKE_CURRENT_BINARY_DIR}/map-generate-bad" --force)
+    set_tests_properties(cli.map-generate-bad-params PROPERTIES TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "towns: 99 is outside 2..16")
     add_test(NAME cli.map-edit-refused
              COMMAND openA4-cli map edit --blank --script "${PROJECT_SOURCE_DIR}/tests/cli/map_edit_refused.jsonl"
                      --out "${CMAKE_CURRENT_BINARY_DIR}/map-edit-refused" --force)
