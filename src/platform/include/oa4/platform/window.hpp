@@ -61,7 +61,7 @@ struct EffectStatus {
     bool requested = false;
     bool active = false;  // drawn now
     bool cheap = false;   // running as the cheap preset (asked for, or after the watchdog)
-    int passes = 0;       // 0, 1 or 2
+    int passes = 0;       // shader passes: 0 .. 3 (first, mask, glow)
     // Barrel amount (0..1) the picture is drawn with; callers that map the mouse (render::Presentation::curvature)
     // copy it into their Presentation, and only a Presentation with curvature > 0 gets the warp.
     float curvature = 0.0F;

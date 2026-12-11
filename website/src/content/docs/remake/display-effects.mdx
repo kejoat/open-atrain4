@@ -1,6 +1,6 @@
 ---
 title: Display effects - scanlines and a CRT look
-description: Optional retro screen effects for the remake (scanlines, colour stripes, vignette, a slight screen curve), switched on only by start parameters or the settings file, off by default, with a cheap preset and a watchdog that switches them off when the picture gets slow.
+description: Optional retro screen effects for the remake (scanlines, colour stripes, vignette, a slight screen curve, glow, soft edges), switched on only by start parameters or the settings file, off by default, with a cheap preset and a watchdog that switches them off when the picture gets slow.
 sidebar:
   order: 6
 ---
@@ -8,7 +8,8 @@ sidebar:
 import Status from '../../../components/Status.astro';
 
 OpenA4 can draw its picture like an old monitor: dark gaps between the rows of pixels (**scanlines**), fine red-green-blue
-stripes (**mask**), darker corners (**vignette**) and a slight bulge (**curvature**). The effects are **off by default**
+stripes (**mask**), darker corners (**vignette**), a slight bulge (**curvature**), a soft halo around bright areas (**glow**) and picture edges
+that fade out softly (**soft edge**). The effects are **off by default**
 and the picture stays exactly as it is unless you ask for one. They change only how the finished picture is shown: rules,
 saves and screenshots are not affected.
 
@@ -27,11 +28,13 @@ shaders are still to come, so on Linux and macOS the effects are not available y
 | Parameter | Meaning |
 |---|---|
 | `--crt` | the `crt` preset: scanlines, colour stripes, light vignette |
-| `--shader <preset>` | a preset: `off`, `scanlines-light`, `scanlines`, `crt-cheap`, `crt`, `crt-curved` |
+| `--shader <preset>` | a preset: `off`, `scanlines-light`, `scanlines`, `glow-cheap`, `glow`, `soft-edge`, `crt-cheap`, `crt`, `crt-curved` |
 | `--scanlines <0..100>` | strength of the scanlines in percent (switches them on; also without a preset) |
 | `--crt-mask <0..100>` | strength of the colour stripes |
 | `--curvature <0..100>` | strength of the screen bulge |
 | `--vignette <0..100>` | strength of the dark corners |
+| `--glow <0..100>` | strength of the glow around bright areas |
+| `--soft-edge <0..100>` | how far the picture edges fade out (up to 6 % of the screen height) |
 | `--effect-strength <0..100>` | master strength of the preset (default 100); the single parts above are exact values |
 | `--effect-budget-ms <n>` | frame-time budget of the watchdog in milliseconds (default 40, `0` = no watchdog) |
 | `--renderer <auto\|gpu\|compatible\|software>` | which renderer to use; the effects need `gpu`, which `auto` chooses by itself when an effect is requested |
@@ -50,13 +53,19 @@ The same choices can be stored in `openA4.json` (in the user data folder); a sta
 ```
 
 Keys: `display_effect` (preset name), `display_effect_strength`, `display_scanlines`, `display_mask`, `display_curvature`,
-`display_vignette`, `display_effect_budget_ms`. An unknown name or a value outside 0 to 100 is ignored with a line in the
+`display_vignette`, `display_glow`, `display_soft_edge`, `display_effect_budget_ms`. An unknown name or a value outside 0 to 100 is ignored with a line in the
 log.
 
 ## Cheap preset, small windows and the watchdog
 
 - `crt-cheap`, `scanlines` and `scanlines-light` are **one-pass** presets that even an old integrated graphics chip
   draws without trouble. `crt` and `crt-curved` use a second pass for the colour stripes.
+- **Glow** blurs the bright parts of the picture on a small copy (an eighth of the screen height; a sixteenth at 4K)
+  and adds it back, so its size stays the same share of the picture at every resolution. It is a short extra pass and
+  cheap even on integrated graphics; `glow-cheap` makes the copy still coarser and takes fewer samples (also what the
+  watchdog switches to), and `crt-curved` includes a light glow. Glow works at any window size.
+- **Soft edge** fades the picture into black at its borders, which looks gentler in a wide window with bars. It is
+  part of the first pass and costs next to nothing.
 - Scanlines and stripes need room. The stripes need **3 screen pixels per game pixel** and are left out below that.
   Scanlines stay fully visible from **2** up: at exactly 2 every game row gets one dark screen row (the classic look,
   the picture is brightened a little to compensate); at any other size, for example 2.25 on a 1080p screen, each game

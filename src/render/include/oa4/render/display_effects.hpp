@@ -28,13 +28,17 @@ struct DisplayEffect {
     float mask = 0.0F;       // aperture-grille colour stripes in window pixels (second pass)
     float curvature = 0.0F;  // barrel distortion of the picture (mouse mapping follows, warp_forward)
     float vignette = 0.0F;   // darker edges
-    // Cheap preset: one pass, no mask and no curvature; the watchdog falls back to it before it switches off.
+    float glow = 0.0F;       // phosphor bloom: a blurred copy of the bright parts added back (extra pass, small target)
+    float soft_edge = 0.0F;  // fades the picture into the bars at its edges (part of the first pass)
+    // Cheap preset: no mask and no curvature, and the glow runs on a coarser target with fewer taps; the watchdog falls
+    // back to it before it switches off.
     bool cheap = false;
     // Frame-time budget in ms for the watchdog (mean interval over a window of frames); 0 = no watchdog.
     float budget_ms = 40.0F;
 
     [[nodiscard]] bool enabled() const noexcept {
-        return scanlines > 0.0F || mask > 0.0F || curvature > 0.0F || vignette > 0.0F;
+        return scanlines > 0.0F || mask > 0.0F || curvature > 0.0F || vignette > 0.0F || glow > 0.0F ||
+               soft_edge > 0.0F;
     }
     friend bool operator==(const DisplayEffect&, const DisplayEffect&) = default;
 };
@@ -48,6 +52,8 @@ struct EffectSpec {
     std::optional<int> mask;
     std::optional<int> curvature;
     std::optional<int> vignette;
+    std::optional<int> glow;
+    std::optional<int> soft_edge;
     std::optional<int> budget_ms;  // watchdog budget; 0 = off
 
     // True when this spec can switch an effect on (a preset other than off, or an override above 0).
@@ -55,7 +61,7 @@ struct EffectSpec {
     friend bool operator==(const EffectSpec&, const EffectSpec&) = default;
 };
 
-// off, scanlines-light, scanlines, crt-cheap, crt, crt-curved.
+// off, scanlines-light, scanlines, glow-cheap, glow, soft-edge, crt-cheap, crt, crt-curved.
 [[nodiscard]] const std::vector<std::string_view>& preset_names();
 [[nodiscard]] bool is_preset(std::string_view name) noexcept;
 
@@ -67,6 +73,16 @@ struct EffectSpec {
 // the filtered smooth profile. Below 2 the scanlines go; only vignette and curvature remain.
 [[nodiscard]] DisplayEffect effect_for_density(const DisplayEffect& effect, float density) noexcept;
 
+// Glow target = window size / divisor and the taps per axis of its downsampling blur. The divisor follows the window
+// height so the glow radius is about the same share of the picture at every resolution; the cheap preset halves the
+// target again and takes at most two taps per axis (the blur is then coarser, not absent).
+struct GlowGeometry {
+    int divisor = 8;
+    int taps = 4;  // per axis; each bilinear tap covers 2x2 window pixels
+    friend bool operator==(const GlowGeometry&, const GlowGeometry&) = default;
+};
+[[nodiscard]] GlowGeometry glow_geometry(int window_height, bool cheap) noexcept;
+
 // True when the density is too low for any scanline structure (below 2 window pixels per source pixel).
 [[nodiscard]] bool scanlines_too_dense(float density) noexcept;
 
@@ -75,10 +91,11 @@ struct EffectSpec {
 [[nodiscard]] float mouse_curvature(const DisplayEffect& requested, bool usable, bool degraded) noexcept;
 
 // The passes the effect needs: the geometry/scanline pass runs always when anything is on; the mask pass only with a
-// mask (and never in the cheap preset).
+// mask (and never in the cheap preset); the glow pass (blur into a small target, added back) only with glow.
 struct EffectPasses {
     bool scan = false;
     bool mask = false;
+    bool glow = false;
     friend bool operator==(const EffectPasses&, const EffectPasses&) = default;
 };
 [[nodiscard]] EffectPasses effect_passes(const DisplayEffect& effect) noexcept;

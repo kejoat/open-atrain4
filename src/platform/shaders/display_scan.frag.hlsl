@@ -7,7 +7,7 @@ SamplerState u_sampler : register(s0, space2);
 cbuffer Params : register(b0, space3) {
     float4 g0;  // source grid w, h, destination w, h (pixels)
     float4 g1;  // scanline strength, mask strength, barrel k, vignette
-    float4 g2;  // scanline gain, mask gain, scanline profile (0 = smooth beam, 1 = one dark row per source row), unused
+    float4 g2;  // scanline gain, mask gain, scanline profile (0 = smooth beam, 1 = one dark row per source row), soft edge
 };
 
 struct PSInput {
@@ -42,7 +42,15 @@ float4 main(PSInput input) : SV_Target {
         beam = 1.0 - g1.x * dark;
     }
     float vig = 1.0 - g1.w * dot(c, c) * 0.5;
-    col.rgb = saturate(col.rgb * (beam * g2.x * vig));
+    // Soft edge: fades to black over g2.w * 6 % of the picture height at the window-position edges (not the warped uv).
+    float fade = 1.0;
+    if (g2.w > 0.0) {
+        float2 w = g2.w * 0.06 * g0.w / g0.zw;
+        float2 e = saturate(min(input.v_uv, 1.0 - input.v_uv) / w);
+        e = e * e * (3.0 - 2.0 * e);
+        fade = e.x * e.y;
+    }
+    col.rgb = saturate(col.rgb * (beam * g2.x * vig * fade));
     col.a = 1.0;
     return col;
 }

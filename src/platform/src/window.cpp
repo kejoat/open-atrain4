@@ -97,9 +97,20 @@ constexpr bool kAutoPrefersGpu = false;
 struct EffectUniforms {
     float g0[4];  // source grid w, h, destination w, h
     float g1[4];  // scanline strength, mask strength, barrel k, vignette
-    float g2[4];  // scanline gain, mask gain, scanline profile
+    float g2[4];  // scanline gain, mask gain, scanline profile, soft edge
     friend bool operator==(const EffectUniforms&, const EffectUniforms&) = default;
 };
+
+// The glow shader reads the same 3 x float4 block with its own meaning.
+struct GlowUniforms {
+    float g0[4];  // source grid w, h, destination w, h (pixels)
+    float g1[4];  // taps per axis, cell size in window pixels, gain, unused
+    float g2[4];
+    friend bool operator==(const GlowUniforms&, const GlowUniforms&) = default;
+};
+constexpr float kGlowGain =
+    1.0F;  // the bright parts are averaged, so the strength setting alone decides how much is added
+constexpr float kGlowMaxAdd = 0.5F;  // strength 1 adds at most half the blurred picture: more washes the colours out
 
 // Keeps the average brightness roughly where it was: half of the exact compensation (the other half would clip whites).
 float half_gain(float average_scale) {
@@ -178,8 +189,12 @@ struct Window::Impl {
         SDL_GPUShader* mask_shader = nullptr;
         SDL_GPURenderState* scan_state = nullptr;
         SDL_GPURenderState* mask_state = nullptr;
-        SDL_Texture* mid = nullptr;  // pass 1's result in window pixels, input of the mask pass
+        SDL_GPUShader* glow_shader = nullptr;
+        SDL_GPURenderState* glow_state = nullptr;
+        SDL_Texture* mid = nullptr;  // pass 1's result in window pixels, input of the mask and glow passes
         render::Size mid_size{};
+        SDL_Texture* small = nullptr;  // glow target (window size / divisor), added over the picture
+        render::Size small_size{};
     } chain;
     std::string chain_error;  // why the chain cannot run (empty = it can, or not tried)
     render::DisplayEffect requested{};
@@ -191,6 +206,8 @@ struct Window::Impl {
     bool have_last_present = false;
     EffectUniforms uniforms{};
     bool uniforms_valid = false;
+    GlowUniforms glow_uniforms{};
+    bool glow_uniforms_valid = false;
     mutable bool logged_density = false;  // the "scanlines dropped, window too small" note is logged once
     EffectStatus status;
 
@@ -240,6 +257,14 @@ struct Window::Impl {
             SDL_DestroyTexture(chain.mid);
             chain.mid = nullptr;
         }
+        if (chain.small != nullptr) {
+            SDL_DestroyTexture(chain.small);
+            chain.small = nullptr;
+        }
+        if (chain.glow_state != nullptr) {
+            SDL_DestroyGPURenderState(chain.glow_state);
+            chain.glow_state = nullptr;
+        }
         if (chain.scan_state != nullptr) {
             SDL_DestroyGPURenderState(chain.scan_state);
             chain.scan_state = nullptr;
@@ -256,7 +281,11 @@ struct Window::Impl {
                 SDL_ReleaseGPUShader(chain.device, chain.mask_shader);
             }
         }
-        chain.scan_shader = chain.mask_shader = nullptr;
+        if (chain.device != nullptr && chain.glow_shader != nullptr) {
+            SDL_ReleaseGPUShader(chain.device, chain.glow_shader);
+        }
+        chain.scan_shader = chain.mask_shader = chain.glow_shader = nullptr;
+        uniforms_valid = glow_uniforms_valid = false;
         info.gpu_effects = false;
     }
 
@@ -321,12 +350,19 @@ struct Window::Impl {
             {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kMaskSpirv, sizeof shaders::kMaskSpirv},
             {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kMaskMsl, sizeof shaders::kMaskMsl},
         };
+        const Blob glow[] = {
+            {SDL_GPU_SHADERFORMAT_DXIL, "main", shaders::kGlowDxil, sizeof shaders::kGlowDxil},
+            {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kGlowSpirv, sizeof shaders::kGlowSpirv},
+            {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kGlowMsl, sizeof shaders::kGlowMsl},
+        };
         const Blob* scan_blob = nullptr;
         const Blob* mask_blob = nullptr;
+        const Blob* glow_blob = nullptr;
         for (std::size_t i = 0; i < std::size(scan); ++i) {
             if ((formats & scan[i].format) != 0) {
                 scan_blob = &scan[i];
                 mask_blob = &mask[i];
+                glow_blob = &glow[i];
                 break;
             }
         }
@@ -338,13 +374,17 @@ struct Window::Impl {
         }
         chain.scan_shader = make_shader(*scan_blob, "scan");
         chain.mask_shader = chain.scan_shader != nullptr ? make_shader(*mask_blob, "mask") : nullptr;
-        if (chain.mask_shader != nullptr) {
+        chain.glow_shader = chain.mask_shader != nullptr ? make_shader(*glow_blob, "glow") : nullptr;
+        if (chain.glow_shader != nullptr) {
             chain.scan_state = make_state(chain.scan_shader, "scan");
         }
         if (chain.scan_state != nullptr) {
             chain.mask_state = make_state(chain.mask_shader, "mask");
         }
-        if (chain.mask_state == nullptr) {
+        if (chain.mask_state != nullptr) {
+            chain.glow_state = make_state(chain.glow_shader, "glow");
+        }
+        if (chain.glow_state == nullptr) {
             destroy_chain();
             return;
         }
@@ -383,7 +423,12 @@ struct Window::Impl {
         status.requested = have_request && requested.enabled();
         status.active = e.has_value();
         status.cheap = degraded || (e && e->cheap);
-        status.passes = e ? (render::effect_passes(*e).mask ? 2 : 1) : 0;
+        if (e) {
+            const render::EffectPasses plan = render::effect_passes(*e);
+            status.passes = 1 + (plan.mask ? 1 : 0) + (plan.glow ? 1 : 0);
+        } else {
+            status.passes = 0;
+        }
         // Seeded from the request, not from the active frame: curvature alone only becomes active once the caller
         // maps the mouse through the warp (gate in frame_effect), which needs this value first.
         const bool can_warp = have_request && info.gpu_effects && !switched_off;
@@ -405,9 +450,31 @@ struct Window::Impl {
             return;
         }
         chain.mid_size = size;
+        // Linear: the glow pass takes bilinear taps; the one-to-one reads of the mask and the final copy do not change.
         if (!SDL_SetTextureBlendMode(chain.mid, SDL_BLENDMODE_NONE) ||
-            !SDL_SetTextureScaleMode(chain.mid, SDL_SCALEMODE_NEAREST)) {
+            !SDL_SetTextureScaleMode(chain.mid, SDL_SCALEMODE_LINEAR)) {
             detail::warn_sdl_error("SDL_SetTexture*Mode", "effect target");
+        }
+    }
+
+    void ensure_small(render::Size size) {
+        if (chain.small != nullptr && chain.small_size == size) {
+            return;
+        }
+        if (chain.small != nullptr) {
+            SDL_DestroyTexture(chain.small);
+            chain.small = nullptr;
+        }
+        chain.small = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, size.w, size.h);
+        if (chain.small == nullptr) {
+            detail::warn_sdl_error("SDL_CreateTexture", std::format("glow target {}x{}", size.w, size.h));
+            return;
+        }
+        chain.small_size = size;
+        // Added over the picture (its colour modulation is the glow strength), upscaled with linear filtering.
+        if (!SDL_SetTextureBlendMode(chain.small, SDL_BLENDMODE_ADD) ||
+            !SDL_SetTextureScaleMode(chain.small, SDL_SCALEMODE_LINEAR)) {
+            detail::warn_sdl_error("SDL_SetTexture*Mode", "glow target");
         }
     }
 
@@ -425,6 +492,7 @@ struct Window::Impl {
         u.g1[1] = e.mask;
         u.g1[2] = e.curvature * render::kMaxBarrel;
         u.g1[3] = e.vignette;
+        u.g2[3] = e.soft_edge;
         // Both profiles darken by the scanline strength at their darkest and by half of it on average.
         u.g2[0] = half_gain(1.0F - e.scanlines / 2.0F);
         u.g2[2] = e.scan_profile == render::ScanProfile::row ? 1.0F : 0.0F;
@@ -439,21 +507,54 @@ struct Window::Impl {
             uniforms_valid = true;
         }
         bool ok = true;
-        if (plan.mask) {
+        if (plan.mask || plan.glow) {
             ensure_mid({where.dest.w, where.dest.h});
             ok = chain.mid != nullptr;
+            const render::GlowGeometry gg = render::glow_geometry(where.dest.h, e.cheap);
+            if (ok && plan.glow) {
+                ensure_small({std::max(where.dest.w / gg.divisor, 1), std::max(where.dest.h / gg.divisor, 1)});
+                ok = chain.small != nullptr;
+                GlowUniforms gu{};
+                std::copy(std::begin(u.g0), std::end(u.g0), std::begin(gu.g0));
+                gu.g1[0] = static_cast<float>(gg.taps);
+                gu.g1[1] = static_cast<float>(gg.divisor);
+                gu.g1[2] = kGlowGain;
+                if (ok && (!glow_uniforms_valid || !(gu == glow_uniforms))) {
+                    ok = SDL_SetGPURenderStateFragmentUniforms(chain.glow_state, 0, &gu, sizeof gu);
+                    glow_uniforms = gu;
+                    glow_uniforms_valid = ok;
+                }
+            }
             if (ok) {
                 const SDL_FRect whole{0.0F, 0.0F, static_cast<float>(where.dest.w), static_cast<float>(where.dest.h)};
                 ok = SDL_SetRenderTarget(renderer, chain.mid) && SDL_SetGPURenderState(renderer, chain.scan_state) &&
                      SDL_RenderTexture(renderer, texture, nullptr, &whole);
                 SDL_SetGPURenderState(renderer, nullptr);
+                if (ok && plan.glow) {
+                    const SDL_FRect part{0.0F, 0.0F, static_cast<float>(chain.small_size.w),
+                                         static_cast<float>(chain.small_size.h)};
+                    ok = SDL_SetRenderTarget(renderer, chain.small) &&
+                         SDL_SetGPURenderState(renderer, chain.glow_state) &&
+                         SDL_RenderTexture(renderer, chain.mid, nullptr, &part);
+                    SDL_SetGPURenderState(renderer, nullptr);
+                }
                 if (!SDL_SetRenderTarget(renderer, nullptr)) {
                     detail::warn_sdl_error("SDL_SetRenderTarget", "window");
                     ok = false;
                 }
-                ok = ok && SDL_SetGPURenderState(renderer, chain.mask_state) &&
-                     SDL_RenderTexture(renderer, chain.mid, nullptr, &dst);
-                SDL_SetGPURenderState(renderer, nullptr);
+                if (ok && plan.mask) {
+                    ok = SDL_SetGPURenderState(renderer, chain.mask_state) &&
+                         SDL_RenderTexture(renderer, chain.mid, nullptr, &dst);
+                    SDL_SetGPURenderState(renderer, nullptr);
+                } else if (ok) {
+                    ok = SDL_RenderTexture(renderer, chain.mid, nullptr, &dst);
+                }
+                if (ok && plan.glow) {
+                    const auto level =
+                        static_cast<std::uint8_t>(std::lround(std::clamp(e.glow, 0.0F, 1.0F) * kGlowMaxAdd * 255.0F));
+                    ok = SDL_SetTextureColorMod(chain.small, level, level, level) &&
+                         SDL_RenderTexture(renderer, chain.small, nullptr, &dst);
+                }
             }
         } else {
             ok = SDL_SetGPURenderState(renderer, chain.scan_state) &&
@@ -995,12 +1096,12 @@ void Window::set_display_effect(const render::DisplayEffect& effect) {
                      m.status.reason);
         return;
     }
-    OA4_LOG_INFO(
-        "platform",
-        "display effect on: scanlines {:.2f}, mask {:.2f}, curvature {:.2f}, vignette {:.2f}{} (GPU backend {}, "
-        "budget {:.0f} ms)",
-        effect.scanlines, effect.mask, effect.curvature, effect.vignette, effect.cheap ? ", cheap" : "",
-        m.info.gpu_driver, effect.budget_ms);
+    OA4_LOG_INFO("platform",
+                 "display effect on: scanlines {:.2f}, mask {:.2f}, curvature {:.2f}, vignette {:.2f}, glow {:.2f}, "
+                 "soft edge {:.2f}{} (GPU backend {}, "
+                 "budget {:.0f} ms)",
+                 effect.scanlines, effect.mask, effect.curvature, effect.vignette, effect.glow, effect.soft_edge,
+                 effect.cheap ? ", cheap" : "", m.info.gpu_driver, effect.budget_ms);
 }
 
 const EffectStatus& Window::effect_status() const noexcept {
