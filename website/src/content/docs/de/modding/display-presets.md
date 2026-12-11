@@ -1,6 +1,6 @@
 ---
 title: Anzeige-Voreinstellungen
-description: Wie ein Mod Parameter-Voreinstellungen für die Bildschirmeffekte von OpenA4 mitbringt: Dateiformat, Start mit --shader, Prüfung mit mod check.
+description: "Wie ein Mod Parameter-Voreinstellungen für die Bildschirmeffekte von OpenA4 mitbringt: Dateiformat, Start mit --shader, Prüfung mit mod check."
 sidebar:
   order: 5.5
   label: "Anzeige-Voreinstellungen"
@@ -33,6 +33,8 @@ the English wiki page. Beispielmod: [`examples/mods/display_presets`](https://gi
 | `scanlines`, `mask`, `curvature`, `vignette` | setzt einen Teil auf 0..100 und ersetzt den Wert des Effekts (0 schaltet ihn ab) |
 
 Alle Zahlen sind ganze Zahlen. **Unbekannte Schlüssel sind Fehler**, ebenso unbekannte Effektnamen und Werte außerhalb 0..100.
+
+Eine Voreinstellung, die `scanlines`, `mask` oder `vignette` ausdrücklich setzt (z. B. `soft-crt`), wird von `--effect-strength` nicht verändert; stattdessen die einzelnen Parameter verwenden.
 
 ## Eine Voreinstellung benutzen
 

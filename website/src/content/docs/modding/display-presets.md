@@ -1,6 +1,6 @@
 ---
 title: Display presets
-description: How a mod ships parameter presets for the screen effects of OpenA4: file format, starting with --shader, checking with mod check.
+description: "How a mod ships parameter presets for the screen effects of OpenA4: file format, starting with --shader, checking with mod check."
 sidebar:
   order: 5.5
   label: "Display presets"
@@ -33,6 +33,8 @@ Sample mod: [`examples/mods/display_presets`](https://github.com/kejoat/open-atr
 | `scanlines`, `mask`, `curvature`, `vignette` | set one part to a value 0..100, replacing the effect's own value (0 turns it off) |
 
 All numbers are whole numbers. **Unknown keys are errors**, as are unknown effect names and values outside 0..100.
+
+A preset that sets `scanlines`, `mask` or `vignette` explicitly (e.g. `soft-crt`) is not changed by `--effect-strength`; use the individual parameters instead.
 
 ## Using a preset
 
