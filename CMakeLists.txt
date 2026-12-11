@@ -26,7 +26,8 @@ if(OPENA4_BUILD_TESTS)
     add_subdirectory(tests)
     # #448: no test ever plays sound on the machine's speakers (the code already picks the dummy driver in headless
     # and scripted modes; this is the second safety net). Appended, so a test's own ENVIRONMENT stays.
-    set(OA4_SILENT_TEST_ENV "SDL_AUDIO_DRIVER=set:dummy" "SDL_AUDIODRIVER=set:dummy" "OA4_MUTE=set:1")
+    set(OA4_SILENT_TEST_ENV "SDL_AUDIO_DRIVER=set:dummy" "SDL_AUDIODRIVER=set:dummy" "OA4_MUTE=set:1"
+                                "SDL_VIDEO_DRIVER=set:offscreen" "SDL_VIDEODRIVER=set:offscreen" "OA4_HIDE_WINDOWS=set:1")
     function(oa4_silence_tests dir)
         get_property(dir_tests DIRECTORY "${dir}" PROPERTY TESTS)
         if(dir_tests)

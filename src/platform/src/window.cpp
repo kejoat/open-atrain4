@@ -6,10 +6,12 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <string_view>
 
 #include "display_shader_blobs.hpp"
 #include "oa4/core/log.hpp"
@@ -607,12 +609,29 @@ struct Window::Impl {
     }
 };
 
+namespace {
+std::atomic<bool> g_windows_hidden{false};
+}  // namespace
+
+void set_windows_hidden(bool hidden) noexcept {
+    g_windows_hidden = hidden;
+}
+
+bool windows_hidden() noexcept {
+    const char* v = SDL_getenv("OA4_HIDE_WINDOWS");
+    return g_windows_hidden.load() || (v != nullptr && *v != '\0' && std::string_view{v} != "0");
+}
+
+bool Window::hidden() const {
+    return (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_HIDDEN) != 0;
+}
+
 Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
     OA4_LOG_SCOPE("Window::Window", "title={} size={}x{} fullscreen={} vsync={}", options.title, options.size.w,
                   options.size.h, options.fullscreen, options.vsync);
     const render::Size size = (options.size.w > 0 && options.size.h > 0) ? options.size : automatic_window_size();
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    if (options.hidden) {
+    if (options.hidden || windows_hidden()) {
         flags |= SDL_WINDOW_HIDDEN;
     }
     if (options.resizable) {

@@ -69,6 +69,13 @@ struct EffectStatus {
 };
 // NOLINTEND(readability-redundant-member-init)
 
+// Hidden-window mode (#453): automated runs (tests, headless, scripts, screenshots, benchmarks) never show a window on
+// the developer's desktop. On for headless Platforms, set by the apps for their automated modes, and when the
+// environment variable OA4_HIDE_WINDOWS is set (not empty, not 0; CTest sets it). Every Window created while it is on
+// is created SDL_WINDOW_HIDDEN, and no code calls SDL_ShowWindow or raises/focuses a window.
+void set_windows_hidden(bool hidden) noexcept;
+[[nodiscard]] bool windows_hidden() noexcept;
+
 class Window {
 public:
     // Requires a live Platform. Throws PlatformError.
@@ -112,6 +119,8 @@ public:
     bool set_vsync(bool enabled);
     void set_fullscreen(bool enabled);
     [[nodiscard]] bool fullscreen() const;
+    // The SDL window is hidden (WindowOptions::hidden or windows_hidden()).
+    [[nodiscard]] bool hidden() const;
     // Graphics settings (issue #180). The fullscreen display modes of the window's display in pixels, each size once,
     // largest first; empty when SDL cannot tell (e.g. the dummy driver).
     [[nodiscard]] std::vector<render::Size> fullscreen_modes() const;

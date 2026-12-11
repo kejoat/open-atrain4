@@ -234,6 +234,8 @@ try {
         if ($run) {
             # #448: tests never open a real audio device (CMake sets the same per test; this covers ctest started here)
             $env:SDL_AUDIO_DRIVER = 'dummy'; $env:SDL_AUDIODRIVER = 'dummy'; $env:OA4_MUTE = '1'
+            # #453: and no window on the desktop (offscreen video driver, hidden windows)
+            $env:SDL_VIDEO_DRIVER = 'offscreen'; $env:SDL_VIDEODRIVER = 'offscreen'; $env:OA4_HIDE_WINDOWS = '1'
             try { Invoke-Step ctest $ctestArgs } finally { if ($Shuffle) { Remove-Item env:OPENA4_TEST_SHUFFLE -ErrorAction SilentlyContinue } }
         }
     }

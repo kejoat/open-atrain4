@@ -1515,6 +1515,11 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         }
     }
     oa4::platform::Platform platform({.app_name = "openA4", .headless = o.headless});
+    // #453: automated runs never show a window on the desktop (--gpu-shot and --bench-frames keep the GPU renderer).
+    const bool automated_window = o.headless || !o.shot.empty() || !o.window_shot.empty() || !o.gpu_shot.empty() ||
+                                  !o.game_script.empty() || !o.editor_script.empty() || o.frames != 0 ||
+                                  o.bench_frames != 0 || !o.press.empty() || !o.press_window.empty();
+    oa4::platform::set_windows_hidden(automated_window);
     // --bench-frames: no vsync, so present measures the work, not the wait for the display.
     oa4::platform::Window window({.title = "OpenA4",
                                   .size = o.window,
@@ -1522,7 +1527,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
                                   .vsync = o.bench_frames == 0,
                                   .renderer = o.renderer,
                                   .want_effects = o.effect_resolved.enabled(),
-                                  .hidden = !o.gpu_shot.empty(),
+                                  .hidden = automated_window,
                                   .icon = window_icon()});
     const bool use_user_dir = !o.headless || !o.user_dir.empty();
     if (o.data.empty() && use_user_dir && oa4::app::has_imported_data(dirs.data)) {

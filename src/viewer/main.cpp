@@ -401,6 +401,8 @@ int run_viewer(const Options& options, const std::string& command_line) {
     if (options.mute || options.frames != 0) {
         oa4::platform::set_audio_silent(true);  // #448: scripted runs never open a sound device
     }
+    // #453: scripted runs (--headless, --frames, --shot) never show a window on the desktop.
+    oa4::platform::set_windows_hidden(options.headless || options.frames != 0 || !options.shot.empty());
     const bool browser_mode = !options.data.empty();
     oa4::platform::Window window({.title = "OpenA4 viewer",
                                   .size = options.window.w > 0 ? options.window

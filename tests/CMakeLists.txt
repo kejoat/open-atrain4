@@ -18,7 +18,7 @@ target_include_directories(oa4_tests SYSTEM PRIVATE "${STB_INCLUDE_DIR}")
 openA4_configure_target(oa4_tests)
 # #448: Catch2 cases are registered at test time, so their silent-audio environment is given here.
 catch_discover_tests(oa4_tests PROPERTIES ENVIRONMENT_MODIFICATION
-                     "SDL_AUDIO_DRIVER=set:dummy;SDL_AUDIODRIVER=set:dummy;OA4_MUTE=set:1")
+                     "SDL_AUDIO_DRIVER=set:dummy;SDL_AUDIODRIVER=set:dummy;OA4_MUTE=set:1;SDL_VIDEO_DRIVER=set:offscreen;SDL_VIDEODRIVER=set:offscreen;OA4_HIDE_WINDOWS=set:1")
 # The whole suite in one process in random order, opt-in (OPENA4_TEST_SHUFFLE=1, build.ps1 -Shuffle): finds test cases
 # that leak process-wide state into later ones, which the per-case ctest runs above cannot see. Skipped otherwise.
 add_test(NAME oa4_tests.shuffled
