@@ -31,7 +31,8 @@ struct Cell {
 
 // The cell's value on a cluster noise: low frequency, 3 octaves (0..1023).
 std::int64_t cluster(std::uint64_t seed, int x, int y, int period) {
-    return noise::fbm(seed, x * 16 + kOffset, y * 16 + kOffset, period, 3);
+    // Gain 1/2: the fine octaves tear the edges of the patches (ragged, like the shipped forests, not blobs).
+    return noise::fbm(seed, x * 16 + kOffset, y * 16 + kOffset, period, 4, 1);
 }
 
 }  // namespace
@@ -55,7 +56,7 @@ VegetationReport apply_vegetation(editor::Document& doc, const Params& params, s
                 cells.push_back({.x = x,
                                  .y = y,
                                  .level = info.level,
-                                 .forest_noise = cluster(seed_forest, x, y, 14),
+                                 .forest_noise = cluster(seed_forest, x, y, 9),
                                  .field_noise = cluster(seed_field, x, y, 9)});
             }
         }

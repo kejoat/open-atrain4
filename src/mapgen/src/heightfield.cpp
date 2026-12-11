@@ -58,13 +58,13 @@ Shape shape_for(const Params& p) {
             s.hills_levels = 0;
             break;
         case Hills::gentle:
-            s.hills_levels = 3;
+            s.hills_levels = 2;
             break;
         case Hills::medium:
-            s.hills_levels = 7;
+            s.hills_levels = 5;
             break;
         case Hills::steep:
-            s.hills_levels = 12;
+            s.hills_levels = 8;
             break;
     }
     switch (p.region) {
@@ -81,26 +81,55 @@ Shape shape_for(const Params& p) {
             s.period = 48;
             break;
         case Region::archipelago:
-            s.noise_weight = 720;
-            s.period = 22;
+            s.noise_weight = 930;
+            s.period = 20;
             break;
         case Region::river_valley:
-            s.noise_weight = 420;
-            s.period = 40;
+            s.noise_weight = 500;
+            s.period = 30;
             break;
     }
     return s;
 }
 
+constexpr std::int64_t kOffset = 16 * 512;  // keeps the warped positions positive
+
+// The random draws of the elevation stage; the valley river (carve) needs the same axis as the valley floor.
+struct Draws {
+    std::uint64_t seed_n = 0;
+    std::uint64_t seed_wx = 0;
+    std::uint64_t seed_wy = 0;
+    std::uint64_t seed_v = 0;
+    int side = 0;           // coast: which side is the sea
+    bool across_x = false;  // river valley: direction of the valley
+};
+
+Draws draws_of(std::uint64_t seed) {
+    Rng rng(sub_seed(seed, Stage::heights));
+    Draws d;
+    d.seed_n = rng.next();
+    d.seed_wx = rng.next();
+    d.seed_wy = rng.next();
+    d.seed_v = rng.next();
+    d.side = static_cast<int>(rng.below(4));
+    d.across_x = rng.chance(1, 2);
+    return d;
+}
+
+// River valley: how far the valley axis lies from the middle of the box (in 1/1000 of the box), per cell along it.
+// Bends of about 14 cells: a meandering river, not a straight canal.
+std::int64_t valley_bend(const Draws& d, int along_cell) noexcept {
+    return (fbm(d.seed_n, along_cell * 16 + kOffset, 16 * 64, 16, 3, 1) - 512) * 380 / 512;
+}
+
 // The elevation field of the corner points (the quantile of this field gives the sea level) and the region mask.
 std::vector<std::int32_t> elevation(const Params& p, std::uint64_t seed, const Box& box, const Shape& shape) {
-    Rng rng(sub_seed(seed, Stage::heights));
-    const std::uint64_t seed_n = rng.next();
-    const std::uint64_t seed_wx = rng.next();
-    const std::uint64_t seed_wy = rng.next();
-    const std::uint64_t seed_v = rng.next();
-    const int side = static_cast<int>(rng.below(4));  // coast: which side is the sea
-    const bool across_x = rng.chance(1, 2);           // river valley: direction of the valley
+    const Draws dr = draws_of(seed);
+    const std::uint64_t seed_wx = dr.seed_wx;
+    const std::uint64_t seed_wy = dr.seed_wy;
+    const std::uint64_t seed_v = dr.seed_v;
+    const int side = dr.side;
+    const bool across_x = dr.across_x;
     const bool edge_falloff =
         box.x1 - box.x0 < kGridSize || p.region == Region::island || p.region == Region::archipelago;
 
@@ -109,7 +138,6 @@ std::vector<std::int32_t> elevation(const Params& p, std::uint64_t seed, const B
     const std::int64_t half_w = std::max(1, box.x1 - box.x0);
     const std::int64_t half_h = std::max(1, box.y1 - box.y0);
     std::vector<std::int32_t> e(kGridCells, 0);
-    constexpr std::int64_t kOffset = 16 * 512;  // keeps the warped positions positive
     for (int y = 0; y < kGridSize; ++y) {
         for (int x = 0; x < kGridSize; ++x) {
             const std::int64_t u = (2 * x - cx2) * 1000 / half_w;  // -1000..1000 across the box
@@ -117,7 +145,7 @@ std::vector<std::int32_t> elevation(const Params& p, std::uint64_t seed, const B
             const std::int64_t wx = (fbm(seed_wx, x * 16 + kOffset, y * 16 + kOffset, 24, 2) - 512) * 96 / 512;
             const std::int64_t wy = (fbm(seed_wy, x * 16 + kOffset, y * 16 + kOffset, 24, 2) - 512) * 96 / 512;
             const std::int64_t n =
-                fbm(seed_v, x * 16 + kOffset + wx, y * 16 + kOffset + wy, shape.period, 4) * 1000 / 1024;
+                fbm(seed_v, x * 16 + kOffset + wx, y * 16 + kOffset + wy, shape.period, 5, 1) * 1000 / 1024;
             std::int64_t m = 0;  // region mask 0..1000
             switch (p.region) {
                 case Region::island: {
@@ -140,16 +168,15 @@ std::vector<std::int32_t> elevation(const Params& p, std::uint64_t seed, const B
                 }
                 case Region::archipelago: {
                     const std::int64_t d = isqrt(u * u + v * v);
-                    m = std::clamp<std::int64_t>(760 - d * 300 / 1000, 0, 1000);
+                    m = std::clamp<std::int64_t>(600 - d * 120 / 1000, 0, 1000);
                     break;
                 }
                 case Region::river_valley: {
+                    // A plain along a meandering axis (the river is carved there later), rising to hills on both sides.
                     const std::int64_t across = across_x ? u : v;
-                    const std::int64_t along = across_x ? v : u;
-                    const std::int64_t bend =
-                        (fbm(seed_n, (along + 1000) * 16 / 40 + kOffset, 16 * 64, 30, 2) - 512) * 300 / 512;
-                    const std::int64_t off = std::abs(across - bend);
-                    m = std::clamp<std::int64_t>(120 + off * 900 / 1000, 0, 1000);
+                    const int along_cell = across_x ? y : x;
+                    const std::int64_t off = std::abs(across - valley_bend(dr, along_cell));
+                    m = std::clamp<std::int64_t>(260 + off * 700 / 1000, 0, 1000);
                     break;
                 }
             }
@@ -164,8 +191,8 @@ std::vector<std::int32_t> elevation(const Params& p, std::uint64_t seed, const B
             e[at(x, y)] = static_cast<std::int32_t>(value);
         }
     }
-    // Two box-blur passes take the small steps out of the field: gentle hills no longer show contour-like terraces.
-    for (int pass = 0; pass < 2; ++pass) {
+    // One box-blur pass takes the pixel noise out of the field and leaves the ridges.
+    for (int pass = 0; pass < 1; ++pass) {
         std::vector<std::int32_t> b = e;
         for (int y = 1; y < kGridSize - 1; ++y) {
             for (int x = 1; x < kGridSize - 1; ++x) {
@@ -219,16 +246,11 @@ std::vector<std::uint8_t> quantise(const Quantiser& q, int t) {
             const int d = (*q.e)[at(x, y)] - t;
             int value = kDeep;
             if (d >= 0) {
-                const int quarters = q.levels * 4;  // hills rise in quarter levels: gentle slopes, plains stay flat
-                // smoothstep from the plain to the top: no sudden first step, no steep crest
+                const int quarters = q.levels * 4;  // hills rise in quarter levels: plains stay flat
+                // Linear from the plain to the top: ridges and peaks instead of one flat plateau.
                 const std::int64_t ramp = std::clamp<std::int64_t>(
-                    d < flat ? 0 : static_cast<std::int64_t>(d - flat) * 1024 / std::max(1, (span - flat) * 2 / 5), 0,
-                    1024);  // hills reach full height early: a flat top, tight slopes
-                const int rise =
-                    quarters == 0
-                        ? 0
-                        : static_cast<int>(std::min<std::int64_t>(
-                              quarters, ramp * ramp * (3 * 1024 - 2 * ramp) / (1024 * 1024) * quarters / 1024));
+                    d < flat ? 0 : static_cast<std::int64_t>(d - flat) * 1024 / (span - flat + 1), 0, 1024);
+                const int rise = static_cast<int>(ramp * quarters / 1024);
                 value = kLand + rise;
             } else {
                 value = -d <= 70 ? kShallow : -d <= 170 ? kMid : kDeep;
@@ -247,13 +269,14 @@ unsigned carve_rivers(std::vector<std::uint8_t>& h, const std::vector<std::int32
         return 0;
     }
     Rng rng(sub_seed(seed, Stage::water));
-    // Meanders: a coarse noise (bends of 6..12 cells) plus a little per-point jitter, so the cheapest path winds.
+    // Meanders: a coarse noise (bends of 5..9 cells) plus a little per-point jitter, so the cheapest path winds.
     const std::uint64_t bend_seed = rng.next();
     std::vector<std::uint8_t> jitter(kGridCells);
     for (int y = 0; y < kGridSize; ++y) {
         for (int x = 0; x < kGridSize; ++x) {
-            const std::int64_t coarse = value_noise(bend_seed, x * 16 + 16 * 64, y * 16 + 16 * 64, 8);  // 0..1023
-            jitter[at(x, y)] = static_cast<std::uint8_t>(coarse * 50 / 1024 + static_cast<std::int64_t>(rng.below(6)));
+            const std::int64_t coarse = fbm(bend_seed, x * 16 + 16 * 64, y * 16 + 16 * 64, 9, 2, 1);  // 0..1023
+            jitter[at(x, y)] =
+                static_cast<std::uint8_t>(coarse * 150 / 1024 + static_cast<std::int64_t>(rng.below(12)));
         }
     }
     constexpr int kMinLength = 14;
@@ -316,24 +339,97 @@ unsigned carve_rivers(std::vector<std::uint8_t>& h, const std::vector<std::int32
             if (path.size() < kMinLength) {
                 continue;
             }
-            for (const std::size_t p : path) {
-                const int px = static_cast<int>(p % kGridSize);
-                const int py = static_cast<int>(p / kGridSize);
+            // Meanders: the cheapest path is nearly straight, so every point is moved sideways by a smooth noise
+            // (zero at both ends, so the mouth and the source stay put) and the points are joined again.
+            const int len = static_cast<int>(path.size());
+            const auto point = [&](int i) {
+                return std::pair{static_cast<int>(path[static_cast<std::size_t>(i)] % kGridSize),
+                                 static_cast<int>(path[static_cast<std::size_t>(i)] / kGridSize)};
+            };
+            std::pair<int, int> last{-1, -1};
+            const auto dig = [&](int px, int py) {
                 std::array<std::pair<int, int>, 6> nb{};
                 const int n = neighbours_of(px, py, nb);
-                h[p] = std::min<std::uint8_t>(h[p], kRiverHeight);
+                h[at(px, py)] = std::min<std::uint8_t>(h[at(px, py)], kRiverHeight);
                 for (int i = 0; i < n; ++i) {
                     const auto [nx, ny] = nb[static_cast<std::size_t>(i)];
                     if (box.contains(nx, ny)) {
                         h[at(nx, ny)] = std::min<std::uint8_t>(h[at(nx, ny)], kRiverHeight);
                     }
                 }
+            };
+            for (int i = 0; i < len; ++i) {
+                const auto [px, py] = point(i);
+                const auto [ax, ay] = point(std::max(0, i - 4));
+                const auto [bx, by] = point(std::min(len - 1, i + 4));
+                const std::int64_t dx = bx - ax;
+                const std::int64_t dy = by - ay;
+                const std::int64_t norm = std::max<std::int64_t>(1, isqrt(dx * dx + dy * dy));
+                const std::int64_t taper = std::min<std::int64_t>({i, len - 1 - i, 10}) * 1024 / 10;
+                const std::int64_t amplitude = 16 * 16;  // cells * 16
+                const std::int64_t swing =
+                    (fbm(bend_seed, i * 16 + 16 * 512, 16 * 7, 12, 2, 1) - 512) * amplitude / 512 * taper / 1024;
+                int qx = static_cast<int>(px + (-dy * swing) / (norm * 16));
+                int qy = static_cast<int>(py + (dx * swing) / (norm * 16));
+                qx = std::clamp(qx, box.x0 + 2, box.x1 - 3);
+                qy = std::clamp(qy, box.y0 + 2, box.y1 - 3);
+                if (i == 0 || i == len - 1) {
+                    qx = px;
+                    qy = py;
+                }
+                if (last.first >= 0) {  // join to the previous point in unit steps
+                    int cx = last.first;
+                    int cy = last.second;
+                    while (cx != qx || cy != qy) {
+                        cx += (qx > cx) - (qx < cx);
+                        cy += (qy > cy) - (qy < cy);
+                        dig(cx, cy);
+                    }
+                } else {
+                    dig(qx, qy);
+                }
+                last = {qx, qy};
             }
             ++carved;
             break;
         }
     }
     return carved;
+}
+
+// River valley: the river runs along the valley axis from one edge of the box to the other (3 points wide).
+unsigned carve_valley_river(std::vector<std::uint8_t>& h, const Draws& d, const Box& box) {
+    const int a0 = d.across_x ? box.y0 : box.x0;
+    const int a1 = d.across_x ? box.y1 : box.x1;
+    const int c0 = d.across_x ? box.x0 : box.y0;
+    const int c1 = d.across_x ? box.x1 : box.y1;
+    const std::int64_t span = std::max(1, c1 - c0);
+    const auto centre = [&](int a) {
+        const std::int64_t across_u = valley_bend(d, a);  // -1000..1000 over the box
+        return static_cast<int>(std::clamp<std::int64_t>(c0 + (across_u + 1000) * span / 2000, c0 + 2, c1 - 3));
+    };
+    const auto dig = [&](int c, int a) {
+        const int x = d.across_x ? c : a;
+        const int y = d.across_x ? a : c;
+        std::array<std::pair<int, int>, 6> nb{};
+        const int n = neighbours_of(x, y, nb);
+        h[at(x, y)] = std::min<std::uint8_t>(h[at(x, y)], kRiverHeight);
+        for (int i = 0; i < n; ++i) {
+            const auto [nx, ny] = nb[static_cast<std::size_t>(i)];
+            h[at(nx, ny)] = std::min<std::uint8_t>(h[at(nx, ny)], kRiverHeight);
+        }
+    };
+    int prev = centre(a0);
+    for (int a = a0; a < a1; ++a) {
+        const int c = centre(a);
+        const int step = c > prev ? 1 : -1;
+        for (int k = prev; k != c; k += step) {  // no gaps between the rows
+            dig(k, a);
+        }
+        dig(c, a);
+        prev = c;
+    }
+    return 1;
 }
 
 // Brings every cell within the 4-quarter spread without changing what is land and what is water: a land corner is
@@ -402,10 +498,14 @@ struct Candidate {
 };
 
 Candidate build(const Quantiser& q, const std::vector<std::int32_t>& e, const Box& box, int t, unsigned rivers,
-                std::uint64_t seed) {
+                std::uint64_t seed, bool valley) {
     Candidate c;
     c.h = quantise(q, t);
-    c.rivers = carve_rivers(c.h, e, box, rivers, seed);
+    if (valley && rivers > 0) {
+        c.rivers = carve_valley_river(c.h, draws_of(seed), box);
+        rivers = rivers - 1;
+    }
+    c.rivers += carve_rivers(c.h, e, box, rivers, seed);
     relax(c.h);
     c.permille = count_water_permille(c.h, box);
     return c;
@@ -478,7 +578,7 @@ Heightfield make_heightfield(const Params& params, std::uint64_t seed) {
     Candidate best;
     if (params.water_share == 0) {
         hf.sea_threshold = emin - 1;  // everything is land, no river has a mouth
-        best = build(q, e, hf.box, hf.sea_threshold, 0, seed);
+        best = build(q, e, hf.box, hf.sea_threshold, 0, seed, false);
     } else {
         // Sea level = the quantile of the field that gives the wanted water share (bisection: the share rises with it).
         int lo = emin - 1;
@@ -486,7 +586,7 @@ Heightfield make_heightfield(const Params& params, std::uint64_t seed) {
         unsigned best_error = ~0U;
         for (int i = 0; i < 16 && lo < hi; ++i) {
             const int mid = lo + (hi - lo) / 2;
-            Candidate c = build(q, e, hf.box, mid, params.rivers, seed);
+            Candidate c = build(q, e, hf.box, mid, params.rivers, seed, params.region == Region::river_valley);
             const unsigned share = c.permille;
             const unsigned error = share > want ? share - want : want - share;
             if (error < best_error) {

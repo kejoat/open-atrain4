@@ -1,0 +1,161 @@
+// Measurement tool of #426 (hidden test, run with the tag [.mapstats]): prints the terrain statistics of the player's
+// own maps (folder named by A4_SHIPPED_MAPS holding MAPnn folders; local only, never committed) and of generated maps
+// of every region and several seeds, so the generator can be tuned toward the shipped character.
+#include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "map_stats.hpp"
+#include "oa4/editor/document.hpp"
+#include "oa4/mapgen/generator.hpp"
+#include "oa4/mapgen/params.hpp"
+
+namespace fs = std::filesystem;
+using namespace oa4;
+
+namespace {
+
+std::string env(const char* name) {
+#ifdef _WIN32
+    char* raw = nullptr;
+    std::size_t len = 0;
+    std::string out;
+    if (_dupenv_s(&raw, &len, name) == 0 && raw != nullptr) {
+        out = raw;
+        std::free(raw);  // NOLINT(cppcoreguidelines-no-malloc)
+    }
+    return out;
+#else
+    const char* v = std::getenv(name);  // NOLINT(concurrency-mt-unsafe)
+    return v == nullptr ? std::string{} : std::string{v};
+#endif
+}
+
+}  // namespace
+
+TEST_CASE("mapstats: terrain statistics of the shipped maps", "[.mapstats]") {
+    const std::string dir = env("A4_SHIPPED_MAPS");
+    if (dir.empty()) {
+        SKIP("A4_SHIPPED_MAPS not set");
+    }
+    std::vector<fs::path> folders;
+    for (const auto& e : fs::directory_iterator(dir)) {
+        if (e.is_directory()) {
+            folders.push_back(e.path());
+        }
+    }
+    std::ranges::sort(folders);
+    for (const fs::path& f : folders) {
+        save::IoReport report;
+        try {
+            const auto doc = editor::Document::open(f, editor::Tables{}, report);
+            std::cout << "SHIPPED " << f.filename().string() << " " << test::format_stats(test::measure_map(doc->map()))
+                      << "\n";
+        } catch (const std::exception& e) {
+            std::cout << "SHIPPED " << f.filename().string() << " unreadable: " << e.what() << "\n";
+        }
+    }
+}
+
+TEST_CASE("mapstats: terrain statistics of generated maps", "[.mapstats]") {
+    struct Row {
+        mapgen::Region region;
+        unsigned water;
+        unsigned rivers;
+    };
+    const std::vector<Row> rows{{mapgen::Region::island, 50, 2},       {mapgen::Region::coast, 30, 2},
+                                {mapgen::Region::inland, 10, 2},       {mapgen::Region::archipelago, 55, 0},
+                                {mapgen::Region::river_valley, 15, 2}};
+    for (const Row& r : rows) {
+        for (const std::uint64_t seed : {1ULL, 2ULL, 3ULL, 4ULL}) {
+            mapgen::Params p;
+            p.seed = seed;
+            p.region = r.region;
+            p.water_share = r.water;
+            p.rivers = r.rivers;
+            const auto doc = mapgen::generate(p, editor::Tables{});
+            std::cout << "GEN " << mapgen::to_string(r.region) << " " << seed << " "
+                      << test::format_stats(test::measure_map(doc->map())) << "\n";
+        }
+    }
+}
+
+namespace {
+
+test::MapStats generated_stats(mapgen::Region region, unsigned water, std::uint64_t seed, unsigned rivers = 2) {
+    mapgen::Params p;
+    p.seed = seed;
+    p.region = region;
+    p.water_share = water;
+    p.rivers = rivers;
+    const auto doc = mapgen::generate(p, editor::Tables{});
+    return test::measure_map(doc->map());
+}
+
+}  // namespace
+
+// Fixed ranges (plain numbers, not game data) for the character of generated maps (#426). They were set from
+// measurements of the player's shipped maps and of generated ones (tests/mapgen/map_stats.hpp, tag [.mapstats]).
+TEST_CASE("mapgen: generated terrain and forest character stays in range", "[mapgen]") {
+    using mapgen::Region;
+    const std::vector<std::uint64_t> seeds{1, 2, 3};
+    unsigned forest_near = 0;
+    unsigned land_near = 0;
+    unsigned archipelago_multi = 0;
+    for (const std::uint64_t seed : seeds) {
+        for (const Region region :
+             {Region::island, Region::coast, Region::inland, Region::archipelago, Region::river_valley}) {
+            const unsigned water = region == Region::island        ? 50
+                                   : region == Region::coast        ? 30
+                                   : region == Region::inland       ? 10
+                                   : region == Region::archipelago ? 55
+                                                                    : 10;
+            const test::MapStats s = generated_stats(region, water, seed, region == Region::archipelago ? 0 : 2);
+            INFO(mapgen::to_string(region) << " seed " << seed << ": " << test::format_stats(s));
+            // Heights: hills stay within what the shipped maps reach, almost nothing above 40 quarters.
+            CHECK(s.height_hist[5] <= 100);
+            CHECK(s.elevated <= 750);
+            // Forest: ragged and in many patches (the shipped forests: edge ratio about 2, half-filled boxes).
+            CHECK(s.patch_count >= 15);
+            CHECK(s.patch_median <= 30);
+            CHECK(s.patch_max <= 400);
+            CHECK(s.patch_edge >= 1500);
+            CHECK(s.patch_edge <= 3000);
+            CHECK(s.patch_fill >= 380);
+            CHECK(s.patch_fill <= 700);
+            forest_near += s.forest_near_town;
+            land_near += s.land_near_town;
+            switch (region) {
+                case Region::island:  // one landmass in the sea: no land at the border, not a ring plateau
+                    CHECK(s.land_islands >= 1);
+                    CHECK(s.largest_land >= 900);
+                    CHECK(s.border_land <= 100);
+                    CHECK(s.elevated <= 550);
+                    break;
+                case Region::archipelago:
+                    CHECK(s.border_land <= 200);
+                    CHECK(s.largest_land <= 995);
+                    archipelago_multi += s.land_islands >= 2 ? 1U : 0U;
+                    break;
+                case Region::inland:
+                    CHECK(s.water <= 150);
+                    CHECK(s.border_land >= 800);
+                    break;
+                case Region::coast:
+                    CHECK(s.border_land >= 350);
+                    break;
+                case Region::river_valley:
+                    CHECK(s.river_count >= 1);
+                    CHECK(s.border_land >= 750);
+                    CHECK(s.core_water <= 650);  // a river, not one big lake
+                    CHECK(s.river_sinuosity >= 1030);
+                    break;
+            }
+        }
+    }
+    CHECK(archipelago_multi >= 2);        // several islands, not one landmass
+    CHECK(forest_near * 10 >= land_near * 13);  // forests gather near towns
+}

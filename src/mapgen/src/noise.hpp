@@ -9,8 +9,8 @@
 namespace oa4::mapgen::noise {
 
 inline std::int64_t lattice(std::uint64_t seed, std::int64_t ix, std::int64_t iy) noexcept {
-    std::uint64_t s = seed ^ (static_cast<std::uint64_t>(ix) * 0x9E3779B97F4A7C15ULL) ^
-                      (static_cast<std::uint64_t>(iy) * 0xC2B2AE3D27D4EB4FULL);
+    std::uint64_t s = seed ^ (static_cast<std::uint64_t>(ix) * std::uint64_t{0x9E3779B97F4A7C15}) ^
+                      (static_cast<std::uint64_t>(iy) * std::uint64_t{0xC2B2AE3D27D4EB4F});
     return static_cast<std::int64_t>(splitmix64_next(s) >> 54);  // 0..1023
 }
 
@@ -32,12 +32,13 @@ inline std::int64_t value_noise(std::uint64_t seed, std::int64_t px, std::int64_
 }
 
 // Fractal sum: every octave halves the period (min 2 cells) and the weight. Result 0..1023.
-inline std::int64_t fbm(std::uint64_t seed, std::int64_t px, std::int64_t py, std::int64_t period,
-                        int octaves) noexcept {
+// gain_shift 2 = gain 1/4 (smooth), 1 = gain 1/2 (rugged: hills and ragged forest edges).
+inline std::int64_t fbm(std::uint64_t seed, std::int64_t px, std::int64_t py, std::int64_t period, int octaves,
+                        int gain_shift = 2) noexcept {
     std::int64_t sum = 0;
     std::int64_t weights = 0;
     for (int i = 0; i < octaves; ++i) {
-        const std::int64_t w = 1024 >> (2 * i);  // gain 1/4: the fine octaves only roughen the slopes
+        const std::int64_t w = 1024 >> (gain_shift * i);
         sum += value_noise(seed + static_cast<std::uint64_t>(i) * std::uint64_t{0x1000193}, px, py,
                            std::max<std::int64_t>(4, period >> i)) *
                w;

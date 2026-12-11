@@ -320,7 +320,7 @@ TEST_CASE("mapgen: generated maps pass the validator in every region", "[mapgen]
 TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
     // A change that alters these values is intentional: bump kGeneratorVersion and update the table in review.
     const oa4::editor::Tables tables{};
-    // Vegetation off: the empty map of version 3 (terrain and water only) is unchanged by G3.
+    // Vegetation and towns off: the empty map (terrain and water only).
     Params empty = with_seed(1);
     empty.opt_vegetation = false;
     empty.opt_towns = false;

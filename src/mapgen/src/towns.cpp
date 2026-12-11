@@ -353,7 +353,7 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
                     }
                 }
                 if (touches) {
-                    weight[idx(x, y)] = noise::fbm(seed_grove, x * 16 + kOffset, y * 16 + kOffset, 6, 2);
+                    weight[idx(x, y)] = noise::fbm(seed_grove, x * 16 + kOffset, y * 16 + kOffset, 6, 3, 1);
                     grove.push_back(idx(x, y));
                 }
             }
@@ -364,7 +364,8 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
         for (const TownSite& s : report.towns) {
             town_cells += s.cells;
         }
-        const std::size_t want = std::min<std::size_t>(grove.size() * 30 / 100, std::max<unsigned>(8, town_cells / 3));
+        const std::size_t want =
+            std::min<std::size_t>(grove.size() * 55 / 100, std::max<unsigned>(12, town_cells * 4 / 5));
         for (std::size_t r = 0; r < want; ++r) {
             const int x = static_cast<int>(grove[r] % kGridSize);
             const int y = static_cast<int>(grove[r] / kGridSize);
