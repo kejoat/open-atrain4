@@ -463,7 +463,7 @@ void Builder::connect_group(const Group& g) {
     }
     std::size_t components = 0;
     for (std::size_t i = 0; i < n; ++i) {
-        components += comp[i] == i ? 1 : 0;
+        components += comp[i] == i ? 1U : 0U;
         const bool alone = std::ranges::count(comp, comp[i]) == 1;
         connected_[g.towns[i]] = alone ? 0 : 1;
         comp_id_[g.towns[i]] = comp[i];

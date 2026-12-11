@@ -818,7 +818,7 @@ TEST_CASE("mapgen: the preview is 256 x 256, shows water and land and is determi
     const auto count_blue = [](const std::vector<std::uint8_t>& v) {
         std::size_t n = 0;
         for (std::size_t i = 0; i < v.size(); i += 4) {
-            n += v[i + 2] > v[i + 1] ? 1 : 0;
+            n += v[i + 2] > v[i + 1] ? 1U : 0U;
         }
         return n;
     };
