@@ -38,6 +38,7 @@ openA4_add_module(app
         src/accred_form.cpp
         src/app_icon.cpp
         src/app_window.cpp
+        src/bench_report.cpp
         src/classic_restart.cpp
         src/display_settings.cpp
         src/first_run.cpp

@@ -169,6 +169,18 @@ public:
     // presents and passes it to `sink` once. Works with the dummy video driver (--headless).
     void grab_next_frame(std::function<void(const render::Rgba32Image&)> sink);
 
+    // Benchmark (#440): milliseconds of the last present(): `upload_ms` = canvas to texture (CPU copy), `draw_ms` = the
+    // rest (scaling, effect passes, ImGui) up to the end of the frame. Without set_bench_sync a GPU renderer only
+    // queues the work, so draw_ms is then the CPU cost of recording it.
+    struct PresentTimes {
+        double upload_ms = 0;
+        double draw_ms = 0;
+    };
+    [[nodiscard]] PresentTimes last_present_times() const noexcept;
+    // Waits for the GPU to finish every present() (reads one pixel back before presenting), so draw_ms is the real
+    // frame cost. Only for --bench-frames; it costs one pipeline stall per frame.
+    void set_bench_sync(bool enabled);
+
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

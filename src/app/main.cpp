@@ -16,6 +16,7 @@
 #include <exception>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <span>
@@ -30,6 +31,7 @@
 #include "game_ui.hpp"
 #include "import_screen.hpp"
 #include "oa4/app/app_icon.hpp"
+#include "oa4/app/bench_report.hpp"
 #include "oa4/app/classic_restart.hpp"
 #include "oa4/app/cursor_policy.hpp"
 #include "oa4/app/display_fit.hpp"
@@ -171,6 +173,8 @@ void print_usage(std::FILE* stream) {
         "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
         "                      and maximum of simulation, map drawing, UI, palette conversion and present\n"
         "                      (without vsync, so present is the work and not the wait)\n"
+        "  --bench-json <file> with --bench-frames: also write the times as JSON (schema 1, docs/performance.md); the\n"
+        "                      window is hidden and the GPU is waited for every frame, so draw is the real GPU cost\n"
         "  --zoom <n>          whole-number zoom of the map screen canvas for this run (1..16)\n"
         "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
         "  --window <w>x<h>    window size in points (default: automatic)\n"
@@ -245,7 +249,8 @@ struct Options {
     std::string press_window;          // --press with a window registry name (windows/registry.hpp)
     std::uint64_t frames = 0;
     std::uint64_t bench_frames = 0;
-    int zoom = 0;  // 0 = the setting
+    fs::path bench_json;  // --bench-json (#440)
+    int zoom = 0;         // 0 = the setting
     std::int32_t fps = 60;
     oa4::render::Size window{};
     bool fullscreen = false;
@@ -493,6 +498,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             if (error.empty() && (!parse_number(v, o.bench_frames) || o.bench_frames == 0)) {
                 error = "--bench-frames needs a positive number, got '" + v + "'";
             }
+        } else if (take_option("--bench-json", args, i, v, error)) {
+            o.bench_json = fs::path{v};
         } else if (take_option("--zoom", args, i, v, error)) {
             if (error.empty() && (!parse_number(v, o.zoom) || o.zoom < 1 || o.zoom > 16)) {
                 error = "--zoom needs a number 1..16, got '" + v + "'";
@@ -526,6 +533,10 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
     }
     if (o.bench_frames != 0 && o.frames == 0) {
         o.frames = o.bench_frames;
+    }
+    if (!o.bench_json.empty() && o.bench_frames == 0) {
+        print(stderr, "openA4: --bench-json needs --bench-frames\n");
+        return kExitUsage;
     }
     if (o.effect_given) {
         std::string effect_error;
@@ -744,55 +755,6 @@ std::optional<std::size_t> find_map(const std::vector<oa4::app::MapEntry>& maps,
     return std::nullopt;
 }
 
-// --bench-frames: milliseconds per frame by part, summarised as average, 95th percentile and maximum.
-class BenchLog {
-public:
-    struct Frame {
-        double sim = 0;      // simulation ticks
-        double map = 0;      // map view drawing (with magnification)
-        double ui = 0;       // the rest of GameApp::frame: input, windows, frame pictures, cursor
-        double convert = 0;  // 8-bit canvas -> RGBA
-        double present = 0;  // ImGui frame, texture upload, scaling, presenting
-        double total = 0;    // the whole frame without the pacer's wait
-    };
-    void add(const Frame& f) { frames_.push_back(f); }
-
-    [[nodiscard]] std::string report(const oa4::render::Presentation& where, int speed) const {
-        std::string out =
-            std::format("bench: {} frames, canvas {}x{} at zoom {} -> {}x{} pixels, game speed {}\n", frames_.size(),
-                        where.logical.w, where.logical.h, where.scale, where.dest.w, where.dest.h, speed);
-        out += "part         avg ms    p95 ms    max ms\n";
-        const std::array<std::pair<const char*, double Frame::*>, 6> parts{{{"sim", &Frame::sim},
-                                                                            {"map", &Frame::map},
-                                                                            {"ui", &Frame::ui},
-                                                                            {"convert", &Frame::convert},
-                                                                            {"present", &Frame::present},
-                                                                            {"total", &Frame::total}}};
-        for (const auto& [name, member] : parts) {
-            std::vector<double> v;
-            v.reserve(frames_.size());
-            for (const Frame& f : frames_) {
-                v.push_back(f.*member);
-            }
-            if (v.empty()) {
-                continue;
-            }
-            std::ranges::sort(v);
-            double sum = 0;
-            for (const double x : v) {
-                sum += x;
-            }
-            const std::size_t p95 = std::min(v.size() - 1, (v.size() * 95 + 99) / 100 - 1);
-            out += std::format("{:<10} {:>8.3f}  {:>8.3f}  {:>8.3f}\n", name, sum / static_cast<double>(v.size()),
-                               v[p95], v.back());
-        }
-        return out;
-    }
-
-private:
-    std::vector<Frame> frames_;
-};
-
 // The platform side of the mouse confine seam (#178); Alt scancodes for the Ctrl+Alt release.
 class WindowGrabber final : public oa4::app::MouseGrabber {
 public:
@@ -859,6 +821,7 @@ public:
         if (opts_.effect_resolved.enabled()) {
             window.set_display_effect(opts_.effect_resolved);
         }
+        window.set_bench_sync(!opts_.bench_json.empty());
         ScriptHost script_host{*this, window, rgba};
         std::optional<oa4::app::GameScriptRunner> script;
         if (!load_script(script_host, script)) {
@@ -976,10 +939,13 @@ public:
             if (opts_.bench_frames != 0) {
                 const auto end = std::chrono::steady_clock::now();
                 const oa4::app::GameApp::FrameTimes& t = app_.frame_times();
+                const oa4::platform::Window::PresentTimes pt = window.last_present_times();
                 bench_.add({.sim = ms(t.sim_ns),
                             .map = ms(t.map_ns),
                             .ui = ms(t.total_ns - t.sim_ns - t.map_ns),
                             .convert = ms(after_convert - after_frame),
+                            .upload = pt.upload_ms,
+                            .draw = pt.draw_ms,
                             .present = ms(end - after_convert),
                             .total = ms(end - frame_start)});
             }
@@ -994,10 +960,39 @@ public:
             pacer.wait();
         }
         if (opts_.bench_frames != 0) {
-            print(stdout, bench_.report(where_, app_.settings().speed));
+            oa4::app::BenchContext ctx{.version = std::string{oa4::version_string()},
+                                       .renderer = window.renderer_info().name,
+                                       .gpu_driver = window.renderer_info().gpu_driver,
+                                       .gpu_synced = !opts_.bench_json.empty(),
+                                       .effect = opts_.effect_resolved.enabled()
+                                                     ? (opts_.effect.preset.empty() ? "custom" : opts_.effect.preset)
+                                                     : "off",
+                                       .effect_active = window.effect_status().active,
+                                       .classic = opts_.classic,
+                                       .window_w = window.pixel_size().w,
+                                       .window_h = window.pixel_size().h,
+                                       .canvas_w = where_.logical.w,
+                                       .canvas_h = where_.logical.h,
+                                       .scale = where_.scale,
+                                       .dest_w = where_.dest.w,
+                                       .dest_h = where_.dest.h,
+                                       .speed = app_.settings().speed,
+                                       .hd_map = composer_.has_map(),
+                                       .hd_pictures = composer_.has_pictures(),
+                                       .hd_pixels = composer_.hd_pixels()};
+            print(stdout, bench_.text(ctx));
             print(stdout, std::format("HD layers: map {}, pictures {}, {} canvas pixels from layers\n",
                                       composer_.has_map() ? "on" : "off", composer_.has_pictures() ? "on" : "off",
                                       composer_.hd_pixels()));
+            if (!opts_.bench_json.empty()) {
+                const std::size_t warmup = std::min<std::size_t>(30, bench_.size() / 10);
+                std::ofstream out(opts_.bench_json, std::ios::binary);
+                out << bench_.json(ctx, warmup);
+                if (!out.good()) {
+                    OA4_LOG_ERROR("app", "--bench-json: cannot write '{}'", opts_.bench_json.string());
+                    return kExitError;
+                }
+            }
         }
         int result = kExitOk;
         if (opts_.save_slot != 0 && !app_.save_slot(opts_.save_slot)) {
@@ -1332,7 +1327,7 @@ private:
 
     const Options& opts_;
     LoadedData& data_;
-    BenchLog bench_;
+    oa4::app::BenchLog bench_;
     oa4::app::audio::PlatformAudioSink sink_;  // before app_: the sound board plays to it until the end
     oa4::app::GameApp app_;
     oa4::app::GameInput input_;                    // after app_: it acts on it

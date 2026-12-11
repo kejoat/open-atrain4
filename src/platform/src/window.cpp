@@ -168,8 +168,10 @@ struct Window::Impl {
     bool imgui_renderer = false;
     ImGuiStyle base_style{};  // unscaled, for set_ui_scale
     float ui_scale = 1.0F;
-    bool imgui_frame = false;    // begin_ui_frame() called, ImGui::Render() pending
-    bool cursor_hidden = false;  // set_system_cursor_visible(false): re-applied after the ImGui backend touched it
+    bool bench_sync = false;       // set_bench_sync
+    Window::PresentTimes times{};  // last present() (benchmark)
+    bool imgui_frame = false;      // begin_ui_frame() called, ImGui::Render() pending
+    bool cursor_hidden = false;    // set_system_cursor_visible(false): re-applied after the ImGui backend touched it
     RendererInfo info;
 
     // Display effect chain (#406). Only a "gpu" renderer with created shaders can run it.
@@ -1053,9 +1055,24 @@ void Window::grab_next_frame(std::function<void(const render::Rgba32Image&)> sin
     impl_->grab = std::move(sink);
 }
 
+Window::PresentTimes Window::last_present_times() const noexcept {
+    return impl_->times;
+}
+
+void Window::set_bench_sync(bool enabled) {
+    impl_->bench_sync = enabled;
+}
+
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where,
                      const std::vector<render::Rect>* changed) {
     SDL_Renderer* r = impl_->renderer;
+    using Clock = std::chrono::steady_clock;
+    const auto ms_since = [](Clock::time_point a, Clock::time_point b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
+    const auto t_start = Clock::now();
+    auto t_up_start = t_start;
+    auto t_uploaded = t_start;
     impl_->watch(std::chrono::steady_clock::now());
     // The opaque canvas covers the whole output when there are no bars around it: clearing first only costs a
     // full-screen fill (several ms at 4K on the software renderer) and changes no pixel.
@@ -1079,6 +1096,7 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
         const std::optional<render::DisplayEffect> effect = impl_->frame_effect(where);
         impl_->update_status(effect);
         // Barrel distortion samples between source pixels: linear filtering keeps the curve smooth.
+        t_up_start = Clock::now();
         impl_->ensure_texture(canvas.size, where.smooth || (effect && effect->curvature > 0.0F));
         if (changed != nullptr && impl_->uploaded == &canvas) {
             // Only the changed parts of the image the texture already holds.
@@ -1101,6 +1119,7 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
             detail::throw_sdl_error("SDL_UpdateTexture",
                                     std::format("{}x{} pitch {}", canvas.size.w, canvas.size.h, canvas.pitch()));
         }
+        t_uploaded = Clock::now();
         // A caller that passes `changed` keeps drawing into this image; any other present uploads in full.
         impl_->uploaded = changed != nullptr ? &canvas : nullptr;
         const SDL_FRect dst{static_cast<float>(where.dest.x), static_cast<float>(where.dest.y),
@@ -1146,6 +1165,14 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
             }
         }
     }
+    if (impl_->bench_sync) {
+        const SDL_Rect one{0, 0, 1, 1};
+        if (SDL_Surface* px = SDL_RenderReadPixels(r, &one)) {
+            SDL_DestroySurface(px);
+        }
+    }
+    const double upload_ms = ms_since(t_up_start, t_uploaded);
+    impl_->times = {.upload_ms = upload_ms, .draw_ms = ms_since(t_start, Clock::now()) - upload_ms};
     if (!SDL_RenderPresent(r)) {
         detail::warn_sdl_error("SDL_RenderPresent", impl_->info.name);
     }
