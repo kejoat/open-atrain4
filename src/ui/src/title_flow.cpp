@@ -416,6 +416,12 @@ void TitleFlow::close_menu(Desktop& desktop) {
 }
 
 void TitleFlow::close_list(Desktop& desktop) {
+    if (hover_entry_ != kNoEntry) {
+        hover_entry_ = kNoEntry;
+        if (list_hover) {
+            list_hover(kNoEntry, list_item_);
+        }
+    }
     desktop.close_window(list_window_id_, list_pos_.x, list_pos_.y);
     list_item_ = 0;
     list_top_ = 0;
@@ -529,6 +535,31 @@ void TitleFlow::decorate_list(Desktop& desktop) const {
     list_decorate(desktop, list_item_, list_top_, rows);
 }
 
+void TitleFlow::track_hover(Desktop& desktop) {
+    if (!list_hover) {
+        return;
+    }
+    const render::Point p = desktop.input().position();
+    std::size_t entry = kNoEntry;
+    for (std::size_t i = 0; i < list_visible_ && list_top_ + i < list_entries_.size(); ++i) {
+        const auto id = static_cast<std::int32_t>(system_menu::list_first_row + i);
+        for (const HitEntry& e : list_.hits) {
+            if (e.kind == kHitOffset && e.id == id) {
+                if (p.x >= list_pos_.x + e.x1 && p.x <= list_pos_.x + e.x2 && p.y >= list_pos_.y + e.y1 &&
+                    p.y <= list_pos_.y + e.y2) {
+                    entry = list_top_ + i;
+                }
+                break;
+            }
+        }
+    }
+    if (entry != hover_entry_) {
+        hover_entry_ = entry;
+        const CursorPause pause(desktop);  // the preview is drawn under the pointer's save-under
+        list_hover(entry, list_item_);
+    }
+}
+
 bool TitleFlow::scroll_list(Desktop& desktop, int rows) {
     if (state_ != State::list_window || !list_scrolls_ || rows == 0) {
         return false;
@@ -590,6 +621,7 @@ void TitleFlow::update(Desktop& desktop) {
                 track_drag_.refresh(desktop, list_pos_, list_scroll_column(list_visible_), list_top_, list_visible_,
                                     list_entries_.size());
             }
+            track_hover(desktop);
             const std::array<const HitTable*, 1> tables{&list_.hits};
             const PollResult r = desktop.poll({.dx = list_pos_.x, .dy = list_pos_.y, .tables = tables});
             if (r.code == event::escape) {

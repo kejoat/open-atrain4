@@ -1032,6 +1032,15 @@ private:
         ThumbRgb picture;
     };
     std::map<std::string, CachedThumb> thumb_cache_;
+    // #434: the larger preview of the hovered own map beside the New-game list. `entry` is the list entry or
+    // ui::TitleFlow::kNoEntry; the canvas pixels under the preview are kept and put back when it changes or goes.
+    void show_map_preview(std::size_t entry, std::uint16_t item);
+    void restore_map_preview();
+    struct PreviewBackup {
+        render::Rect area{};
+        std::vector<std::uint8_t> pixels;
+    };
+    PreviewBackup preview_backup_;
 
     // Replay viewer (#266; game_app_replay.cpp).
     void run_replay_ticks(std::int64_t elapsed_us);

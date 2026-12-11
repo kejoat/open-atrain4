@@ -142,6 +142,10 @@ public:
     // the visible rows, first row first. Empty hook = nothing extra.
     std::function<void(Desktop&, std::uint16_t item, std::size_t first, std::span<const render::Rect> rows)>
         list_decorate;
+    // Called when the entry under the mouse in the open list window changes (#434: a larger preview of an own map):
+    // the menu item and the entry's index, or kNoEntry when the pointer is over no entry or the list closed.
+    static constexpr std::size_t kNoEntry = static_cast<std::size_t>(-1);
+    std::function<void(std::size_t entry, std::uint16_t item)> list_hover;
     // The drive letter shown in the list window of a menu item ('\0' or empty hook = none drawn).
     std::function<char(std::uint16_t item)> list_drive;
     // Called when a list window opens, before its rows are drawn (the new-game list starts at its first drive).
@@ -234,6 +238,7 @@ private:
     // Draws the list window with `rows` rows (grown beyond ten when needed) at list_pos_.
     void draw_list_window(Desktop& desktop, std::size_t rows);
     void decorate_list(Desktop& desktop) const;
+    void track_hover(Desktop& desktop);
     const formats::IndexedImage* menu_picture(Desktop& desktop);
 
     State state_ = State::closed;
@@ -248,6 +253,7 @@ private:
     render::Point list_pos_{};
     std::vector<std::string> list_entries_;  // the hook's rows of the open list window
     std::size_t list_top_ = 0;
+    std::size_t hover_entry_ = kNoEntry;  // entry last reported to list_hover
     std::size_t list_visible_ = system_menu::list_rows;
     bool list_scrolls_ = false;
     std::int32_t list_extra_width_ = 0;  // the widening of the open list window

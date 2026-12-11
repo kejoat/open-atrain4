@@ -617,6 +617,7 @@ void GameApp::reset_flow() {
     flow_ = ui::TitleFlow{};
     flow_.on_item = [this](ui::TitleFlow&, ui::Desktop&, std::uint16_t c) { on_menu_item(c); };
     flow_.list_rows = [this](std::uint16_t item) { return list_rows(item); };
+    flow_.list_hover = [this](std::size_t entry, std::uint16_t item) { show_map_preview(entry, item); };
     flow_.list_drive = [this](std::uint16_t item) { return list_drive(item); };
     flow_.list_decorate = [this](ui::Desktop& desk, std::uint16_t item, std::size_t first,
                                  std::span<const render::Rect> rows) { decorate_slot_list(desk, item, first, rows); };
@@ -1530,6 +1531,107 @@ void GameApp::decorate_slot_list(ui::Desktop& desktop, std::uint16_t item, std::
                 desktop.canvas().pixel(rows[i].x + pad + static_cast<std::int32_t>(x),
                                        rows[i].y + 1 + static_cast<std::int32_t>(y), static_cast<std::uint8_t>(best));
             }
+        }
+    }
+}
+
+void GameApp::restore_map_preview() {
+    if (preview_backup_.pixels.empty() || !desk_) {
+        return;
+    }
+    const render::Rect a = preview_backup_.area;
+    render::Framebuffer8& fb = desk_->canvas().framebuffer();
+    std::size_t i = 0;
+    for (std::int32_t y = 0; y < a.h; ++y) {
+        for (std::int32_t x = 0; x < a.w; ++x) {
+            const render::Point p{a.x + x, a.y + y};
+            if (p.x >= 0 && p.y >= 0 && p.x < fb.width() && p.y < fb.height()) {
+                fb.pixels()[static_cast<std::size_t>(p.y) * static_cast<std::size_t>(fb.width()) +
+                            static_cast<std::size_t>(p.x)] = preview_backup_.pixels[i];
+            }
+            ++i;
+        }
+    }
+    preview_backup_ = {};
+}
+
+void GameApp::show_map_preview(std::size_t entry, std::uint16_t item) {
+    restore_map_preview();
+    if (entry == ui::TitleFlow::kNoEntry || item != ui::system_menu::new_game || settings_.extras.classic_canvas ||
+        !desk_ || !res_.palettes) {
+        return;
+    }
+    const std::vector<MapDrive> drives = map_drives();
+    if (drives.empty()) {
+        return;
+    }
+    const MapDrive& drive = drives[std::min(drive_, drives.size() - 1)];
+    if (drive.letter != 'U' || entry >= drive.maps.size()) {
+        return;
+    }
+    const MapEntry& map = config_.maps[drive.maps[entry]];
+    constexpr std::uint32_t kSize = 128;  // 256 / 2: every pixel a clean 2 x 2 average
+    const ThumbRgb pic = read_map_thumbnail(map.folder, kSize, kSize);
+    const PaletteChoice pc = palette();
+    const formats::Palette* pal = res_.palettes(pc.file, pc.bank);
+    if (pal == nullptr || pic.rgb.size() != std::size_t{kSize} * kSize * 3) {
+        return;
+    }
+    // Left of the list window (the title canvas is 640 x 480 in every window size), centred in that strip; the
+    // caption (name, start money, start date) sits under the picture.
+    const render::Point pos = flow_.subwindow_position(ui::system_menu::new_game);
+    constexpr std::int32_t kArea = 176;
+    const std::int32_t px = (pos.x - static_cast<std::int32_t>(kSize)) / 2;
+    if (px < 4) {
+        return;
+    }
+    ui::Canvas& canvas = desk_->canvas();
+    render::Framebuffer8& fb = canvas.framebuffer();
+    preview_backup_.area = {px - 4, pos.y + 4, static_cast<std::int32_t>(kSize) + 8, kArea};
+    for (std::int32_t y = 0; y < preview_backup_.area.h; ++y) {
+        for (std::int32_t x = 0; x < preview_backup_.area.w; ++x) {
+            const render::Point p{preview_backup_.area.x + x, preview_backup_.area.y + y};
+            preview_backup_.pixels.push_back(
+                p.x >= 0 && p.y >= 0 && p.x < fb.width() && p.y < fb.height() ? fb.at(p) : std::uint8_t{0});
+        }
+    }
+    const std::int32_t py = pos.y + 8;
+    canvas.outline(px - 1, py - 1, px + static_cast<std::int32_t>(kSize), py + static_cast<std::int32_t>(kSize),
+                   ui::colour::black);
+    for (std::uint32_t y = 0; y < kSize; ++y) {
+        for (std::uint32_t x = 0; x < kSize; ++x) {
+            const std::uint8_t* rgb = &pic.rgb[(std::size_t{y} * kSize + x) * 3];
+            int best = 0;
+            int best_d = INT_MAX;
+            for (int c = 0; c < 256; ++c) {
+                const formats::Rgb& q = pal->colors[static_cast<std::size_t>(c)];
+                const int dr = q.r - rgb[0];
+                const int dg = q.g - rgb[1];
+                const int db = q.b - rgb[2];
+                if (const int d = dr * dr + dg * dg + db * db; d < best_d) {
+                    best_d = d;
+                    best = c;
+                }
+            }
+            canvas.pixel(px + static_cast<std::int32_t>(x), py + static_cast<std::int32_t>(y),
+                         static_cast<std::uint8_t>(best));
+        }
+    }
+    if (const formats::BitmapFont* font = desk_->resources().fonts.asc08l) {
+        std::int32_t ty = py + static_cast<std::int32_t>(kSize) + 6;
+        const auto line = [&](const std::string& text) {
+            ui::draw_text8(canvas, *font, text, px, ty, ui::colour::black);
+            ty += 11;
+        };
+        std::string name = map.name;  // capitals only, as in the list row (folder names may not)
+        std::ranges::transform(name, name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        line(name);
+        if (map.start.cash) {
+            line(std::format("{} DM", compact_money(*map.start.cash)));
+        }
+        if (map.start.date) {
+            const auto& d = *map.start.date;
+            line(std::format("{}-{:02}-{:02}", d[0], d[1], d[2]));
         }
     }
 }

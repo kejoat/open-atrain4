@@ -54,6 +54,7 @@
 #include "oa4/core/sha256.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/font.hpp"
+#include "oa4/formats/png.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/render/overlay.hpp"
@@ -3623,6 +3624,43 @@ TEST_CASE(
         CHECK(a.session()->name() == "MEINREICH");
         CHECK(a.session()->state().year == 3);
         CHECK(a.session()->state().cash < 12'000'000);
+    }
+    {
+        // #434: the hovered own map shows a 128 x 128 preview left of the list; leaving the row puts the title back.
+        std::vector<std::uint8_t> rgba(256 * 256 * 4, 255);
+        for (std::size_t i = 0; i < rgba.size(); i += 4) {
+            rgba[i] = 220;
+            rgba[i + 1] = 20;
+            rgba[i + 2] = 20;
+        }
+        const std::vector<std::uint8_t> png = oa4::formats::encode_png_rgba(256, 256, rgba);
+        const fs::path thumb = config.maps[1].folder / "THUMB.PNG";
+        std::ofstream(thumb, std::ios::binary) << std::string(png.begin(), png.end());
+        const formats::Palette ramp = formats::greyscale_palette();
+        app::AppResources res = fx.resources();
+        res.palettes = [&ramp](const std::string& /*file*/, int /*bank*/) { return &ramp; };
+        app::GameApp a(res, config, app::Settings{});
+        a.set_canvas({640, 480});
+        namespace sm = ui::system_menu;
+        a.press(sm::new_game);
+        click(a, {240 + 28, 32 + 46});  // the own maps
+        a.input().mouse_move({600, 400});
+        a.frame(0);
+        const render::Point in_preview{56 + 64, 40 + 64};  // centre of the 128 px picture, left of the 240 px window
+        const std::uint8_t plain = a.framebuffer().at(in_preview);
+        a.input().mouse_move({350, 67});  // first row: AAA-BLANK = config.maps[1]
+        a.frame(0);
+        const std::uint8_t shown = a.framebuffer().at(in_preview);
+        CHECK(shown != plain);
+        a.input().mouse_move({350, 87});  // second row: no THUMB.PNG, no preview
+        a.frame(0);
+        CHECK(a.framebuffer().at(in_preview) == plain);
+        a.input().mouse_move({350, 67});
+        a.frame(0);
+        CHECK(a.framebuffer().at(in_preview) == shown);
+        a.input().mouse_move({600, 400});  // off the list
+        a.frame(0);
+        CHECK(a.framebuffer().at(in_preview) == plain);
     }
     {
         app::GameApp a(fx.resources(), config, app::Settings{});
