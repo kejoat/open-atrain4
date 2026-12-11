@@ -26,8 +26,11 @@ struct TownReport {
     unsigned house_cells = 0;
     unsigned apartment_cells = 0;
     unsigned tower_cells = 0;
-    unsigned grove_cells = 0;     // forest next to the towns (only with vegetation on)
-    unsigned skipped_budget = 0;  // cells left open by the catalogue budget guard
+    unsigned protected_towers = 0;  // towers the player owns at the start (subsidiary entry)
+    unsigned business_cells = 0;    // shops, hotels, offices (single-cell business sprites of the town growth)
+    unsigned park_cells = 0;        // city parks (park tool sprites)
+    unsigned grove_cells = 0;       // forest next to the towns (only with vegetation on)
+    unsigned skipped_budget = 0;    // cells left open by the catalogue budget guard
     unsigned stacks_in_use = 0;
 };
 

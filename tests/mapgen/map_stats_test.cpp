@@ -56,6 +56,8 @@ TEST_CASE("mapstats: terrain statistics of the shipped maps", "[.mapstats]") {
             const auto doc = editor::Document::open(f, editor::Tables{}, report);
             std::cout << "SHIPPED " << f.filename().string() << " " << test::format_stats(test::measure_map(doc->map()))
                       << "\n";
+            std::cout << "SHIPTOWN " << f.filename().string() << " "
+                      << test::format_towns(test::measure_towns(doc->map())) << "\n";
         } catch (const std::exception& e) {
             std::cout << "SHIPPED " << f.filename().string() << " unreadable: " << e.what() << "\n";
         }
@@ -83,13 +85,20 @@ TEST_CASE("mapstats: terrain statistics of generated maps", "[.mapstats]") {
             const auto doc = mapgen::generate(p, editor::Tables{});
             std::cout << "GEN " << mapgen::to_string(r.region) << " " << seed << " "
                       << test::format_stats(test::measure_map(doc->map())) << "\n";
+            std::cout << "GENTOWN " << mapgen::to_string(r.region) << " " << seed << " "
+                      << test::format_towns(test::measure_towns(doc->map())) << "\n";
         }
     }
 }
 
 namespace {
 
-test::MapStats generated_stats(mapgen::Region region, unsigned water, std::uint64_t seed, unsigned rivers = 2) {
+struct Measured {
+    test::MapStats terrain;
+    test::TownStats towns;
+};
+
+Measured generated_stats(mapgen::Region region, unsigned water, std::uint64_t seed, unsigned rivers = 2) {
     mapgen::Params p;
     p.seed = seed;
     p.region = region;
@@ -99,7 +108,7 @@ test::MapStats generated_stats(mapgen::Region region, unsigned water, std::uint6
     editor::Tables tables;
     tables.transport = sim::test::make_build_tables();
     const auto doc = mapgen::generate(p, tables);
-    return test::measure_map(doc->map());
+    return {test::measure_map(doc->map()), test::measure_towns(doc->map())};
 }
 
 }  // namespace
@@ -120,17 +129,35 @@ TEST_CASE("mapgen: generated terrain and forest character stays in range", "[map
                                    : region == Region::inland      ? 10
                                    : region == Region::archipelago ? 55
                                                                    : 10;
-            const test::MapStats s = generated_stats(region, water, seed, region == Region::archipelago ? 0 : 2);
-            INFO(mapgen::to_string(region) << " seed " << seed << ": " << test::format_stats(s));
+            const Measured m = generated_stats(region, water, seed, region == Region::archipelago ? 0 : 2);
+            const test::MapStats& s = m.terrain;
+            const test::TownStats& t = m.towns;
+            INFO(mapgen::to_string(region)
+                 << " seed " << seed << ": " << test::format_stats(s) << " | " << test::format_towns(t));
+            // Towns (#429): one large dense city with towers, parks and a few protected towers among medium towns
+            // and villages (the shipped maps: a few big cities, towers 10-25 % of the cells, parks in the cities).
+            CHECK(t.groups >= 3);
+            REQUIRE(!t.sizes.empty());
+            CHECK(t.sizes.front() >= 250);
+            CHECK(t.sizes.front() <= 1500);
+            CHECK((t.sizes.size() < 2 || t.sizes[1] * 2 <= t.sizes.front()));  // the city stands out
+            CHECK(t.towers >= 40);
+            CHECK((t.towers * 100 >= 7 * (t.houses + t.apartments + t.towers + t.other)));  // at least ~7 % towers
+            CHECK(t.protected_towers >= 1);
+            CHECK(t.protected_towers <= 3);
+            CHECK(t.parks >= 8);
+            CHECK(t.other >= 30);  // business buildings
+            CHECK(t.dense_share >= 350);
+            CHECK(t.dense_share <= 700);
             // Heights: hills stay within what the shipped maps reach, almost nothing above 40 quarters.
             CHECK(s.height_hist[5] <= 100);
             CHECK(s.elevated <= 750);
             // Forest: ragged and in many patches (the shipped forests: edge ratio about 2, half-filled boxes).
             CHECK(s.patch_count >= 15);
             CHECK(s.patch_median <= 30);
-            CHECK(s.patch_max <= 400);
+            CHECK(s.patch_max <= 500);  // groves next to a big city join the natural forest
             CHECK(s.patch_edge >= 1500);
-            CHECK(s.patch_edge <= 3000);
+            CHECK(s.patch_edge <= 3200);  // groves around the larger cities add border (archipelago seed 2: 3091)
             CHECK(s.patch_fill >= 380);
             CHECK(s.patch_fill <= 700);
             forest_near += s.forest_near_town;

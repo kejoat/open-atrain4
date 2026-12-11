@@ -190,6 +190,16 @@ private:
 
     [[nodiscard]] int town_cell(unsigned t) const { return idx(towns_[t].x, towns_[t].y); }
 
+    // The 6 x 6 plaza towns.cpp keeps open next to a city core (#429): line ends and stations go there first.
+    [[nodiscard]] bool in_plaza(unsigned t, int c) const {
+        if (towns_[t].size_class != 2) {
+            return false;
+        }
+        const int dx = cell_x(c) - towns_[t].x;
+        const int dy = cell_y(c) - towns_[t].y;
+        return dx >= 3 && dx <= 8 && dy >= -3 && dy <= 2;
+    }
+
     [[nodiscard]] bool passable(int i, int level) const {
         const int x = cell_x(i);
         const int y = cell_y(i);
@@ -245,6 +255,11 @@ std::vector<int> Builder::hubs(unsigned town, int level) const {
         }
     }
     std::ranges::sort(out, [&](int a, int b) {
+        const bool pa = in_plaza(town, a);
+        const bool pb = in_plaza(town, b);
+        if (pa != pb) {
+            return pa;
+        }
         const long long da = pixel_distance2(a, c);
         const long long db = pixel_distance2(b, c);
         return da != db ? da < db : a < b;
@@ -764,6 +779,11 @@ void Builder::place_stations(const std::vector<int>& cells, unsigned town, bool 
         }
     }
     std::ranges::sort(near, [&](int a, int b) {
+        const bool pa = in_plaza(town, a);
+        const bool pb = in_plaza(town, b);
+        if (pa != pb) {
+            return pa;
+        }
         const long long da = pixel_distance2(a, centre);
         const long long db = pixel_distance2(b, centre);
         return da != db ? da < db : a < b;
