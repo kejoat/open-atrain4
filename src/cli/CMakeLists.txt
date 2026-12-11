@@ -94,6 +94,12 @@ if(OPENA4_BUILD_TESTS)
         "risky-strict|tests/cli/mod-check/risky|1|FAILED, 0 error\\(s\\), 2 warning\\(s\\) \\(--strict\\)"
         "samples-assets|examples/mods/sound_and_type|0|assets: 1 font\\(s\\), 2 sound/music file\\(s\\), 0 error.*texts/de.json, 2 text.*umlauts.*OK, 0 error\\(s\\), 2 warning"
         "bad-assets|tests/cli/mod-check/bad_assets|1|error   assets +fonts/ASC99L.M16.png: not a font file.*error   assets +music/TRACK01.ogg: music files are.*error   assets +sounds/BEEP.VOC.ogg: .*not an Ogg Vorbis.*remake/bank_closed: .*does not fit.*remake/mod_suspended: placeholder %3.*remake/no_such_text: no such text id.*remake/ok: .*has 4 characters.*messages/DIALH.TXT/3: .*does not fit.*FAILED, 8 error")
+    # Sanitizer builds on the shared CI runner are 10-50x slower (samples-lua: 3 s native, 160 s under ASan), so they get
+    # more headroom; native builds keep the tight limit that catches real hangs.
+    set(mod_check_timeout 300)
+    if(OPENA4_SANITIZE)
+        set(mod_check_timeout 1200)
+    endif()
     foreach(case IN LISTS mod_check_cases)
         string(REPLACE "|" ";" fields "${case}")
         list(GET fields 0 name)
@@ -110,7 +116,7 @@ if(OPENA4_BUILD_TESTS)
                  COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DMOD=${PROJECT_SOURCE_DIR}/${mod}"
                          "-DEXPECT_RC=${expected_rc}" "-DEXPECT=${expected}" "-DEXTRA=${extra}"
                          -P "${PROJECT_SOURCE_DIR}/tests/cli/check_mod_check.cmake")
-        set_tests_properties(cli.mod-check.${name} PROPERTIES TIMEOUT 300)
+        set_tests_properties(cli.mod-check.${name} PROPERTIES TIMEOUT ${mod_check_timeout})
     endforeach()
     add_test(NAME cli.mod-check.zip
              COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>"
@@ -118,7 +124,7 @@ if(OPENA4_BUILD_TESTS)
                      "-DEXPECT=loyalty_bonus.zip.*identical.*OK, 0 error" "-DEXTRA=--days;40"
                      "-DZIP_DIR=${CMAKE_CURRENT_BINARY_DIR}/mod-check-zip"
                      -P "${PROJECT_SOURCE_DIR}/tests/cli/check_mod_check.cmake")
-    set_tests_properties(cli.mod-check.zip PROPERTIES TIMEOUT 300)
+    set_tests_properties(cli.mod-check.zip PROPERTIES TIMEOUT ${mod_check_timeout})
     # `mod list`: quiet by default, exit code 1 when a package is rejected, 0 otherwise.
     add_test(NAME cli.mod-list.quiet
              COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DMODS=${PROJECT_SOURCE_DIR}/examples/mods"
