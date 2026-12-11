@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <iterator>
 
 #include "display_shader_blobs.hpp"
 #include "oa4/core/log.hpp"
@@ -259,12 +260,21 @@ struct Window::Impl {
         info.gpu_effects = false;
     }
 
-    SDL_GPUShader* make_shader(const unsigned char* code, std::size_t size, const char* what) {
+    // One precompiled blob per SDL GPU shader format (scripts/gen-shaders.py); SPIRV-Cross renames main to main0 for
+    // MSL.
+    struct Blob {
+        SDL_GPUShaderFormat format;
+        const char* entry;
+        const unsigned char* code;
+        std::size_t size;
+    };
+
+    SDL_GPUShader* make_shader(const Blob& blob, const char* what) {
         SDL_GPUShaderCreateInfo ci{};
-        ci.code = code;
-        ci.code_size = size;
-        ci.entrypoint = "main";
-        ci.format = SDL_GPU_SHADERFORMAT_DXIL;
+        ci.code = blob.code;
+        ci.code_size = blob.size;
+        ci.entrypoint = blob.entry;
+        ci.format = blob.format;
         ci.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
         ci.num_samplers = 1;
         ci.num_uniform_buffers = 1;
@@ -300,15 +310,34 @@ struct Window::Impl {
         }
         info.gpu_driver = text_or(SDL_GetGPUDeviceDriver(chain.device), "?");
         const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(chain.device);
-        if ((formats & SDL_GPU_SHADERFORMAT_DXIL) == 0) {
+        // Preference order: the backend's own format first (Direct3D 12, Vulkan, Metal).
+        const Blob scan[] = {
+            {SDL_GPU_SHADERFORMAT_DXIL, "main", shaders::kScanDxil, sizeof shaders::kScanDxil},
+            {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kScanSpirv, sizeof shaders::kScanSpirv},
+            {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kScanMsl, sizeof shaders::kScanMsl},
+        };
+        const Blob mask[] = {
+            {SDL_GPU_SHADERFORMAT_DXIL, "main", shaders::kMaskDxil, sizeof shaders::kMaskDxil},
+            {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kMaskSpirv, sizeof shaders::kMaskSpirv},
+            {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kMaskMsl, sizeof shaders::kMaskMsl},
+        };
+        const Blob* scan_blob = nullptr;
+        const Blob* mask_blob = nullptr;
+        for (std::size_t i = 0; i < std::size(scan); ++i) {
+            if ((formats & scan[i].format) != 0) {
+                scan_blob = &scan[i];
+                mask_blob = &mask[i];
+                break;
+            }
+        }
+        if (scan_blob == nullptr) {
             chain_error =
-                std::format("no effect shader for the '{}' GPU backend (formats 0x{:x}; only DXIL is built in)",
+                std::format("no effect shader for the '{}' GPU backend (formats 0x{:x}; built in: DXIL, SPIR-V, MSL)",
                             info.gpu_driver, static_cast<std::uint64_t>(formats));
             return;
         }
-        chain.scan_shader = make_shader(shaders::kScanDxil, sizeof shaders::kScanDxil, "scan");
-        chain.mask_shader =
-            chain.scan_shader != nullptr ? make_shader(shaders::kMaskDxil, sizeof shaders::kMaskDxil, "mask") : nullptr;
+        chain.scan_shader = make_shader(*scan_blob, "scan");
+        chain.mask_shader = chain.scan_shader != nullptr ? make_shader(*mask_blob, "mask") : nullptr;
         if (chain.mask_shader != nullptr) {
             chain.scan_state = make_state(chain.scan_shader, "scan");
         }

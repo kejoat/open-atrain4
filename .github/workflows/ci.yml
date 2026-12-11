@@ -193,6 +193,30 @@ jobs:
       - run: npm run check
       - run: npm run build
 
+  # Shader blobs are committed (#437): regenerate them from the HLSL with the pinned tools and fail on drift. Linux makes
+  # SPIR-V and MSL (dxc + SPIRV-Cross), Windows makes DXIL (dxc.exe + dxil.dll).
+  shaders:
+    name: shaders (blobs up to date, ${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, tool: linux, targets: "spirv,msl" }
+          - { os: windows-latest, tool: win, targets: "dxil" }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: scripts/setup-shader-tools.sh ${{ matrix.tool }}
+      - run: python scripts/gen-shaders.py --check --targets ${{ matrix.targets }}
+
   guard:
     name: guard (no game data)
     runs-on: ubuntu-latest
@@ -406,7 +430,7 @@ jobs:
   gate:
     name: gate (required jobs)
     if: always()
-    needs: [changes, website, guard, format, windows, linux, package, macos]
+    needs: [changes, website, guard, format, shaders, windows, linux, package, macos]
     runs-on: ubuntu-latest
     steps:
       - name: Verdict
