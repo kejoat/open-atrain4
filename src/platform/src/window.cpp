@@ -14,6 +14,7 @@
 #include "display_shader_blobs.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/edge_fill.hpp"
+#include "oa4/render/framebuffer.hpp"
 #include "sdl_error.hpp"
 
 namespace oa4::platform {
@@ -100,6 +101,25 @@ struct EffectUniforms {
     friend bool operator==(const EffectUniforms&, const EffectUniforms&) = default;
 };
 
+// Uniform block of the palette pass (HLSL cbuffer, display_palette.frag.hlsl): palette row 0 is the base palette, rows
+// 1..kMaxRegions the region palettes, colours packed as r | g << 8 | b << 16.
+constexpr std::size_t kMaxRegions = 8;
+struct PaletteUniforms {
+    float g0[4];  // canvas w, h, region count, unused
+    std::int32_t rects[kMaxRegions][4];
+    std::uint32_t pal[kMaxRegions + 1][formats::Palette::kColors];
+    friend bool operator==(const PaletteUniforms&, const PaletteUniforms&) = default;
+};
+static_assert(sizeof(PaletteUniforms) == 16 + 16 * kMaxRegions + 4 * (kMaxRegions + 1) * 256, "no padding");
+
+void pack_palette(const formats::Palette& palette, std::uint32_t* out) noexcept {
+    for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
+        const formats::Rgb c = palette.colors[i];
+        out[i] = static_cast<std::uint32_t>(c.r) | (static_cast<std::uint32_t>(c.g) << 8) |
+                 (static_cast<std::uint32_t>(c.b) << 16);
+    }
+}
+
 // Keeps the average brightness roughly where it was: half of the exact compensation (the other half would clip whites).
 float half_gain(float average_scale) {
     return 1.0F + 0.5F * (1.0F / std::max(average_scale, 0.25F) - 1.0F);
@@ -180,7 +200,25 @@ struct Window::Impl {
         SDL_Texture* mid = nullptr;  // pass 1's result in window pixels, input of the mask pass
         render::Size mid_size{};
     } chain;
-    std::string chain_error;  // why the chain cannot run (empty = it can, or not tried)
+    // GPU palette lookup (#25): the 8-bit canvas as an INDEX8 texture, a shader that applies the palettes into
+    // `target`.
+    struct PalettePass {
+        SDL_GPUShader* shader = nullptr;
+        SDL_GPURenderState* state = nullptr;
+        SDL_Texture* index = nullptr;   // the canvas indices, streaming
+        SDL_Palette* dummy = nullptr;   // INDEX8 textures need one to be drawn; our shader reads the raw indices
+        SDL_Texture* target = nullptr;  // RGBA result, input of the plain draw or the effect chain
+        render::Size size{};
+        bool smooth = false;
+        PaletteUniforms uniforms{};
+        bool uniforms_valid = false;
+        bool logged = false;  // the first GPU frame was logged
+        bool broken = false;  // a GPU call failed: the CPU conversion takes over for the session
+    } pal;
+    bool want_gpu_palette = true;
+    std::string palette_error;     // why the palette pass is not available (empty = it is, or not tried)
+    render::Rgba32Image cpu_rgba;  // present_indexed's CPU fallback
+    std::string chain_error;       // why the chain cannot run (empty = it can, or not tried)
     render::DisplayEffect requested{};
     bool have_request = false;
     bool degraded = false;      // the watchdog dropped to the cheap preset
@@ -211,6 +249,7 @@ struct Window::Impl {
             ImGui::DestroyContext();
         }
         imgui = imgui_renderer = imgui_platform = imgui_context = false;
+        destroy_palette();
         destroy_chain();
         if (texture != nullptr) {
             SDL_DestroyTexture(texture);
@@ -232,6 +271,155 @@ struct Window::Impl {
             SDL_DestroyWindow(window);
             window = nullptr;
         }
+    }
+
+    void destroy_palette() noexcept {
+        if (pal.index != nullptr) {
+            SDL_DestroyTexture(pal.index);
+            pal.index = nullptr;
+        }
+        if (pal.target != nullptr) {
+            SDL_DestroyTexture(pal.target);
+            pal.target = nullptr;
+        }
+        if (pal.state != nullptr) {
+            SDL_DestroyGPURenderState(pal.state);
+            pal.state = nullptr;
+        }
+        if (pal.dummy != nullptr) {
+            SDL_DestroyPalette(pal.dummy);
+            pal.dummy = nullptr;
+        }
+        if (pal.shader != nullptr && chain.device != nullptr) {
+            SDL_ReleaseGPUShader(chain.device, pal.shader);
+        }
+        pal.shader = nullptr;
+        pal.size = {};
+        pal.uniforms_valid = false;
+        info.gpu_palette = false;
+    }
+
+    // Creates the palette shader; any failure leaves the CPU conversion in place.
+    void init_palette() {
+        if (!want_gpu_palette) {
+            palette_error = "switched off (--gpu-palette off)";
+            return;
+        }
+        pal.shader = make_shader(shaders::kPaletteDxil, sizeof shaders::kPaletteDxil, "palette");
+        if (pal.shader != nullptr) {
+            pal.state = make_state(pal.shader, "palette");
+        }
+        if (pal.state == nullptr) {
+            palette_error = chain_error;
+            chain_error.clear();
+            destroy_palette();
+            return;
+        }
+        info.gpu_palette = true;
+        OA4_LOG_INFO("platform", "GPU palette lookup ready on GPU backend {}", info.gpu_driver);
+    }
+
+    void fail_palette(const char* where) {
+        detail::warn_sdl_error("GPU palette",
+                               std::format("{} on {}: CPU conversion from now on", where, info.gpu_driver));
+        palette_error = std::format("GPU pass failed ({})", where);
+        pal.broken = true;
+        info.gpu_palette = false;
+        SDL_SetGPURenderState(renderer, nullptr);
+        SDL_SetRenderTarget(renderer, nullptr);
+    }
+
+    bool ensure_palette_textures(render::Size size) {
+        if (pal.index != nullptr && pal.size == size) {
+            return true;
+        }
+        if (pal.index != nullptr) {
+            SDL_DestroyTexture(pal.index);
+            pal.index = nullptr;
+        }
+        if (pal.target != nullptr) {
+            SDL_DestroyTexture(pal.target);
+            pal.target = nullptr;
+        }
+        pal.index = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STREAMING, size.w, size.h);
+        pal.target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, size.w, size.h);
+        if (pal.index == nullptr || pal.target == nullptr) {
+            fail_palette("textures");
+            return false;
+        }
+        if (pal.dummy == nullptr) {
+            pal.dummy = SDL_CreatePalette(256);
+        }
+        if (pal.dummy == nullptr || !SDL_SetTexturePalette(pal.index, pal.dummy)) {
+            fail_palette("texture palette");
+            return false;
+        }
+        if (!SDL_SetTextureBlendMode(pal.index, SDL_BLENDMODE_NONE) ||
+            !SDL_SetTextureScaleMode(pal.index, SDL_SCALEMODE_NEAREST) ||
+            !SDL_SetTextureBlendMode(pal.target, SDL_BLENDMODE_NONE)) {
+            fail_palette("texture modes");
+            return false;
+        }
+        pal.size = size;
+        pal.smooth = true;  // force the scale mode on the next frame
+        pal.uniforms_valid = false;
+        OA4_LOG_DEBUG("platform", "palette pass textures {}x{} created", size.w, size.h);
+        return true;
+    }
+
+    // Uploads the indices and runs the palette shader into pal.target. False = fall back to the CPU conversion.
+    bool run_palette(const IndexedFrame& f, bool smooth) {
+        const render::Size size = f.pixels->size();
+        if (!ensure_palette_textures(size)) {
+            return false;
+        }
+        if (pal.smooth != smooth) {
+            if (!SDL_SetTextureScaleMode(pal.target, smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST)) {
+                detail::warn_sdl_error("SDL_SetTextureScaleMode", smooth ? "linear" : "nearest");
+            }
+            pal.smooth = smooth;
+        }
+        const std::span<const std::uint8_t> px = f.pixels->pixels();
+        if (!SDL_UpdateTexture(pal.index, nullptr, px.data(), size.w)) {
+            fail_palette("index upload");
+            return false;
+        }
+        PaletteUniforms u{};
+        u.g0[0] = static_cast<float>(size.w);
+        u.g0[1] = static_cast<float>(size.h);
+        u.g0[2] = static_cast<float>(f.regions.size());
+        pack_palette(*f.base, u.pal[0]);
+        for (std::size_t i = 0; i < f.regions.size(); ++i) {
+            const render::PaletteRegion& r = f.regions[i];
+            // Clipped like render::to_rgba32 (a null palette skips the region: an empty rectangle).
+            const std::int64_t x0 = std::max<std::int64_t>(r.rect.x, 0);
+            const std::int64_t y0 = std::max<std::int64_t>(r.rect.y, 0);
+            const std::int64_t x1 = std::min<std::int64_t>(std::int64_t{r.rect.x} + r.rect.w, size.w);
+            const std::int64_t y1 = std::min<std::int64_t>(std::int64_t{r.rect.y} + r.rect.h, size.h);
+            if (r.palette != nullptr && x0 < x1 && y0 < y1) {
+                u.rects[i][0] = static_cast<std::int32_t>(x0);
+                u.rects[i][1] = static_cast<std::int32_t>(y0);
+                u.rects[i][2] = static_cast<std::int32_t>(x1);
+                u.rects[i][3] = static_cast<std::int32_t>(y1);
+                pack_palette(*r.palette, u.pal[i + 1]);
+            }  // else rect stays 0,0,0,0: matches no pixel
+        }
+        if (!pal.uniforms_valid || !(u == pal.uniforms)) {
+            if (!SDL_SetGPURenderStateFragmentUniforms(pal.state, 0, &u, sizeof u)) {
+                fail_palette("uniforms");
+                return false;
+            }
+            pal.uniforms = u;
+            pal.uniforms_valid = true;
+        }
+        const bool ok = SDL_SetRenderTarget(renderer, pal.target) && SDL_SetGPURenderState(renderer, pal.state) &&
+                        SDL_RenderTexture(renderer, pal.index, nullptr, nullptr);
+        SDL_SetGPURenderState(renderer, nullptr);
+        if (!SDL_SetRenderTarget(renderer, nullptr) || !ok) {
+            fail_palette("draw");
+            return false;
+        }
+        return true;
     }
 
     void destroy_chain() noexcept {
@@ -306,6 +494,7 @@ struct Window::Impl {
                             info.gpu_driver, static_cast<std::uint64_t>(formats));
             return;
         }
+        init_palette();
         chain.scan_shader = make_shader(shaders::kScanDxil, sizeof shaders::kScanDxil, "scan");
         chain.mask_shader =
             chain.scan_shader != nullptr ? make_shader(shaders::kMaskDxil, sizeof shaders::kMaskDxil, "mask") : nullptr;
@@ -384,7 +573,8 @@ struct Window::Impl {
 
     // Draws the canvas texture through the effect passes; false = nothing (or not everything) was drawn, the caller
     // then draws it plainly. A failing pass switches the effect off for the session.
-    bool draw_effect(const render::DisplayEffect& e, const render::Presentation& where, const SDL_FRect& dst) {
+    bool draw_effect(const render::DisplayEffect& e, const render::Presentation& where, const SDL_FRect& dst,
+                     SDL_Texture* src) {
         const render::EffectPasses plan = render::effect_passes(e);
         const render::Size grid = where.effect_grid.w > 0 ? where.effect_grid : where.logical;
         EffectUniforms u{};
@@ -416,7 +606,7 @@ struct Window::Impl {
             if (ok) {
                 const SDL_FRect whole{0.0F, 0.0F, static_cast<float>(where.dest.w), static_cast<float>(where.dest.h)};
                 ok = SDL_SetRenderTarget(renderer, chain.mid) && SDL_SetGPURenderState(renderer, chain.scan_state) &&
-                     SDL_RenderTexture(renderer, texture, nullptr, &whole);
+                     SDL_RenderTexture(renderer, src, nullptr, &whole);
                 SDL_SetGPURenderState(renderer, nullptr);
                 if (!SDL_SetRenderTarget(renderer, nullptr)) {
                     detail::warn_sdl_error("SDL_SetRenderTarget", "window");
@@ -427,8 +617,7 @@ struct Window::Impl {
                 SDL_SetGPURenderState(renderer, nullptr);
             }
         } else {
-            ok = SDL_SetGPURenderState(renderer, chain.scan_state) &&
-                 SDL_RenderTexture(renderer, texture, nullptr, &dst);
+            ok = SDL_SetGPURenderState(renderer, chain.scan_state) && SDL_RenderTexture(renderer, src, nullptr, &dst);
             SDL_SetGPURenderState(renderer, nullptr);
         }
         if (!ok) {
@@ -639,6 +828,7 @@ Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
                                 std::format("window={}x{} SDL_RENDER_DRIVER={}", size.w, size.h,
                                             text_or(SDL_GetHint(SDL_HINT_RENDER_DRIVER), "(auto)")));
     }
+    impl_->want_gpu_palette = options.gpu_palette;
     impl_->info.name = text_or(SDL_GetRendererName(impl_->renderer), "?");
     impl_->info.max_texture_size = static_cast<std::int32_t>(SDL_GetNumberProperty(
         SDL_GetRendererProperties(impl_->renderer), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0));
@@ -1034,15 +1224,42 @@ void Window::grab_next_frame(std::function<void(const render::Rgba32Image&)> sin
     impl_->grab = std::move(sink);
 }
 
+bool Window::gpu_palette_ready() const noexcept {
+    return impl_->info.gpu_palette && !impl_->pal.broken;
+}
+
+void Window::present_indexed(const IndexedFrame& frame, const render::Presentation& where) {
+    Impl& m = *impl_;
+    if (frame.pixels == nullptr || frame.base == nullptr) {
+        throw PlatformError("present_indexed", "", "no frame or palette");
+    }
+    const bool usable = gpu_palette_ready() && frame.regions.size() <= kMaxRegions && frame.pixels->width() > 0 &&
+                        frame.pixels->height() > 0;
+    if (usable) {
+        present_impl(nullptr, &frame, where, nullptr);  // converts on the CPU itself if a GPU call fails
+        return;
+    }
+    render::to_rgba32(*frame.pixels, *frame.base, frame.regions, m.cpu_rgba);
+    present_impl(&m.cpu_rgba, nullptr, where, nullptr);
+}
+
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where,
                      const std::vector<render::Rect>* changed) {
+    present_impl(&canvas, nullptr, where, changed);
+}
+
+void Window::present_impl(const render::Rgba32Image* canvas_in, const IndexedFrame* indexed,
+                          const render::Presentation& where, const std::vector<render::Rect>* changed) {
+    static const render::Rgba32Image kNoCanvas{};
+    const render::Rgba32Image& canvas = canvas_in != nullptr ? *canvas_in : kNoCanvas;
+    const render::Size canvas_size = indexed != nullptr ? indexed->pixels->size() : canvas.size;
     SDL_Renderer* r = impl_->renderer;
     impl_->watch(std::chrono::steady_clock::now());
     // The opaque canvas covers the whole output when there are no bars around it: clearing first only costs a
     // full-screen fill (several ms at 4K on the software renderer) and changes no pixel.
     int out_w = 0;
     int out_h = 0;
-    const bool has_canvas = canvas.size.w > 0 && canvas.size.h > 0 && !where.dest.empty();
+    const bool has_canvas = canvas_size.w > 0 && canvas_size.h > 0 && !where.dest.empty();
     const bool covers = has_canvas && SDL_GetCurrentRenderOutputSize(r, &out_w, &out_h) && where.dest.x <= 0 &&
                         where.dest.y <= 0 && where.dest.x + where.dest.w >= out_w &&
                         where.dest.y + where.dest.h >= out_h;
@@ -1051,8 +1268,8 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
         (!SDL_SetRenderDrawColor(r, 0, 0, 0, SDL_ALPHA_OPAQUE) || !SDL_RenderClear(r))) {
         detail::warn_sdl_error("SDL_RenderClear", impl_->info.name);
     }
-    if (canvas.size.w > 0 && canvas.size.h > 0 && !where.dest.empty()) {
-        if (canvas.bytes.size() != canvas.pitch() * static_cast<std::size_t>(canvas.size.h)) {
+    if (canvas_size.w > 0 && canvas_size.h > 0 && !where.dest.empty()) {
+        if (indexed == nullptr && canvas.bytes.size() != canvas.pitch() * static_cast<std::size_t>(canvas.size.h)) {
             OA4_LOG_ERROR("platform", "canvas {}x{} has {} bytes, expected {}", canvas.size.w, canvas.size.h,
                           canvas.bytes.size(), canvas.pitch() * static_cast<std::size_t>(canvas.size.h));
             throw PlatformError("present", "", "canvas byte count does not match its size");
@@ -1060,35 +1277,60 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
         const std::optional<render::DisplayEffect> effect = impl_->frame_effect(where);
         impl_->update_status(effect);
         // Barrel distortion samples between source pixels: linear filtering keeps the curve smooth.
-        impl_->ensure_texture(canvas.size, where.smooth || (effect && effect->curvature > 0.0F));
-        if (changed != nullptr && impl_->uploaded == &canvas) {
-            // Only the changed parts of the image the texture already holds.
-            const render::Rect all{0, 0, canvas.size.w, canvas.size.h};
-            for (const render::Rect& c : *changed) {
-                const render::Rect part = render::intersect(c, all);
-                if (part.empty()) {
-                    continue;
+        const bool smooth = where.smooth || (effect && effect->curvature > 0.0F);
+        SDL_Texture* source = nullptr;
+        if (indexed != nullptr) {
+            if (impl_->run_palette(*indexed, smooth)) {
+                source = impl_->pal.target;
+                if (!impl_->pal.logged) {
+                    impl_->pal.logged = true;
+                    OA4_LOG_INFO("platform", "first frame through the GPU palette lookup ({}x{}, {} region(s))",
+                                 canvas_size.w, canvas_size.h, indexed->regions.size());
                 }
-                const SDL_Rect rect{part.x, part.y, part.w, part.h};
-                const std::uint8_t* first = canvas.bytes.data() + static_cast<std::size_t>(part.y) * canvas.pitch() +
-                                            static_cast<std::size_t>(part.x) * 4;
-                if (!SDL_UpdateTexture(impl_->texture, &rect, first, static_cast<int>(canvas.pitch()))) {
-                    detail::throw_sdl_error("SDL_UpdateTexture",
-                                            std::format("part {},{} {}x{} of {}x{}", part.x, part.y, part.w, part.h,
-                                                        canvas.size.w, canvas.size.h));
-                }
+            } else {
+                // A GPU call failed: this frame (and all later ones) converts on the CPU.
+                render::to_rgba32(*indexed->pixels, *indexed->base, indexed->regions, impl_->cpu_rgba);
+                impl_->uploaded = nullptr;
             }
-        } else if (!SDL_UpdateTexture(impl_->texture, nullptr, canvas.bytes.data(), static_cast<int>(canvas.pitch()))) {
-            detail::throw_sdl_error("SDL_UpdateTexture",
-                                    std::format("{}x{} pitch {}", canvas.size.w, canvas.size.h, canvas.pitch()));
         }
-        // A caller that passes `changed` keeps drawing into this image; any other present uploads in full.
-        impl_->uploaded = changed != nullptr ? &canvas : nullptr;
+        const render::Rgba32Image& rgba = indexed != nullptr ? impl_->cpu_rgba : canvas;
+        if (source == nullptr) {
+            impl_->ensure_texture(rgba.size, smooth);
+            source = impl_->texture;
+        }
+        const render::Rgba32Image& img = rgba;
+        if (source == impl_->pal.target && source != nullptr) {
+            impl_->uploaded = nullptr;  // the canvas texture is not current
+        } else {
+            if (changed != nullptr && impl_->uploaded == &img) {
+                // Only the changed parts of the image the texture already holds.
+                const render::Rect all{0, 0, img.size.w, img.size.h};
+                for (const render::Rect& c : *changed) {
+                    const render::Rect part = render::intersect(c, all);
+                    if (part.empty()) {
+                        continue;
+                    }
+                    const SDL_Rect rect{part.x, part.y, part.w, part.h};
+                    const std::uint8_t* first = img.bytes.data() + static_cast<std::size_t>(part.y) * img.pitch() +
+                                                static_cast<std::size_t>(part.x) * 4;
+                    if (!SDL_UpdateTexture(impl_->texture, &rect, first, static_cast<int>(img.pitch()))) {
+                        detail::throw_sdl_error("SDL_UpdateTexture",
+                                                std::format("part {},{} {}x{} of {}x{}", part.x, part.y, part.w, part.h,
+                                                            img.size.w, img.size.h));
+                    }
+                }
+            } else if (!SDL_UpdateTexture(impl_->texture, nullptr, img.bytes.data(), static_cast<int>(img.pitch()))) {
+                detail::throw_sdl_error("SDL_UpdateTexture",
+                                        std::format("{}x{} pitch {}", img.size.w, img.size.h, img.pitch()));
+            }
+            // A caller that passes `changed` keeps drawing into this image; any other present uploads in full.
+            impl_->uploaded = changed != nullptr ? &img : nullptr;
+        }
         const SDL_FRect dst{static_cast<float>(where.dest.x), static_cast<float>(where.dest.y),
                             static_cast<float>(where.dest.w), static_cast<float>(where.dest.h)};
         // Off means off: without an effect this is the one plain draw call of every build before #406.
-        if (!(effect && impl_->draw_effect(*effect, where, dst)) &&
-            !SDL_RenderTexture(r, impl_->texture, nullptr, &dst)) {
+        if (!(effect && impl_->draw_effect(*effect, where, dst, source)) &&
+            !SDL_RenderTexture(r, source, nullptr, &dst)) {
             detail::warn_sdl_error("SDL_RenderTexture", std::format("dest {},{} {}x{}", where.dest.x, where.dest.y,
                                                                     where.dest.w, where.dest.h));
         }

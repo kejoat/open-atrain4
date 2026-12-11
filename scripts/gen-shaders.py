@@ -18,7 +18,7 @@ log = logging.getLogger("gen-shaders")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT / "src" / "platform" / "shaders"
 OUT = ROOT / "src" / "platform" / "src" / "display_shader_blobs.hpp"
-SHADERS = [("display_scan", "kScan"), ("display_mask", "kMask")]
+SHADERS = [("display_scan", "kScan"), ("display_mask", "kMask"), ("display_palette", "kPalette")]
 SDK_BIN = pathlib.Path("C:/Program Files (x86)/Windows Kits/10/bin")
 
 

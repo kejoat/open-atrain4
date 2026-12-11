@@ -7,10 +7,12 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "oa4/formats/palette.hpp"
 #include "oa4/platform/events.hpp"
 #include "oa4/render/display_effects.hpp"
 #include "oa4/render/framebuffer.hpp"
@@ -39,6 +41,7 @@ struct WindowOptions {
     bool imgui = true;  // set up Dear ImGui (needed for begin_ui_frame)
     RendererChoice renderer = RendererChoice::automatic;
     bool want_effects = false;  // a display effect is requested: automatic tries the GPU driver
+    bool gpu_palette = true;    // on the GPU renderer the palette lookup runs in a shader (#25); false = CPU
     bool hidden = false;        // never shown (GPU read-back screenshots without a visible window)
     // Title-bar and task-switcher icon; empty = none. On Windows leave it empty: SDL's window class already loads the
     // executable's icon resource, which holds a hand-made image per size.
@@ -54,6 +57,15 @@ struct RendererInfo {
     // The GPU render driver is in use ("gpu") and the effect shaders were created: set_display_effect can work.
     bool gpu_effects = false;
     std::string gpu_driver{};  // behind "gpu": "direct3d12", "vulkan", "metal"
+    // present_indexed does the palette lookup in a shader (#25); false = it converts on the CPU like before.
+    bool gpu_palette = false;
+};
+
+// An 8-bit frame with its palettes, for Window::present_indexed: the same data render::to_rgba32 takes.
+struct IndexedFrame {
+    const render::Framebuffer8* pixels = nullptr;
+    const formats::Palette* base = nullptr;
+    std::span<const render::PaletteRegion> regions{};
 };
 
 // What became of the requested display effect (log line and tests).
@@ -144,6 +156,13 @@ public:
     // window picture, D6 (b)); a new texture or another image is always uploaded whole.
     void present(const render::Rgba32Image& canvas, const render::Presentation& where,
                  const std::vector<render::Rect>* changed = nullptr);
+    // GPU palette lookup (#25): uploads the 8-bit frame (a quarter of the RGBA bytes) and its palettes and converts it
+    // in a shader, byte-equal to render::to_rgba32(pixels, base, regions). Without GPU support (gpu_palette_ready()
+    // false, or a failing GPU pass) it converts on the CPU and calls present(), so it always draws. Callers use it only
+    // for a plain frame (no HD layers, no CPU post step such as dialog zoom or focus view) and check
+    // gpu_palette_ready() first to skip their own conversion.
+    void present_indexed(const IndexedFrame& frame, const render::Presentation& where);
+    [[nodiscard]] bool gpu_palette_ready() const noexcept;
     // A window-sized opaque picture shown in the bars around the canvas instead of black (the title edge fill,
     // render/edge_fill.hpp); null = black bars. It must stay alive until the next set_backdrop; it is uploaded again
     // only when `generation` changes. A picture of another size than the window is ignored (black).
@@ -161,6 +180,8 @@ public:
     void grab_next_frame(std::function<void(const render::Rgba32Image&)> sink);
 
 private:
+    void present_impl(const render::Rgba32Image* canvas, const IndexedFrame* indexed, const render::Presentation& where,
+                      const std::vector<render::Rect>* changed);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

@@ -193,6 +193,7 @@ void print_usage(std::FILE* stream) {
         "                      Effects are off by default and only set here or in openA4.json (display_effect ...),\n"
         "                      never in the options menu; a Classic run uses only these start parameters\n"
         "  --renderer <r>      auto (default), gpu (SDL GPU driver, needed for effects), compatible, software\n"
+        "  --gpu-palette <on|off>  GPU renderer: palette lookup in a shader (default on), off = CPU conversion (#25)\n"
         "  --gpu-shot <png>    hidden window, GPU renderer: write the last frame as the GPU drew it (needs --frames)\n"
         "  --mute              no sound device is opened (dummy audio driver); also the setting \"mute\" in "
         "openA4.json\n"
@@ -260,7 +261,8 @@ struct Options {
     oa4::render::DisplayEffect effect_resolved;  // what run_game decided (start parameters or openA4.json)
     bool effect_given = false;                   // any of them was on the command line: they replace openA4.json's keys
     oa4::platform::RendererChoice renderer = oa4::platform::RendererChoice::automatic;
-    fs::path gpu_shot;  // --gpu-shot: hidden GPU window, the frame as the GPU drew it
+    bool gpu_palette = true;  // --gpu-palette
+    fs::path gpu_shot;        // --gpu-shot: hidden GPU window, the frame as the GPU drew it
 };
 
 bool take_option(std::string_view name, std::span<const std::string_view> args, std::size_t& index, std::string& value,
@@ -480,6 +482,12 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                 o.renderer = RendererChoice::software;
             } else if (error.empty()) {
                 error = "--renderer needs auto, gpu, compatible or software, got '" + v + "'";
+            }
+        } else if (take_option("--gpu-palette", args, i, v, error)) {
+            if (v == "on" || v == "off") {
+                o.gpu_palette = v == "on";
+            } else if (error.empty()) {
+                error = "--gpu-palette needs on or off, got '" + v + "'";
             }
         } else if (take_option("--gpu-shot", args, i, v, error)) {
             o.gpu_shot = fs::path{v};
@@ -919,6 +927,11 @@ public:
                                                                               .over_overlay = window.ui_wants_mouse(),
                                                                               .relative = window.relative_mouse()}));
             begin_pointer_overlay(window);
+            // GPU palette lookup (#25): a plain frame goes to the window as indices; anything that needs the RGBA
+            // picture on the CPU (HD layers, dialog zoom, focus view) converts as before.
+            allow_defer_ = window.gpu_palette_ready() && !composer_.has_map() && !composer_.has_pictures() &&
+                           !app_.dialog_zoom() && !app_.focus_view();
+            deferred_ = false;
             if (!convert_frame(rgba)) {
                 end_pointer_overlay();
                 return kExitError;
@@ -969,6 +982,9 @@ public:
                                 .curvature = where_.curvature,
                                 .effect_grid = where_.logical},
                                &flat_changed_);
+            } else if (deferred_) {
+                window.present_indexed({.pixels = &app_.framebuffer(), .base = &plan_.base, .regions = plan_.regions},
+                                       where_);
             } else {
                 window.present(rgba, where_);
             }
@@ -1172,12 +1188,45 @@ private:
         return pal;
     }
 
+    // A frame without HD layers: converted on the CPU, or (GPU palette lookup, allow_defer_) only described: the window
+    // gets the indices and these palettes. A CPU copy is made too when a screenshot needs the RGBA picture.
+    void convert_plain(const oa4::formats::Palette& base, const oa4::formats::Palette* window,
+                       std::span<const oa4::render::Rect> areas, oa4::render::Rgba32Image& rgba) {
+        if (!allow_defer_) {
+            std::vector<oa4::render::PaletteRegion> regions;
+            for (const oa4::render::Rect& r : areas) {
+                regions.push_back({.rect = r, .palette = window});
+            }
+            oa4::render::to_rgba32(app_.framebuffer(), base, regions, rgba);
+            return;
+        }
+        plan_.base = base;
+        plan_.regions.clear();
+        if (window != nullptr) {
+            plan_.window = *window;
+            for (const oa4::render::Rect& r : areas) {
+                plan_.regions.push_back({.rect = r, .palette = &plan_.window});
+            }
+        }
+        deferred_ = true;
+        if (!opts_.shot.empty() || !opts_.window_shot.empty()) {
+            oa4::render::to_rgba32(app_.framebuffer(), plan_.base, plan_.regions, rgba);
+        }
+    }
+
     // Indexed canvas -> RGBA: the screen's palette, or a window's own palette inside its area with the rest of the
     // screen dimmed (widescreen Börse); with HD art also the layers under the canvas (app/hd_layers.hpp). False when
     // no palette can be found.
+    struct IndexedPlan {
+        oa4::formats::Palette base{};
+        oa4::formats::Palette window{};
+        std::vector<oa4::render::PaletteRegion> regions;
+    } plan_;
+    bool allow_defer_ = false;
+    bool deferred_ = false;
     bool convert_frame(oa4::render::Rgba32Image& rgba) {
         if (const oa4::formats::Palette* video = app_.video_palette()) {
-            oa4::render::to_rgba32(app_.framebuffer(), *video, rgba);
+            convert_plain(*video, nullptr, {}, rgba);
             return true;
         }
         const oa4::app::GameApp::PaletteLayers layers = app_.palette_layers();
@@ -1187,14 +1236,16 @@ private:
         }
         if (layers.fade_percent < 100) {  // the exit fade (#407): the whole screen, windows included
             const oa4::formats::Palette faded = oa4::render::dimmed_palette(*screen, layers.fade_percent);
-            oa4::render::to_rgba32(app_.framebuffer(), faded, rgba);
+            convert_plain(faded, nullptr, {}, rgba);
             return true;
         }
         const oa4::app::HdFrame hd = app_.hd_frame();
         hd_composed_ = hd.plane != nullptr;
+        // Without an HD map and HD pictures the composer would only convert: the GPU palette lookup can do that.
+        const bool hd_idle = hd.plane == nullptr || (hd.map.canvas == nullptr && hd.picture_scale <= 1);
         if (!layers.window) {
-            if (hd.plane == nullptr) {
-                oa4::render::to_rgba32(app_.framebuffer(), *screen, rgba);
+            if (hd.plane == nullptr || (allow_defer_ && hd_idle)) {
+                convert_plain(*screen, nullptr, {}, rgba);
             } else {
                 composer_.compose(app_.framebuffer(), hd, {.base = screen}, rgba);
             }
@@ -1207,6 +1258,10 @@ private:
             return false;
         }
         const oa4::formats::Palette outside = oa4::render::dimmed_palette(*screen, layers.outside_percent);
+        if (allow_defer_ && hd_idle) {
+            convert_plain(outside, window, layers.window_areas, rgba);
+            return true;
+        }
         composer_.compose(app_.framebuffer(), hd,
                           {.base = &outside, .window = window, .window_areas = layers.window_areas}, rgba);
         return true;
@@ -1522,6 +1577,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
                                   .vsync = o.bench_frames == 0,
                                   .renderer = o.renderer,
                                   .want_effects = o.effect_resolved.enabled(),
+                                  .gpu_palette = o.gpu_palette,
                                   .hidden = !o.gpu_shot.empty(),
                                   .icon = window_icon()});
     const bool use_user_dir = !o.headless || !o.user_dir.empty();

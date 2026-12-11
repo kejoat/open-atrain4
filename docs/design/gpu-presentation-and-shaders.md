@@ -362,3 +362,31 @@ Steps A, C and E in a first, deliberately small form; the rest is split into iss
 Off means off: with no effect `Window::present` makes the same single `SDL_RenderTexture` call as before. Headless runs use
 the software renderer, so golden tests cannot see an effect. Shaders are own code; the techniques (beam profile, barrel
 warp, grille mask) are common knowledge, no third-party shader code was read or used.
+
+## 14. GPU palette lookup, first step (issue #25, branch `feat-25-gpu-palette`)
+
+Benchmark gate met (#440: convert + upload at Modern 4K = 9.4 ms on a fast PC, gate 3 ms). Built for plain frames only:
+
+| Piece | Where |
+|---|---|
+| `Window::present_indexed(IndexedFrame, Presentation)`, `gpu_palette_ready()`, `RendererInfo::gpu_palette` | `platform/include/oa4/platform/window.hpp`, `window.cpp` |
+| Shader: INDEX8 texel fetch, palette row 0 = base, rows 1..8 = `PaletteRegion`s (later region wins), integer packed colours | `platform/shaders/display_palette.frag.hlsl` (DXIL committed; SPIR-V/MSL come with #437) |
+| Result goes into a canvas-sized RGBA target that feeds the plain draw or the effect chain unchanged | `Window::Impl::run_palette` |
+| Game loop: a frame without HD layers, dialog zoom or focus view is only described (base palette, window palette + areas, exit fade, video palette) and not converted | `app/main.cpp` `convert_plain` |
+| Start parameter `--gpu-palette on\|off` (default on, only matters on the `gpu` renderer) | `app/main.cpp` |
+
+Deviation from section 4.3: the palettes are a **uniform array** (9 x 256 packed colours, about 9 KB) instead of a
+256 x N palette texture. Same result, no second sampler binding, no extra texture upload; a palette change (fade,
+day/night) is a uniform update. Anything the first step does not cover (HD layers, dialog zoom, focus view, editor,
+viewer, more than 8 regions) and every GPU failure falls back to the CPU conversion, per frame or for the session
+(`fail_palette`, logged once). `kAutoPrefersGpu` stays false until the owner's three-OS byte-exact condition
+(section 12, point 2) holds. Check: `openA4 --renderer gpu --gpu-shot a.png --window-shot b.png ...` (GPU read-back
+against the CPU picture) and `--gpu-palette off` for the old path. HD recolouring: issue #454.
+
+Measured (release build, Direct3D 12, `--bench-frames 300 --gpu-shot`, hidden window, Modern map screen, canvas 960x540 at
+zoom 4 on a 3840x2160 window, fast PC): convert + upload CPU path about 1.4 ms (convert 0.2 ms, present 1.2 ms), GPU
+palette path about 0.95 ms (convert 0.01 ms, present 0.9 ms). Both are well under the 3 ms gate, because the Modern
+canvas is small even at 4K (the window is the canvas times the whole-number zoom). The 9.4 ms of #440 belongs to scenes
+that stay on the CPU in this step (newspaper and other focus views, HD art): they are the target of the follow-ups
+(#454 and moving focus view / zoom to the GPU). Byte-exact check: `scripts/check-gpu-palette.py` (title, map, Börse with
+regions, split view, bank, options, Classic map and Börse: identical with `--gpu-palette on` and `off`).
