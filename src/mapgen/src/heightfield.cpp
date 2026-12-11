@@ -10,6 +10,7 @@
 #include "oa4/editor/ground.hpp"
 #include "oa4/editor/terrain.hpp"
 #include "oa4/mapgen/generator.hpp"
+#include "noise.hpp"
 #include "oa4/mapgen/random.hpp"
 
 namespace oa4::mapgen {
@@ -17,6 +18,8 @@ namespace oa4::mapgen {
 namespace {
 
 namespace terrain = editor::terrain;
+using noise::fbm;
+using noise::value_noise;
 
 constexpr int kLand = editor::kGroundHeight;  // 12: corners at or above are land
 constexpr int kShallow = 8;                   // water depths (quarters), all below kLand and 4 apart
@@ -31,45 +34,6 @@ std::size_t at(int x, int y) noexcept {
 
 bool inside_grid(int x, int y) noexcept {
     return x >= 0 && y >= 0 && x < kGridSize && y < kGridSize;
-}
-
-// --- integer value noise (fixed point: the same bits on every platform) ---
-
-std::int64_t lattice(std::uint64_t seed, std::int64_t ix, std::int64_t iy) noexcept {
-    std::uint64_t s = seed ^ (static_cast<std::uint64_t>(ix) * 0x9E3779B97F4A7C15ULL) ^
-                      (static_cast<std::uint64_t>(iy) * 0xC2B2AE3D27D4EB4FULL);
-    return static_cast<std::int64_t>(splitmix64_next(s) >> 54);  // 0..1023
-}
-
-// Positions are in 1/16 cell units (>= 0), `period` in cells. Result 0..1023.
-std::int64_t value_noise(std::uint64_t seed, std::int64_t px, std::int64_t py, std::int64_t period) noexcept {
-    const std::int64_t size = period * 16;
-    const std::int64_t ix = px / size;
-    const std::int64_t iy = py / size;
-    const auto smooth = [](std::int64_t t) { return t * t * (3 * 1024 - 2 * t) / (1024 * 1024); };  // t, result 0..1024
-    const std::int64_t fx = smooth((px % size) * 1024 / size);
-    const std::int64_t fy = smooth((py % size) * 1024 / size);
-    const std::int64_t a = lattice(seed, ix, iy);
-    const std::int64_t b = lattice(seed, ix + 1, iy);
-    const std::int64_t c = lattice(seed, ix, iy + 1);
-    const std::int64_t d = lattice(seed, ix + 1, iy + 1);
-    const std::int64_t top = a + (b - a) * fx / 1024;
-    const std::int64_t bottom = c + (d - c) * fx / 1024;
-    return top + (bottom - top) * fy / 1024;
-}
-
-// Fractal sum: every octave halves the period (min 2 cells) and the weight. Result 0..1023.
-std::int64_t fbm(std::uint64_t seed, std::int64_t px, std::int64_t py, std::int64_t period, int octaves) noexcept {
-    std::int64_t sum = 0;
-    std::int64_t weights = 0;
-    for (int i = 0; i < octaves; ++i) {
-        const std::int64_t w = 1024 >> (2 * i);  // gain 1/4: the fine octaves only roughen the slopes
-        sum += value_noise(seed + static_cast<std::uint64_t>(i) * 0x1000193ULL, px, py,
-                           std::max<std::int64_t>(4, period >> i)) *
-               w;
-        weights += w;
-    }
-    return sum / weights;
 }
 
 std::int64_t isqrt(std::int64_t v) noexcept {
@@ -200,6 +164,22 @@ std::vector<std::int32_t> elevation(const Params& p, std::uint64_t seed, const B
             e[at(x, y)] = static_cast<std::int32_t>(value);
         }
     }
+    // Two box-blur passes take the small steps out of the field: gentle hills no longer show contour-like terraces.
+    for (int pass = 0; pass < 2; ++pass) {
+        std::vector<std::int32_t> b = e;
+        for (int y = 1; y < kGridSize - 1; ++y) {
+            for (int x = 1; x < kGridSize - 1; ++x) {
+                std::int32_t sum = 2 * e[at(x, y)];
+                for (int dy = -1; dy <= 1; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        sum += e[at(x + dx, y + dy)];
+                    }
+                }
+                b[at(x, y)] = sum / 11;
+            }
+        }
+        e = std::move(b);
+    }
     return e;
 }
 
@@ -240,9 +220,13 @@ std::vector<std::uint8_t> quantise(const Quantiser& q, int t) {
             int value = kDeep;
             if (d >= 0) {
                 const int quarters = q.levels * 4;  // hills rise in quarter levels: gentle slopes, plains stay flat
-                const int rise = d < flat || quarters == 0
+                // smoothstep from the plain to the top: no sudden first step, no steep crest
+                const std::int64_t ramp = std::clamp<std::int64_t>(
+                    d < flat ? 0 : static_cast<std::int64_t>(d - flat) * 1024 / std::max(1, (span - flat) * 2 / 5), 0, 1024);  // hills reach full height early: a flat top, tight slopes
+                const int rise = quarters == 0
                                      ? 0
-                                     : std::min(quarters, (d - flat) * quarters / std::max(1, span - flat));
+                                     : static_cast<int>(std::min<std::int64_t>(
+                                           quarters, ramp * ramp * (3 * 1024 - 2 * ramp) / (1024 * 1024) * quarters / 1024));
                 value = kLand + rise;
             } else {
                 value = -d <= 70 ? kShallow : -d <= 170 ? kMid : kDeep;
@@ -261,9 +245,14 @@ unsigned carve_rivers(std::vector<std::uint8_t>& h, const std::vector<std::int32
         return 0;
     }
     Rng rng(sub_seed(seed, Stage::water));
+    // Meanders: a coarse noise (bends of 6..12 cells) plus a little per-point jitter, so the cheapest path winds.
+    const std::uint64_t bend_seed = rng.next();
     std::vector<std::uint8_t> jitter(kGridCells);
-    for (auto& j : jitter) {
-        j = static_cast<std::uint8_t>(rng.below(9));
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            const std::int64_t coarse = value_noise(bend_seed, x * 16 + 16 * 64, y * 16 + 16 * 64, 8);  // 0..1023
+            jitter[at(x, y)] = static_cast<std::uint8_t>(coarse * 50 / 1024 + static_cast<std::int64_t>(rng.below(6)));
+        }
     }
     constexpr int kMinLength = 14;
     unsigned carved = 0;

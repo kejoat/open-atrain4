@@ -301,11 +301,11 @@ TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
     // A change that alters these values is intentional: bump kGeneratorVersion and update the table in review.
     const oa4::editor::Tables tables{};
     CHECK(generate(with_seed(1), tables)->state_hash() ==
-          "0f9e064a888c56d147d643d78242538f1eae4808bfa4f78f5725fec03e5b9182");
+          "d0537a0b41ba5256a7ac61aeae20d3155546f6280c947fb66990a1657097238c");
     CHECK(generate(make(2, Region::island, 40, Hills::steep), tables)->state_hash() ==
-          "e0eceed9bf0a4b36f361b931290e6628199256f236eca4333cf6fc21e282321f");
+          "4d1db19ea73da3026af65fcbca1a9138cc46c1babb164c244202602fd66ab126");
     CHECK(generate(make(3, Region::archipelago, 50, Hills::medium, 0), tables)->state_hash() ==
-          "3d8b01ded36a94d39f4c3bbdc345ca298224acef2fb1df1bf2a6a33bb2921168");
+          "13d7641d47fbf5e51d924d6656811f474e907bd7d7dac866edc33cc728322f06");
 }
 
 TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]") {
