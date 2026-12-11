@@ -14,6 +14,10 @@ Point pointer_window_pos(const Presentation& where, Point raw) noexcept {
     if (where.scale < 1 || where.smooth) {
         return {};
     }
+    if (where.curvature > 0.0F) {
+        // The sprite itself is not warped, only its corner follows the curve.
+        return logical_to_window(where, {raw.x - kPointerHotspot, raw.y - kPointerHotspot});
+    }
     return {where.dest.x + (raw.x - kPointerHotspot) * where.scale,
             where.dest.y + (raw.y - kPointerHotspot) * where.scale};
 }

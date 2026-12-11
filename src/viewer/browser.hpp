@@ -33,7 +33,9 @@ public:
 
     // Runs until the window is closed or `max_frames` frames were presented (0 = no limit). Returns the number of
     // frames presented.
-    std::uint64_t run(platform::Window& window, std::uint64_t max_frames, std::int32_t fps);
+    // `gpu_shot` (with max_frames): hidden-window screenshot of the last frame as the GPU drew it (display effects).
+    std::uint64_t run(platform::Window& window, std::uint64_t max_frames, std::int32_t fps,
+                      const std::filesystem::path& gpu_shot = {});
 
     // Renders every picture, sprite sheet, font and layout window like the browser would and writes PNGs into `dir`
     // (no window needed). Returns the number of files written; failures are logged and counted in `failed`.

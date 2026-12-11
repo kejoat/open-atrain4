@@ -31,7 +31,9 @@ struct FocusPresentation {
 };
 
 // The presentation of `view` in a window of `output` pixels; empty dests for an empty window, area or display.
-[[nodiscard]] FocusPresentation focus_presentation(Size output, const FocusView& view) noexcept;
+// `curvature` (0..1, Window::effect_status().curvature) goes onto both presentations: the picture is drawn with the
+// barrel warp and the mouse maps back through it (#442).
+[[nodiscard]] FocusPresentation focus_presentation(Size output, const FocusView& view, float curvature = 0.0F) noexcept;
 
 // Window pixel -> canvas pixel, clamped to the area (the bars map to its nearest edge pixel).
 [[nodiscard]] Point focus_to_canvas(const FocusPresentation& presentation, const FocusView& view,

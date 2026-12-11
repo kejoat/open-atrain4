@@ -1354,6 +1354,10 @@ void dialog_message(const char* text) {
 // Canvas pixel <-> ImGui point (ImGui works in points, the presentation in window pixels).
 ImVec2 to_points(const render::Presentation& where, render::Point canvas) {
     const ImVec2 s = ImGui::GetIO().DisplayFramebufferScale;
+    if (where.curvature > 0.0F) {  // overlays follow the barrel warp the picture is drawn with (#442)
+        const render::Point w = render::logical_to_window(where, canvas);
+        return {static_cast<float>(w.x) / std::max(s.x, 1e-3F), static_cast<float>(w.y) / std::max(s.y, 1e-3F)};
+    }
     const float scale = static_cast<float>(std::max(where.scale, 1));
     return {(static_cast<float>(where.dest.x) + static_cast<float>(canvas.x) * scale) / std::max(s.x, 1e-3F),
             (static_cast<float>(where.dest.y) + static_cast<float>(canvas.y) * scale) / std::max(s.y, 1e-3F)};
