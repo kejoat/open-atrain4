@@ -72,6 +72,9 @@ Origin origin_from(std::string_view s) {
     if (s == "cleared_copy") {
         return Origin::cleared_copy;
     }
+    if (s == "generated") {
+        return Origin::generated;
+    }
     return Origin::original;  // unknown values are treated as derived (E5: never share by mistake)
 }
 
@@ -117,6 +120,8 @@ std::string_view origin_name(Origin o) noexcept {
             return "original";
         case Origin::cleared_copy:
             return "cleared_copy";
+        case Origin::generated:
+            return "generated";
     }
     return "original";
 }
@@ -450,6 +455,19 @@ void Document::restore(const FileImage& image) {
     }
 }
 
+bool Document::mark_generated() {
+    if (provenance_.derived_from_original()) {
+        OA4_LOG_ERROR("editor", "mark_generated refused: '{}' is derived from an original map ({})", display_name(),
+                      origin_name(provenance_.origin));
+        return false;
+    }
+    if (provenance_.origin != Origin::generated) {
+        provenance_ = {.origin = Origin::generated, .base_sha256 = {}, .base_name = {}};
+        info_dirty_ = true;
+    }
+    return true;
+}
+
 void Document::set_map_info(save::Json info) {
     if (!info.is_object()) {
         OA4_LOG_ERROR("editor", "map info must be a JSON object; ignored");
@@ -650,11 +668,14 @@ Result Document::execute(const Command& c) {
         // The model may be half changed: go back to the state before the command's transaction.
         OA4_LOG_ERROR("editor.cmd", "{} threw; the transaction is rolled back", to_string(c));
         depth_ = 0;
+        bulk_ = false;
         restore(txn_base_);
         throw;
     }
-    rebuild_derived();
-    refresh_image();
+    if (!bulk_) {
+        rebuild_derived();
+        refresh_image();
+    }
     if (r.ok()) {
         txn_.commands.push_back(to_string(c));
         OA4_LOG_DEBUG("editor.cmd", "{}: ok", to_string(c));
@@ -728,6 +749,12 @@ void Document::begin(std::string label) {
     txn_ = Step{.label = std::move(label), .commands = {}, .diffs = {}};
 }
 
+void Document::begin_bulk(std::string label) {
+    const bool outermost = depth_ == 0;
+    begin(std::move(label));
+    bulk_ = outermost;
+}
+
 bool Document::commit() {
     if (depth_ == 0) {
         OA4_LOG_WARN("editor", "commit without a transaction");
@@ -738,6 +765,11 @@ bool Document::commit() {
         return true;
     }
     OA4_LOG_SCOPE("Document::commit", "label={} commands={}", txn_.label, txn_.commands.size());
+    if (bulk_) {
+        bulk_ = false;
+        rebuild_derived();
+        refresh_image();
+    }
     auto diffs = diff(txn_base_, image_);
     txn_base_ = {};
     if (diffs.empty()) {
@@ -759,9 +791,10 @@ bool Document::rollback() {
     OA4_LOG_SCOPE("Document::rollback", "label={} commands={}", txn_.label, txn_.commands.size());
     journal_.append({.op = JournalOp::rollback, .label = {}, .command = {}});
     depth_ = 0;
-    if (txn_base_ != image_) {
+    if (txn_base_ != image_ || bulk_) {  // a bulk transaction left the image behind the model
         restore(txn_base_);
     }
+    bulk_ = false;
     txn_base_ = {};
     txn_ = {};
     return true;

@@ -59,6 +59,8 @@ enum class Origin : std::uint8_t {
     blank,         // the spec template (E4 a): no original bytes inside, shareable
     original,      // a MAPnn/SAVnn folder without an editor provenance: treated as derived from an original map
     cleared_copy,  // E4 (b): a copy of a player's map with the content cleared (its AV fields stay): derived
+    generated,     // the random map generator (mapgen): built from the blank template by commands, no original bytes,
+                   // shareable
 };
 [[nodiscard]] std::string_view origin_name(Origin o) noexcept;
 
@@ -67,7 +69,9 @@ struct Provenance {
     std::string base_sha256{};  // the 13 files of the source when it was first opened ("" for blank)
     std::string base_name{};    // the source's map name
     // E5: such documents may be edited and saved locally, never packaged or shared.
-    [[nodiscard]] bool derived_from_original() const noexcept { return origin != Origin::blank; }
+    [[nodiscard]] bool derived_from_original() const noexcept {
+        return origin == Origin::original || origin == Origin::cleared_copy;
+    }
 };
 
 // E7: one DC counter that did not equal the recount and was repaired on save. `index` is the DC.DAT word (rows 0..511
@@ -149,6 +153,9 @@ public:
     // `provenance` and `editor`, which save() writes. Not part of the undo history (scenario settings, M9.9).
     [[nodiscard]] const save::Json& map_info() const noexcept { return map_info_; }
     void set_map_info(save::Json info);
+    // The map was produced by the generator from the blank template (provenance `generated`, still shareable). Only
+    // valid on a document that has no derived provenance; refused otherwise.
+    bool mark_generated();
 
     // --- unlimited catalogue (M9.16, E7: off by default) ---
     // On: the cell catalogue grows beyond 511 stacks; a map that uses more is saved with the remake-only extension
@@ -172,6 +179,10 @@ public:
     // Groups the following commands into one undo step (a stroke or drag). Nested begin/commit pairs join the
     // outermost transaction.
     void begin(std::string label);
+    // begin() for thousands of map-layer commands (the generator): the file image, state_hash() and the city statistics
+    // are refreshed once at commit() instead of after every command, so files() and state_hash() are stale inside.
+    // map() is always current. Joins an open transaction like begin() (then nothing is deferred).
+    void begin_bulk(std::string label);
     // Ends the outermost transaction: records the byte diff as one undo step (none if nothing changed). Returns
     // false without a transaction.
     bool commit();
@@ -249,6 +260,7 @@ private:
     std::filesystem::path source_;  // the folder it was opened from
     FileImage txn_base_{};          // image_ at the outermost begin()
     int depth_ = 0;
+    bool bulk_ = false;  // begin_bulk: execute() skips the image refresh until commit()
     Step txn_{};
 
     History history_{};

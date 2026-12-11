@@ -6,6 +6,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/editor/validator.hpp"
+#include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/random.hpp"
 
 namespace oa4::mapgen {
@@ -28,9 +29,17 @@ std::unique_ptr<editor::Document> generate(const Params& params, const editor::T
     const std::uint64_t seed = *params.seed;
     OA4_LOG_INFO("mapgen", "generating: seed {} (blank sub-seed {})", seed, sub_seed(seed, Stage::blank));
 
-    // Stage 1: the blank document (flat ground, no original bytes). G2..G6 add their stages here, each with
-    // Rng rng(sub_seed(seed, Stage::x)), and change the document only through Document::execute.
+    // Stage 1: the blank document (flat ground, no original bytes). Later stages each draw from
+    // Rng rng(sub_seed(seed, Stage::x)) and change the document only through Document::execute.
     auto doc = editor::Document::create_blank(tables, params.slot, effective_name(params));
+    if (!doc->mark_generated()) {
+        throw MapgenError("generator bug: the blank document refused provenance 'generated'");
+    }
+
+    // Stages 2 and 3: heightfield, sea, lakes and rivers (the empty map: terrain and water only). The options for
+    // vegetation, towns and the network (G3..G5) add their stages after this one; with all of them off this is the map.
+    const Heightfield field = make_heightfield(params, seed);
+    apply_heightfield(*doc, field);
 
     // The parameters go into OPENA4.JSON (map.generator) so the map can be regenerated.
     save::Json info = doc->map_info().is_object() ? doc->map_info() : save::Json::object();

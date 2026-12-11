@@ -4,6 +4,7 @@
 openA4_add_module(mapgen
     SOURCES
         src/generator.cpp
+        src/heightfield.cpp
         src/params.cpp
         src/random.cpp
     DEPS oa4::core oa4::save oa4::editor)

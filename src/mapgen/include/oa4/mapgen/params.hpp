@@ -13,7 +13,7 @@
 
 namespace oa4::mapgen {
 
-inline constexpr unsigned kGeneratorVersion = 1;
+inline constexpr unsigned kGeneratorVersion = 2;  // 2: heightfield, water and rivers (#410)
 
 enum class Region : std::uint8_t { island, coast, inland, archipelago, river_valley };
 enum class Hills : std::uint8_t { flat, gentle, medium, steep };
@@ -25,8 +25,8 @@ struct Params {
     unsigned version = kGeneratorVersion;
     std::optional<std::uint64_t> seed{};  // empty = the caller draws one (CLI, dialog) and shows it
     Region region = Region::coast;
-    unsigned extent = 100;       // percent of the 128 x 128 grid, 50..100
-    unsigned water_share = 25;   // percent of cells under water, 0..70
+    unsigned extent = 100;      // percent of the 128 x 128 grid, 50..100
+    unsigned water_share = 25;  // percent of cells under water, 0..70
     Hills hills = Hills::medium;
     unsigned rivers = 2;         // 0..6
     unsigned forest_share = 10;  // percent of land, 0..40
@@ -36,8 +36,8 @@ struct Params {
     bool opt_vegetation = true;
     bool opt_network = false;
     Difficulty difficulty = Difficulty::normal;
-    unsigned slot = 10;          // scenario slot 1..10
-    std::string name{};          // empty = "RANDOM <seed>" (at most 16 characters)
+    unsigned slot = 10;  // scenario slot 1..10
+    std::string name{};  // empty = "RANDOM <seed>" (at most 16 characters)
 };
 // NOLINTEND(readability-redundant-member-init)
 

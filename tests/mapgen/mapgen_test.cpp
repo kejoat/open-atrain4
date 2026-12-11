@@ -2,6 +2,7 @@
 // result saves as a map folder that opens again and validates. Synthetic data only.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <cstdlib>
 #include <filesystem>
 #include <set>
 #include <string>
@@ -9,9 +10,12 @@
 #include "../test_tmp.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/validator.hpp"
+#include "oa4/formats/byte_source.hpp"
 #include "oa4/mapgen/generator.hpp"
+#include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/params.hpp"
 #include "oa4/mapgen/random.hpp"
+#include "oa4/world/exe_tables.hpp"
 
 using namespace oa4::mapgen;
 namespace fs = std::filesystem;
@@ -109,8 +113,8 @@ TEST_CASE("mapgen: parameter validation names every problem", "[mapgen]") {
         "{\"extent\": 10, \"water_share\": 90, \"rivers\": 7, \"forest_share\": 41, \"towns\": 1, \"slot\": 11,"
         " \"name\": \"THIS NAME IS FAR TOO LONG\", \"region\": \"desert\", \"colour\": 1, \"version\": 99}");
     CHECK_FALSE(r.ok());
-    for (const char* field : {"extent", "water_share", "rivers", "forest_share", "towns", "slot", "name", "region",
-                              "colour", "version"}) {
+    for (const char* field :
+         {"extent", "water_share", "rivers", "forest_share", "towns", "slot", "name", "region", "colour", "version"}) {
         INFO(field);
         CHECK(has_error_for(r.errors, field));
     }
@@ -147,14 +151,15 @@ TEST_CASE("mapgen: same seed and parameters give the same map", "[mapgen]") {
     CHECK(a->files() == b->files());
     CHECK(a->name() == "RANDOM 1234");
 
-    // The seed is part of the name and of the stored parameters, so another seed differs even while G1 makes a flat map.
+    // Another seed: another name, another terrain.
     const auto c = generate(with_seed(1235), tables);
     CHECK(a->state_hash() != c->state_hash());
 
     Params other = with_seed(1234);
     other.region = Region::island;
-    // The 13 files are still the flat template (G2 makes the region matter); the stored parameters differ.
-    CHECK(generate(other, tables)->map_info() != a->map_info());
+    const auto d = generate(other, tables);
+    CHECK(d->map_info() != a->map_info());      // the stored parameters differ
+    CHECK(d->state_hash() != a->state_hash());  // and so does the terrain
 }
 
 TEST_CASE("mapgen: the result saves, opens again and validates", "[mapgen]") {
@@ -175,4 +180,141 @@ TEST_CASE("mapgen: the result saves, opens again and validates", "[mapgen]") {
     const oa4::save::Json* stored = generator->find("parameters");
     REQUIRE(stored != nullptr);
     CHECK(from_json(*stored).params.seed == 77);
+}
+
+// --- G2 (#410): heightfield, water, rivers, empty map ---
+
+namespace {
+
+Params make(std::uint64_t seed, Region region, unsigned water, Hills hills = Hills::medium, unsigned rivers = 2) {
+    Params p = with_seed(seed);
+    p.region = region;
+    p.water_share = water;
+    p.hills = hills;
+    p.rivers = rivers;
+    return p;
+}
+
+// The game's tables when the player's unpatched _.EXE is named by A4_TEST_EXE (local only), else empty ones.
+oa4::editor::Tables test_tables() {
+    std::string path;
+#ifdef _WIN32
+    char* raw = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&raw, &len, "A4_TEST_EXE") == 0 && raw != nullptr) {
+        path = raw;
+        std::free(raw);  // NOLINT(cppcoreguidelines-no-malloc)
+    }
+#else
+    if (const char* v = std::getenv("A4_TEST_EXE")) {  // NOLINT(concurrency-mt-unsafe)
+        path = v;
+    }
+#endif
+    if (path.empty()) {
+        return {};
+    }
+    return oa4::editor::tables_from_game(oa4::world::read_exe_tables(oa4::formats::FileSource(path)));
+}
+
+}  // namespace
+
+TEST_CASE("mapgen: the heightfield is a pure function of parameters and seed", "[mapgen]") {
+    const Heightfield a = make_heightfield(with_seed(9), 9);
+    const Heightfield b = make_heightfield(with_seed(9), 9);
+    CHECK(a.heights == b.heights);
+    CHECK(make_heightfield(with_seed(9), 10).heights != a.heights);
+    CHECK(make_heightfield(make(9, Region::island, 25), 9).heights != a.heights);
+}
+
+TEST_CASE("mapgen: every region keeps the original's height rules", "[mapgen]") {
+    for (const Region region :
+         {Region::island, Region::coast, Region::inland, Region::archipelago, Region::river_valley}) {
+        for (const Hills hills : {Hills::flat, Hills::steep}) {
+            for (const std::uint64_t seed : {1ULL, 2ULL, 3ULL}) {
+                const Params p = make(seed, region, 30, hills, 3);
+                INFO(to_string(region) << " " << to_string(hills) << " seed " << seed);
+                const Heightfield hf = make_heightfield(p, seed);
+                CHECK(spread_violations(hf) == 0);  // corners of a cell at most 4 quarters apart
+                for (const std::uint8_t h : hf.heights) {
+                    CHECK(h <= 63);
+                }
+                // The ground level is 12: land corners never fall below it by accident, open water stays below it.
+                int water = 0;
+                for (int y = 0; y < kGridSize; ++y) {
+                    for (int x = 0; x < kGridSize; ++x) {
+                        water += hf.open_water_cell(x, y) ? 1 : 0;
+                    }
+                }
+                CHECK(water > 0);
+                if (hills == Hills::flat) {
+                    for (const std::uint8_t h : hf.heights) {
+                        CHECK((h <= 11 || h == 12));  // no hills: land is level ground
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("mapgen: the water share is met within 3 points", "[mapgen]") {
+    for (const unsigned water : {0U, 10U, 25U, 40U, 60U}) {
+        for (const Region region : {Region::island, Region::coast, Region::inland, Region::river_valley}) {
+            if (water == 0 && region == Region::island) {
+                continue;  // an island is surrounded by sea: the edge falloff makes water
+            }
+            const Params p = make(7, region, water);
+            INFO(to_string(region) << " water " << water);
+            const Heightfield hf = make_heightfield(p, 7);
+            const int permille = static_cast<int>(hf.water_permille());
+            CHECK(std::abs(permille - static_cast<int>(water) * 10) <= 30);
+        }
+    }
+}
+
+TEST_CASE("mapgen: rivers reach the water and can be switched off", "[mapgen]") {
+    const Heightfield with = make_heightfield(make(11, Region::coast, 25, Hills::medium, 4), 11);
+    CHECK(with.rivers >= 1);
+    const Heightfield none = make_heightfield(make(11, Region::coast, 25, Hills::medium, 0), 11);
+    CHECK(none.rivers == 0);
+    CHECK(none.heights != with.heights);
+}
+
+TEST_CASE("mapgen: generated maps pass the validator in every region", "[mapgen]") {
+    const oa4::editor::Tables tables = test_tables();  // the game's tables when A4_TEST_EXE is set, else empty
+    for (const Region region :
+         {Region::island, Region::coast, Region::inland, Region::archipelago, Region::river_valley}) {
+        Params p = make(21, region, 30);
+        p.opt_towns = false;
+        p.opt_vegetation = false;  // the empty map: terrain and water only
+        p.opt_network = false;
+        INFO(to_string(region));
+        const auto doc = generate(p, tables);
+        const auto findings = oa4::editor::validate(*doc);
+        CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::error) == 0);
+        CHECK(oa4::editor::count_severity(findings, oa4::editor::Severity::warning) == 0);
+        CHECK(doc->provenance().origin == oa4::editor::Origin::generated);
+        CHECK_FALSE(doc->provenance().derived_from_original());  // shareable: no original byte inside
+    }
+}
+
+TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
+    // A change that alters these values is intentional: bump kGeneratorVersion and update the table in review.
+    const oa4::editor::Tables tables{};
+    CHECK(generate(with_seed(1), tables)->state_hash() ==
+          "0f9e064a888c56d147d643d78242538f1eae4808bfa4f78f5725fec03e5b9182");
+    CHECK(generate(make(2, Region::island, 40, Hills::steep), tables)->state_hash() ==
+          "e0eceed9bf0a4b36f361b931290e6628199256f236eca4333cf6fc21e282321f");
+    CHECK(generate(make(3, Region::archipelago, 50, Hills::medium, 0), tables)->state_hash() ==
+          "3d8b01ded36a94d39f4c3bbdc345ca298224acef2fb1df1bf2a6a33bb2921168");
+}
+
+TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]") {
+    const oa4::editor::Tables tables{};
+    const auto doc = generate(with_seed(31), tables);
+    const fs::path dir = oa4::test::unique_root("oa4-mapgen-prov") / "out";
+    REQUIRE(doc->save(dir).ok());
+    oa4::save::IoReport io;
+    const auto reopened = oa4::editor::Document::open(dir, tables, io);
+    CHECK(reopened->provenance().origin == oa4::editor::Origin::generated);
+    CHECK_FALSE(reopened->provenance().derived_from_original());
 }

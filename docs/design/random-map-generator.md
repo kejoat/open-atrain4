@@ -208,3 +208,28 @@ G1 and G2 already give a usable empty map; G3 to G5 are independent options afte
    list "Own maps" (G8). CLI `map generate` stays.
 5. **DOSBox export** goes to a slot of drive C: (`MAP01` to `MAP10`, CD maps untouched); the slot decides the scenario
    profile; the export asks for the slot and never overwrites without asking.
+
+## G2 implementation notes (#410, generator version 2)
+
+- **Heightfield** (`src/mapgen/src/heightfield.cpp`): integer value noise (4 octaves, gain 1/4, domain warp) mixed with a
+  region mask (island, coast half-plane, inland, archipelago, river valley), edge falloff to sea at the used box
+  (`extent`), sea level found by bisection so that the share of water cells inside the box is within 3 points of
+  `water_share` (rivers included). Land rises in quarter levels from the ground (12): the lowest quarter of the land
+  above the sea is the plain, hills reach 3 / 7 / 12 levels (gentle / medium / steep). Water is 8, 4 or 0 quarters
+  (shallow to deep). A relaxation pass keeps every cell within 4 quarters without turning land into water.
+- **Rivers:** cheapest path from higher land to the nearest water (uphill costs, jitter for bends), carved 3 points
+  wide at height 8; with `water_share` 0 there is no mouth, so no rivers. Lakes are the basins below sea level.
+- **Applied through commands:** corner heights as `terrain set` (greedy discs of equal height, then single points),
+  open water as `terrain water` discs, then `set_cell_sprite` for the stacks, all in one bulk transaction
+  (`Document::begin_bulk`: image and hash are refreshed once at the commit; 4 s in a debug build).
+- **Stacks as in the shipped maps** (measured on an original map, no game data stored): a slope has soil `0x36` on
+  levels 0..2 and nothing above (the game draws slopes from the heights; the editor tool's soil on the ground level
+  renders black in the map view); a flat raised cell has soil up to its level and `0x00` on it; a water cell has `0x34`
+  on level 3 and soil only on as many underground levels as its lowest corner has levels (8..11: two, 4..7: one,
+  0..3: none); **shore cells** (some corners on land, lowest corner below the ground) carry the water sprite too.
+  Water share counts these shore cells, like the original's picture.
+- **Provenance** `generated` (`Origin::generated`): shareable like blank, written to OPENA4.JSON, survives save/open.
+- **Options:** with all three options off the result is the empty map; G3..G5 add stages after the water stage, so
+  until they exist every option set gives the same terrain.
+- `state_hash()` still covers only the 13 game files (it drives dirty detection and caches); the golden tests hash
+  the files and the stored parameters differ per run anyway.
