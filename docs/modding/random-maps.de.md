@@ -56,9 +56,9 @@ Werte außerhalb des Bereichs werden mit dem Feldnamen abgelehnt (Exit-Code 2).
 
 ## Generator-Version
 
-`kGeneratorVersion` ist 11. Eine Änderung, die die Ausgabe bestehender Parameter ändert, erhöht sie. Verlauf: 2
+`kGeneratorVersion` ist 12. Eine Änderung, die die Ausgabe bestehender Parameter ändert, erhöht sie. Verlauf: 2
 Höhenfeld, Wasser, Flüsse; 3 sanftere Hügel, mäandernde Flüsse; 4 Pflanzen; 5 Städte; 6 Verkehrsnetz; 7
-Szenariofelder; 8 Geländecharakter; 9 Netz über Wald und Wasser; 10 Großstädte; 11 Eisenbahnbrücken und eingeebnete Hänge. Die Golden-Tests (`tests/mapgen`) halten SHA-256 der erzeugten Dateien fest.
+Szenariofelder; 8 Geländecharakter; 9 Netz über Wald und Wasser; 10 Großstädte; 11 Eisenbahnbrücken und eingeebnete Hänge; 12 glatte Hügelrampen, Seen neben dem Talfluss. Die Golden-Tests (`tests/mapgen`) halten SHA-256 der erzeugten Dateien fest.
 
 ## Grenzen
 

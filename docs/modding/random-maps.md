@@ -81,9 +81,9 @@ out-of-range values are refused with the field name (exit code 2): a typo never 
 
 ## Generator version
 
-`kGeneratorVersion` (`src/mapgen/include/oa4/mapgen/params.hpp`) is 11. A change that alters the output of existing
+`kGeneratorVersion` (`src/mapgen/include/oa4/mapgen/params.hpp`) is 12. A change that alters the output of existing
 parameters bumps it. History: 2 heightfield, water, rivers; 3 smoother hills and meandering rivers; 4 vegetation; 5
-towns; 6 transport network; 7 scenario fields; 8 terrain character; 9 network across forest and water; 10 cities; 11 rail bridges and levelled slopes. The golden tests (`tests/mapgen`) pin the SHA-256 of generated files;
+towns; 6 transport network; 7 scenario fields; 8 terrain character; 9 network across forest and water; 10 cities; 11 rail bridges and levelled slopes; 12 smooth hill ramps, lakes beside the valley river. The golden tests (`tests/mapgen`) pin the SHA-256 of generated files;
 change them only on an intended output change.
 
 ## Limits

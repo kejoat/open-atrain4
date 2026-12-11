@@ -324,13 +324,13 @@ TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
     Params empty = with_seed(1);
     empty.opt_vegetation = false;
     empty.opt_towns = false;
-    CHECK(generate(empty, tables)->state_hash() == "f5d1d05782a08d31f4b0b986a47687857131ed96a91687bb8958fee1c0da7fd0");
+    CHECK(generate(empty, tables)->state_hash() == "005558a3784d580194dec2c40b902bae82bf98ffa54be76775078e2ce71810a0");
     CHECK(generate(with_seed(1), tables)->state_hash() ==
-          "1fe158e4be44b3e4d1c91b818230e0cbfea840ea2917d998a30bfff8acda8af2");
+          "44c0f82822ed187f5a84729a25d64b6b67b1925b588542b9d1e84853dbe76db5");
     CHECK(generate(make(2, Region::island, 40, Hills::steep), tables)->state_hash() ==
-          "bb7ad8e98fa5722dcda37866aae11ea2012ff8cc6dbf8db890431c0a00a9e2ae");
+          "8a16b64c731cc4fe9738ce7ff8d9310c5de6920bb5dc4a9dfab84b949cb9edd7");
     CHECK(generate(make(3, Region::archipelago, 50, Hills::medium, 0), tables)->state_hash() ==
-          "cb0aaaf3fbe2060ab22c821a0365975b6e887d20807840a5b134b9c40a604ac4");
+          "3d5ba303d101371e643fd7b319253aa9946f838ca87bd74ac70f38ef68bb4925");
 }
 
 TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]") {
@@ -746,7 +746,7 @@ TEST_CASE("mapgen: golden state hash of a hilly map with network, towns and fore
     const oa4::editor::Tables tables = network_tables();
     Params p = make(1, Region::coast, 30, Hills::medium, 2);
     p.opt_network = true;
-    CHECK(generate(p, tables)->state_hash() == "97db22e3d0ca6efd56e428887dfd0491859fcfc3c9f931d6437e8f850f6feed0");
+    CHECK(generate(p, tables)->state_hash() == "487aeb922f702da16845b26e584df2b4e02461d0f895a80d105b3f5e5d6c0897");
 }
 
 // --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---
