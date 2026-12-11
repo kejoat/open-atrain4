@@ -930,7 +930,7 @@ public:
             // the HD art when the window picture has it), enlarged by a whole number for sharp scaling.
             focus_view_ = app_.focus_view();
             if (focus_view_) {
-                focus_ = oa4::render::focus_presentation(window.pixel_size(), *focus_view_);
+                focus_ = oa4::render::focus_presentation(window.pixel_size(), *focus_view_, where_.curvature);
                 oa4::render::crop_scaled(flat ? composer_.window_picture() : rgba, flat ? where_.scale : 1,
                                          focus_view_->area, focus_.prescale, focus_rgba_);
             }
@@ -1436,12 +1436,16 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
                 }
             },
         .can_return_to_title = closed_by_user != nullptr};
+    // Display effect (#442): start parameters only; the window comes from the title menu with its effect already set.
+    if (o.effect_resolved.enabled()) {
+        window.set_display_effect(o.effect_resolved);
+    }
     return oa4::editor_ui::run_editor(window, res, config,
                                       {.open = o.editor_folder,
                                        .save_as = o.save_as,
                                        .script = o.editor_script,
                                        .shot = o.shot,
-                                       .window_shot = o.window_shot,
+                                       .window_shot = o.window_shot.empty() ? o.gpu_shot : o.window_shot,
                                        .frames = o.frames,
                                        .fps = o.fps,
                                        .headless = o.headless,

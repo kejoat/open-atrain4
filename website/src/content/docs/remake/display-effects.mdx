@@ -67,8 +67,20 @@ log.
 - A **watchdog** looks at the time between two pictures. If it averages more than the budget (40 ms, below 25 pictures a
   second) the effect first drops to the cheap preset and, if that does not help, switches itself off. Both steps are
   written to the log.
-- With a curve, the mouse follows the bulge, so a click lands where the pointer is drawn. In the full-screen screens
-  (stock market, news) the curve is not applied.
+- With a curve, the mouse follows the bulge, so a click lands where the pointer is drawn. This holds on every screen: the
+  map, the full-screen screens (stock market, news, the intro picture), the map editor and the asset viewer
+  (`openA4-viewer --crt`; `--curvature` there too). In the editor the selection and brush outlines follow the curve; its
+  menus and panels are drawn flat on top.
+
+## Scaling
+
+There is no separate scaling switch. Modern already fills the window: the picture is enlarged by a whole number and the
+game screen gets as many game pixels as fit, so at most a few pixels at the edge are left over. The full-screen screens
+are enlarged by a whole number first and stretched the rest of the way with a light filter, so pixels stay even. Classic
+keeps its whole-number scaling with black bars so that it stays pixel-exact. <Status kind="code" />
+
+To check a look without a window on your desktop, `--gpu-shot <file.png> --frames <n>` (also with `--editor`) draws
+the last frame in a hidden window and saves it.
 
 <Status kind="hypothesis" /> How the presets look on a 4K screen and on a laptop's integrated graphics is still being
 measured; tell us if an effect costs you frames.

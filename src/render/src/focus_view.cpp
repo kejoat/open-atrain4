@@ -6,7 +6,7 @@
 
 namespace oa4::render {
 
-FocusPresentation focus_presentation(Size output, const FocusView& view) noexcept {
+FocusPresentation focus_presentation(Size output, const FocusView& view, float curvature) noexcept {
     FocusPresentation p;
     const Rect a = view.area;
     const Size d = view.display;
@@ -27,8 +27,8 @@ FocusPresentation focus_presentation(Size output, const FocusView& view) noexcep
     p.prescale = std::max(1, std::min(size.w / a.w, size.h / a.h));
     const Size image{a.w * p.prescale, a.h * p.prescale};
     const bool smooth = image != size;
-    p.image = {.logical = image, .dest = dest, .scale = smooth ? 0 : 1, .smooth = smooth};
-    p.mouse = {.logical = {a.w, a.h}, .dest = dest, .scale = 0, .smooth = smooth};
+    p.image = {.logical = image, .dest = dest, .scale = smooth ? 0 : 1, .smooth = smooth, .curvature = curvature};
+    p.mouse = {.logical = {a.w, a.h}, .dest = dest, .scale = 0, .smooth = smooth, .curvature = curvature};
     return p;
 }
 

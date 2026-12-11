@@ -168,7 +168,8 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
         }
         render::ScalingSettings scaling;
         scaling.mode = render::AspectMode::native;
-        const render::Presentation where = render::compute_presentation(window.pixel_size(), scaling);
+        render::Presentation where = render::compute_presentation(window.pixel_size(), scaling);
+        where.curvature = window.effect_status().curvature;  // the mouse maps through the same warp (#442)
         window.begin_ui_frame();
         shell.frame(where);
         render::to_rgba32(shell.framebuffer(), resources.palette, rgba);
