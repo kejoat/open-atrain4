@@ -672,6 +672,57 @@ TEST_CASE("mapgen: with the network option off there is no track at all", "[mapg
     CHECK(count_tracks(*generate(network_params(5, true), oa4::editor::Tables{})).cells == 0);
 }
 
+namespace {
+
+// Towns on a road tree of two or more towns, over river and hilly maps built stage by stage (needs a report, which
+// generate() does not return).
+struct ShareRun {
+    unsigned connected = 0;
+    unsigned towns = 0;
+    std::string hash{};
+};
+
+ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::uint64_t seed) {
+    Params p = make(seed, region, 20, Hills::medium, 3);
+    p.opt_towns = true;
+    p.opt_vegetation = true;
+    p.opt_network = true;
+    p.towns = 8;
+    p.forest_share = 15;
+    const auto doc = oa4::editor::Document::create_blank(tables, 10, "T");
+    apply_heightfield(*doc, make_heightfield(p, seed));
+    apply_vegetation(*doc, p, seed);
+    const TownReport towns = apply_towns(*doc, p, seed);
+    const NetworkReport r = apply_network(*doc, p, seed, towns.towns);
+    CHECK(oa4::editor::count_severity(oa4::editor::validate(*doc), oa4::editor::Severity::error) == 0);
+    return {r.towns_connected, static_cast<unsigned>(towns.towns.size()), doc->state_hash()};
+}
+
+}  // namespace
+
+TEST_CASE("mapgen: the network crosses forest and water on river and hilly maps (#430)", "[mapgen][network]") {
+    const oa4::editor::Tables real = test_tables();
+    const bool have_exe = oa4::sim::transport::neighbour(real.transport, 64, 64, 5).x != 64 ||
+                          oa4::sim::transport::neighbour(real.transport, 64, 64, 5).y != 64;
+    const oa4::editor::Tables tables = have_exe ? real : network_tables();
+    unsigned connected = 0;
+    unsigned total = 0;
+    for (const Region region : {Region::river_valley, Region::coast}) {
+        for (const std::uint64_t seed : {1U, 2U}) {
+            INFO(to_string(region) << " " << seed);
+            const ShareRun a = network_share(tables, region, seed);
+            if (total == 0) {
+                CHECK(a.hash == network_share(tables, region, seed).hash);  // deterministic
+            }
+            connected += a.connected;
+            total += a.towns;
+        }
+    }
+    INFO(connected << " of " << total << " towns connected");
+    // The game's tables (local runs) bridge water and clear forest; the synthetic ones only the flat dry land.
+    CHECK(connected * 100 >= total * (have_exe ? 75U : 40U));
+}
+
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     CHECK(generate(network_params(1, true), tables)->state_hash() ==

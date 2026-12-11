@@ -26,9 +26,9 @@ namespace {
 
 constexpr int kEdgeMargin =
     2;  // cells next to the map edge stay free (portals live there, junction records need x >= 1)
-constexpr int kHubRadius = 9;      // a town's end cells lie within this many cells of its centre
-constexpr int kHubTries = 3;       // end cells tried per link
-constexpr int kBuildAttempts = 6;  // route + build attempts per end cell, refused cells are avoided afterwards
+constexpr int kHubRadius = 9;       // a town's end cells lie within this many cells of its centre
+constexpr int kHubTries = 3;        // end cells tried per link
+constexpr int kBuildAttempts = 14;  // route + build attempts per end cell, refused cells are avoided afterwards
 constexpr int kTurnPenalty = 40;
 constexpr int kStationRadius = 14;  // stations and stops are searched within this many cells of the town centre
 constexpr int kNone = -1;
@@ -67,6 +67,8 @@ bool land_kind(editor::CellKind k) {
         case editor::CellKind::own_land:
         case editor::CellKind::houses:
         case editor::CellKind::apartments:
+        case editor::CellKind::forest:
+        case editor::CellKind::slope:
             return true;  // not forest: a drag may only start on cells whose occupancy is ground, soil, field or houses
         default:
             return false;
@@ -84,6 +86,10 @@ int cell_cost(editor::CellKind k) {
             return 16;
         case editor::CellKind::apartments:
             return 28;
+        case editor::CellKind::forest:
+            return 30;
+        case editor::CellKind::slope:
+            return 40;
         default:
             return 0;
     }
@@ -97,10 +103,26 @@ int step_cost(int heading) {
     return (heading & 3) == 0 ? 16 : 32;
 }
 
+struct Bridge {          // a water crossing inside a straight path: ramp up, deck over the water, ramp down
+    std::size_t at = 0;  // index in Path::cells of the cell before the first ramp cell (the road end B)
+    int water = 0;       // water cells under the deck
+    int pre = 0;         // land cells between the up ramp and the water, carried on an elevated road
+    int post = 0;        // the same after the water, before the down ramp
+    [[nodiscard]] std::size_t cells() const noexcept {  // cells after B up to and including the last down-ramp cell
+        return static_cast<std::size_t>(2 * 4 + pre + water + post);
+    }
+};
+
 struct Path {
     std::vector<int> cells{};  // from the start to the goal, both included
     std::vector<int> heads{};  // heads[i] = heading of the step cells[i] -> cells[i + 1]
+    std::vector<Bridge> bridges{};
 };
+
+constexpr int kRamp = 4;  // cells of a ramp (the slope tool's length)
+constexpr int kMaxWater = 40;
+constexpr int kMaxLand = 12;     // elevated land cells on each side of the water    // water cells one bridge spans
+constexpr int kBridgeCost = 90;  // extra cost of a crossing: ramps and pillars are dear and ugly
 
 struct Group {  // the towns of one ground level, networked on their own
     int level = 3;
@@ -110,7 +132,13 @@ struct Group {  // the towns of one ground level, networked on their own
 class Builder {
 public:
     Builder(editor::Document& doc, const std::vector<TownSite>& towns, const Box& box)
-        : doc_(doc), towns_(towns), box_(box), info_(kGridCells), avoid_(kGridCells, 0), nb_(kGridCells) {
+        : doc_(doc),
+          towns_(towns),
+          box_(box),
+          info_(kGridCells),
+          avoid_(kGridCells, 0),
+          nb_(kGridCells),
+          water_dist_(kGridCells * 4, 0) {
         const tr::Tables& tables = doc.network().tables;
         for (int i = 0; i < static_cast<int>(kGridCells); ++i) {
             info_[static_cast<Index>(i)] = editor::describe_cell(doc.map(), cell_x(i), cell_y(i));
@@ -118,6 +146,22 @@ public:
                 const tr::Cell n = tr::neighbour(tables, cell_x(i), cell_y(i), d);
                 const bool ok = tr::MapLayers::inside(n.x, n.y) && !(n.x == cell_x(i) && n.y == cell_y(i));
                 nb_[static_cast<Index>(i)][static_cast<Index>(d)] = ok ? idx(n.x, n.y) : kNone;
+            }
+        }
+    }
+
+    // Steps along each axis heading (1, 3, 5, 7) to the first water cell, 0 when none within kMaxLand + 6 steps.
+    void fill_water_distance() {
+        for (int i = 0; i < static_cast<int>(kGridCells); ++i) {
+            for (int h = 1; h < 8; h += 2) {
+                int c = i;
+                for (int k = 1; k <= kMaxLand + 6 && c != kNone; ++k) {
+                    c = nb_[static_cast<Index>(c)][static_cast<Index>(h)];
+                    if (c != kNone && info_[static_cast<Index>(c)].kind == editor::CellKind::water) {
+                        water_dist_[static_cast<Index>(i * 4 + h / 2)] = static_cast<std::uint8_t>(k);
+                        break;
+                    }
+                }
             }
         }
     }
@@ -137,6 +181,7 @@ private:
     std::vector<editor::CellInfo> info_;
     std::vector<std::uint8_t> avoid_;
     std::vector<std::array<int, 8>> nb_;
+    std::vector<std::uint8_t> water_dist_;
     NetworkReport report_{};
     std::vector<std::uint8_t> connected_ = std::vector<std::uint8_t>(64, 0);  // by town: on a road of 2+ towns
     std::vector<std::size_t> comp_id_ = std::vector<std::size_t>(64, 0);      // by town: its road component
@@ -154,6 +199,11 @@ private:
                y >= 2 * level + 2 && y < kGridSize - kEdgeMargin - 2;
     }
 
+    // A drag may only start on open ground (not forest, not a slope): the occupancy rule of the start cell.
+    static bool start_ok(const editor::CellInfo& c) {
+        return c.flat && c.kind != editor::CellKind::forest && c.kind != editor::CellKind::slope;
+    }
+
     void refresh(const std::vector<int>& cells) {
         for (const int i : cells) {
             info_[static_cast<Index>(i)] = editor::describe_cell(doc_.map(), cell_x(i), cell_y(i));
@@ -161,10 +211,12 @@ private:
     }
 
     [[nodiscard]] std::vector<int> hubs(unsigned town, int level) const;
+    [[nodiscard]] Bridge bridge_span(int from, int heading, const std::vector<std::uint8_t>& goals) const;
     [[nodiscard]] std::optional<Path> route(bool rail, int level, const std::vector<int>& starts,
                                             const std::vector<std::uint8_t>& goals, int aim) const;
     [[nodiscard]] bool build(const Path& path, bool rail, int level, std::vector<int>& culprits);
-    [[nodiscard]] bool verify(const Path& path, bool rail, int level) const;
+    [[nodiscard]] bool build_bridge(const Path& path, const Bridge& br, std::vector<int>& culprits);
+    [[nodiscard]] bool verify(const Path& path, bool rail, int level, std::vector<int>& bad) const;
     bool link(bool rail, int level, unsigned from, unsigned to, const std::vector<std::uint8_t>& goals,
               const std::vector<int>& own);
     void connect_group(const Group& g);
@@ -187,7 +239,7 @@ std::vector<int> Builder::hubs(unsigned town, int level) const {
             if (x < 0 || y < 0 || x >= kGridSize || y >= kGridSize || !box_.contains(x, y)) {
                 continue;
             }
-            if (passable(idx(x, y), level)) {
+            if (passable(idx(x, y), level) && start_ok(info_[static_cast<Index>(idx(x, y))])) {
                 out.push_back(idx(x, y));
             }
         }
@@ -200,6 +252,80 @@ std::vector<int> Builder::hubs(unsigned town, int level) const {
     return out;
 }
 
+// The bridge from the road end `from` going `heading`, if one fits: four flat open cells for the ramp, up to kMaxLand
+// land cells the elevated road crosses (slopes down to the shore), 1..kMaxWater water cells, again land cells and four
+// flat open cells for the far ramp, then a landing cell (all at ground level 3). Empty `water` = none.
+Bridge Builder::bridge_span(int from, int heading, const std::vector<std::uint8_t>& goals) const {
+    int c = from;
+    const auto step = [&]() {
+        c = c == kNone ? kNone : nb_[static_cast<Index>(c)][static_cast<Index>(heading)];
+        return c;
+    };
+    const auto kind = [&](int i) { return info_[static_cast<Index>(i)].kind; };
+    const auto elevated_ok = [&](int i) {  // a cell the elevated road may cross (slopes included: level 4 is free air)
+        if (i == kNone) {
+            return false;
+        }
+        const editor::CellInfo& ci = info_[static_cast<Index>(i)];
+        return land_kind(ci.kind) && ci.level == 3 && !ci.track && !ci.underground && !ci.elevated &&
+               avoid_[static_cast<Index>(i)] == 0 && kind(i) != editor::CellKind::houses &&
+               kind(i) != editor::CellKind::apartments && cell_x(i) >= kEdgeMargin &&
+               cell_x(i) < kGridSize - kEdgeMargin && cell_y(i) >= 8 && cell_y(i) < kGridSize - kEdgeMargin - 2;
+    };
+    const auto ramp_ok = [&](int i) {
+        return i != kNone && passable(i, 3) && kind(i) != editor::CellKind::houses &&
+               kind(i) != editor::CellKind::apartments;
+    };
+    Bridge none;
+    if (const int wd = water_dist_[static_cast<Index>(from * 4 + heading / 2)]; wd < kRamp + 1) {
+        return none;  // no water ahead, or too close for the ramp
+    }
+    for (int i = 0; i < kRamp; ++i) {
+        if (!ramp_ok(step())) {
+            return none;
+        }
+    }
+    Bridge br;
+    step();
+    while (c != kNone && kind(c) != editor::CellKind::water && elevated_ok(c) && br.pre < kMaxLand) {
+        ++br.pre;
+        step();
+    }
+    while (c != kNone && kind(c) == editor::CellKind::water && br.water < kMaxWater) {
+        ++br.water;
+        step();
+    }
+    if (br.water == 0 || c == kNone) {
+        OA4_LOG_TRACE("mapgen", "bridge_span: no water after pre {} (cell kind {})", br.pre,
+                      c == kNone ? "none" : editor::cell_kind_name(kind(c)));
+        return none;
+    }
+    OA4_LOG_TRACE("mapgen", "bridge_span: water {} after pre {} from ({}, {}) heading {}", br.water, br.pre,
+                  cell_x(from), cell_y(from), heading);
+    // c is the first cell after the water: elevated land until four flat cells follow.
+    for (; br.post <= kMaxLand; ++br.post, step()) {
+        int probe = c;
+        bool flat4 = true;
+        for (int i = 0; i < kRamp && flat4; ++i) {
+            flat4 = ramp_ok(probe);
+            probe = probe == kNone ? kNone : nb_[static_cast<Index>(probe)][static_cast<Index>(heading)];
+        }
+        if (flat4) {
+            c = probe;
+            break;
+        }
+        if (!elevated_ok(c)) {
+            OA4_LOG_TRACE("mapgen", "bridge_span: far shore blocked at post {} kind {}", br.post,
+                          editor::cell_kind_name(kind(c)));
+            return none;
+        }
+    }
+    if (br.post > kMaxLand || c == kNone || (!passable(c, 3) && goals[static_cast<Index>(c)] == 0)) {
+        return none;
+    }
+    return br;
+}
+
 // A* over (cell, heading). Rail turns by 45 degrees, road by 90 degrees (the game's pieces); the start may leave in any
 // heading. A goal cell ends the route (it is entered, never crossed). Integer costs, ties broken by node number.
 std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>& starts,
@@ -208,7 +334,8 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
     const auto node = [](int cell, int heading) { return cell * 8 + heading; };
     std::vector<int> cost(kGridCells * 8, kInf);
     std::vector<int> parent(kGridCells * 8, kNone);
-    using Entry = std::tuple<int, int, int>;  // f, g, node
+    std::vector<Bridge> span(kGridCells * 8);  // the bridge that led into the node (water 0 = a plain step)
+    using Entry = std::tuple<int, int, int>;   // f, g, node
     std::priority_queue<Entry, std::vector<Entry>, std::greater<>> open;
     const auto [aim_x, aim_y] = pixel(aim);
     const auto heuristic = [&](int cell) {
@@ -256,7 +383,26 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
             if (g2 < cost[static_cast<Index>(n2)]) {
                 cost[static_cast<Index>(n2)] = g2;
                 parent[static_cast<Index>(n2)] = n;
+                span[static_cast<Index>(n2)] = Bridge{};
                 open.emplace(g2 + heuristic(next), g2, n2);
+            }
+        }
+        if (!rail && level == 3 && (heading & 1) != 0 && is_start[static_cast<Index>(cell)] == 0) {
+            const Bridge br = bridge_span(cell, heading, goals);
+            if (br.water > 0) {
+                int land = cell;
+                for (std::size_t i = 0; i <= br.cells(); ++i) {
+                    land = nb_[static_cast<Index>(land)][static_cast<Index>(heading)];
+                }
+                const int g2 = g + step_cost(heading) * static_cast<int>(br.cells() + 1) + kBridgeCost + 6 * br.water +
+                               12 * (br.pre + br.post);
+                const int n2 = node(land, heading);
+                if (g2 < cost[static_cast<Index>(n2)]) {
+                    cost[static_cast<Index>(n2)] = g2;
+                    parent[static_cast<Index>(n2)] = n;
+                    span[static_cast<Index>(n2)] = br;
+                    open.emplace(g2 + heuristic(land), g2, n2);
+                }
             }
         }
     }
@@ -264,12 +410,30 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
         return std::nullopt;
     }
     Path path;
+    // Backwards; a bridge node expands to the cells it jumped over (1 + ... + the landing), nearest the landing first.
+    std::vector<std::pair<std::size_t, Bridge>> found;  // (index in the backwards list of the cell B, bridge)
     for (int n = goal_node; n != kNone; n = parent[static_cast<Index>(n)]) {
         path.cells.push_back(n / 8);
         path.heads.push_back(n % 8);
+        const Bridge& jump = span[static_cast<Index>(n)];
+        if (jump.water > 0) {
+            int c = n / 8;
+            for (std::size_t i = 0; i < jump.cells(); ++i) {
+                c = nb_[static_cast<Index>(c)][static_cast<Index>((n % 8 + 4) & 7)];
+                path.cells.push_back(c);
+                path.heads.push_back(n % 8);
+            }
+            found.emplace_back(path.cells.size(), jump);  // the next pushed cell is B; fixed up after the reverse
+        }
     }
     std::ranges::reverse(path.cells);
     std::ranges::reverse(path.heads);
+    for (const auto& [back_index, jump] : found) {
+        Bridge br = jump;
+        br.at = path.cells.size() - 1 - back_index;
+        path.bridges.push_back(br);
+    }
+    std::ranges::sort(path.bridges, [](const Bridge& l, const Bridge& r) { return l.at < r.at; });
     // heads[i] was the arrival heading of cells[i]; the step cells[i] -> cells[i + 1] has heading arrival[i + 1].
     path.heads.erase(path.heads.begin());
     return path;
@@ -280,10 +444,35 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
 bool Builder::build(const Path& path, bool rail, int level, std::vector<int>& culprits) {
     const tr::Tables& tables = doc_.network().tables;
     const tr::TrackTool tool = rail ? tr::TrackTool::rail : tr::TrackTool::road;
+    // Forest on the route is cleared with the ground tool first (a drag starts on open ground only).
+    for (const int c : path.cells) {
+        if (info_[static_cast<Index>(c)].kind != editor::CellKind::forest) {
+            continue;
+        }
+        const editor::SurfacePlan plan =
+            editor::surface_commands(doc_.map(), cell_x(c), cell_y(c), editor::Surface::open_land, 0, {});
+        bool ok = plan.ok();
+        for (const editor::Command& cmd : plan.commands) {
+            ok = ok && doc_.execute(cmd).ok();
+        }
+        if (!ok) {
+            culprits.assign(1, c);
+            OA4_LOG_DEBUG("mapgen", "network: cannot clear the forest at ({}, {})", cell_x(c), cell_y(c));
+            return false;
+        }
+    }
+    const auto bridge_at = [&](std::size_t i) { return std::ranges::find(path.bridges, i, &Bridge::at); };
     std::size_t a = 0;
     while (a + 1 < path.cells.size()) {
+        if (const auto br = bridge_at(a); br != path.bridges.end()) {
+            if (!build_bridge(path, *br, culprits)) {
+                return false;
+            }
+            a += br->cells();  // the last cell of the far ramp
+            continue;
+        }
         std::size_t b = a + 1;
-        while (b < path.heads.size() && path.heads[b] == path.heads[a]) {
+        while (b < path.heads.size() && path.heads[b] == path.heads[a] && bridge_at(b) == path.bridges.end()) {
             ++b;
         }
         const int d = path.heads[a];
@@ -294,8 +483,11 @@ bool Builder::build(const Path& path, bool rail, int level, std::vector<int>& cu
         auto fail = [&](const std::string& why) {
             culprits.assign(path.cells.begin() + static_cast<std::ptrdiff_t>(a + (a == 0 ? 1 : 0)),
                             path.cells.begin() + static_cast<std::ptrdiff_t>(b + 1));
-            OA4_LOG_DEBUG("mapgen", "network: {} drag ({}, {}) dir {} steps {} level {}: {}", rail ? "rail" : "road",
-                          from.x, from.y, d, steps, level, why);
+            const editor::CellInfo& ci = info_[static_cast<Index>(path.cells[a])];
+            OA4_LOG_DEBUG("mapgen",
+                          "network: {} drag ({}, {}) dir {} steps {} level {}: {} [start {} L{} flat {} a={}]",
+                          rail ? "rail" : "road", from.x, from.y, d, steps, level, why, editor::cell_kind_name(ci.kind),
+                          ci.level, ci.flat, a);
             return false;
         };
         if (drag.dir != d || drag.steps != steps) {
@@ -310,21 +502,101 @@ bool Builder::build(const Path& path, bool rail, int level, std::vector<int>& cu
     return true;
 }
 
+// Ramp up, deck over the water, ramp down, all with the game's own tools: the slope tool at both ends (the far one
+// joins the deck's end), the road bridge drag at level 4 between the two ramp tops (transport.md 3.8.2, 3.8.3).
+bool Builder::build_bridge(const Path& path, const Bridge& br, std::vector<int>& culprits) {
+    const tr::Tables& tables = doc_.network().tables;
+    const std::size_t b = br.at;
+    const std::size_t pre = static_cast<std::size_t>(br.pre);
+    const std::size_t n = static_cast<std::size_t>(br.water);
+    const std::size_t post = static_cast<std::size_t>(br.post);
+    const int d = path.heads[b];
+    const auto cell_at = [&](std::size_t i) { return editor::MapCell{cell_x(path.cells[i]), cell_y(path.cells[i])}; };
+    const auto ramp = [&](int dir, editor::MapCell low_first, editor::MapCell top) {
+        // The slope tool's cursor: the top cell for the variants rising in 1 and 7, the first cell for 3 and 5.
+        return editor::slope_command(true, (dir + 1) / 2, false, (dir == 1 || dir == 7) ? top : low_first, 3, true);
+    };
+    auto fail = [&](const std::string& why) {
+        culprits.assign(1, path.cells[b + 1]);
+        OA4_LOG_DEBUG("mapgen", "network: bridge at ({}, {}) dir {} pre {} water {} post {}: {}", cell_at(b).x,
+                      cell_at(b).y, d, br.pre, br.water, br.post, why);
+        return false;
+    };
+    const auto run = [&](const char* what, tr::TrackTool tool, std::size_t from, std::size_t to) {
+        const sim::cmd::TrackDrag drag = editor::track_drag_command(tables, tool, false, cell_at(from), cell_at(to), 4);
+        if (drag.dir != d || drag.steps != static_cast<int>(to - from)) {
+            return std::string(what) + std::format(": the tool reads dir {} steps {}", drag.dir, drag.steps);
+        }
+        const editor::Result r = doc_.execute(editor::SimCommand{drag});
+        return r.ok() ? std::string{} : std::string(what) + ": " + r.message;
+    };
+    const std::size_t top1 = b + 4;                  // top cell of the up ramp
+    const std::size_t shore1 = top1 + pre;           // last elevated land cell before the water
+    const std::size_t last_water = shore1 + n;       // last deck cell
+    const std::size_t top2 = last_water + post + 1;  // top cell of the down ramp
+    const editor::Result up = doc_.execute(editor::SimCommand{ramp(d, cell_at(b + 1), cell_at(top1))});
+    if (!up.ok()) {
+        return fail("ramp up: " + up.message);
+    }
+    if (pre > 0) {
+        if (const std::string e = run("elevated road", tr::TrackTool::road, top1, shore1); !e.empty()) {
+            return fail(e);
+        }
+    }
+    if (const std::string e = run("deck", tr::TrackTool::bridge_road, shore1, last_water); !e.empty()) {
+        return fail(e);
+    }
+    if (post > 0) {
+        if (const std::string e = run("elevated road", tr::TrackTool::road, last_water, top2); !e.empty()) {
+            return fail(e);
+        }
+    } else if (const std::string e = run("deck end", tr::TrackTool::bridge_road, last_water, top2); !e.empty()) {
+        return fail(e);
+    }
+    const int d2 = (d + 4) & 7;
+    const editor::Result down = doc_.execute(editor::SimCommand{ramp(d2, cell_at(top2 + 3), cell_at(top2))});
+    if (!down.ok()) {
+        return fail("ramp down: " + down.message);
+    }
+    OA4_LOG_DEBUG("mapgen", "network: bridge at ({}, {}) dir {}: {} land + {} water + {} land cells between the ramps",
+                  cell_at(b).x, cell_at(b).y, d, br.pre, br.water, br.post);
+    return true;
+}
+
 // The finished line must be drivable: both pieces of every step have the side that faces the other (a vehicle may
 // enter each of them along the step, forwards and backwards).
-bool Builder::verify(const Path& path, bool rail, int level) const {
+bool Builder::verify(const Path& path, bool rail, int level, std::vector<int>& bad) const {
     const tr::Tables& tables = doc_.network().tables;
     const int cls = rail ? tr::kClassRail : tr::kClassRoad;
     const auto piece = [&](int cell) { return doc_.map().track_sprite(cell_x(cell), cell_y(cell), level); };
     for (std::size_t i = 0; i < path.heads.size(); ++i) {
+        const bool in_bridge =
+            std::ranges::any_of(path.bridges, [&](const Bridge& br) { return i >= br.at && i <= br.at + br.cells(); });
+        if (in_bridge) {
+            continue;  // ramps and deck are the slope and bridge tools' pieces, not straight road
+        }
         const std::uint8_t into = piece(path.cells[i + 1]);
         const std::uint8_t from = piece(path.cells[i]);
         if (into == tr::kNoSprite || from == tr::kNoSprite) {
+            OA4_LOG_DEBUG("mapgen", "network: step {} of {}: no piece at ({}, {}) or ({}, {}) level {}", i,
+                          path.heads.size(), cell_x(path.cells[i]), cell_y(path.cells[i]), cell_x(path.cells[i + 1]),
+                          cell_y(path.cells[i + 1]), level);
+            if (into == tr::kNoSprite) {
+                bad.push_back(path.cells[i + 1]);
+            }
+            if (from == tr::kNoSprite) {
+                bad.push_back(path.cells[i]);
+            }
             return false;
         }
         const int forward = tr::route_next(tables, cls, into, path.heads[i]);
         const int back = tr::route_next(tables, cls, from, (path.heads[i] + 4) & 7);
         if (forward == -1 || back == -1) {
+            OA4_LOG_DEBUG("mapgen", "network: step {} of {} ({}, {}) heading {}: pieces {:#x} -> {:#x}, fwd {} back {}",
+                          i, path.heads.size(), cell_x(path.cells[i]), cell_y(path.cells[i]), path.heads[i], from, into,
+                          forward, back);
+            bad.push_back(path.cells[i]);
+            bad.push_back(path.cells[i + 1]);
             return false;
         }
     }
@@ -359,7 +631,8 @@ bool Builder::link(bool rail, int level, unsigned from, unsigned to, const std::
             doc_.begin_bulk("network link");
             std::vector<int> culprits;
             const bool built = build(*path, rail, level, culprits);
-            if (built && verify(*path, rail, level)) {
+            std::vector<int> bad;
+            if (built && verify(*path, rail, level, bad)) {
                 doc_.commit();
                 refresh(path->cells);
                 auto& list = rail ? rail_cells_ : road_cells_;
@@ -379,6 +652,7 @@ bool Builder::link(bool rail, int level, unsigned from, unsigned to, const std::
                     }
                 }
                 culprits.push_back(path->cells.back());
+                culprits.insert(culprits.end(), bad.begin(), bad.end());
                 OA4_LOG_DEBUG("mapgen", "network: {} line {} -> {} is not drivable, trying around its corners",
                               rail ? "rail" : "road", from, to);
             }
@@ -632,12 +906,15 @@ NetworkReport apply_network(editor::Document& doc, const Params& params, std::ui
         return empty;
     }
     Builder builder(doc, towns, extent_box(params.extent));
+    builder.fill_water_distance();
     if (!builder.geometry_usable()) {
         OA4_LOG_WARN("mapgen",
                      "network: the transport tables have no cell directions (no game EXE loaded), no network");
         return empty;
     }
     NetworkReport report = builder.run();
+    OA4_LOG_INFO("mapgen", "network: connected {} of {} towns, {} road cells, {} rail cells", report.towns_connected,
+                 towns.size(), report.road_cells, report.rail_cells);
     return report;
 }
 

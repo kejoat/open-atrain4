@@ -259,8 +259,15 @@ G1 and G2 already give a usable empty map; G3 to G5 are independent options afte
 - **Checks:** a start/refused cell is avoided and the route retried (6 attempts, 3 end cells); after the drags the pieces
   are checked for drivability (each step's two pieces have the facing side, via `route_next`); a link that still fails
   is dropped and logged (`links_dropped`). Catalogue budget: 500 DB / 1000 DR rows.
-- **Limits (v1):** lines run on flat cells of the towns' ground level only, never on forest (a drag may not start there),
-  so water, hills and level differences between towns drop that link (no slopes, bridges or tunnels yet). No vehicles.
+- **Forest, water (v9, #430):** forest on a route is cleared with the ground tool inside the link's transaction. The
+  A* also has a bridge step for roads at ground level 3 (heading along an axis, water within reach): four flat cells
+  take the slope tool's ramp, an elevated road (road tool at level 4) crosses the shore slopes, the road-bridge drag
+  spans the water (up to 40 cells), then elevated road and a ramp down on four flat cells of the far shore. Every part
+  is a sim command; a refused bridge rolls the link back. Measured over 5 regions x 3 seeds (8 towns, medium hills,
+  3 rivers, 15 % forest): connected towns 58 -> 104 of 120.
+- **Limits:** lines run on flat cells of the towns' ground level, so hills (terraces above level 3) and level
+  differences between towns drop that link (the ground tools refuse track on sloped cells; no tunnels). Rail never
+  bridges. No vehicles.
   Needs the game's transport tables: with empty tables nothing is built; tests use the synthetic tables of
   `tests/sim/build_test_util.hpp`, the renders in the issue use the real EXE.
 
@@ -284,8 +291,8 @@ Differences from the draft: the dialog is File > Generate map ... (there is no "
 
 - Terrain and forest character differ from the shipped maps: #426.
 - Towns are small and simple (no parks, protected towers or road pattern; the original's big cities are denser): #429.
-- The network does not cross hills, water or forest (no slopes, bridges, tunnels, no pathfinding across them), so
-  separated towns stay unconnected: #430.
+- The network crosses water by road bridges and clears forest (#430), but not hills (no tunnels, no rail bridges), so
+  towns behind wide hills or far-apart islands can stay unconnected.
 - The Own maps list shows `THUMB.PNG` as a 16 x 16 picture left of each name (#431); the editor writes it on every Save as / Save. Hovering a row shows the picture at 128 x 128 left of the list with the name, start money and start date (#434).
 - No vehicles, factories or material sites; the start camera assumes the Classic 448 x 432 view.
 - Seeds are reproducible only within one release (owner decision 1).
