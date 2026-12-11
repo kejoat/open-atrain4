@@ -1,6 +1,8 @@
 // Measurement tool of #426 (hidden test, run with the tag [.mapstats]): prints the terrain statistics of the player's
 // own maps (folder named by A4_SHIPPED_MAPS holding MAPnn folders; local only, never committed) and of generated maps
 // of every region and several seeds, so the generator can be tuned toward the shipped character.
+#include "map_stats.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
 #include <filesystem>
@@ -8,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "map_stats.hpp"
+#include "../sim/build_test_util.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/mapgen/generator.hpp"
 #include "oa4/mapgen/params.hpp"
@@ -66,8 +68,10 @@ TEST_CASE("mapstats: terrain statistics of generated maps", "[.mapstats]") {
         unsigned water;
         unsigned rivers;
     };
-    const std::vector<Row> rows{{mapgen::Region::island, 50, 2},       {mapgen::Region::coast, 30, 2},
-                                {mapgen::Region::inland, 10, 2},       {mapgen::Region::archipelago, 55, 0},
+    const std::vector<Row> rows{{mapgen::Region::island, 50, 2},
+                                {mapgen::Region::coast, 30, 2},
+                                {mapgen::Region::inland, 10, 2},
+                                {mapgen::Region::archipelago, 55, 0},
                                 {mapgen::Region::river_valley, 15, 2}};
     for (const Row& r : rows) {
         for (const std::uint64_t seed : {1ULL, 2ULL, 3ULL, 4ULL}) {
@@ -91,7 +95,10 @@ test::MapStats generated_stats(mapgen::Region region, unsigned water, std::uint6
     p.region = region;
     p.water_share = water;
     p.rivers = rivers;
-    const auto doc = mapgen::generate(p, editor::Tables{});
+    p.opt_network = true;  // roads and rails on the new terrain must not break the character
+    editor::Tables tables;
+    tables.transport = sim::test::make_build_tables();
+    const auto doc = mapgen::generate(p, tables);
     return test::measure_map(doc->map());
 }
 
@@ -109,10 +116,10 @@ TEST_CASE("mapgen: generated terrain and forest character stays in range", "[map
         for (const Region region :
              {Region::island, Region::coast, Region::inland, Region::archipelago, Region::river_valley}) {
             const unsigned water = region == Region::island        ? 50
-                                   : region == Region::coast        ? 30
-                                   : region == Region::inland       ? 10
+                                   : region == Region::coast       ? 30
+                                   : region == Region::inland      ? 10
                                    : region == Region::archipelago ? 55
-                                                                    : 10;
+                                                                   : 10;
             const test::MapStats s = generated_stats(region, water, seed, region == Region::archipelago ? 0 : 2);
             INFO(mapgen::to_string(region) << " seed " << seed << ": " << test::format_stats(s));
             // Heights: hills stay within what the shipped maps reach, almost nothing above 40 quarters.
@@ -156,6 +163,6 @@ TEST_CASE("mapgen: generated terrain and forest character stays in range", "[map
             }
         }
     }
-    CHECK(archipelago_multi >= 2);        // several islands, not one landmass
+    CHECK(archipelago_multi >= 2);              // several islands, not one landmass
     CHECK(forest_near * 10 >= land_near * 13);  // forests gather near towns
 }

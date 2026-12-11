@@ -21,28 +21,28 @@ namespace oa4::test {
 
 struct MapStats {
     // Shares are permille. A water cell has a corner below the ground level 12, a land cell none.
-    unsigned water = 0;             // of all cells
-    unsigned slope = 0;             // of the land cells: corners not all equal
-    unsigned elevated = 0;          // of the land cells: lowest corner at least one level (4) above the ground
-    unsigned elevated_flat = 0;     // of the elevated cells: flat (terrace-like plateaus)
+    unsigned water = 0;                     // of all cells
+    unsigned slope = 0;                     // of the land cells: corners not all equal
+    unsigned elevated = 0;                  // of the land cells: lowest corner at least one level (4) above the ground
+    unsigned elevated_flat = 0;             // of the elevated cells: flat (terrace-like plateaus)
     std::array<unsigned, 6> height_hist{};  // land corners: 12, 13-15, 16-19, 20-27, 28-39, 40+
-    unsigned hill_count = 0;        // 8-connected groups of elevated cells, at least 4 cells
-    unsigned hill_median = 0;       // cells
+    unsigned hill_count = 0;                // 8-connected groups of elevated cells, at least 4 cells
+    unsigned hill_median = 0;               // cells
     unsigned hill_max = 0;
     unsigned hill_mean_weighted = 0;  // size of the hill an elevated cell belongs to, on average
-    unsigned land_islands = 0;      // land groups of at least 40 cells
-    unsigned largest_land = 0;      // permille of the land in the biggest group
-    unsigned border_land = 0;       // permille of the outer 8-cell band that is land
-    unsigned core_water = 0;        // permille of the water that is wide (5 cells across): sea and lakes
-    unsigned river_count = 0;       // narrow water groups of at least 12 cells
+    unsigned land_islands = 0;        // land groups of at least 40 cells
+    unsigned largest_land = 0;        // permille of the land in the biggest group
+    unsigned border_land = 0;         // permille of the outer 8-cell band that is land
+    unsigned core_water = 0;          // permille of the water that is wide (5 cells across): sea and lakes
+    unsigned river_count = 0;         // narrow water groups of at least 12 cells
     unsigned river_cells = 0;
-    unsigned river_sinuosity = 0;   // median path length / straight distance, in 1/1000 (1000 = straight)
-    unsigned forest = 0;            // of the land cells
-    unsigned patch_count = 0;       // forest groups (8-connected)
+    unsigned river_sinuosity = 0;  // median path length / straight distance, in 1/1000 (1000 = straight)
+    unsigned forest = 0;           // of the land cells
+    unsigned patch_count = 0;      // forest groups (8-connected)
     unsigned patch_median = 0;
     unsigned patch_max = 0;
-    unsigned patch_fill = 0;        // permille, area weighted: group area / bounding box (100 % = rectangle)
-    unsigned patch_edge = 0;        // permille, area weighted: perimeter / (4 sqrt(area)) (1000 = square)
+    unsigned patch_fill = 0;  // permille, area weighted: group area / bounding box (100 % = rectangle)
+    unsigned patch_edge = 0;  // permille, area weighted: perimeter / (4 sqrt(area)) (1000 = square)
     unsigned town_cells = 0;
     unsigned forest_near_town = 0;  // permille of the forest cells within 6 cells of a town cell
     unsigned land_near_town = 0;    // the same for all land cells (the chance level)
@@ -396,9 +396,9 @@ inline unsigned sinuosity_of(const Group& g, const Mask& member) {
         "edge {} | town {} fnear {} lnear {}",
         s.water, s.slope, s.elevated, s.elevated_flat, s.height_hist[0], s.height_hist[1], s.height_hist[2],
         s.height_hist[3], s.height_hist[4], s.height_hist[5], s.hill_count, s.hill_median, s.hill_max,
-        s.hill_mean_weighted, s.land_islands, s.largest_land, s.border_land, s.core_water, s.river_count,
-        s.river_cells, s.river_sinuosity, s.forest, s.patch_count, s.patch_median, s.patch_max, s.patch_fill,
-        s.patch_edge, s.town_cells, s.forest_near_town, s.land_near_town);
+        s.hill_mean_weighted, s.land_islands, s.largest_land, s.border_land, s.core_water, s.river_count, s.river_cells,
+        s.river_sinuosity, s.forest, s.patch_count, s.patch_median, s.patch_max, s.patch_fill, s.patch_edge,
+        s.town_cells, s.forest_near_town, s.land_near_town);
 }
 
 }  // namespace oa4::test
