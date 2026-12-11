@@ -27,6 +27,8 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+# MSYS/Git Bash crash dumps (written next to the failing command)
+*.stackdump
 
 # copyright safety net: game files, disc images and extracted assets must never land in the repo,
 # wherever they are copied to (rule in CLAUDE.md). Own tools are .py/.ps1/.cmd and stay unaffected.
