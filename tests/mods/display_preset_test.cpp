@@ -20,7 +20,8 @@ constexpr std::array<std::string_view, 3> kEffects{"off", "crt", "crt-curved"};
 
 TEST_CASE("display preset: a valid file is read", "[mods][preset][i441]") {
     const auto r = mods::parse_display_preset(
-        "soft", R"({"name":{"en":"Soft","de":"Weich"},"effect":"crt","strength":80,"scanlines":35,"mask":0})", kEffects);
+        "soft", R"({"name":{"en":"Soft","de":"Weich"},"effect":"crt","strength":80,"scanlines":35,"mask":0})",
+        kEffects);
     REQUIRE(r.preset);
     CHECK(r.preset->effect == "crt");
     CHECK(r.preset->strength == 80);

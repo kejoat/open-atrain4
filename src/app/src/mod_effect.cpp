@@ -43,7 +43,7 @@ std::optional<render::EffectSpec> apply_mod_preset(const render::EffectSpec& spe
     const mods::DisplayPreset& p = *loaded.preset;
     render::EffectSpec out = spec;
     out.preset = p.effect;
-    out.strength = p.strength.value_or(spec.strength);
+    out.strength = spec.strength_given ? spec.strength : p.strength.value_or(spec.strength);
     const auto part = [](const std::optional<int>& given, const std::optional<int>& from_preset) {
         return given.has_value() ? given : from_preset;
     };

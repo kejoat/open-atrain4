@@ -70,7 +70,8 @@ DisplayPresetResult parse_display_preset(std::string_view id, std::string_view j
         }
     };
     if (!is_valid_preset_id(id)) {
-        problem("", std::format("'{}' is not a preset id (1..32 characters a-z, 0-9, _ and -)", log::untrusted(std::string(id))));
+        problem("", std::format("'{}' is not a preset id (1..32 characters a-z, 0-9, _ and -)",
+                                log::untrusted(std::string(id))));
         return r;
     }
     if (json_text.size() > kMaxDataFileBytes) {
@@ -141,7 +142,8 @@ DisplayPresetResult parse_display_preset(std::string_view id, std::string_view j
                 problem(ptr, why);
             }
         } else {
-            problem(ptr, "is an unknown property (allowed: effect, name, strength, scanlines, mask, curvature, vignette)");
+            problem(ptr,
+                    "is an unknown property (allowed: effect, name, strength, scanlines, mask, curvature, vignette)");
         }
     }
     if (!has_effect && r.problems.empty()) {
@@ -199,8 +201,8 @@ std::vector<PackageError> check_display_presets(const Package& package, std::spa
             continue;
         }
         const DisplayPresetResult r = parse_display_preset(
-            rest.substr(0, rest.size() - 5), std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
-            known_effects);
+            rest.substr(0, rest.size() - 5),
+            std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), known_effects);
         for (const DisplayPresetProblem& p : r.problems) {
             out.push_back({.file = p.pointer.empty() ? f.path : f.path + " " + p.pointer, .message = p.message});
         }

@@ -110,6 +110,12 @@ if(OPENA4_BUILD_TESTS)
                      "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/first-run" -P "${PROJECT_SOURCE_DIR}/tests/app/first_run_smoke.cmake")
     set_tests_properties(app.first-run-headless PROPERTIES TIMEOUT 120
         ENVIRONMENT "LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tests/viewer/lsan.supp:print_suppressions=0")
+    # Display effect presets on the real command line (#441), incl. <mod>:<preset> of the sample mod.
+    add_test(NAME app.shader-preset-headless
+             COMMAND ${CMAKE_COMMAND} "-DAPP=$<TARGET_FILE:openA4>" "-DMODS=${PROJECT_SOURCE_DIR}/examples/mods"
+                     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/shader-preset" -P "${PROJECT_SOURCE_DIR}/tests/app/shader_preset.cmake")
+    set_tests_properties(app.shader-preset-headless PROPERTIES TIMEOUT 120
+        ENVIRONMENT "SDL_AUDIODRIVER=dummy;LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tests/viewer/lsan.supp:print_suppressions=0")
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES
                  "${CMAKE_CURRENT_BINARY_DIR}/CTestTestfile.cmake")
 endif()

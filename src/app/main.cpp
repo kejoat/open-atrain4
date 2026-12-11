@@ -448,6 +448,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.effect.preset = v;
             o.effect_given = true;
         } else if (take_option("--effect-strength", args, i, v, error)) {
+            o.effect.strength_given = true;
             if (error.empty() && !parse_number(v, o.effect.strength)) {
                 error = "--effect-strength needs a number 0..100, got '" + v + "'";
             }
@@ -530,7 +531,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
     if (o.bench_frames != 0 && o.frames == 0) {
         o.frames = o.bench_frames;
     }
-    if (o.effect_given) {
+    // "<mod>:<preset>" is resolved in run_game, once the mods are known (#441).
+    if (o.effect_given && !oa4::mods::looks_like_preset_ref(o.effect.preset)) {
         std::string effect_error;
         if (!oa4::render::resolve_effect(o.effect, &effect_error)) {
             print(stderr, "openA4: " + effect_error + "\n");
@@ -1521,6 +1523,10 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         }
         if (const auto effect = resolved ? oa4::render::resolve_effect(*resolved, &effect_error) : std::nullopt) {
             o.effect_resolved = *effect;
+        } else if (o.effect_given) {
+            // An effect asked for on the command line must not silently vanish (stored settings only warn).
+            print(stderr, "openA4: " + effect_error + "\n");
+            return kExitUsage;
         } else {
             OA4_LOG_WARN("app", "display effect ignored: {}", effect_error);
         }

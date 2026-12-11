@@ -1,9 +1,9 @@
 #pragma once
-// Display-effect presets from mods (#441, docs/design/gpu-presentation-and-shaders.md 5.4, docs/modding/display-presets.md):
-// a JSON file `assets/display/presets/<id>.json` that names one of OpenA4's own effects and sets its parameters. No
-// shader code: the preset only picks values for passes the game already has, so it cannot touch rules, saves or
-// determinism (display-only content like HD art). The file is validated strictly (unknown keys, wrong types and values
-// outside 0..100 are errors); the game and `mod check` use the same parser.
+// Display-effect presets from mods (#441, docs/design/gpu-presentation-and-shaders.md 5.4,
+// docs/modding/display-presets.md): a JSON file `assets/display/presets/<id>.json` that names one of OpenA4's own
+// effects and sets its parameters. No shader code: the preset only picks values for passes the game already has, so it
+// cannot touch rules, saves or determinism (display-only content like HD art). The file is validated strictly (unknown
+// keys, wrong types and values outside 0..100 are errors); the game and `mod check` use the same parser.
 //
 // Selection is by start parameter or config only: `--shader <mod>:<preset>` (design 12.1, no menu entry).
 #include <optional>
@@ -21,9 +21,9 @@ inline constexpr std::string_view kDisplayPresetDir = "assets/display/presets/";
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 struct DisplayPreset {
-    std::string id{};         // file name without ".json"
-    std::string effect{};     // one of the built-in effects (the `known_effects` the caller passed)
-    LocalizedText name{};     // optional display name
+    std::string id{};                // file name without ".json"
+    std::string effect{};            // one of the built-in effects (the `known_effects` the caller passed)
+    LocalizedText name{};            // optional display name
     std::optional<int> strength{};   // master strength 0..100
     std::optional<int> scanlines{};  // overrides of single parts, 0..100
     std::optional<int> mask{};
