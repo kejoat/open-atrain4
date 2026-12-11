@@ -219,29 +219,10 @@ the game's tables (needed to build what the game builds). If a line is refused n
 `--keep-going`. The tool rules of the editor apply (`--strictness game_rules`, the default: no portals or raw track
 pieces, no EXPAND or REDUCE of a small station; `--strictness format_only` allows what the shipped maps contain). A complete example script is `tests/acceptance/m913/neustadt.jsonl` in the source tree.
 
-### Random maps from the command line (work in progress)
+### Random maps from the command line
 
-```
-openA4-cli map generate --seed 4242 --params my-params.json --out out/RANDOM
-openA4-cli map validate out/RANDOM
-```
-
-`map generate` writes an editor map folder (the same files as `map edit`) from a parameter set; the result always
-passes `map validate`. `--params` takes a JSON file or inline JSON (starting with `{`); `--seed`, `--slot` and `--name`
-override it. Without a seed one is drawn and printed on the first line (`seed N`), so a run can be repeated: the same
-release, parameters and seed give identical files. The parameters (see `docs/design/random-map-generator.md`, section
-3) are stored in `OPENA4.JSON` under `map.generator`. Unknown keys and out-of-range values are refused with the field
-name (exit code 2). The generator is built up in steps; it makes terrain, water, vegetation, towns and the transport
-network so far.
-
-Scenario of a generated map: the name (default `RANDOM <seed>`, cut to 16 characters) and the slot (scenario profile)
-are set as for any map. The start camera of both map windows looks at the best town (the second window at the second
-town), or at land near the middle when there are no towns, never at open water. `difficulty` (easy, normal, hard) sets
-the remake-only start cash (20, 12.5 and 7.5 million units of 10 DM) and the start date (1 April year 1) in
-`OPENA4.JSON` under `map.remake_only`; DOSBox ignores these (use the "scenario as save" export). The seed is stored as
-a decimal string in `map.generator.parameters.seed`, so the map can be regenerated. Next to the 13 files `map generate`
-writes `THUMB.PNG`, a 256 x 256 preview (one cell = 2 x 2 pixels, heightfield and water only, no game pictures) for the
-map lists and the Generate dialog.
+`openA4-cli map generate --seed 4242 --params my-params.json --out out/RANDOM` writes a generated map. Options,
+parameter file, stored data and generator version: [`random-maps.md`](random-maps.md).
 
 ### Driving the editor window from a script (play-tests, screenshots)
 

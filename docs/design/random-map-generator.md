@@ -1,6 +1,7 @@
 # Random map generator (design draft, issue #265)
 
-Status: **draft for the owner**, no code yet. Goal of the issue: generate new maps from parameters (size, terrain,
+Status: **implemented** (G1 to G9 done, G10 documentation and test pass; generator version 7), see "Final state" at the
+end. The text up to the owner decisions is the original design draft. Goal of the issue: generate new maps from parameters (size, terrain,
 water share, number and size of towns, materials) in the original map format, using the editor core.
 
 The generator is a **producer of editor documents**: it never writes map bytes itself. It emits editor commands
@@ -262,3 +263,29 @@ G1 and G2 already give a usable empty map; G3 to G5 are independent options afte
   so water, hills and level differences between towns drop that link (no slopes, bridges or tunnels yet). No vehicles.
   Needs the game's transport tables: with empty tables nothing is built; tests use the synthetic tables of
   `tests/sim/build_test_util.hpp`, the renders in the issue use the real EXE.
+
+## Final state (G10, #418)
+
+| Step | State |
+|---|---|
+| G1 to G4 (skeleton, empty map, vegetation, towns) | done, merged |
+| G5 transport network (#413) | done: roads between towns, one rail line with two stations, bus stops; needs the game's tables (`--exe`) |
+| G6 scenario fields, camera, preview (#414) | done: name, slot, difficulty bundle, start camera on a town, `THUMB.PNG` |
+| G7 editor dialog (#415) | done: File > Generate map ..., preview, busy spinner, clean undo history |
+| G8 Own maps list (#416) | done separately (New game > OWN MAPS) |
+| G9 DOSBox export (#417) | done: slot table, backup, `SAVnn`; CLI `map generate --drive-c` |
+| G10 test pass and docs (#418) | docs written (wiki "Generate a random map" EN/DE, `docs/modding/random-maps.md` + `.de.md`); the independent test pass follows |
+
+Differences from the draft: the dialog is File > Generate map ... (there is no "New map" dialog with a third choice);
+`opt_network` is off by default; start cash and date come from `difficulty` into `map.remake_only`; scatter ids
+`0x30..0x32` are not placed; the generator needs no `--exe` except for the network.
+
+### Known limits
+
+- Terrain and forest character differ from the shipped maps: #426.
+- Towns are small and simple (no parks, protected towers or road pattern; the original's big cities are denser): #429.
+- The network does not cross hills, water or forest (no slopes, bridges, tunnels, no pathfinding across them), so
+  separated towns stay unconnected: #430.
+- The Own maps list does not show `THUMB.PNG`: #431.
+- No vehicles, factories or material sites; the start camera assumes the Classic 448 x 432 view.
+- Seeds are reproducible only within one release (owner decision 1).

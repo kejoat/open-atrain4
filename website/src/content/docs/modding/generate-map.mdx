@@ -1,0 +1,97 @@
+---
+title: Generate a random map
+description: How to let OpenA4 generate a new map from a few settings (region, water, hills, rivers, forest, towns, roads and a first rail line), open it in the editor and play it.
+sidebar:
+  order: 7
+  label: "Generate a map"
+---
+
+OpenA4 can generate a complete new map for you. You choose a few settings (or just press a button), look at a small
+preview, and open the result in the map editor. From there it is a normal map: you can change it, save it, play it in
+OpenA4 or copy it into the original game. You need OpenA4; your own copy of the game (`--data <folder>`) only adds the
+real graphics. The generator makes the map from scratch and uses no game data, so a map you generate may be shared.
+
+## Quick start
+
+1. Start the editor: `openA4 --editor` (add `--data <your game folder>` to see the real graphics).
+2. Choose **File > Generate map ...**. If the open map has unsaved changes you are asked first, as with **New**.
+3. Press **Generate**. A busy indicator shows while the map is made (a few seconds), then a preview appears.
+4. Happy with it? Press **Open this map**. Not happy? Press **Random** next to the seed and **Generate again**.
+5. **File > Save as ...** and give the map a name. It now shows up in **New game > OWN MAPS** (Modern).
+
+The map opens as an unsaved map with an empty undo history, so Ctrl+Z cannot take you back to the map you had open
+before. Nothing is written to disk until you save.
+
+## The settings
+
+| Setting | What it does |
+|---|---|
+| Region | The landscape: **Island** (sea all around), **Coast** (sea on one side, the default), **Inland** (land only), **Archipelago** (many small islands), **River valley** (a broad valley with a river). |
+| Seed | A number that decides all the random choices. The same seed and the same settings give the same map. **Random** draws a new one. Write the seed down to get the map back later. |
+| Map size | How much of the 128 x 128 grid is used (50 to 100 %). The rest is sea. |
+| Water share | How much of the map is water (0 to 70 %). Rivers count. |
+| Hills | **Flat**, **gentle**, **medium** or **steep**. Steep maps are hard to build on. |
+| Rivers | 0 to 6 rivers from high land to the water. With a water share of 0 there is no sea to flow into, so no rivers. |
+| Forest share of land | 0 to 40 %, only with the vegetation option. |
+| Number of towns and villages | 2 to 16. |
+| Town size | **Small**, **mixed** or **large**: how big and how tall the towns grow. |
+| Difficulty | **Easy**, **normal** or **hard**: how much start cash you get (20, 12.5 or 7.5 million units of 10 DM). The start date is 1 April of year 1. |
+| Map name | Up to 16 characters. Empty gives `RANDOM <seed>`. |
+| Scenario profile | The slot 1 to 10 whose scenario profile the map uses (see [Make your own map](/open-atrain4/modding/map-editor/#export-to-the-original-game)). |
+
+## What to generate
+
+Four check boxes decide what is on the map. **Empty map** switches the other three off and gives only terrain and
+water, a good base if you want to build everything yourself.
+
+- **Towns and villages.** Towns sit on flat land, often near the water, and keep a distance from each other. Small
+  towns are villages of low houses; larger ones have apartment blocks and office towers in the middle.
+- **Vegetation.** Forest in clusters (tall inside, young at the edge) and some fields. It never covers slopes or water.
+- **Transport network.** Roads join the towns (side roads meet as T junctions), one first rail line runs between two
+  well connected towns with a station at each end, and every connected town gets a bus stop. There are no vehicles; you
+  buy and place them yourself.
+
+Start camera: both map windows look at the best towns (the second window at the second town). With no towns the camera
+looks at land near the middle, never at open water.
+
+## After generating
+
+- The map passes the editor's check, so you can export it like any hand-made map.
+- **Play it in OpenA4:** save it, then **New game > OWN MAPS >>**. The start cash and date apply.
+- **Play it in the original:** **File > Export > Copy to DOSBox ...**. Choose a free slot (`MAP01` to `MAP10`) on drive
+  C:. Tick **Backup** to keep a copy of what was there. The editor never replaces a slot it did not write itself, so
+  the game's own maps on C: stay safe. The original cannot store start cash and date; tick **also write SAVnn** to get
+  a scenario save that carries them (start the game from the save).
+- The seed and settings are stored with the map, so a map can be generated again.
+
+## Limits
+
+- **Seeds are valid within one release.** A later version of OpenA4 may make a different map from the same seed. Keep
+  the saved map if you want to keep the map.
+- **Roads do not cross water, hills or forest yet.** Towns separated by a river, a lake, a hill or a different ground
+  level may stay unconnected, so some maps end as several separate road groups. You can join them by hand with bridges
+  and tunnels.
+- **Towns are smaller and simpler than the original's big cities:** no parks, no protected towers and no road
+  pattern inside the town. Terrain and forest look somewhat different from the shipped maps.
+- Factories and material sites are not generated.
+- The preview shows heights and water only, not buildings.
+- The **OWN MAPS** list does not show the preview picture yet.
+
+These limits are tracked as open work and will get better in later versions.
+
+## For modders: command line and parameter file
+
+```
+openA4-cli map generate --out out/RANDOM --seed 4242 --params my-params.json --exe <_.EXE>
+openA4-cli map validate out/RANDOM
+```
+
+`--params` takes a JSON file or inline JSON. Keys: `seed`, `region` (`island`, `coast`, `inland`, `archipelago`,
+`river_valley`), `extent` (50..100), `water_share` (0..70), `hills` (`flat`, `gentle`, `medium`, `steep`), `rivers`
+(0..6), `forest_share` (0..40), `towns` (2..16), `town_size` (`small`, `mixed`, `large`), `opt_towns`,
+`opt_vegetation`, `opt_network` (true/false; all three false = empty map), `difficulty` (`easy`, `normal`, `hard`),
+`slot` (1 to 10), `name`. `--exe` gives the generator the game's tables; the transport network needs them. Add
+`--drive-c <DOSBox drive C> --slot N` to copy the map straight into a DOSBox slot. Unknown keys and out-of-range values
+are refused with the field name. The generator version is stored with every map (currently 7), and the seed is stored
+as a decimal string, so a map can be generated again with the same release. The complete reference is
+`docs/modding/random-maps.md` in the source tree.

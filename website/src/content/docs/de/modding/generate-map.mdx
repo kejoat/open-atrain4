@@ -1,0 +1,102 @@
+---
+title: Zufallskarte erzeugen
+description: Wie OpenA4 aus wenigen Einstellungen (Landschaft, Wasser, Hügel, Flüsse, Wald, Städte, Straßen und erste Bahnlinie) eine neue Karte erzeugt, die du im Editor öffnest und spielst.
+sidebar:
+  order: 7
+  label: "Karte erzeugen"
+---
+
+OpenA4 kann eine komplette neue Karte für dich erzeugen. Du wählst ein paar Einstellungen (oder drückst einfach den
+Knopf), siehst eine kleine Vorschau und öffnest das Ergebnis im Karteneditor. Von da an ist es eine normale Karte: du
+kannst sie ändern, speichern, in OpenA4 spielen oder ins Originalspiel kopieren. Du brauchst OpenA4; deine eigene Kopie
+des Spiels (`--data <Ordner>`) bringt nur die echte Grafik dazu. Der Generator baut die Karte von Grund auf und nutzt
+keine Spieldaten, deshalb darf eine erzeugte Karte weitergegeben werden.
+
+## Schnellstart
+
+1. Editor starten: `openA4 --editor` (mit `--data <Spieleordner>` siehst du die echte Grafik).
+2. **Datei > Karte erzeugen ...** wählen. Hat die offene Karte ungespeicherte Änderungen, wirst du vorher gefragt, wie
+   bei **Neu**.
+3. **Erzeugen** drücken. Eine Warteanzeige läuft, während die Karte entsteht (einige Sekunden), dann erscheint die
+   Vorschau.
+4. Gefällt sie dir? **Diese Karte öffnen**. Nicht? **Zufall** neben dem Startwert drücken und **Neu erzeugen**.
+5. **Datei > Speichern unter ...** und der Karte einen Namen geben. Sie erscheint jetzt unter **Neues Spiel > EIGENE
+   KARTEN** (Modern).
+
+Die Karte öffnet sich als ungespeicherte Karte ohne Rückgängig-Schritte; mit Strg+Z kommst du also nicht zur vorher
+offenen Karte zurück. Auf die Platte wird erst beim Speichern geschrieben.
+
+## Die Einstellungen
+
+| Einstellung | Wirkung |
+|---|---|
+| Landschaft | **Insel** (ringsum Meer), **Küste** (Meer auf einer Seite, Standard), **Binnenland** (nur Land), **Inselgruppe** (viele kleine Inseln), **Flusstal** (breites Tal mit Fluss). |
+| Startwert (Seed) | Eine Zahl, die alle Zufallsentscheidungen festlegt. Gleicher Startwert und gleiche Einstellungen ergeben dieselbe Karte. **Zufall** würfelt einen neuen. Notiere dir den Startwert, um die Karte später wiederzubekommen. |
+| Größe der Karte | Wie viel des 128 x 128 Rasters benutzt wird (50 bis 100 %). Der Rest ist Meer. |
+| Wasseranteil | Wie viel der Karte Wasser ist (0 bis 70 %). Flüsse zählen mit. |
+| Hügel | **flach**, **sanft**, **mittel** oder **steil**. Auf steilen Karten ist das Bauen schwer. |
+| Flüsse | 0 bis 6 Flüsse von hohem Land zum Wasser. Bei Wasseranteil 0 gibt es kein Meer zum Münden, also keine Flüsse. |
+| Waldanteil an Land | 0 bis 40 %, nur mit der Option Pflanzen. |
+| Anzahl Städte und Dörfer | 2 bis 16. |
+| Größe der Städte | **klein**, **gemischt** oder **groß**: wie groß und hoch die Städte werden. |
+| Schwierigkeit | **leicht**, **normal** oder **schwer**: wie viel Startkapital du bekommst (20, 12,5 oder 7,5 Millionen Einheiten zu 10 DM). Startdatum ist der 1. April des Jahres 1. |
+| Kartenname | Bis 16 Zeichen. Leer ergibt `RANDOM <Startwert>`. |
+| Szenario-Profil | Der Slot 1 bis 10, dessen Szenario-Profil die Karte nutzt (siehe [Eigene Karte bauen](/open-atrain4/de/modding/map-editor/)). |
+
+## Was soll erzeugt werden?
+
+Vier Ankreuzfelder bestimmen, was auf der Karte ist. **Leere Karte** schaltet die anderen drei ab und liefert nur
+Gelände und Wasser, eine gute Basis, wenn du alles selbst bauen willst.
+
+- **Städte und Dörfer.** Städte liegen auf flachem Land, oft am Wasser, mit Abstand zueinander. Kleine Städte sind
+  Dörfer aus niedrigen Häusern; größere haben Wohnblöcke und in der Mitte Bürotürme.
+- **Pflanzen.** Wald in Gruppen (innen hoch, am Rand jung) und einige Felder. Nie auf Hängen oder im Wasser.
+- **Verkehrsnetz.** Straßen verbinden die Städte (Nebenstraßen münden als T-Kreuzungen), eine erste Bahnlinie läuft
+  zwischen zwei gut angebundenen Städten mit je einem Bahnhof an den Enden, jede angebundene Stadt bekommt eine
+  Bushaltestelle. Fahrzeuge gibt es nicht; die kaufst und setzt du selbst.
+
+Startkamera: beide Kartenfenster zeigen die besten Städte (das zweite Fenster die zweite Stadt). Ohne Städte zeigt die
+Kamera Land nahe der Mitte, nie offenes Wasser.
+
+## Nach dem Erzeugen
+
+- Die Karte besteht die Prüfung des Editors und lässt sich wie jede selbstgebaute Karte exportieren.
+- **In OpenA4 spielen:** speichern, dann **Neues Spiel > EIGENE KARTEN >>**. Startkapital und Datum gelten.
+- **Im Original spielen:** **Datei > Export > Nach DOSBox kopieren ...**. Einen freien Slot (`MAP01` bis `MAP10`) auf
+  Laufwerk C: wählen. **Sicherung** anhaken, um eine Kopie des bisherigen Inhalts zu behalten. Der Editor ersetzt nie
+  einen Slot, den er nicht selbst geschrieben hat; die Karten des Spiels auf C: bleiben sicher. Das Original kann
+  Startkapital und Datum nicht speichern; hake **auch SAVnn schreiben** an, um einen Szenario-Spielstand mit beidem
+  zu bekommen (Spiel dann vom Spielstand starten).
+- Startwert und Einstellungen werden mit der Karte gespeichert, die Karte lässt sich also neu erzeugen.
+
+## Grenzen
+
+- **Startwerte gelten innerhalb einer Version.** Eine spätere OpenA4-Version kann aus demselben Startwert eine andere
+  Karte machen. Behalte die gespeicherte Karte, wenn du sie behalten willst.
+- **Straßen queren noch kein Wasser, keine Hügel und keinen Wald.** Städte, die ein Fluss, ein See, ein Hügel oder ein
+  anderes Bodenniveau trennt, bleiben evtl. unverbunden; manche Karten haben dann mehrere getrennte Straßengruppen.
+  Du kannst sie von Hand mit Brücken und Tunneln verbinden.
+- **Die Städte sind kleiner und einfacher als die großen Städte des Originals:** keine Parks, keine geschützten Türme,
+  kein Straßenmuster in der Stadt. Gelände und Wald sehen etwas anders aus als auf den Originalkarten.
+- Fabriken und Materialplätze werden nicht erzeugt.
+- Die Vorschau zeigt nur Höhen und Wasser, keine Gebäude.
+- Die Liste **EIGENE KARTEN** zeigt das Vorschaubild noch nicht.
+
+Diese Grenzen sind als offene Arbeit erfasst und werden in späteren Versionen besser.
+
+## Für Modder: Kommandozeile und Parameterdatei
+
+```
+openA4-cli map generate --out out/RANDOM --seed 4242 --params meine-parameter.json --exe <_.EXE>
+openA4-cli map validate out/RANDOM
+```
+
+`--params` nimmt eine JSON-Datei oder Inline-JSON. Schlüssel: `seed`, `region` (`island`, `coast`, `inland`,
+`archipelago`, `river_valley`), `extent` (50..100), `water_share` (0..70), `hills` (`flat`, `gentle`, `medium`,
+`steep`), `rivers` (0..6), `forest_share` (0..40), `towns` (2..16), `town_size` (`small`, `mixed`, `large`),
+`opt_towns`, `opt_vegetation`, `opt_network` (true/false; alle drei false = leere Karte), `difficulty` (`easy`,
+`normal`, `hard`), `slot` (1 bis 10), `name`. `--exe` gibt dem Generator die Tabellen des Spiels; das Verkehrsnetz
+braucht sie. Mit `--drive-c <DOSBox-Laufwerk C> --slot N` landet die Karte direkt in einem DOSBox-Slot. Unbekannte
+Schlüssel und Werte außerhalb des Bereichs werden mit dem Feldnamen abgelehnt. Die Generator-Version (derzeit 7) wird
+mit jeder Karte gespeichert, der Startwert als Dezimalstring; so lässt sich eine Karte mit derselben Version neu
+erzeugen. Die vollständige Referenz steht in `docs/modding/random-maps.md` im Quellbaum.
