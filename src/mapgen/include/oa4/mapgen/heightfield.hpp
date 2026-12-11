@@ -57,4 +57,13 @@ struct Heightfield {
 // command is refused or the result differs from the field.
 void apply_heightfield(editor::Document& doc, const Heightfield& hf);
 
+// A land cell whose ground renders black: a sloped cell that keeps soil or a surface on level 3 or above (the game
+// draws slopes from the heights and leaves that part of the stack empty), or a flat cell with a hole in its stack
+// (no soil below its ground level, no surface on it) or soil/surface above it. Water cells never count.
+[[nodiscard]] bool black_cell(const sim::transport::MapLayers& map, int x, int y);
+
+// Puts the stacks of all `black_cell`s right (soil and surfaces only, other sprites stay); returns how many were
+// changed. Run after the terrain tool moved corners (levelled slopes), which leaves such stacks behind (#451).
+int repair_black_cells(editor::Document& doc);
+
 }  // namespace oa4::mapgen

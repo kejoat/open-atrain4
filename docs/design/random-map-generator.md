@@ -265,9 +265,18 @@ G1 and G2 already give a usable empty map; G3 to G5 are independent options afte
   spans the water (up to 40 cells), then elevated road and a ramp down on four flat cells of the far shore. Every part
   is a sim command; a refused bridge rolls the link back. Measured over 5 regions x 3 seeds (8 towns, medium hills,
   3 rivers, 15 % forest): connected towns 58 -> 104 of 120.
-- **Limits:** lines run on flat cells of the towns' ground level, so hills (terraces above level 3) and level
-  differences between towns drop that link (the ground tools refuse track on sloped cells; no tunnels). Rail never
-  bridges. No vehicles.
+- **Rail bridges, gentle slopes (v11, #451):** the bridge step is the same for rail: slope tool (rail variant), rail
+  tool at level 4 over the shore, rail-bridge drag over the water, ramp down; same limits (axis headings, 40 water
+  cells, 12 elevated land cells per shore, ground level 3), rollback on refusal. When a route finds no flat way, a
+  second A* may cross land cells whose lowest corner is at the normal level or one below (cost +30 per cell); the build
+  levels them with the terrain tool (`level` to 12 on the four corners, neighbours follow within the spread rule, a
+  refusal such as an occupied neighbour rolls the link back) and puts open ground on them. Measured over 5 regions x 3
+  seeds (8 towns, medium hills, 3 rivers, 15 % forest): connected towns 88 -> 106 of 120, archipelago 9 -> 19 of 24
+  (measured at 20 % water; the preset needs its 55 % water share to be islands). The terrain tool leaves soil on the
+  slopes it creates, which renders black; after a levelled link `repair_black_cells` puts every stack right again
+  (slopes carry nothing on level 3 and above), and `black_cell` is checked on every map of the connection-share test.
+- **Limits:** lines run on the towns' ground level; terraces above level 3 are not crossed (no tunnels), and a link
+  between towns on different levels is not built. Monorail is never built. No vehicles.
   Needs the game's transport tables: with empty tables nothing is built; tests use the synthetic tables of
   `tests/sim/build_test_util.hpp`, the renders in the issue use the real EXE.
 
@@ -291,8 +300,8 @@ Differences from the draft: the dialog is File > Generate map ... (there is no "
 
 - Terrain and forest character differ from the shipped maps: #426.
 - Towns: one or two large dense cities (towers among blocks, business buildings, parks, a few protected towers, a plaza for stations) among medium towns and villages (#429). The shipped maps' cities are still larger and have a road pattern.
-- The network crosses water by road bridges and clears forest (#430), but not hills (no tunnels, no rail bridges), so
-  towns behind wide hills or far-apart islands can stay unconnected.
+- The network crosses water by road and rail bridges, clears forest (#430) and levels gentle slopes (#451), but not
+  hills above level 3 (no tunnels), so towns behind steep hills or on far-apart islands can stay unconnected.
 - The Own maps list shows `THUMB.PNG` as a 16 x 16 picture left of each name (#431); the editor writes it on every Save as / Save. Hovering a row shows the picture at 128 x 128 left of the list with the name, start money and start date (#434).
 - No vehicles, factories or material sites; the start camera assumes the Classic 448 x 432 view.
 - Seeds are reproducible only within one release (owner decision 1).

@@ -664,6 +664,88 @@ void finish_stacks(editor::Document& doc, const Heightfield& hf, RunSprite&& run
 
 }  // namespace
 
+namespace {
+
+bool ground_sprite(int sprite) {  // soil or one of the ground surfaces
+    return sprite == editor::kSoil || (sprite != 0xFF && editor::surface_of_sprite(static_cast<std::uint8_t>(sprite)));
+}
+
+// The sprite a cell should hold at `level` (-2 = leave alone); the heights decide, see black_cell.
+int wanted_sprite(const sim::transport::MapLayers& map, int x, int y, int level, int lo, bool flat) {
+    const int have = map.cell_sprite(x, y, level);
+    if (level < 3) {
+        return -2;
+    }
+    if (!flat) {
+        return ground_sprite(have) ? 0xFF : -2;
+    }
+    const int ground = lo / 4;
+    if (level < ground) {
+        return have == 0xFF ? editor::kSoil : -2;
+    }
+    if (level == ground) {
+        return have == 0xFF ? editor::surface_sprite(editor::Surface::open_land) : -2;
+    }
+    return ground_sprite(have) ? 0xFF : -2;
+}
+
+void cell_extremes(const sim::transport::MapLayers& map, int x, int y, int& lo, int& hi) {
+    lo = 255;
+    hi = 0;
+    for (const auto& c : terrain::cell_corners(x, y)) {
+        const int h = map.height_raw(c.x, c.y) & 0x3F;
+        lo = std::min(lo, h);
+        hi = std::max(hi, h);
+    }
+}
+
+}  // namespace
+
+bool black_cell(const sim::transport::MapLayers& map, int x, int y) {
+    int lo = 0;
+    int hi = 0;
+    cell_extremes(map, x, y, lo, hi);
+    if (lo < kLand) {
+        return false;
+    }
+    for (int level = 3; level < 16; ++level) {
+        if (wanted_sprite(map, x, y, level, lo, lo == hi) != -2) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int repair_black_cells(editor::Document& doc) {
+    int fixed = 0;
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            int lo = 0;
+            int hi = 0;
+            cell_extremes(doc.map(), x, y, lo, hi);
+            if (lo < kLand) {
+                continue;
+            }
+            bool changed = false;
+            for (int level = 3; level < 16; ++level) {
+                const int want = wanted_sprite(doc.map(), x, y, level, lo, lo == hi);
+                if (want != -2) {
+                    const editor::Result r =
+                        doc.execute(editor::SetCellSprite{.x = x, .y = y, .level = level, .sprite = want});
+                    if (!r.ok()) {
+                        OA4_LOG_WARN("mapgen", "cannot repair the stack of ({}, {}) level {}: {}", x, y, level,
+                                     r.message);
+                    }
+                    changed = true;
+                }
+            }
+            fixed += changed ? 1 : 0;
+        }
+    }
+    OA4_LOG_DEBUG("mapgen", "repaired the stacks of {} cells", fixed);
+    return fixed;
+}
+
 void apply_heightfield(editor::Document& doc, const Heightfield& hf) {
     OA4_LOG_SCOPE("mapgen::apply_heightfield", "box={}..{}", hf.box.x0, hf.box.x1);
     const auto run = [&doc](const editor::TerrainEdit& edit) {

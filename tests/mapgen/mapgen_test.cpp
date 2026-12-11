@@ -683,7 +683,7 @@ struct ShareRun {
 };
 
 ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::uint64_t seed) {
-    Params p = make(seed, region, 20, Hills::medium, 3);
+    Params p = make(seed, region, region == Region::archipelago ? 55 : 20, Hills::medium, 3);  // islands need sea
     p.opt_towns = true;
     p.opt_vegetation = true;
     p.opt_network = true;
@@ -695,19 +695,31 @@ ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::ui
     const TownReport towns = apply_towns(*doc, p, seed);
     const NetworkReport r = apply_network(*doc, p, seed, towns.towns);
     CHECK(oa4::editor::count_severity(oa4::editor::validate(*doc), oa4::editor::Severity::error) == 0);
+    unsigned black = 0;  // soil left on slopes by the levelling renders black
+    for (int y = 0; y < 128; ++y) {
+        for (int x = 0; x < 128; ++x) {
+            if (black_cell(doc->map(), x, y)) {
+                if (black++ == 0) {
+                    INFO("first black cell (" << x << ", " << y << ")");
+                    CHECK(false);
+                }
+            }
+        }
+    }
     return {r.towns_connected, static_cast<unsigned>(towns.towns.size()), doc->state_hash()};
 }
 
 }  // namespace
 
-TEST_CASE("mapgen: the network crosses forest and water on river and hilly maps (#430)", "[mapgen][network]") {
+TEST_CASE("mapgen: the network crosses forest, water and gentle slopes on river, hilly and island maps (#430, #451)",
+          "[mapgen][network]") {
     const oa4::editor::Tables real = test_tables();
     const bool have_exe = oa4::sim::transport::neighbour(real.transport, 64, 64, 5).x != 64 ||
                           oa4::sim::transport::neighbour(real.transport, 64, 64, 5).y != 64;
     const oa4::editor::Tables tables = have_exe ? real : network_tables();
     unsigned connected = 0;
     unsigned total = 0;
-    for (const Region region : {Region::river_valley, Region::coast}) {
+    for (const Region region : {Region::river_valley, Region::coast, Region::archipelago}) {
         for (const std::uint64_t seed : {1U, 2U}) {
             INFO(to_string(region) << " " << seed);
             const ShareRun a = network_share(tables, region, seed);
@@ -719,9 +731,9 @@ TEST_CASE("mapgen: the network crosses forest and water on river and hilly maps 
         }
     }
     INFO(connected << " of " << total << " towns connected");
-    // Measured (seeds 1-2): 32 of 32 with the game's tables, 31 of 32 with the synthetic ones; margin for generator
-    // tweaks.
-    CHECK(connected * 100 >= total * (have_exe ? 85U : 80U));
+    // Measured (seeds 1-2, river, coast and archipelago): 40 of 48 with the game's tables (archipelago 5 of 16 before
+    // #451); the synthetic tables pass the lower bound. Margin for generator tweaks.
+    CHECK(connected * 100 >= total * (have_exe ? 75U : 70U));
 }
 
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
@@ -734,7 +746,7 @@ TEST_CASE("mapgen: golden state hash of a hilly map with network, towns and fore
     const oa4::editor::Tables tables = network_tables();
     Params p = make(1, Region::coast, 30, Hills::medium, 2);
     p.opt_network = true;
-    CHECK(generate(p, tables)->state_hash() == "0ab1f5e0964c1ca8386e430bd01b83c4d2794da1528bab6f5c38e8d8e2102eaa");
+    CHECK(generate(p, tables)->state_hash() == "97db22e3d0ca6efd56e428887dfd0491859fcfc3c9f931d6437e8f850f6feed0");
 }
 
 // --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---

@@ -7,9 +7,11 @@
 // stations: a rail station at both ends of the line and a bus stop in every connected town.
 //
 // Lines run on flat cells of the town's ground level; forest on the route is cleared with the ground tool first.
-// Water (road only, ground level 3) is crossed by a bridge made of the game's own tools: a ramp (slope tool) on flat
-// land, an elevated road over the shore slopes, the road-bridge drag over the water, and a ramp down on the far side.
-// Hills whose slopes the ground tools refuse are not crossed. The generator never touches the editor's strictness
+// Water (road or rail, ground level 3) is crossed by a bridge made of the game's own tools: a ramp (slope tool) on flat
+// land, an elevated line over the shore slopes, the bridge drag over the water, and a ramp down on the far side.
+// Gentle slopes (lowest corner at the normal level or one below) are levelled with the terrain tool when no flat way
+// exists (#451).
+// Hills above level 3 are not crossed. The generator never touches the editor's strictness
 // tier: everything is
 // "game rules". Needs the game's transport tables (the EXE); with synthetic or empty tables it builds what they allow.
 

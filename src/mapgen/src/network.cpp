@@ -12,6 +12,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/ground.hpp"
+#include "oa4/editor/terrain.hpp"
 #include "oa4/editor/transport_tools.hpp"
 #include "oa4/mapgen/generator.hpp"
 #include "oa4/mapgen/heightfield.hpp"
@@ -117,11 +118,13 @@ struct Path {
     std::vector<int> cells{};  // from the start to the goal, both included
     std::vector<int> heads{};  // heads[i] = heading of the step cells[i] -> cells[i + 1]
     std::vector<Bridge> bridges{};
+    bool terraform = false;  // some cells are gentle slopes the build levels first (the terrain tool, #451)
 };
 
 constexpr int kRamp = 4;  // cells of a ramp (the slope tool's length)
 constexpr int kMaxWater = 40;
 constexpr int kMaxLand = 12;     // elevated land cells on each side of the water    // water cells one bridge spans
+constexpr int kLevelCost = 30;   // extra cost of a cell that has to be levelled
 constexpr int kBridgeCost = 90;  // extra cost of a crossing: ramps and pillars are dear and ugly
 
 struct Group {  // the towns of one ground level, networked on their own
@@ -183,6 +186,7 @@ private:
     std::vector<std::array<int, 8>> nb_;
     std::vector<std::uint8_t> water_dist_;
     NetworkReport report_{};
+    bool terra_ = false;  // route() may cross gentle slopes (levelled before the line is built)
     std::vector<std::uint8_t> connected_ = std::vector<std::uint8_t>(64, 0);  // by town: on a road of 2+ towns
     std::vector<std::size_t> comp_id_ = std::vector<std::size_t>(64, 0);      // by town: its road component
     std::vector<int> road_cells_{};                                           // every cell of a built road
@@ -209,6 +213,17 @@ private:
                y >= 2 * level + 2 && y < kGridSize - kEdgeMargin - 2;
     }
 
+    // A cell a line may be levelled on: land at the normal level or one below, no building, track or forest.
+    [[nodiscard]] bool levellable(int i, int level) const {
+        const int x = cell_x(i);
+        const int y = cell_y(i);
+        const editor::CellInfo& c = info_[static_cast<Index>(i)];
+        const bool soil = c.kind == editor::CellKind::slope || c.kind == editor::CellKind::open_land;
+        return soil && !c.flat && (c.level == level || c.level == level - 1) && !c.track && !c.underground &&
+               !c.elevated && avoid_[static_cast<Index>(i)] == 0 && x >= kEdgeMargin + 1 &&
+               x < kGridSize - kEdgeMargin - 1 && y >= 2 * level + 3 && y < kGridSize - kEdgeMargin - 3;
+    }
+
     // A drag may only start on open ground (not forest, not a slope): the occupancy rule of the start cell.
     static bool start_ok(const editor::CellInfo& c) {
         return c.flat && c.kind != editor::CellKind::forest && c.kind != editor::CellKind::slope;
@@ -225,7 +240,8 @@ private:
     [[nodiscard]] std::optional<Path> route(bool rail, int level, const std::vector<int>& starts,
                                             const std::vector<std::uint8_t>& goals, int aim) const;
     [[nodiscard]] bool build(const Path& path, bool rail, int level, std::vector<int>& culprits);
-    [[nodiscard]] bool build_bridge(const Path& path, const Bridge& br, std::vector<int>& culprits);
+    [[nodiscard]] bool level_cell(int c, int level);
+    [[nodiscard]] bool build_bridge(const Path& path, const Bridge& br, bool rail, std::vector<int>& culprits);
     [[nodiscard]] bool verify(const Path& path, bool rail, int level, std::vector<int>& bad) const;
     bool link(bool rail, int level, unsigned from, unsigned to, const std::vector<std::uint8_t>& goals,
               const std::vector<int>& own);
@@ -388,12 +404,13 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
                 continue;
             }
             const bool is_goal = goals[static_cast<Index>(next)] != 0;
-            if (!is_goal && !passable(next, level)) {
+            const bool slope_ok = terra_ && !is_goal && levellable(next, level);
+            if (!is_goal && !passable(next, level) && !slope_ok) {
                 continue;
             }
             int g2 = g + step_cost(h2) + (turn != 0 ? kTurnPenalty : 0);
             if (!is_goal) {
-                g2 += cell_cost(info_[static_cast<Index>(next)].kind);
+                g2 += cell_cost(info_[static_cast<Index>(next)].kind) + (slope_ok ? kLevelCost : 0);
             }
             const int n2 = node(next, h2);
             if (g2 < cost[static_cast<Index>(n2)]) {
@@ -403,7 +420,7 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
                 open.emplace(g2 + heuristic(next), g2, n2);
             }
         }
-        if (!rail && level == 3 && (heading & 1) != 0 && is_start[static_cast<Index>(cell)] == 0) {
+        if (level == 3 && (heading & 1) != 0 && is_start[static_cast<Index>(cell)] == 0) {
             const Bridge br = bridge_span(cell, heading, goals);
             if (br.water > 0) {
                 int land = cell;
@@ -427,6 +444,7 @@ std::optional<Path> Builder::route(bool rail, int level, const std::vector<int>&
         return std::nullopt;
     }
     Path path;
+    path.terraform = terra_;
     // Backwards; a bridge node expands to the cells it jumped over (1 + ... + the landing), nearest the landing first.
     std::vector<std::pair<std::size_t, Bridge>> found;  // (index in the backwards list of the cell B, bridge)
     for (int n = goal_node; n != kNone; n = parent[static_cast<Index>(n)]) {
@@ -478,11 +496,22 @@ bool Builder::build(const Path& path, bool rail, int level, std::vector<int>& cu
             return false;
         }
     }
+    if (path.terraform) {
+        for (std::size_t i = 0; i < path.cells.size(); ++i) {
+            const int c = path.cells[i];
+            const bool on_bridge = std::ranges::any_of(
+                path.bridges, [&](const Bridge& br) { return i > br.at && i <= br.at + br.cells(); });
+            if (!on_bridge && !level_cell(c, level)) {
+                culprits.assign(1, c);
+                return false;
+            }
+        }
+    }
     const auto bridge_at = [&](std::size_t i) { return std::ranges::find(path.bridges, i, &Bridge::at); };
     std::size_t a = 0;
     while (a + 1 < path.cells.size()) {
         if (const auto br = bridge_at(a); br != path.bridges.end()) {
-            if (!build_bridge(path, *br, culprits)) {
+            if (!build_bridge(path, *br, rail, culprits)) {
                 return false;
             }
             a += br->cells();  // the last cell of the far ramp
@@ -519,9 +548,48 @@ bool Builder::build(const Path& path, bool rail, int level, std::vector<int>& cu
     return true;
 }
 
+// Levels a sloped cell to the ground height of `level` with the terrain tool (the four corners, neighbours follow
+// within the corner spread rule) and puts open ground on it. Flat cells are left alone.
+bool Builder::level_cell(int c, int level) {
+    const int x = cell_x(c);
+    const int y = cell_y(c);
+    if (editor::flat_cell(doc_.map(), x, y) && info_[static_cast<Index>(c)].kind != editor::CellKind::slope) {
+        return true;
+    }
+    if (!editor::flat_cell(doc_.map(), x, y)) {
+        for (const editor::terrain::GridPoint& p : editor::terrain::cell_corners(x, y)) {
+            editor::TerrainEdit edit;
+            edit.tool = "level";
+            edit.x = p.x;
+            edit.y = p.y;
+            edit.radius = 0;
+            edit.height = 4 * level;
+            const editor::Result r = doc_.execute(edit);
+            if (!r.ok()) {
+                OA4_LOG_DEBUG("mapgen", "network: cannot level ({}, {}) corner ({}, {}) to {}: {}", x, y, p.x, p.y,
+                              edit.height, r.message);
+                return false;
+            }
+        }
+    }
+    const editor::SurfacePlan plan = editor::surface_commands(doc_.map(), x, y, editor::Surface::open_land, 0, {});
+    bool ok = plan.ok();
+    for (const editor::Command& cmd : plan.commands) {
+        ok = ok && doc_.execute(cmd).ok();
+    }
+    if (!ok) {
+        OA4_LOG_DEBUG("mapgen",
+                      "network: cannot put open ground on the levelled cell ({}, {}): refusal {} kind {} flat {}", x, y,
+                      static_cast<int>(plan.refusal), editor::cell_kind_name(plan.cell.kind), plan.cell.flat);
+    }
+    return ok;
+}
+
 // Ramp up, deck over the water, ramp down, all with the game's own tools: the slope tool at both ends (the far one
 // joins the deck's end), the road bridge drag at level 4 between the two ramp tops (transport.md 3.8.2, 3.8.3).
-bool Builder::build_bridge(const Path& path, const Bridge& br, std::vector<int>& culprits) {
+bool Builder::build_bridge(const Path& path, const Bridge& br, bool rail, std::vector<int>& culprits) {
+    const tr::TrackTool land_tool = rail ? tr::TrackTool::rail : tr::TrackTool::road;
+    const tr::TrackTool deck_tool = rail ? tr::TrackTool::bridge_rail : tr::TrackTool::bridge_road;
     const tr::Tables& tables = doc_.network().tables;
     const std::size_t b = br.at;
     const std::size_t pre = static_cast<std::size_t>(br.pre);
@@ -531,7 +599,7 @@ bool Builder::build_bridge(const Path& path, const Bridge& br, std::vector<int>&
     const auto cell_at = [&](std::size_t i) { return editor::MapCell{cell_x(path.cells[i]), cell_y(path.cells[i])}; };
     const auto ramp = [&](int dir, editor::MapCell low_first, editor::MapCell top) {
         // The slope tool's cursor: the top cell for the variants rising in 1 and 7, the first cell for 3 and 5.
-        return editor::slope_command(true, (dir + 1) / 2, false, (dir == 1 || dir == 7) ? top : low_first, 3, true);
+        return editor::slope_command(!rail, (dir + 1) / 2, false, (dir == 1 || dir == 7) ? top : low_first, 3, true);
     };
     auto fail = [&](const std::string& why) {
         culprits.assign(1, path.cells[b + 1]);
@@ -556,18 +624,18 @@ bool Builder::build_bridge(const Path& path, const Bridge& br, std::vector<int>&
         return fail("ramp up: " + up.message);
     }
     if (pre > 0) {
-        if (const std::string e = run("elevated road", tr::TrackTool::road, top1, shore1); !e.empty()) {
+        if (const std::string e = run("elevated track", land_tool, top1, shore1); !e.empty()) {
             return fail(e);
         }
     }
-    if (const std::string e = run("deck", tr::TrackTool::bridge_road, shore1, last_water); !e.empty()) {
+    if (const std::string e = run("deck", deck_tool, shore1, last_water); !e.empty()) {
         return fail(e);
     }
     if (post > 0) {
-        if (const std::string e = run("elevated road", tr::TrackTool::road, last_water, top2); !e.empty()) {
+        if (const std::string e = run("elevated track", land_tool, last_water, top2); !e.empty()) {
             return fail(e);
         }
-    } else if (const std::string e = run("deck end", tr::TrackTool::bridge_road, last_water, top2); !e.empty()) {
+    } else if (const std::string e = run("deck end", deck_tool, last_water, top2); !e.empty()) {
         return fail(e);
     }
     const int d2 = (d + 4) & 7;
@@ -575,8 +643,9 @@ bool Builder::build_bridge(const Path& path, const Bridge& br, std::vector<int>&
     if (!down.ok()) {
         return fail("ramp down: " + down.message);
     }
-    OA4_LOG_DEBUG("mapgen", "network: bridge at ({}, {}) dir {}: {} land + {} water + {} land cells between the ramps",
-                  cell_at(b).x, cell_at(b).y, d, br.pre, br.water, br.post);
+    OA4_LOG_DEBUG("mapgen",
+                  "network: {} bridge at ({}, {}) dir {}: {} land + {} water + {} land cells between the ramps",
+                  rail ? "rail" : "road", cell_at(b).x, cell_at(b).y, d, br.pre, br.water, br.post);
     return true;
 }
 
@@ -612,6 +681,10 @@ bool Builder::verify(const Path& path, bool rail, int level, std::vector<int>& b
             OA4_LOG_DEBUG("mapgen", "network: step {} of {} ({}, {}) heading {}: pieces {:#x} -> {:#x}, fwd {} back {}",
                           i, path.heads.size(), cell_x(path.cells[i]), cell_y(path.cells[i]), path.heads[i], from, into,
                           forward, back);
+            for (const Bridge& br : path.bridges) {
+                OA4_LOG_DEBUG("mapgen", "network:   bridge at index {} (cell {}, {}) cells {}", br.at,
+                              cell_x(path.cells[br.at]), cell_y(path.cells[br.at]), br.cells());
+            }
             bad.push_back(path.cells[i]);
             bad.push_back(path.cells[i + 1]);
             return false;
@@ -639,7 +712,12 @@ bool Builder::link(bool rail, int level, unsigned from, unsigned to, const std::
                 }
                 starts.push_back(ends[static_cast<Index>(hub_try)]);
             }
-            const std::optional<Path> path = route(rail, level, starts, goals, aim);
+            std::optional<Path> path = route(rail, level, starts, goals, aim);
+            if (!path && !terra_) {  // no flat way: allow gentle slopes, levelled when the line is built
+                terra_ = true;
+                path = route(rail, level, starts, goals, aim);
+                terra_ = false;
+            }
             if (!path) {
                 OA4_LOG_DEBUG("mapgen", "network: no route {} -> {} from start {}", from, to, hub_try);
                 break;
@@ -647,11 +725,22 @@ bool Builder::link(bool rail, int level, unsigned from, unsigned to, const std::
             const int start = path->cells.front();
             doc_.begin_bulk("network link");
             std::vector<int> culprits;
-            const bool built = build(*path, rail, level, culprits);
+            bool built = build(*path, rail, level, culprits);
+            if (built && path->terraform) {  // the terrain tool leaves soil on slopes that renders black
+                repair_black_cells(doc_);
+            }
             std::vector<int> bad;
             if (built && verify(*path, rail, level, bad)) {
                 doc_.commit();
-                refresh(path->cells);
+                if (path->terraform) {  // the neighbours of levelled cells moved too
+                    std::vector<int> all(kGridCells);
+                    for (std::size_t i = 0; i < kGridCells; ++i) {
+                        all[i] = static_cast<int>(i);
+                    }
+                    refresh(all);
+                } else {
+                    refresh(path->cells);
+                }
                 auto& list = rail ? rail_cells_ : road_cells_;
                 list.insert(list.end(), path->cells.begin(), path->cells.end());
                 (rail ? report_.rail_cells : report_.road_cells) += static_cast<unsigned>(path->cells.size());
