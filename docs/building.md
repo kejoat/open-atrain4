@@ -887,6 +887,8 @@ The package jobs run in the full tier (e.g. `gh workflow run ci.yml --ref <branc
 are not published. Release builds come from `.github/workflows/release.yml`, which runs only for a pushed `v*` tag
 and creates a **draft** GitHub release from `package.yml`'s packages (the release process: [`release.md`](release.md)).
 
+**Hybrid runner split (#457).** The self-hosted VMs and the free GitHub-hosted runners work in parallel, so a run no longer queues behind other runs on the two VMs. With the variables on (push, nightly, manual runs of this repository), `linux (linux-gcc-debug)` always runs on the Linux VM, `windows (windows-debug)` on the Windows VM in every second run (parity of `github.run_number`, output `windows_odd`; expressions have no modulo) and on `windows-latest` in the others, and `windows (windows-asan)`, `linux (linux-clang-sanitize)` and both package jobs always on GitHub-hosted runners. Why: the single Windows VM is the bottleneck, alternating halves its queue while keeping its warm cache in use; the sanitizer and package jobs are the heaviest and only run in the full tier, where parallel hosted machines help most. Hosted jobs use the Actions cache (sccache plus vcpkg binary cache and downloads, keyed by OS, preset and `vcpkg.json`), so only the first run on a new key is slow. The gate is unchanged; pull requests never use the VMs. Remove the variables and everything runs hosted.
+
 **Self-hosted runners (optional).** The owner can move the heavy jobs onto his own VMs (kit and step-by-step
 setup: [`ci/runner/README.md`](../ci/runner/README.md)). The `changes` job decides with two outputs:
 `linux_self_hosted` is true only when the repository variable `USE_SELF_HOSTED` is `true` **and** the event is a

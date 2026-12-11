@@ -66,16 +66,22 @@ jobs:
       linux_presets: ${{ steps.tier.outputs.linux_presets }}
       installer: ${{ steps.tier.outputs.installer }}
       skip_dup: ${{ steps.dup.outputs.skip_dup }}
-      # Self-hosted runners (ci/runner/README.md): only for push, nightly and manual runs of this repository and only
+      # Self-hosted runners (ci/runner/README.md; hybrid split #457: the VMs run linux-gcc-debug and windows-debug of
+      # every second run, everything else runs on GitHub-hosted runners in parallel): only for push, nightly and manual runs of this repository and only
       # while the owner switches them on with the repository variables; pull requests (also from forks) never use them.
       # Both tiers use them: the fast core's windows-debug/linux-gcc-debug and the full tier's sanitizer and package
       # jobs; macOS always runs on GitHub.
+      windows_odd: ${{ steps.parity.outputs.odd }} # no modulo in expressions: every second run uses the Windows VM (#457)
       linux_self_hosted: ${{ vars.USE_SELF_HOSTED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.repository == 'kejoat/open-atrain4' }}
       windows_self_hosted: ${{ vars.USE_SELF_HOSTED_WINDOWS == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.repository == 'kejoat/open-atrain4' }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - id: parity
+        env:
+          N: ${{ github.run_number }}
+        run: echo "odd=$([ $((N % 2)) = 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - id: tier
         env:
           EVENT: ${{ github.event_name }}
@@ -249,12 +255,12 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     env:
       # self-hosted: sccache's local disk cache on the runner instead of the GitHub Actions cache
-      SCCACHE_GHA_ENABLED: ${{ needs.changes.outputs.windows_self_hosted == 'true' && 'false' || 'true' }}
+      SCCACHE_GHA_ENABLED: ${{ (needs.changes.outputs.windows_self_hosted == 'true' && matrix.preset == 'windows-debug' && needs.changes.outputs.windows_odd == 'true') && 'false' || 'true' }}
       SCCACHE_IDLE_TIMEOUT: "0" # keep the server (and its statistics) alive through the long test step
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
       OPENA4_EMBED_DEBUG_INFO: "1" # /Z7 instead of /Zi: sccache cannot cache a shared PDB
-    runs-on: ${{ needs.changes.outputs.windows_self_hosted == 'true' && fromJSON('["self-hosted","windows","x64","opena4"]') || 'windows-latest' }}
+    runs-on: ${{ (needs.changes.outputs.windows_self_hosted == 'true' && matrix.preset == 'windows-debug' && needs.changes.outputs.windows_odd == 'true') && fromJSON('["self-hosted","windows","x64","opena4"]') || 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -295,11 +301,11 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     env:
       # self-hosted: sccache's local disk cache in the runner's cache volume instead of the GitHub Actions cache
-      SCCACHE_GHA_ENABLED: ${{ needs.changes.outputs.linux_self_hosted == 'true' && 'false' || 'true' }}
+      SCCACHE_GHA_ENABLED: ${{ (needs.changes.outputs.linux_self_hosted == 'true' && matrix.preset == 'linux-gcc-debug') && 'false' || 'true' }}
       SCCACHE_IDLE_TIMEOUT: "0" # keep the server (and its statistics) alive through the long test step
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
-    runs-on: ${{ needs.changes.outputs.linux_self_hosted == 'true' && fromJSON('["self-hosted","linux","x64","opena4"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ (needs.changes.outputs.linux_self_hosted == 'true' && matrix.preset == 'linux-gcc-debug') && fromJSON('["self-hosted","linux","x64","opena4"]') || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
@@ -399,8 +405,9 @@ jobs:
     with:
       windows: ${{ needs.changes.outputs.installer == 'true' }}
       linux: ${{ needs.changes.outputs.code == 'true' }}
-      windows-self-hosted: ${{ needs.changes.outputs.windows_self_hosted == 'true' }}
-      linux-self-hosted: ${{ needs.changes.outputs.linux_self_hosted == 'true' }}
+      # #457: the package jobs always run on GitHub-hosted runners (free, parallel); the VMs keep the core jobs
+      windows-self-hosted: false
+      linux-self-hosted: false
 
   # #186: single verdict over the REQUIRED jobs. macOS is best effort (ADR 0005): when no hosted runner arrives the job is
   # cancelled and, although continue-on-error is set, GitHub then reports the whole run as "failure". The merge script
