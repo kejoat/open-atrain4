@@ -100,6 +100,8 @@ void print_usage(std::FILE* stream) {
         "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
         "  --no-vsync          do not wait for the display refresh\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display)\n"
+        "  --mute              open no sound device (dummy driver); also OA4_MUTE=1, always on with "
+        "--headless/--frames\n"
         "  --tone              play the test tone at start\n");
 }
 
@@ -129,6 +131,7 @@ struct Options {
     std::int32_t fps = 60;
     bool vsync = true;
     bool headless = false;
+    bool mute = false;
     bool tone = false;
 };
 
@@ -179,6 +182,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& option
             options.headless = true;
         } else if (arg == "--no-vsync") {
             options.vsync = false;
+        } else if (arg == "--mute") {
+            options.mute = true;
         } else if (arg == "--tone") {
             options.tone = true;
         } else if (arg == "--ui-demo") {
@@ -393,6 +398,9 @@ int run_viewer(const Options& options, const std::string& command_line) {
     OA4_LOG_SCOPE("run_viewer", "headless={} frames={} fps={}", options.headless, options.frames, options.fps);
     OA4_LOG_INFO("viewer", "{} starting: {}", oa4::version_string(), command_line);
     oa4::platform::Platform platform({.app_name = "openA4-viewer", .headless = options.headless});
+    if (options.mute || options.frames != 0) {
+        oa4::platform::set_audio_silent(true);  // #448: scripted runs never open a sound device
+    }
     const bool browser_mode = !options.data.empty();
     oa4::platform::Window window({.title = "OpenA4 viewer",
                                   .size = options.window.w > 0 ? options.window

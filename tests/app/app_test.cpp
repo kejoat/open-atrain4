@@ -364,6 +364,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.news_videos = false;
     s.mux_videos = false;                             // saved as "mux_videos"
     s.mouse_confine = true;                           // host setting "mouse_confine" (#178)
+    s.mute = true;                                    // host setting "mute" (#448): no sound device
     s.record_replays = false;                         // #288
     s.music_source = app::audio::MusicSource::adlib;  // #289
     s.editor_ui_scale = 150;
@@ -377,6 +378,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     CHECK(found);
     CHECK_FALSE(app::Settings{}.mouse_confine);  // off by default
+    CHECK_FALSE(app::Settings{}.mute);           // #448: off by default
     CHECK(app::Settings{}.record_replays);       // #288: on by default
     CHECK(app::Settings{}.music_source == app::audio::MusicSource::automatic);
     {

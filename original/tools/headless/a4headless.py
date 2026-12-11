@@ -242,7 +242,7 @@ class Instance:
     def child_env(self) -> dict:
         # Never the WSLg screen: without these SDL would pick Wayland (WAYLAND_DISPLAY) and WSLg's PulseAudio.
         e = {k: v for k, v in os.environ.items() if k not in ('WAYLAND_DISPLAY', 'PULSE_SERVER')}
-        e.update(DISPLAY=self.display, SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER='software',
+        e.update(DISPLAY=self.display, SDL_VIDEODRIVER='x11', SDL_AUDIODRIVER='dummy', SDL_AUDIO_DRIVER='dummy', SDL_RENDER_DRIVER='software',
                  XDG_CONFIG_HOME=str(self.dir / 'config'), HOME=str(self.dir / 'config'))
         return e
 

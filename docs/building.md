@@ -759,6 +759,17 @@ takes a while, later builds use the vcpkg binary cache. The development packages
 `data/editions/*.tsv` are compiled into the `content` module; editing or adding one re-runs CMake configure
 automatically.
 
+**No sound from automated runs (#448).** Headless mode (`--headless`), `--game-script`, `--editor-script`, `--shot`,
+`--window-shot`, `--frames`, `--press` and `--bench-frames` (and the viewer with `--headless` or `--frames`) never open a
+real audio device: `oa4::platform::AudioOutput` then opens SDL's dummy driver (override priority, so `SDL_AUDIO_DRIVER`
+cannot undo it); the sound board, queues and volumes run unchanged, so the mixer logic stays testable. The log says
+`audio: silent (dummy driver, no sound device)` and `audio driver 'dummy' (silent mode: no real device)`. Players get
+the same with `--mute`, the setting `"mute": true` in `openA4.json` or the environment variable `OA4_MUTE=1` (also read
+by the viewer). A second safety net sets `SDL_AUDIO_DRIVER=dummy`, `SDL_AUDIODRIVER=dummy` and `OA4_MUTE=1` in the
+environment of every CTest test (`CMakeLists.txt`, `tests/CMakeLists.txt`), and `build.ps1` exports them around `ctest`;
+do the same in your own scripts that start OpenA4. The headless DOSBox tool runs the original with `[mixer] nosound = on`,
+`mididevice = none` and the dummy SDL audio driver. Test: `tests/platform/audio_silent_test.cpp`.
+
 Besides the unit tests, CTest runs `viewer.smoke-headless` (`openA4-viewer --headless --frames 3 --tone`: SDL's
 dummy video and audio drivers with the software renderer, so it needs no display or sound card; LeakSanitizer
 suppressions for system libraries in `tests/viewer/lsan.supp`), `viewer.smoke-browser` and `viewer.selftest-synthetic`

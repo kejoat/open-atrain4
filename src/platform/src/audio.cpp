@@ -3,8 +3,11 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <atomic>
 #include <climits>
+#include <cstdlib>
 #include <format>
+#include <string_view>
 
 #include "oa4/core/log.hpp"
 #include "sdl_error.hpp"
@@ -24,13 +27,29 @@ void check_format(AudioFormat f) {
     }
 }
 
+std::atomic<bool> g_silent{false};
+
+bool env_on(const char* name) {
+    const char* v = SDL_getenv(name);
+    return v != nullptr && *v != '\0' && std::string_view{v} != "0";
+}
+
 }  // namespace
+
+void set_audio_silent(bool silent) noexcept {
+    g_silent = silent;
+}
+
+bool audio_silent() noexcept {
+    return g_silent.load() || env_on("OA4_MUTE");
+}
 
 struct AudioOutput::Impl {
     SDL_AudioStream* stream = nullptr;
     AudioFormat format;
     float gain = 1.0F;
     std::string device;
+    std::string driver;
     bool subsystem = false;
 
     Impl() = default;
@@ -66,6 +85,13 @@ struct AudioOutput::Impl {
 AudioOutput::AudioOutput(AudioFormat format) : impl_(std::make_unique<Impl>()) {
     OA4_LOG_SCOPE("AudioOutput::AudioOutput", "rate={} channels={}", format.sample_rate, format.channels);
     check_format(format);
+    const bool silent = audio_silent();
+    if (silent) {
+        // Override priority: SDL_AUDIO_DRIVER in the environment cannot bring a real device back.
+        SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    } else if (SDL_getenv("SDL_AUDIO_DRIVER") == nullptr && SDL_getenv("SDL_AUDIODRIVER") != nullptr) {
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, SDL_getenv("SDL_AUDIODRIVER"));  // the SDL2 spelling
+    }
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         detail::throw_sdl_error(
             "SDL_InitSubSystem",
@@ -85,6 +111,7 @@ AudioOutput::AudioOutput(AudioFormat format) : impl_(std::make_unique<Impl>()) {
     const SDL_AudioDeviceID device = SDL_GetAudioStreamDevice(impl_->stream);
     const char* name = SDL_GetAudioDeviceName(device);
     impl_->device = name != nullptr ? name : "?";
+    impl_->driver = SDL_GetCurrentAudioDriver() != nullptr ? SDL_GetCurrentAudioDriver() : "?";
     SDL_AudioSpec device_spec{};
     int frames = 0;
     if (!SDL_GetAudioDeviceFormat(device, &device_spec, &frames)) {
@@ -94,9 +121,9 @@ AudioOutput::AudioOutput(AudioFormat format) : impl_(std::make_unique<Impl>()) {
     if (!SDL_ResumeAudioStreamDevice(impl_->stream)) {
         detail::throw_sdl_error("SDL_ResumeAudioStreamDevice", impl_->device);
     }
-    OA4_LOG_INFO("platform", "audio driver '{}', device '{}' ({} Hz, {} ch, {} frames buffer); input S16 {} Hz {} ch",
-                 SDL_GetCurrentAudioDriver() != nullptr ? SDL_GetCurrentAudioDriver() : "?", impl_->device,
-                 device_spec.freq, device_spec.channels, frames, format.sample_rate, format.channels);
+    OA4_LOG_INFO("platform", "audio driver '{}'{}, device '{}' ({} Hz, {} ch, {} frames buffer); input S16 {} Hz {} ch",
+                 impl_->driver, silent ? " (silent mode: no real device)" : "", impl_->device, device_spec.freq,
+                 device_spec.channels, frames, format.sample_rate, format.channels);
 }
 
 AudioOutput::~AudioOutput() = default;
@@ -153,6 +180,10 @@ AudioFormat AudioOutput::format() const noexcept {
 
 const std::string& AudioOutput::device_name() const noexcept {
     return impl_->device;
+}
+
+const std::string& AudioOutput::driver_name() const noexcept {
+    return impl_->driver;
 }
 
 }  // namespace oa4::platform

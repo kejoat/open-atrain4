@@ -215,6 +215,8 @@ struct Settings {
     // Host setting (#178, openA4.json "mouse_confine"): the mouse pointer stays inside the game window (borderless and
     // windowed; released on focus loss, during system dialogs and while Ctrl+Alt is held). No game rule; Classic too.
     bool mouse_confine = false;
+    // Host setting (#448, openA4.json "mute"): no sound device is opened at all (the dummy audio driver).
+    bool mute = false;
     // Modern (#260, openA4.json "autosave": "off" | "monthly" | "quarterly"); the Classic run never autosaves.
     AutosaveMode autosave = AutosaveMode::off;
     // Modern (#269, openA4.json "language_pack"): the code of a translation file `languages/<code>.txt` of the remake's

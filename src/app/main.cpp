@@ -61,6 +61,7 @@
 #include "oa4/formats/png.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
+#include "oa4/platform/audio.hpp"
 #include "oa4/platform/events.hpp"
 #include "oa4/platform/frame_pacer.hpp"
 #include "oa4/platform/platform.hpp"
@@ -193,6 +194,11 @@ void print_usage(std::FILE* stream) {
         "                      never in the options menu; a Classic run uses only these start parameters\n"
         "  --renderer <r>      auto (default), gpu (SDL GPU driver, needed for effects), compatible, software\n"
         "  --gpu-shot <png>    hidden window, GPU renderer: write the last frame as the GPU drew it (needs --frames)\n"
+        "  --mute              no sound device is opened (dummy audio driver); also the setting \"mute\" in "
+        "openA4.json\n"
+        "                      and the environment variable OA4_MUTE=1. Always on with --headless, --game-script,\n"
+        "                      --editor-script, --shot, --window-shot, --gpu-shot, --frames, --press and "
+        "--bench-frames\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
         "                      the game by a fixed 1/60 s\n"
         "  --log-level <spec>  log levels, e.g. \"info,app=debug,sim=trace\"\n"
@@ -246,6 +252,7 @@ struct Options {
     bool classic = false;
     bool no_news_anims = false;
     bool headless = false;
+    bool mute = false;  // --mute: the dummy audio driver, no real device (#448)
     std::string log_level;
     fs::path log_file;
     fs::path crash_dir;
@@ -299,6 +306,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         std::string error;
         if (arg == "--headless") {
             o.headless = true;
+        } else if (arg == "--mute") {
+            o.mute = true;
         } else if (arg == "--no-audio") {
             o.no_audio = true;
         } else if (arg == "--no-videos") {
@@ -1576,6 +1585,17 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
                 OA4_LOG_WARN("app", "first-start settings not saved: {}", error);
             }
         }
+    }
+    // #448: automated runs never open a sound device; players can mute with --mute or "mute" in openA4.json.
+    const bool automated = o.headless || !o.shot.empty() || !o.window_shot.empty() || !o.gpu_shot.empty() ||
+                           !o.game_script.empty() || !o.editor_script.empty() || o.frames != 0 || o.bench_frames != 0 ||
+                           !o.press.empty();
+    if (o.mute || settings.mute || automated) {
+        oa4::platform::set_audio_silent(true);
+        OA4_LOG_INFO("app", "audio: silent (dummy driver, no sound device): {}",
+                     o.mute          ? "--mute"
+                     : settings.mute ? "setting mute"
+                                     : "automated run");
     }
     if (o.classic) {
         // This run only: GameApp never stores Classic. Vanilla rules, no mods, no remake extras (issue #87).

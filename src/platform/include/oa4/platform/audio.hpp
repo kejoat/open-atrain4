@@ -15,6 +15,12 @@ struct AudioFormat {
     friend bool operator==(const AudioFormat&, const AudioFormat&) = default;
 };
 
+// Silent mode (#448): AudioOutput then opens SDL's dummy driver, never a real device (the mixer logic and the queue
+// bookkeeping stay the same, so tests can check them). On for headless Platforms, `--mute`, the "mute" setting,
+// scripted and screenshot runs, and when the environment variable OA4_MUTE is set (not empty, not 0).
+void set_audio_silent(bool silent) noexcept;
+[[nodiscard]] bool audio_silent() noexcept;
+
 class AudioOutput {
 public:
     // Opens the default playback device (initialises the SDL audio subsystem; needs a live Platform). Throws
@@ -39,6 +45,8 @@ public:
     [[nodiscard]] std::size_t queued_samples() const;
     [[nodiscard]] AudioFormat format() const noexcept;
     [[nodiscard]] const std::string& device_name() const noexcept;
+    // SDL audio driver in use ("dummy" in silent mode).
+    [[nodiscard]] const std::string& driver_name() const noexcept;
 
 private:
     struct Impl;

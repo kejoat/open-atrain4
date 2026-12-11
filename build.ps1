@@ -232,6 +232,8 @@ try {
             }
         }
         if ($run) {
+            # #448: tests never open a real audio device (CMake sets the same per test; this covers ctest started here)
+            $env:SDL_AUDIO_DRIVER = 'dummy'; $env:SDL_AUDIODRIVER = 'dummy'; $env:OA4_MUTE = '1'
             try { Invoke-Step ctest $ctestArgs } finally { if ($Shuffle) { Remove-Item env:OPENA4_TEST_SHUFFLE -ErrorAction SilentlyContinue } }
         }
     }

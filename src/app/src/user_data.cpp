@@ -324,6 +324,7 @@ Settings load_settings(const fs::path& file, bool& found) {
         s.news_videos = get_bool(j, "news_videos", true);
         s.mux_videos = get_bool(j, "mux_videos", true);
         s.mouse_confine = get_bool(j, "mouse_confine", false);
+        s.mute = get_bool(j, "mute", false);
         if (const save::Json* lp = j.find("language_pack"); lp != nullptr && lp->kind() == save::Json::Kind::string) {
             s.language_pack = lp->as_string();
         }
@@ -640,6 +641,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("news_videos", save::Json::boolean(s.news_videos));
     j.set("mux_videos", save::Json::boolean(s.mux_videos));
     j.set("mouse_confine", save::Json::boolean(s.mouse_confine));
+    j.set("mute", save::Json::boolean(s.mute));
     j.set("autosave", save::Json::string(std::string{autosave_mode_name(s.autosave)}));
     j.set("language_pack", save::Json::string(s.language_pack));
     j.set("record_replays", save::Json::boolean(s.record_replays));
