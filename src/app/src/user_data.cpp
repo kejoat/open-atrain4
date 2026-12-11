@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "oa4/core/log.hpp"
+#include "oa4/mods/display_preset.hpp"
 #include "oa4/save/json.hpp"
 
 namespace oa4::app {
@@ -211,7 +212,7 @@ bool get_bool(const save::Json& obj, std::string_view key, bool fallback) {
 // Display effect keys (#406). An unknown preset or a value outside 0..100 is logged and replaced by the default.
 void load_display_effect(const save::Json& j, render::EffectSpec& e) {
     if (const save::Json* v = j.find("display_effect"); v != nullptr && v->kind() == save::Json::Kind::string) {
-        if (render::is_preset(v->as_string())) {
+        if (render::is_preset(v->as_string()) || mods::parse_preset_ref(v->as_string()).has_value()) {
             e.preset = v->as_string();
         } else {
             OA4_LOG_WARN("app", "settings: unknown \"display_effect\" '{}'; off is used", v->as_string());

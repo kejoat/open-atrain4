@@ -43,6 +43,7 @@
 #include "oa4/app/game_script.hpp"
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/keymap.hpp"
+#include "oa4/app/mod_effect.hpp"
 #include "oa4/app/mouse_confine.hpp"
 #include "oa4/app/pointer_input.hpp"
 #include "oa4/app/user_data.hpp"
@@ -61,6 +62,7 @@
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/font.hpp"
 #include "oa4/formats/png.hpp"
+#include "oa4/mods/display_preset.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/platform/audio.hpp"
@@ -190,7 +192,7 @@ void print_usage(std::FILE* stream) {
         "  --crt               display effect (Modern, GPU renderer): scanlines, colour stripes, vignette (#406)\n"
         "  --shader <preset>   display effect preset: off, scanlines-light, scanlines, glow-cheap, glow, soft-edge, "
         "crt-cheap, crt,\n"
-        "                      crt-curved\n"
+        "                      crt-curved, or <mod>:<preset> (a preset file of an enabled mod)\n"
         "  --scanlines <0..100> --crt-mask <0..100> --curvature <0..100> --vignette <0..100> --glow <0..100> "
         "--soft-edge <0..100>\n"
         "                      strength of one part in percent (each switches that part on; after the preset)\n"
@@ -453,6 +455,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.effect.preset = v;
             o.effect_given = true;
         } else if (take_option("--effect-strength", args, i, v, error)) {
+            o.effect.strength_given = true;
             if (error.empty() && !parse_number(v, o.effect.strength)) {
                 error = "--effect-strength needs a number 0..100, got '" + v + "'";
             }
@@ -544,7 +547,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         print(stderr, "openA4: --bench-json needs --bench-frames\n");
         return kExitUsage;
     }
-    if (o.effect_given) {
+    // "<mod>:<preset>" is resolved in run_game, once the mods are known (#441).
+    if (o.effect_given && !oa4::mods::looks_like_preset_ref(o.effect.preset)) {
         std::string effect_error;
         if (!oa4::render::resolve_effect(o.effect, &effect_error)) {
             print(stderr, "openA4: " + effect_error + "\n");
@@ -1509,8 +1513,20 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
             }
         }
         std::string effect_error;
-        if (const auto effect = oa4::render::resolve_effect(spec, &effect_error)) {
+        // "<mod>:<preset>" (#441): the mods are read here, before the window, because the effect decides the renderer.
+        std::optional<oa4::render::EffectSpec> resolved = spec;
+        if (oa4::mods::looks_like_preset_ref(spec.preset)) {
+            bool found = false;
+            const oa4::app::Settings stored = oa4::app::load_settings(dirs.config_file(), found);
+            const oa4::app::GameMods preset_mods(dirs.mods, "en", stored.mods);
+            resolved = oa4::app::apply_mod_preset(spec, preset_mods.loaded(), &effect_error);
+        }
+        if (const auto effect = resolved ? oa4::render::resolve_effect(*resolved, &effect_error) : std::nullopt) {
             o.effect_resolved = *effect;
+        } else if (o.effect_given) {
+            // An effect asked for on the command line must not silently vanish (stored settings only warn).
+            print(stderr, "openA4: " + effect_error + "\n");
+            return kExitUsage;
         } else {
             OA4_LOG_WARN("app", "display effect ignored: {}", effect_error);
         }

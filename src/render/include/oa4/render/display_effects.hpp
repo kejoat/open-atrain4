@@ -47,6 +47,7 @@ struct DisplayEffect {
 // same struct comes from the command line and from openA4.json.
 struct EffectSpec {
     std::string preset = "off";    // see preset_names()
+    bool strength_given = false;   // set by --effect-strength: wins over a mod preset's own strength (#441)
     int strength = 100;            // master value 0..100 that scales every part of the preset
     std::optional<int> scanlines;  // override of a part (0..100), applied after the master strength
     std::optional<int> mask;

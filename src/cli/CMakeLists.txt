@@ -172,7 +172,7 @@ if(OPENA4_BUILD_TESTS)
     add_test(NAME cli.support-bundle-mods
              COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DMODS=${PROJECT_SOURCE_DIR}/examples/mods"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/support-bundle-mods"
-                     "-DEXPECT=mods.folder: .*examples/mods;mods.installed\\[1\\]: cheap_stations 1.0.0 sha256:[0-9a-f]+ \\(cheap_stations.*on, load order 1\\);mods.installed\\[3\\]: loyalty_bonus 1.1.0"
+                     "-DEXPECT=mods.folder: .*examples/mods;mods.installed\\[1\\]: cheap_stations 1.0.0 sha256:[0-9a-f]+ \\(cheap_stations.*on, load order 1\\);mods.installed\\[4\\]: loyalty_bonus 1.1.0"
                      -P "${PROJECT_SOURCE_DIR}/tests/cli/check_support_bundle.cmake")
     # A rule option from the command line reaches the run (tweak.monthly_payment on 1 May).
     add_test(NAME cli.sim-option
