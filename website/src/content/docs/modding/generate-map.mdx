@@ -68,14 +68,17 @@ looks at land near the middle, never at open water.
 
 - **Seeds are valid within one release.** A later version of OpenA4 may make a different map from the same seed. Keep
   the saved map if you want to keep the map.
-- **Roads do not cross water, hills or forest yet.** Towns separated by a river, a lake, a hill or a different ground
-  level may stay unconnected, so some maps end as several separate road groups. You can join them by hand with bridges
-  and tunnels.
-- **Towns are smaller and simpler than the original's big cities:** no parks, no protected towers and no road
-  pattern inside the town. Terrain and forest look somewhat different from the shipped maps.
+- **The network has limits.** Roads and the first rail line cross water on bridges, run through forest and level out
+  gentle slopes, but they do not tunnel through steep hills. Towns behind a steep hill, or on islands far apart (most
+  often with the archipelago region), may stay unconnected, so some maps end as several separate road groups. You can
+  join them by hand with bridges and tunnels.
+- **Cities are still simpler than the original's biggest:** a map gets one or two large, dense cities (towers among
+  blocks, parks, a few protected towers and a plaza where the stations go) among medium towns and villages, but there
+  is no road pattern inside the town. Terrain and forest are closer to the shipped maps now, but still look somewhat
+  different.
 - Factories and material sites are not generated.
 - The preview shows heights and water only, not buildings.
-- The **OWN MAPS** list shows a small preview picture before each name (maps saved by an older version have none). Lower-case letters in a map name become capitals, because the game font has only those.
+- The **OWN MAPS** list shows a small preview picture before each name, and hovering a map shows a larger one (maps saved by an older version have none). Lower-case letters in a map name become capitals, because the game font has only those.
 
 These limits are tracked as open work and will get better in later versions.
 
@@ -92,6 +95,6 @@ openA4-cli map validate out/RANDOM
 `opt_vegetation`, `opt_network` (true/false; all three false = empty map), `difficulty` (`easy`, `normal`, `hard`),
 `slot` (1 to 10), `name`. `--exe` gives the generator the game's tables; the transport network needs them. Add
 `--drive-c <DOSBox drive C> --slot N` to copy the map straight into a DOSBox slot. Unknown keys and out-of-range values
-are refused with the field name. The generator version is stored with every map (currently 7), and the seed is stored
+are refused with the field name. The generator version is stored with every map (currently 12), and the seed is stored
 as a decimal string, so a map can be generated again with the same release. The complete reference is
 `docs/modding/random-maps.md` in the source tree.

@@ -125,6 +125,15 @@ Karte mit leerem oder Standardnamen zeigt ihren Ordnernamen). **&lt;&lt; ORIGINA
 der Hinweis, im Editor eine zu speichern. Startgeld und Startdatum aus dem Editor gelten. Ein gesicherter Ordner, der
 keine vollständige, gültige Karte ist, fehlt in der Liste. Classic zeigt nur die zehn Plätze des Originals.
 
+Jede Zeile hat vor dem Namen ein kleines Geländebild. Zeigst du auf eine Karte, erscheint links vom Fenster eine größere
+Vorschau (128 x 128) mit Kartenname und, wenn die Karte sie festlegt, Startgeld und Startdatum. Karten, die eine ältere
+Version gespeichert hat, haben kein Bild. Die Namen erscheinen in Großbuchstaben, weil die Spielschrift nur diese hat.
+
+**Karten in einem Mod** können dieselben Startwerte mitbringen: Der Block `remake_only` in der `map.json` der Karte
+enthält Startgeld und Startdatum (siehe [Mod-Grenzen](/open-atrain4/de/modding/mod-limits/)). Ein neues Spiel auf so
+einer Karte beginnt in Modern damit, und der Spielstand gilt als reiner Remake-Spielstand, wie bei deinen eigenen
+Karten; Classic ignoriert die Werte und startet wie das Original.
+
 **Plätze.** Das Original lädt Karten aus den Ordnern `MAP01` bis `MAP10` und hat keine weiteren Plätze. Die Platznummer
 ist zugleich das **Szenarioprofil**: Sie bestimmt, wer die fremden A-IV-Aktien hält, wie viele Aktien es gibt und einige
 Nachrichten. Kopieren in einen Platz **ersetzt** dieses `MAPnn`: Sichere vorher den Originalordner.

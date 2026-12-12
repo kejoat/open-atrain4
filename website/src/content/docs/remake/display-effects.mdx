@@ -18,10 +18,15 @@ settings file, like in the original, which also had no such switch. <Status kind
 
 ## What you need
 
-The effects are drawn by the graphics card through SDL's *GPU* renderer. On Windows this is Direct3D 12. If your PC
-cannot do that (a virtual machine, remote desktop, very old graphics) the game starts anyway, writes one line to the
-log (`display effect requested but not available`) and shows the normal picture. The Vulkan and Metal versions of the
-shaders are still to come, so on Linux and macOS the effects are not available yet.
+The effects are drawn by the graphics card through SDL's *GPU* renderer: Direct3D 12 on Windows, Vulkan on Linux and
+Metal on macOS. The Metal version could not be tried on a real Mac yet. If your PC cannot do that (a virtual machine,
+remote desktop, very old graphics) the game starts anyway, writes one line to the log (`display effect requested but
+not available`) and shows the normal picture.
+
+Since 1.1 the GPU renderer is also the **default**: a normal start (`--renderer auto`) tries it first and quietly falls
+back to the normal renderer when the PC cannot do it. Without an effect the picture is exactly the same as before. On
+the GPU renderer the graphics card also turns the game's colour table into the final picture (`--gpu-palette on`, the
+default); `--gpu-palette off` brings back the old way on the processor. Both give the same picture, byte for byte.
 
 ## Start parameters
 
@@ -38,6 +43,7 @@ shaders are still to come, so on Linux and macOS the effects are not available y
 | `--effect-strength <0..100>` | master strength of the preset (default 100); the single parts above are exact values |
 | `--effect-budget-ms <n>` | frame-time budget of the watchdog in milliseconds (default 40, `0` = no watchdog) |
 | `--renderer <auto\|gpu\|compatible\|software>` | which renderer to use; the effects need `gpu`. `auto` (default) tries `gpu` first and quietly falls back to the normal renderer; without an effect the picture is identical |
+| `--gpu-palette <on\|off>` | on the `gpu` renderer: let the graphics card do the colour conversion (default `on`); `off` uses the processor |
 
 Example: `openA4 --shader crt-curved --effect-strength 70`, or just `openA4 --scanlines 40`.
 
@@ -91,5 +97,17 @@ keeps its whole-number scaling with black bars so that it stays pixel-exact. <St
 To check a look without a window on your desktop, `--gpu-shot <file.png> --frames <n>` (also with `--editor`) draws
 the last frame in a hidden window and saves it.
 
-<Status kind="hypothesis" /> How the presets look on a 4K screen and on a laptop's integrated graphics is still being
-measured; tell us if an effect costs you frames.
+## Measure your PC
+
+Want to know what a frame costs on your PC, or help us find out how the effects behave on weak graphics? `openA4
+--bench-frames <n>` plays a new game for *n* frames and prints, for each part of a frame (colour conversion, upload,
+drawing, simulation, map, interface and the total), the average, the 95th percentile and the maximum in milliseconds.
+Add `--bench-json <file>` to write the numbers as a file; the window is then hidden. For a full round the repository has a
+helper script that runs 36 short tests (Classic and Modern, 1080p, 1440p and 4K, every preset) and needs only Python.
+How to run it, how to read the numbers and what to send back is described in
+[the performance notes](https://github.com/kejoat/open-atrain4/blob/main/docs/performance.md). The result file holds
+your processor, the graphics driver and the timings, no personal data and no game data.
+
+On a fast desktop PC the presets cost nothing measurable (about 0.1 ms per frame, 4K included). <Status kind="hypothesis" />
+How they behave on a laptop's integrated graphics is still open, so measurements from weaker machines are welcome; tell
+us if an effect costs you frames.

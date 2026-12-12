@@ -73,14 +73,17 @@ Kamera Land nahe der Mitte, nie offenes Wasser.
 
 - **Startwerte gelten innerhalb einer Version.** Eine spätere OpenA4-Version kann aus demselben Startwert eine andere
   Karte machen. Behalte die gespeicherte Karte, wenn du sie behalten willst.
-- **Straßen queren noch kein Wasser, keine Hügel und keinen Wald.** Städte, die ein Fluss, ein See, ein Hügel oder ein
-  anderes Bodenniveau trennt, bleiben evtl. unverbunden; manche Karten haben dann mehrere getrennte Straßengruppen.
-  Du kannst sie von Hand mit Brücken und Tunneln verbinden.
-- **Die Städte sind kleiner und einfacher als die großen Städte des Originals:** keine Parks, keine geschützten Türme,
-  kein Straßenmuster in der Stadt. Gelände und Wald sehen etwas anders aus als auf den Originalkarten.
+- **Das Netz hat Grenzen.** Straßen und die erste Bahnlinie queren Wasser auf Brücken, laufen durch Wald und ebnen
+  sanfte Hänge ein, tunneln aber nicht durch steile Hügel. Städte hinter einem steilen Hügel oder auf weit entfernten
+  Inseln (am häufigsten bei der Inselgruppe) bleiben evtl. unverbunden; manche Karten haben dann mehrere getrennte
+  Straßengruppen. Du kannst sie von Hand mit Brücken und Tunneln verbinden.
+- **Die Städte sind immer noch einfacher als die größten des Originals:** eine Karte bekommt ein oder zwei große, dichte
+  Städte (Hochhäuser zwischen Blöcken, Parks, einige geschützte Türme und ein Platz für die Bahnhöfe) zwischen mittleren
+  Städten und Dörfern, aber kein Straßenmuster in der Stadt. Gelände und Wald kommen den Originalkarten jetzt näher,
+  sehen aber noch etwas anders aus.
 - Fabriken und Materialplätze werden nicht erzeugt.
 - Die Vorschau zeigt nur Höhen und Wasser, keine Gebäude.
-- Die Liste **EIGENE KARTEN** zeigt ein kleines Vorschaubild vor jedem Namen (Karten, die eine ältere Version gespeichert hat, haben keins). Kleinbuchstaben im Kartennamen werden zu Großbuchstaben, weil die Spielschrift nur diese hat.
+- Die Liste **EIGENE KARTEN** zeigt ein kleines Vorschaubild vor jedem Namen, und beim Daraufzeigen ein größeres (Karten, die eine ältere Version gespeichert hat, haben keins). Kleinbuchstaben im Kartennamen werden zu Großbuchstaben, weil die Spielschrift nur diese hat.
 
 Diese Grenzen sind als offene Arbeit erfasst und werden in späteren Versionen besser.
 
@@ -97,6 +100,6 @@ openA4-cli map validate out/RANDOM
 `opt_towns`, `opt_vegetation`, `opt_network` (true/false; alle drei false = leere Karte), `difficulty` (`easy`,
 `normal`, `hard`), `slot` (1 bis 10), `name`. `--exe` gibt dem Generator die Tabellen des Spiels; das Verkehrsnetz
 braucht sie. Mit `--drive-c <DOSBox-Laufwerk C> --slot N` landet die Karte direkt in einem DOSBox-Slot. Unbekannte
-Schlüssel und Werte außerhalb des Bereichs werden mit dem Feldnamen abgelehnt. Die Generator-Version (derzeit 7) wird
+Schlüssel und Werte außerhalb des Bereichs werden mit dem Feldnamen abgelehnt. Die Generator-Version (derzeit 12) wird
 mit jeder Karte gespeichert, der Startwert als Dezimalstring; so lässt sich eine Karte mit derselben Version neu
 erzeugen. Die vollständige Referenz steht in `docs/modding/random-maps.md` im Quellbaum.
