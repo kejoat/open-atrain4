@@ -880,7 +880,11 @@ public:
                 elapsed = kHeadlessFrameUs;
             }
             const auto frame_start = now;
-            if (!opts_.press.empty() && opts_.frames >= 2 && frame + 2 == opts_.frames) {
+            // --press / --window: two frames before the end, or early with --bench-frames so the bench measures the
+            // screen.
+            const bool press_now =
+                opts_.bench_frames != 0 ? frame == 5 : opts_.frames >= 2 && frame + 2 == opts_.frames;
+            if (!opts_.press.empty() && press_now) {
                 for (const std::uint16_t code : opts_.press) {
                     app_.press(code);
                 }
@@ -888,7 +892,7 @@ public:
             if (!opts_.shot_view.empty() && opts_.frames >= 3 && frame + 3 == opts_.frames) {
                 app_.shot_view(opts_.shot_view);
             }
-            if (!opts_.press_window.empty() && opts_.frames >= 2 && frame + 2 == opts_.frames) {
+            if (!opts_.press_window.empty() && press_now) {
                 app_.open_game_window(opts_.press_window);
             }
             confine.update({.wanted = app_.settings().mouse_confine && !opts_.headless,
@@ -901,10 +905,9 @@ public:
                                                                               .over_overlay = window.ui_wants_mouse(),
                                                                               .relative = window.relative_mouse()}));
             begin_pointer_overlay(window);
-            // GPU palette lookup (#25): a plain frame goes to the window as indices; anything that needs the RGBA
-            // picture on the CPU (HD layers, dialog zoom, focus view) converts as before.
-            allow_defer_ = window.gpu_palette_ready() && !composer_.has_map() && !composer_.has_pictures() &&
-                           !app_.dialog_zoom() && !app_.focus_view();
+            // GPU palette lookup (#25, #461): a frame without HD layers goes to the window as indices (the dialog zoom
+            // and the focus view are done on them); HD layers convert on the CPU as before.
+            allow_defer_ = window.gpu_palette_ready() && !composer_.has_map() && !composer_.has_pictures();
             deferred_ = false;
             if (!convert_frame(rgba)) {
                 end_pointer_overlay();
@@ -912,8 +915,20 @@ public:
             }
             // Larger text (#286): the modal dialog enlarged in the converted frame; the next events map back.
             dialog_zoom_ = app_.dialog_zoom();
+            // Deferred frames have an RGBA picture only when a screenshot asks for it (convert_plain).
+            const bool have_rgba = !deferred_ || !opts_.shot.empty() || !opts_.window_shot.empty();
+            plan_.zoomed = false;
             if (dialog_zoom_) {
-                oa4::render::apply_dialog_zoom(rgba, *dialog_zoom_);
+                if (have_rgba) {
+                    oa4::render::apply_dialog_zoom(rgba, *dialog_zoom_);
+                }
+                if (deferred_) {  // the same on the indices: the enlarged copy and the regions that follow it
+                    plan_.zoom_fb = app_.framebuffer();
+                    oa4::render::apply_dialog_zoom(plan_.zoom_fb, *dialog_zoom_);
+                    plan_.zoom_regions =
+                        oa4::render::zoomed_regions(plan_.zoom_fb.size(), &plan_.base, plan_.regions, *dialog_zoom_);
+                    plan_.zoomed = true;
+                }
             }
             // With HD layers: one opaque window picture, drawn again and uploaded only where it changed (the
             // canvas over the layers, as hd_layers.hpp describes).
@@ -927,8 +942,10 @@ public:
             focus_view_ = app_.focus_view();
             if (focus_view_) {
                 focus_ = oa4::render::focus_presentation(window.pixel_size(), *focus_view_, where_.curvature);
-                oa4::render::crop_scaled(flat ? composer_.window_picture() : rgba, flat ? where_.scale : 1,
-                                         focus_view_->area, focus_.prescale, focus_rgba_);
+                if (have_rgba) {  // else the window crops and enlarges the indices itself
+                    oa4::render::crop_scaled(flat ? composer_.window_picture() : rgba, flat ? where_.scale : 1,
+                                             focus_view_->area, focus_.prescale, focus_rgba_);
+                }
             }
             update_edge_fill(window);
             const auto after_convert = std::chrono::steady_clock::now();
@@ -945,7 +962,11 @@ public:
             if (focus_view_) {
                 oa4::render::Presentation focus_where = focus_.image;
                 focus_where.effect_grid = focus_.mouse.logical;  // scanlines follow the area's own pixels
-                window.present(focus_rgba_, focus_where);
+                if (deferred_) {
+                    window.present_indexed(indexed_frame(focus_view_->area, focus_.prescale), focus_where);
+                } else {
+                    window.present(focus_rgba_, focus_where);
+                }
             } else if (flat) {
                 const oa4::render::Rgba32Image& picture = composer_.window_picture();
                 window.present(picture,
@@ -957,8 +978,7 @@ public:
                                 .effect_grid = where_.logical},
                                &flat_changed_);
             } else if (deferred_) {
-                window.present_indexed({.pixels = &app_.framebuffer(), .base = &plan_.base, .regions = plan_.regions},
-                                       where_);
+                window.present_indexed(indexed_frame({}, 1), where_);
             } else {
                 window.present(rgba, where_);
             }
@@ -1227,7 +1247,18 @@ private:
         oa4::formats::Palette base{};
         oa4::formats::Palette window{};
         std::vector<oa4::render::PaletteRegion> regions;
+        bool zoomed = false;  // dialog zoom: zoom_fb and zoom_regions replace the game's framebuffer and regions
+        oa4::render::Framebuffer8 zoom_fb;
+        std::vector<oa4::render::PaletteRegion> zoom_regions;
     } plan_;
+    oa4::platform::IndexedFrame indexed_frame(oa4::render::Rect crop, std::int32_t prescale) {
+        return {.pixels = plan_.zoomed ? &plan_.zoom_fb : &app_.framebuffer(),
+                .base = &plan_.base,
+                .regions = plan_.zoomed ? std::span<const oa4::render::PaletteRegion>{plan_.zoom_regions}
+                                        : std::span<const oa4::render::PaletteRegion>{plan_.regions},
+                .crop = crop,
+                .prescale = prescale};
+    }
     bool allow_defer_ = false;
     bool deferred_ = false;
     bool convert_frame(oa4::render::Rgba32Image& rgba) {

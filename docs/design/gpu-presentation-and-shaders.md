@@ -392,8 +392,8 @@ Benchmark gate met (#440: convert + upload at Modern 4K = 9.4 ms on a fast PC, g
 
 Deviation from section 4.3: the palettes are a **uniform array** (9 x 256 packed colours, about 9 KB) instead of a
 256 x N palette texture. Same result, no second sampler binding, no extra texture upload; a palette change (fade,
-day/night) is a uniform update. Anything the first step does not cover (HD layers, dialog zoom, focus view, editor,
-viewer, more than 8 regions) and every GPU failure falls back to the CPU conversion, per frame or for the session
+day/night) is a uniform update. Anything the first step does not cover (HD layers, more than 8 regions; focus view, dialog zoom, editor and viewer were
+moved by #461, section below) and every GPU failure falls back to the CPU conversion, per frame or for the session
 (`fail_palette`, logged once). `kAutoPrefersGpu` stays false until the owner's three-OS byte-exact condition
 (section 12, point 2) holds. Check: `openA4 --renderer gpu --gpu-shot a.png --window-shot b.png ...` (GPU read-back
 against the CPU picture) and `--gpu-palette off` for the old path. HD recolouring: issue #454.
@@ -409,3 +409,21 @@ regions, split view, bank, options, Classic map and Börse: identical with `--gp
 ### Palette shader pipeline and checks (#25)
 
 `display_palette.frag.hlsl` is built like the effect shaders: `scripts/gen-shaders.py` writes DXIL, SPIR-V and MSL into `src/platform/src/shader_blobs/`, the CI drift check covers it, and `Window` picks the blob by `SDL_GetGPUShaderFormats`. Checks: `scripts/check-gpu-palette.py` (GPU = CPU byte for byte on nine screens; `--gpu-shot` runs on a fixed 1/60 s step, so the pairs are reproducible) on Direct3D 12 and on Vulkan (lavapipe under Xvfb), and the Catch2 case `the GPU palette lookup equals the CPU conversion at every fade step` (exit-fade steps 100 to 0 percent; skipped where no GPU renderer is available). Follow-up for the remaining CPU scenes: #461.
+
+### Focus view, dialog zoom, editor and viewer on the GPU (#461)
+
+- **Focus view** (newspaper, Börse alone, videos): `IndexedFrame` has a `crop` rectangle and a whole-number `prescale`.
+  The palette pass draws that part of the index texture into a target of crop x prescale pixels (the shader reads the
+  texel `floor(uv * size)`, so the enlargement is nearest neighbour, the same pixels as `render::crop_scaled`), and the
+  normal draw then stretches it linearly exactly like the CPU picture. The CPU fallback converts and crops with
+  `crop_scaled`.
+- **Dialog zoom** (larger text): done on the indices, no shader change: `apply_dialog_zoom(Framebuffer8&)` enlarges a
+  copy of the canvas, and `zoomed_regions` appends the regions that make the converted copy equal to "convert, then
+  zoom" (base palette over the destination, then each region's part at its enlarged place). A zoomed frame therefore
+  needs 2n + 1 palette regions for n window regions; more than 8 falls back to the CPU.
+- **Editor and viewer** call `present_indexed` instead of `to_rgba32` + `present`.
+- **Not moved:** HD layers (#454) and more than 8 regions (a larger table would not fit the 16 KB uniform block that
+  Vulkan guarantees; a palette texture would, if a scene ever needs it).
+- Measured (release, Direct3D 12, 3840x2160 window, 960x540 canvas, hidden, avg ms per frame): newspaper convert 4.1 ->
+  0.01, upload 0 -> 0.40, draw 3.25 -> 0.64, whole frame 7.9 -> 1.5. `--press` with `--bench-frames` now presses at
+  frame 5 (before, two frames before the end), so the bench measures the screen it names.

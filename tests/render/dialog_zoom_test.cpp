@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
+#include <vector>
 
 namespace {
 
@@ -79,6 +80,39 @@ TEST_CASE("dialog zoom: apply enlarges the rectangle and leaves the rest", "[ren
     CHECK(get(11, 6) == 4);
     CHECK(get(0, 0) == 9);
     CHECK(get(12, 3) == 0);
+}
+
+TEST_CASE("dialog zoom: enlarging the indices with adjusted regions equals enlarging the converted frame",
+          "[render][dialog_zoom][i461]") {
+    using namespace oa4::render;
+    Framebuffer8 fb({40, 30});
+    for (std::size_t i = 0; i < fb.pixels().size(); ++i) {
+        fb.pixels()[i] = static_cast<std::uint8_t>((i * 37 + i / 7) % 251);
+    }
+    oa4::formats::Palette base;
+    oa4::formats::Palette a;
+    oa4::formats::Palette b;
+    for (std::size_t i = 0; i < 256; ++i) {
+        base.colors[i] = {static_cast<std::uint8_t>(i), static_cast<std::uint8_t>(255 - i), 7};
+        a.colors[i] = {static_cast<std::uint8_t>(i / 2), 90, static_cast<std::uint8_t>(i)};
+        b.colors[i] = {1, static_cast<std::uint8_t>(i * 3), static_cast<std::uint8_t>(i / 3)};
+    }
+    // Regions that overlap the dialog, lie inside it, outside it, and one that is cut by the canvas edge.
+    const PaletteRegion regions[] = {{.rect = {2, 2, 20, 12}, .palette = &a},
+                                     {.rect = {10, 8, 8, 6}, .palette = &b},
+                                     {.rect = {30, 20, 30, 30}, .palette = &b},
+                                     {.rect = {0, 0, 5, 5}, .palette = nullptr}};
+    const auto zoom = plan_dialog_zoom(fb.size(), {8, 6, 12, 8}, 2);
+    REQUIRE(zoom);
+    Rgba32Image expected;
+    to_rgba32(fb, base, regions, expected);
+    apply_dialog_zoom(expected, *zoom);
+    Framebuffer8 zoomed = fb;
+    apply_dialog_zoom(zoomed, *zoom);
+    const std::vector<PaletteRegion> adjusted = zoomed_regions(fb.size(), &base, regions, *zoom);
+    Rgba32Image actual;
+    to_rgba32(zoomed, base, adjusted, actual);
+    CHECK(actual.bytes == expected.bytes);
 }
 
 }  // namespace

@@ -191,15 +191,15 @@ public:
                 redraw();
             }
             window.set_system_cursor_visible(window.ui_wants_mouse() || !mouse_inside_);
-            render::to_rgba32(canvas_, palette(), rgba);
             if (!shot_.empty()) {
+                render::to_rgba32(canvas_, palette(), rgba);
                 write_shot(rgba);
             }
             window.begin_ui_frame();
             if (overlay_) {
                 draw_overlay(window, pacer);
             }
-            window.present(rgba, where_);
+            window.present_indexed({.pixels = &canvas_, .base = &palette()}, where_);
             ++frame;
             if (max_frames != 0 && frame >= max_frames) {
                 break;

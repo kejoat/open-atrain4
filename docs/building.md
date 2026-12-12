@@ -112,7 +112,7 @@ byte-exact test (`tests/platform/gpu_byte_exact_test.cpp`, tag `[gpu]`, part of 
 the `gpu` renderer and compares the read-back pixel for pixel; it skips with a log line without a GPU. On Linux without
 a GPU: `xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./oa4_tests "[gpu]"`. A manual check on
 the real game picture is `--renderer gpu --gpu-shot a.png --window-shot b.png` followed by
-`py -3 -I scripts/compare-shots.py a.png b.png --ignore <ImGui version text rectangle>`. On the GPU renderer the palette lookup of plain frames runs in a shader too (#25; `--gpu-palette off` = CPU conversion; `py -3 -I scripts/check-gpu-palette.py --exe <openA4.exe> --data <data>` compares both paths byte for byte on several screens). Shaders: `src/platform/shaders/`,
+`py -3 -I scripts/compare-shots.py a.png b.png --ignore <ImGui version text rectangle>`. On the GPU renderer the palette lookup of plain frames runs in a shader too (#25; `--gpu-palette off` = CPU conversion; `py -3 -I scripts/check-gpu-palette.py --exe <openA4.exe> --data <data>` compares both paths byte for byte on the map, Börse, newspaper (focus view), larger-text dialogs and the map editor). Shaders: `src/platform/shaders/`,
 the blobs (DXIL, SPIR-V, MSL) are committed in `src/platform/src/shader_blobs/` so normal builds need no shader compiler.
 After editing a shader run `scripts/setup-shader-tools.sh linux win` once (pinned, hash-checked DirectX Shader Compiler
 v1.10.2611 and SPIRV-Cross vulkan-sdk-1.4.363.0, installed into `local/tools/shader`), then

@@ -17,6 +17,7 @@
 #include "display_shader_blobs.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/edge_fill.hpp"
+#include "oa4/render/focus_view.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "sdl_error.hpp"
 
@@ -231,7 +232,8 @@ struct Window::Impl {
         SDL_Texture* index = nullptr;   // the canvas indices, streaming
         SDL_Palette* dummy = nullptr;   // INDEX8 textures need one to be drawn; our shader reads the raw indices
         SDL_Texture* target = nullptr;  // RGBA result, input of the plain draw or the effect chain
-        render::Size size{};
+        render::Size size{};            // index texture
+        render::Size out{};             // target (the whole frame, or the enlarged crop)
         bool smooth = false;
         PaletteUniforms uniforms{};
         bool uniforms_valid = false;
@@ -241,6 +243,7 @@ struct Window::Impl {
     bool want_gpu_palette = true;
     std::string palette_error;     // why the palette pass is not available (empty = it is, or not tried)
     render::Rgba32Image cpu_rgba;  // present_indexed's CPU fallback
+    render::Rgba32Image cpu_full;  // ... of a cropped frame: the whole canvas before the crop
     std::string chain_error;       // why the chain cannot run (empty = it can, or not tried)
     render::DisplayEffect requested{};
     bool have_request = false;
@@ -365,8 +368,8 @@ struct Window::Impl {
         SDL_SetRenderTarget(renderer, nullptr);
     }
 
-    bool ensure_palette_textures(render::Size size) {
-        if (pal.index != nullptr && pal.size == size) {
+    bool ensure_palette_textures(render::Size size, render::Size out) {
+        if (pal.index != nullptr && pal.size == size && pal.out == out) {
             return true;
         }
         if (pal.index != nullptr) {
@@ -378,7 +381,7 @@ struct Window::Impl {
             pal.target = nullptr;
         }
         pal.index = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STREAMING, size.w, size.h);
-        pal.target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, size.w, size.h);
+        pal.target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, out.w, out.h);
         if (pal.index == nullptr || pal.target == nullptr) {
             fail_palette("textures");
             return false;
@@ -397,16 +400,33 @@ struct Window::Impl {
             return false;
         }
         pal.size = size;
+        pal.out = out;
         pal.smooth = true;  // force the scale mode on the next frame
         pal.uniforms_valid = false;
         OA4_LOG_DEBUG("platform", "palette pass textures {}x{} created", size.w, size.h);
         return true;
     }
 
+    // The size of the picture an IndexedFrame becomes: the canvas, or its enlarged crop.
+    static render::Size indexed_out_size(const IndexedFrame& f) {
+        return f.crop.empty() ? f.pixels->size()
+                              : render::Size{f.crop.w * std::max(f.prescale, 1), f.crop.h * std::max(f.prescale, 1)};
+    }
+
+    // The CPU conversion of an IndexedFrame into cpu_rgba (also the crop and enlargement).
+    void convert_indexed_cpu(const IndexedFrame& f) {
+        if (f.crop.empty()) {
+            render::to_rgba32(*f.pixels, *f.base, f.regions, cpu_rgba);
+            return;
+        }
+        render::to_rgba32(*f.pixels, *f.base, f.regions, cpu_full);
+        render::crop_scaled(cpu_full, 1, f.crop, f.prescale, cpu_rgba);
+    }
+
     // Uploads the indices and runs the palette shader into pal.target. False = fall back to the CPU conversion.
     bool run_palette(const IndexedFrame& f, bool smooth) {
         const render::Size size = f.pixels->size();
-        if (!ensure_palette_textures(size)) {
+        if (!ensure_palette_textures(size, indexed_out_size(f))) {
             return false;
         }
         if (pal.smooth != smooth) {
@@ -448,8 +468,10 @@ struct Window::Impl {
             pal.uniforms = u;
             pal.uniforms_valid = true;
         }
+        const SDL_FRect src{static_cast<float>(f.crop.x), static_cast<float>(f.crop.y), static_cast<float>(f.crop.w),
+                            static_cast<float>(f.crop.h)};
         const bool ok = SDL_SetRenderTarget(renderer, pal.target) && SDL_SetGPURenderState(renderer, pal.state) &&
-                        SDL_RenderTexture(renderer, pal.index, nullptr, nullptr);
+                        SDL_RenderTexture(renderer, pal.index, f.crop.empty() ? nullptr : &src, nullptr);
         SDL_SetGPURenderState(renderer, nullptr);
         if (!SDL_SetRenderTarget(renderer, nullptr) || !ok) {
             fail_palette("draw");
@@ -1412,13 +1434,16 @@ void Window::present_indexed(const IndexedFrame& frame, const render::Presentati
     if (frame.pixels == nullptr || frame.base == nullptr) {
         throw PlatformError("present_indexed", "", "no frame or palette");
     }
+    const render::Rect all{0, 0, frame.pixels->width(), frame.pixels->height()};
+    const bool crop_ok =
+        frame.crop.empty() || (render::intersect(frame.crop, all) == frame.crop && frame.prescale >= 1);
     const bool usable = gpu_palette_ready() && frame.regions.size() <= kMaxRegions && frame.pixels->width() > 0 &&
-                        frame.pixels->height() > 0;
+                        frame.pixels->height() > 0 && crop_ok;
     if (usable) {
         present_impl(nullptr, &frame, where, nullptr);  // converts on the CPU itself if a GPU call fails
         return;
     }
-    render::to_rgba32(*frame.pixels, *frame.base, frame.regions, m.cpu_rgba);
+    m.convert_indexed_cpu(frame);
     present_impl(&m.cpu_rgba, nullptr, where, nullptr);
 }
 
@@ -1431,7 +1456,7 @@ void Window::present_impl(const render::Rgba32Image* canvas_in, const IndexedFra
                           const render::Presentation& where, const std::vector<render::Rect>* changed) {
     static const render::Rgba32Image kNoCanvas{};
     const render::Rgba32Image& canvas = canvas_in != nullptr ? *canvas_in : kNoCanvas;
-    const render::Size canvas_size = indexed != nullptr ? indexed->pixels->size() : canvas.size;
+    const render::Size canvas_size = indexed != nullptr ? Impl::indexed_out_size(*indexed) : canvas.size;
     SDL_Renderer* r = impl_->renderer;
     using Clock = std::chrono::steady_clock;
     const auto ms_since = [](Clock::time_point a, Clock::time_point b) {
@@ -1476,7 +1501,7 @@ void Window::present_impl(const render::Rgba32Image* canvas_in, const IndexedFra
                 }
             } else {
                 // A GPU call failed: this frame (and all later ones) converts on the CPU.
-                render::to_rgba32(*indexed->pixels, *indexed->base, indexed->regions, impl_->cpu_rgba);
+                impl_->convert_indexed_cpu(*indexed);
                 impl_->uploaded = nullptr;
             }
         }

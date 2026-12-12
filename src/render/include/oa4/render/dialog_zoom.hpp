@@ -6,6 +6,8 @@
 // not fit enlarged on the canvas stays as it is. Pure functions, no SDL.
 #include <cstdint>
 #include <optional>
+#include <span>
+#include <vector>
 
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/geometry.hpp"
@@ -30,5 +32,14 @@ struct DialogZoom {
 // Replaces `zoom.dest` of `image` (the converted canvas, one pixel per canvas pixel) by the enlarged `zoom.source`
 // (nearest neighbour). Does nothing when the image is smaller than the destination.
 void apply_dialog_zoom(Rgba32Image& image, const DialogZoom& zoom);
+
+// The same on the 8-bit canvas (GPU palette lookup, #461): replaces `zoom.dest` of `fb` by the enlarged `zoom.source`.
+void apply_dialog_zoom(Framebuffer8& fb, const DialogZoom& zoom);
+
+// The palette regions for that enlarged canvas, so that converting it gives the picture apply_dialog_zoom makes on the
+// converted one: `regions` as they were, then `base` over the destination, then each region's part inside the source
+// at its enlarged place (all later regions win). Empty regions are left out.
+[[nodiscard]] std::vector<PaletteRegion> zoomed_regions(Size canvas, const formats::Palette* base,
+                                                        std::span<const PaletteRegion> regions, const DialogZoom& zoom);
 
 }  // namespace oa4::render

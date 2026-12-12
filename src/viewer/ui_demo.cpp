@@ -209,7 +209,6 @@ std::uint64_t run_ui_demo(platform::Window& window, const std::filesystem::path&
     scaling.mode = render::AspectMode::fixed;
     render::Presentation where = render::compute_presentation(window.pixel_size(), scaling);
     where.curvature = window.effect_status().curvature;  // #442
-    render::Rgba32Image rgba;
     platform::FramePacer pacer(fps);
     bool shift_left = false;
     bool shift_right = false;
@@ -247,8 +246,7 @@ std::uint64_t run_ui_demo(platform::Window& window, const std::filesystem::path&
         }
         flow.update(desk);
         window.begin_ui_frame();
-        render::to_rgba32(canvas, palette, rgba);
-        window.present(rgba, where);
+        window.present_indexed({.pixels = &canvas, .base = &palette}, where);
         ++frame;
         if (max_frames != 0 && frame >= max_frames) {
             break;
