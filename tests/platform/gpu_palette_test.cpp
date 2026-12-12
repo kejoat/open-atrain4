@@ -39,24 +39,39 @@ std::vector<std::uint8_t> shot(oa4::platform::Window& window, const oa4::render:
 }  // namespace
 
 TEST_CASE("the GPU palette lookup equals the CPU conversion at every fade step", "[platform][gpu][palette]") {
-    const oa4::platform::Platform platform({.app_name = "oa4-gpu-palette-test", .headless = false});
+    std::unique_ptr<oa4::platform::Platform> platform;
+    std::unique_ptr<oa4::platform::Window> gpu_window;
+    std::unique_ptr<oa4::platform::Window> cpu_window;
     oa4::platform::set_windows_hidden(true);
-    oa4::platform::Window gpu({.title = "oa4-gpu-palette",
-                               .size = {kSize.w, kSize.h},
-                               .imgui = false,
-                               .renderer = oa4::platform::RendererChoice::gpu,
-                               .gpu_palette = true,
-                               .hidden = true});
-    if (!gpu.gpu_palette_ready()) {
+    try {
+        platform = std::make_unique<oa4::platform::Platform>(
+            oa4::platform::InitOptions{.app_name = "oa4-gpu-palette-test", .headless = false});
+        gpu_window = std::make_unique<oa4::platform::Window>(
+            oa4::platform::WindowOptions{.title = "oa4-gpu-palette",
+                                         .size = {kSize.w, kSize.h},
+                                         .imgui = false,
+                                         .renderer = oa4::platform::RendererChoice::gpu,
+                                         .gpu_palette = true,
+                                         .hidden = true});
+        if (gpu_window->gpu_palette_ready()) {
+            cpu_window = std::make_unique<oa4::platform::Window>(
+                oa4::platform::WindowOptions{.title = "oa4-cpu-palette",
+                                             .size = {kSize.w, kSize.h},
+                                             .imgui = false,
+                                             .renderer = oa4::platform::RendererChoice::gpu,
+                                             .gpu_palette = false,
+                                             .hidden = true});
+        }
+    } catch (const std::exception& e) {
         oa4::platform::set_windows_hidden(false);
-        SKIP("no GPU renderer with palette shader here (" << gpu.renderer_info().name << ")");
+        SKIP("no window or renderer here (" << e.what() << ")");
     }
-    oa4::platform::Window cpu({.title = "oa4-cpu-palette",
-                               .size = {kSize.w, kSize.h},
-                               .imgui = false,
-                               .renderer = oa4::platform::RendererChoice::gpu,
-                               .gpu_palette = false,
-                               .hidden = true});
+    if (!gpu_window->gpu_palette_ready()) {
+        oa4::platform::set_windows_hidden(false);
+        SKIP("no GPU renderer with palette shader here (" << gpu_window->renderer_info().name << ")");
+    }
+    oa4::platform::Window& gpu = *gpu_window;
+    oa4::platform::Window& cpu = *cpu_window;
     CHECK_FALSE(cpu.gpu_palette_ready());  // the switch is honoured
 
     oa4::render::Framebuffer8 fb(kSize);
