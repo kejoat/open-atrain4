@@ -30,6 +30,8 @@ bool in_any(std::span<const render::Rect> areas, render::Point p) noexcept {
 void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& frame, const FramePalettes& palettes,
                          render::Rgba32Image& out) {
     hd_pixels_ = 0;
+    gpu_ = {};
+    ui_change_ = {.base_version = ui_out_, .full = false, .rect = {}};
     // flatten() knows what changed only from one compose() to the next.
     if (!flattened_) {
         flat_all_ = true;
@@ -73,8 +75,38 @@ void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& fram
     const HdMapLayer& m = frame.map;
     const bool map_was_on = map_on_;
     map_on_ = m.canvas != nullptr && m.snapshot != nullptr && m.reference != nullptr && m.canvas->scale() > 1;
-    const bool map_palette_changed = map_palette_ != *palettes.base || map_reference_ != m.reference;
-    if (map_on_ && (m.version != map_version_ || map_palette_changed || map_rgba_.size != m.canvas->size())) {
+    if (gpu_map_ && map_on_) {
+        // The GPU takes the map layer: it needs the planes (what changed since the last version it was given) and
+        // follows palette changes by itself. map_rgba_ is not kept up to date.
+        gpu_.canvas = m.canvas;
+        gpu_.reference = m.reference;
+        gpu_.view = m.magnifier.view;
+        gpu_.version = m.version;
+        gpu_.base_version = map_version_;
+        if (m.version != map_version_ || !gpu_have_ || gpu_size_ != m.canvas->size()) {
+            render::HdMapChanges changes{.all = true};
+            if (gpu_have_ && gpu_size_ == m.canvas->size() && m.history != nullptr) {
+                changes = m.history->changes_since(map_version_);
+            }
+            gpu_.full = changes.all || changes.shift != render::Point{};
+            if (!gpu_.full) {
+                gpu_.rects = std::move(changes.rects);
+            }
+            map_version_ = m.version;
+            gpu_have_ = true;
+            gpu_size_ = m.canvas->size();
+            map_cpu_stale_ = true;
+        } else {
+            gpu_.full = false;
+        }
+        flat_all_ = true;  // flatten() (the CPU path) draws everything again when it is used next
+    } else if (map_on_) {
+        gpu_have_ = false;
+    }
+    const bool map_palette_changed =
+        map_palette_ != *palettes.base || map_reference_ != m.reference || (map_on_ && map_cpu_stale_);
+    if (map_on_ && !gpu_.canvas &&
+        (m.version != map_version_ || map_palette_changed || map_rgba_.size != m.canvas->size())) {
         // Only what changed since the converted version (moved along when the view scrolled), when that is known.
         render::HdMapChanges changes{.all = true};
         if (!map_palette_changed && map_rgba_.size == m.canvas->size() && m.history != nullptr) {
@@ -84,6 +116,7 @@ void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& fram
             render::to_rgba32(*m.canvas, *palettes.base, *m.reference, {}, map_rgba_);
             map_palette_ = *palettes.base;
             map_reference_ = m.reference;
+            map_cpu_stale_ = false;
         } else {
             render::shift(map_rgba_, changes.shift);
             render::to_rgba32_part(*m.canvas, *palettes.base, *m.reference, changes.rects, map_rgba_);
@@ -145,6 +178,8 @@ void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& fram
         if (!dirty.empty()) {
             build_pictures(canvas, *plane, palettes, dirty, full);
             ++ui_out_;
+            ui_change_.full = full;
+            ui_change_.rect = {dirty.x * k, dirty.y * k, dirty.w * k, dirty.h * k};
         }
     } else {
         static_cast<void>(plane->take_dirty());
@@ -255,6 +290,18 @@ void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& fram
             }
         }
     }
+}
+
+void HdComposer::ensure_map_cpu() {
+    if (!map_cpu_stale_ || !map_on_ || gpu_.canvas == nullptr || gpu_.reference == nullptr) {
+        return;
+    }
+    render::to_rgba32(*gpu_.canvas, last_base_, *gpu_.reference, {}, map_rgba_);
+    map_palette_ = last_base_;
+    map_reference_ = gpu_.reference;
+    map_cpu_stale_ = false;
+    flat_all_ = true;
+    ++map_out_;
 }
 
 void HdComposer::build_pictures(const render::Framebuffer8& canvas, ui::LayerPlane& plane,

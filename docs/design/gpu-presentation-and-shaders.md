@@ -381,7 +381,7 @@ day/night) is a uniform update. Anything the first step does not cover (HD layer
 moved by #461, section below) and every GPU failure falls back to the CPU conversion, per frame or for the session
 (`fail_palette`, logged once). `kAutoPrefersGpu` stays false until the owner's three-OS byte-exact condition
 (section 12, point 2) holds. Check: `openA4 --renderer gpu --gpu-shot a.png --window-shot b.png ...` (GPU read-back
-against the CPU picture) and `--gpu-palette off` for the old path. HD recolouring: issue #454.
+against the CPU picture) and `--gpu-palette off` for the old path. HD recolouring: #454 (section below).
 
 Measured (release build, Direct3D 12, `--bench-frames 300 --gpu-shot`, hidden window, Modern map screen, canvas 960x540 at
 zoom 4 on a 3840x2160 window, fast PC): convert + upload CPU path about 1.4 ms (convert 0.2 ms, present 1.2 ms), GPU
@@ -407,8 +407,33 @@ regions, split view, bank, options, Classic map and Börse: identical with `--gp
   zoom" (base palette over the destination, then each region's part at its enlarged place). A zoomed frame therefore
   needs 2n + 1 palette regions for n window regions; more than 8 falls back to the CPU.
 - **Editor and viewer** call `present_indexed` instead of `to_rgba32` + `present`.
-- **Not moved:** HD layers (#454) and more than 8 regions (a larger table would not fit the 16 KB uniform block that
+- **Not moved:** more than 8 regions (a larger table would not fit the 16 KB uniform block that
   Vulkan guarantees; a palette texture would, if a scene ever needs it).
 - Measured (release, Direct3D 12, 3840x2160 window, 960x540 canvas, hidden, avg ms per frame): newspaper convert 4.1 ->
   0.01, upload 0 -> 0.40, draw 3.25 -> 0.64, whole frame 7.9 -> 1.5. `--press` with `--bench-frames` now presses at
   frame 5 (before, two frames before the end), so the bench measures the screen it names.
+
+### HD map recolouring and layers on the GPU (#454)
+
+- **What moved:** the HD *map* layer. `HdCanvas` planes (indices as INDEX8, true colours as RGBA32 with bytes b, g, r and
+  the flag in alpha) are uploaded, only the changed HD rectangles when the history says so (`HdComposer::gpu_map()`:
+  version, base version, rectangles; a scroll or a new canvas uploads everything), and `display_hd.frag.hlsl` applies
+  the palette shown now and the reference palette with the integer anchor formula of `render::TrueColourLookup`
+  (integer luma, division truncating towards zero). Palette changes (night, seasons, fades) cost one 2 KB uniform
+  upload and one recolour pass, no re-upload and no CPU conversion.
+- **Layers as draw order:** `Window::present_hd` draws into a window-picture render target: black, the recoloured map
+  in its view (clipped), the CPU picture layer (partial uploads from `HdComposer::picture_change()`), and the canvas
+  RGBA (alpha 0 where a layer shows) on top, all nearest neighbour at whole-number scale: the same picture
+  `HdComposer::flatten` makes. The effect chain takes that target like any picture.
+- **CPU stays:** the picture layer (per-pixel tags, one reference palette per picture), the alpha mask of the canvas,
+  and every fallback: focus view, dialog zoom, video, smooth scaling, `--gpu-hd off` (the default until the owner decides: a static map is slower on the GPU), a failing GPU call (the window
+  asks `HdGpuFrame::fallback`, which converts the map on the CPU via `ensure_map_cpu()` and flattens).
+- **Check:** `scripts/check-gpu-palette.py --hd-mod <dir>` (mod made by `scripts/make-hd-test-mod.py`, synthetic
+  gradients) compares `--gpu-hd on` and `off` on the map, Börse (dimmed palette) and dual view: byte-identical on
+  Direct3D 12. Catch2 `the GPU HD recolouring equals render::to_rgba32 of the HD canvas` (random indices and true
+  colours, fade/tint/reference palette sweep without re-upload, partial update; skipped without a GPU).
+- **Measured** (release, D3D12, 3840x2160 window, 960x540 canvas, 2x test art, avg ms, 2 runs): a static map is
+  neutral to slightly slower on the GPU (frame 5.4 -> 6.2: the CPU path converts only changed tiles; the GPU path
+  uploads the canvas each frame and redraws the whole 4K picture); Börse and other focus views are unchanged (they use
+  the CPU picture). The gain is where the CPU converted the whole map: palette changes and scrolling. Not measured
+  in a scripted run (no bench mode for scripts), a follow-up if wanted.

@@ -126,6 +126,14 @@ struct PaletteUniforms {
 };
 static_assert(sizeof(PaletteUniforms) == 16 + 16 * kMaxRegions + 4 * (kMaxRegions + 1) * 256, "no padding");
 
+// Uniform block of the HD recolouring pass (display_hd.frag.hlsl): the palette shown now, then the reference palette.
+struct HdUniforms {
+    float g0[4];  // HD canvas w, h, unused, unused
+    std::uint32_t pal[2][formats::Palette::kColors];
+    friend bool operator==(const HdUniforms&, const HdUniforms&) = default;
+};
+static_assert(sizeof(HdUniforms) == 16 + 4 * 2 * 256, "no padding");
+
 void pack_palette(const formats::Palette& palette, std::uint32_t* out) noexcept {
     for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
         const formats::Rgb c = palette.colors[i];
@@ -236,6 +244,36 @@ struct Window::Impl {
         bool logged = false;  // the first GPU frame was logged
         bool broken = false;  // a GPU call failed: the CPU conversion takes over for the session
     } pal;
+    // HD map recolouring and layer composition (#454): the HD canvas planes as textures, a shader that recolours them
+    // into `map_target`, and the window picture `composite` the layers are drawn into.
+    struct HdPass {
+        SDL_GPUShader* shader = nullptr;
+        SDL_GPUSampler* sampler = nullptr;
+        SDL_GPURenderState* state = nullptr;  // binds `colours` as the second sampler: rebuilt with that texture
+        SDL_Texture* index = nullptr;         // HD canvas indices (INDEX8, streaming)
+        SDL_Texture* colours = nullptr;       // HD canvas true colours (RGBA32: b, g, r, flag)
+        SDL_Texture* map_target = nullptr;    // the recoloured map, HD canvas size
+        SDL_Palette* dummy = nullptr;
+        render::Size size{};         // index, colours, map_target
+        std::uint64_t uploaded = 0;  // map version the planes hold
+        bool uploaded_valid = false;
+        bool colours_blank = true;  // the colour texture is all zero
+        std::vector<std::uint32_t> zeros;
+        SDL_Texture* composite = nullptr;  // the window picture (render target)
+        render::Size composite_size{};
+        bool smooth = false;
+        SDL_Texture* layer_pictures = nullptr;  // the picture layer
+        render::Size pictures_size{};
+        const render::Rgba32Image* pictures_image = nullptr;
+        std::uint64_t pictures_version = 0;
+        SDL_Texture* layer_canvas = nullptr;  // the canvas over the layers, uploaded every frame
+        render::Size canvas_size{};
+        HdUniforms uniforms{};
+        bool uniforms_valid = false;
+        bool map_current = false;  // map_target holds the recolouring of the uploaded planes with `uniforms`
+        bool logged = false;
+        bool broken = false;  // a GPU call failed: the CPU window picture takes over for the session
+    } hd;
     bool want_gpu_palette = true;
     std::string palette_error;     // why the palette pass is not available (empty = it is, or not tried)
     render::Rgba32Image cpu_rgba;  // present_indexed's CPU fallback
@@ -297,7 +335,43 @@ struct Window::Impl {
         }
     }
 
+    void destroy_hd() noexcept {
+        for (SDL_Texture** t :
+             {&hd.index, &hd.colours, &hd.map_target, &hd.composite, &hd.layer_pictures, &hd.layer_canvas}) {
+            if (*t != nullptr) {
+                SDL_DestroyTexture(*t);
+                *t = nullptr;
+            }
+        }
+        if (hd.state != nullptr) {
+            SDL_DestroyGPURenderState(hd.state);
+            hd.state = nullptr;
+        }
+        if (hd.dummy != nullptr) {
+            SDL_DestroyPalette(hd.dummy);
+            hd.dummy = nullptr;
+        }
+        if (chain.device != nullptr) {
+            if (hd.sampler != nullptr) {
+                SDL_ReleaseGPUSampler(chain.device, hd.sampler);
+            }
+            if (hd.shader != nullptr) {
+                SDL_ReleaseGPUShader(chain.device, hd.shader);
+            }
+        }
+        hd.sampler = nullptr;
+        hd.shader = nullptr;
+        hd.size = {};
+        hd.composite_size = {};
+        hd.pictures_size = {};
+        hd.canvas_size = {};
+        hd.pictures_image = nullptr;
+        hd.uploaded_valid = false;
+        hd.uniforms_valid = false;
+    }
+
     void destroy_palette() noexcept {
+        destroy_hd();
         if (pal.index != nullptr) {
             SDL_DestroyTexture(pal.index);
             pal.index = nullptr;
@@ -352,6 +426,279 @@ struct Window::Impl {
         }
         info.gpu_palette = true;
         OA4_LOG_INFO("platform", "GPU palette lookup ready on GPU backend {}", info.gpu_driver);
+        init_hd(formats);
+    }
+
+    // The HD recolouring shader and its sampler; failing costs only the HD GPU path (the CPU window picture stays).
+    void init_hd(SDL_GPUShaderFormat formats) {
+        const Blob blobs[] = {
+            {SDL_GPU_SHADERFORMAT_DXIL, "main", shaders::kHdDxil, sizeof shaders::kHdDxil},
+            {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kHdSpirv, sizeof shaders::kHdSpirv},
+            {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kHdMsl, sizeof shaders::kHdMsl},
+        };
+        for (const Blob& b : blobs) {
+            if ((formats & b.format) != 0) {
+                hd.shader = make_shader(b, "hd", 2);
+                break;
+            }
+        }
+        SDL_GPUSamplerCreateInfo si{};
+        si.min_filter = SDL_GPU_FILTER_NEAREST;
+        si.mag_filter = SDL_GPU_FILTER_NEAREST;
+        si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+        si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        hd.sampler = hd.shader != nullptr ? SDL_CreateGPUSampler(chain.device, &si) : nullptr;
+        if (hd.shader == nullptr || hd.sampler == nullptr) {
+            OA4_LOG_WARN("platform", "GPU HD recolouring not available: {}",
+                         hd.shader == nullptr ? chain_error : std::string(text_or(SDL_GetError(), "?")));
+            chain_error.clear();
+            hd.broken = true;
+            return;
+        }
+        OA4_LOG_INFO("platform", "GPU HD recolouring ready");
+    }
+
+    void fail_hd(const char* where) {
+        detail::warn_sdl_error("GPU HD",
+                               std::format("{} on {}: CPU window picture from now on", where, info.gpu_driver));
+        hd.broken = true;
+        SDL_SetGPURenderState(renderer, nullptr);
+        SDL_SetRenderTarget(renderer, nullptr);
+        SDL_SetRenderClipRect(renderer, nullptr);
+    }
+
+    static SDL_Texture* make_texture(SDL_Renderer* r, SDL_PixelFormat format, SDL_TextureAccess access,
+                                     render::Size size, SDL_BlendMode blend) {
+        SDL_Texture* t = SDL_CreateTexture(r, format, access, size.w, size.h);
+        if (t != nullptr &&
+            (!SDL_SetTextureBlendMode(t, blend) || !SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST))) {
+            SDL_DestroyTexture(t);
+            return nullptr;
+        }
+        return t;
+    }
+
+    // The planes, the recoloured map and the render state that binds the colour plane (rebuilt with it).
+    bool ensure_hd_planes(render::Size size) {
+        if (hd.index != nullptr && hd.size == size) {
+            return true;
+        }
+        for (SDL_Texture** t : {&hd.index, &hd.colours, &hd.map_target}) {
+            if (*t != nullptr) {
+                SDL_DestroyTexture(*t);
+                *t = nullptr;
+            }
+        }
+        if (hd.state != nullptr) {
+            SDL_DestroyGPURenderState(hd.state);
+            hd.state = nullptr;
+        }
+        hd.index =
+            make_texture(renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STREAMING, size, SDL_BLENDMODE_NONE);
+        hd.colours =
+            make_texture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, size, SDL_BLENDMODE_NONE);
+        hd.map_target =
+            make_texture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, size, SDL_BLENDMODE_NONE);
+        if (hd.index == nullptr || hd.colours == nullptr || hd.map_target == nullptr) {
+            fail_hd("textures");
+            return false;
+        }
+        if (hd.dummy == nullptr) {
+            hd.dummy = SDL_CreatePalette(256);
+        }
+        auto* colour_gpu = static_cast<SDL_GPUTexture*>(SDL_GetPointerProperty(
+            SDL_GetTextureProperties(hd.colours), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, nullptr));
+        if (hd.dummy == nullptr || !SDL_SetTexturePalette(hd.index, hd.dummy) || colour_gpu == nullptr) {
+            fail_hd("texture palette or colour plane");
+            return false;
+        }
+        const SDL_GPUTextureSamplerBinding binding{colour_gpu, hd.sampler};
+        SDL_GPURenderStateCreateInfo ci{};
+        ci.fragment_shader = hd.shader;
+        ci.num_sampler_bindings = 1;
+        ci.sampler_bindings = &binding;
+        hd.state = SDL_CreateGPURenderState(renderer, &ci);
+        if (hd.state == nullptr) {
+            fail_hd("render state");
+            return false;
+        }
+        hd.size = size;
+        hd.uploaded_valid = false;
+        hd.colours_blank = false;  // fresh texture: content undefined, upload it
+        hd.uniforms_valid = false;
+        hd.map_current = false;
+        OA4_LOG_DEBUG("platform", "HD recolouring textures {}x{} created", size.w, size.h);
+        return true;
+    }
+
+    bool upload_hd_planes(const HdGpuMap& m) {
+        const render::HdCanvas& c = *m.canvas;
+        const render::Size size = c.size();
+        const bool partial = !m.full && hd.uploaded_valid && hd.uploaded == m.base_version;
+        const std::span<const std::uint8_t> idx = c.indices();
+        const std::span<const std::uint32_t> col = c.colours();
+        const render::Rect whole{0, 0, size.w, size.h};
+        const render::Rect one[] = {whole};
+        const std::span<const render::Rect> rects = partial ? m.changed : std::span<const render::Rect>(one);
+        if (!partial || !rects.empty()) {
+            for (const render::Rect& r0 : rects) {
+                const render::Rect r = render::intersect(r0, whole);
+                if (r.empty()) {
+                    continue;
+                }
+                const SDL_Rect sr{r.x, r.y, r.w, r.h};
+                const std::size_t at =
+                    static_cast<std::size_t>(r.y) * static_cast<std::size_t>(size.w) + static_cast<std::size_t>(r.x);
+                if (!SDL_UpdateTexture(hd.index, &sr, idx.data() + at, size.w)) {
+                    fail_hd("index upload");
+                    return false;
+                }
+                if (!col.empty()) {
+                    if (!SDL_UpdateTexture(hd.colours, &sr, col.data() + at, size.w * 4)) {
+                        fail_hd("colour upload");
+                        return false;
+                    }
+                }
+            }
+        }
+        if (col.empty() && (!hd.colours_blank || !partial)) {
+            // No true colours (yet): the plane must read as zero. A full upload clears it, a partial one cannot
+            // have changed it.
+            if (!hd.colours_blank || !partial) {
+                hd.zeros.assign(static_cast<std::size_t>(size.w) * static_cast<std::size_t>(size.h), 0);
+                if (!SDL_UpdateTexture(hd.colours, nullptr, hd.zeros.data(), size.w * 4)) {
+                    fail_hd("colour clear");
+                    return false;
+                }
+            }
+            hd.colours_blank = true;
+        } else if (!col.empty()) {
+            hd.colours_blank = false;
+        }
+        hd.uploaded = m.version;
+        hd.uploaded_valid = true;
+        return true;
+    }
+
+    // The window picture of `f` into hd.composite. False = a GPU call failed (hd.broken, nothing shown yet).
+    bool run_hd(const HdGpuFrame& f, bool smooth) {
+        const HdGpuMap& m = f.map;
+        const render::Size comp{f.canvas->size.w * f.scale, f.canvas->size.h * f.scale};
+        if (!ensure_hd_planes(m.canvas->size())) {
+            return false;
+        }
+        if (hd.composite == nullptr || hd.composite_size != comp) {
+            if (hd.composite != nullptr) {
+                SDL_DestroyTexture(hd.composite);
+            }
+            hd.composite =
+                make_texture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, comp, SDL_BLENDMODE_NONE);
+            if (hd.composite == nullptr) {
+                fail_hd("composite texture");
+                return false;
+            }
+            hd.composite_size = comp;
+            hd.smooth = false;
+        }
+        if (hd.smooth != smooth) {
+            SDL_SetTextureScaleMode(hd.composite, smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+            hd.smooth = smooth;
+        }
+        if (m.version != hd.uploaded || !hd.uploaded_valid) {
+            if (!upload_hd_planes(m)) {
+                return false;
+            }
+            hd.map_current = false;
+        }
+        HdUniforms u{};
+        u.g0[0] = static_cast<float>(m.canvas->size().w);
+        u.g0[1] = static_cast<float>(m.canvas->size().h);
+        pack_palette(*m.palette, u.pal[0]);
+        pack_palette(*m.reference, u.pal[1]);
+        if (!hd.uniforms_valid || !(u == hd.uniforms)) {
+            if (!SDL_SetGPURenderStateFragmentUniforms(hd.state, 0, &u, sizeof u)) {
+                fail_hd("uniforms");
+                return false;
+            }
+            hd.uniforms = u;
+            hd.uniforms_valid = true;
+            hd.map_current = false;
+        }
+        // Layer images: the picture layer when its version changed, the canvas every frame.
+        const auto upload_layer = [&](SDL_Texture*& tex, render::Size& have, const render::Rgba32Image& img,
+                                      bool force) {
+            if (tex == nullptr || have != img.size) {
+                if (tex != nullptr) {
+                    SDL_DestroyTexture(tex);
+                }
+                tex = make_texture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, img.size,
+                                   SDL_BLENDMODE_BLEND);
+                have = img.size;
+                force = true;
+            }
+            return tex != nullptr &&
+                   (!force || SDL_UpdateTexture(tex, nullptr, img.bytes.data(), static_cast<int>(img.pitch())));
+        };
+        if (f.pictures != nullptr) {
+            const bool same_image =
+                hd.pictures_image == f.pictures && hd.layer_pictures != nullptr && hd.pictures_size == f.pictures->size;
+            const bool partial = same_image && !f.pictures_full && hd.pictures_version == f.pictures_base_version;
+            bool ok_up = true;
+            if (partial && hd.pictures_version != f.pictures_version) {
+                const render::Rect part =
+                    render::intersect(f.pictures_changed, {0, 0, f.pictures->size.w, f.pictures->size.h});
+                if (!part.empty()) {
+                    const SDL_Rect sr{part.x, part.y, part.w, part.h};
+                    ok_up = SDL_UpdateTexture(hd.layer_pictures, &sr,
+                                              f.pictures->bytes.data() +
+                                                  static_cast<std::size_t>(part.y) * f.pictures->pitch() +
+                                                  static_cast<std::size_t>(part.x) * 4,
+                                              static_cast<int>(f.pictures->pitch()));
+                }
+            } else if (!partial) {
+                ok_up = upload_layer(hd.layer_pictures, hd.pictures_size, *f.pictures,
+                                     hd.pictures_image != f.pictures || hd.pictures_version != f.pictures_version);
+            }
+            if (!ok_up) {
+                fail_hd("picture layer");
+                return false;
+            }
+            hd.pictures_image = f.pictures;
+            hd.pictures_version = f.pictures_version;
+        }
+        if (!upload_layer(hd.layer_canvas, hd.canvas_size, *f.canvas, true)) {
+            fail_hd("canvas layer");
+            return false;
+        }
+        // 1. the map layer recoloured into map_target
+        bool ok = true;
+        if (!hd.map_current) {  // only when the planes or the palettes changed
+            ok = SDL_SetRenderTarget(renderer, hd.map_target) && SDL_SetGPURenderState(renderer, hd.state) &&
+                 SDL_RenderTexture(renderer, hd.index, nullptr, nullptr);
+            SDL_SetGPURenderState(renderer, nullptr);
+            hd.map_current = ok;
+        }
+        // 2. black, the map in its view, the picture layer, the canvas
+        const SDL_Rect clip{m.view.x * f.scale, m.view.y * f.scale, m.view.w * f.scale, m.view.h * f.scale};
+        const SDL_FRect map_dst{static_cast<float>(clip.x), static_cast<float>(clip.y),
+                                static_cast<float>(m.canvas->size().w * m.px),
+                                static_cast<float>(m.canvas->size().h * m.px)};
+        const SDL_FRect pic_dst{0, 0,
+                                f.pictures != nullptr ? static_cast<float>(f.pictures->size.w * f.picture_px) : 0.0F,
+                                f.pictures != nullptr ? static_cast<float>(f.pictures->size.h * f.picture_px) : 0.0F};
+        const SDL_FRect canvas_dst{0, 0, static_cast<float>(comp.w), static_cast<float>(comp.h)};
+        ok = ok && SDL_SetRenderTarget(renderer, hd.composite) && SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) &&
+             SDL_RenderClear(renderer) && SDL_SetRenderClipRect(renderer, &clip) &&
+             SDL_RenderTexture(renderer, hd.map_target, nullptr, &map_dst) && SDL_SetRenderClipRect(renderer, nullptr);
+        if (ok && f.pictures != nullptr) {
+            ok = SDL_RenderTexture(renderer, hd.layer_pictures, nullptr, &pic_dst);
+        }
+        ok = ok && SDL_RenderTexture(renderer, hd.layer_canvas, nullptr, &canvas_dst);
+        if (!SDL_SetRenderTarget(renderer, nullptr) || !ok) {
+            fail_hd("draw");
+            return false;
+        }
+        return true;
     }
 
     void fail_palette(const char* where) {
@@ -522,14 +869,14 @@ struct Window::Impl {
         std::size_t size;
     };
 
-    SDL_GPUShader* make_shader(const Blob& blob, const char* what) {
+    SDL_GPUShader* make_shader(const Blob& blob, const char* what, std::uint32_t samplers = 1) {
         SDL_GPUShaderCreateInfo ci{};
         ci.code = blob.code;
         ci.code_size = blob.size;
         ci.entrypoint = blob.entry;
         ci.format = blob.format;
         ci.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
-        ci.num_samplers = 1;
+        ci.num_samplers = samplers;
         ci.num_uniform_buffers = 1;
         SDL_GPUShader* shader = SDL_CreateGPUShader(chain.device, &ci);
         if (shader == nullptr) {
@@ -1430,23 +1777,38 @@ void Window::present_indexed(const IndexedFrame& frame, const render::Presentati
     const bool usable = gpu_palette_ready() && frame.regions.size() <= kMaxRegions && frame.pixels->width() > 0 &&
                         frame.pixels->height() > 0 && crop_ok;
     if (usable) {
-        present_impl(nullptr, &frame, where, nullptr);  // converts on the CPU itself if a GPU call fails
+        present_impl(nullptr, &frame, nullptr, where, nullptr);  // converts on the CPU itself if a GPU call fails
         return;
     }
     m.convert_indexed_cpu(frame);
-    present_impl(&m.cpu_rgba, nullptr, where, nullptr);
+    present_impl(&m.cpu_rgba, nullptr, nullptr, where, nullptr);
 }
 
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where,
                      const std::vector<render::Rect>* changed) {
-    present_impl(&canvas, nullptr, where, changed);
+    present_impl(&canvas, nullptr, nullptr, where, changed);
 }
 
-void Window::present_impl(const render::Rgba32Image* canvas_in, const IndexedFrame* indexed,
+bool Window::gpu_hd_ready() const noexcept {
+    return gpu_palette_ready() && !impl_->hd.broken && impl_->hd.shader != nullptr;
+}
+
+void Window::present_hd(const HdGpuFrame& frame, const render::Presentation& where) {
+    if (frame.canvas == nullptr || frame.map.canvas == nullptr || frame.map.palette == nullptr ||
+        frame.map.reference == nullptr || !frame.fallback || frame.scale < 1) {
+        throw PlatformError("present_hd", "", "incomplete HD frame");
+    }
+    present_impl(nullptr, nullptr, &frame, where, nullptr);
+}
+
+void Window::present_impl(const render::Rgba32Image* canvas_in, const IndexedFrame* indexed, const HdGpuFrame* hd_frame,
                           const render::Presentation& where, const std::vector<render::Rect>* changed) {
     static const render::Rgba32Image kNoCanvas{};
     const render::Rgba32Image& canvas = canvas_in != nullptr ? *canvas_in : kNoCanvas;
-    const render::Size canvas_size = indexed != nullptr ? Impl::indexed_out_size(*indexed) : canvas.size;
+    const render::Size canvas_size = indexed != nullptr    ? Impl::indexed_out_size(*indexed)
+                                     : hd_frame != nullptr ? render::Size{hd_frame->canvas->size.w * hd_frame->scale,
+                                                                          hd_frame->canvas->size.h * hd_frame->scale}
+                                                           : canvas.size;
     SDL_Renderer* r = impl_->renderer;
     using Clock = std::chrono::steady_clock;
     const auto ms_since = [](Clock::time_point a, Clock::time_point b) {
@@ -1470,7 +1832,8 @@ void Window::present_impl(const render::Rgba32Image* canvas_in, const IndexedFra
         detail::warn_sdl_error("SDL_RenderClear", impl_->info.name);
     }
     if (canvas_size.w > 0 && canvas_size.h > 0 && !where.dest.empty()) {
-        if (indexed == nullptr && canvas.bytes.size() != canvas.pitch() * static_cast<std::size_t>(canvas.size.h)) {
+        if (indexed == nullptr && hd_frame == nullptr &&
+            canvas.bytes.size() != canvas.pitch() * static_cast<std::size_t>(canvas.size.h)) {
             OA4_LOG_ERROR("platform", "canvas {}x{} has {} bytes, expected {}", canvas.size.w, canvas.size.h,
                           canvas.bytes.size(), canvas.pitch() * static_cast<std::size_t>(canvas.size.h));
             throw PlatformError("present", "", "canvas byte count does not match its size");
@@ -1495,14 +1858,30 @@ void Window::present_impl(const render::Rgba32Image* canvas_in, const IndexedFra
                 impl_->uploaded = nullptr;
             }
         }
+        const render::Rgba32Image* cpu_picture = nullptr;  // the CPU window picture when the HD GPU pass is not used
+        if (hd_frame != nullptr) {
+            if (!impl_->hd.broken && impl_->run_hd(*hd_frame, smooth)) {
+                source = impl_->hd.composite;
+                if (!impl_->hd.logged) {
+                    impl_->hd.logged = true;
+                    OA4_LOG_INFO("platform", "first frame through the GPU HD recolouring ({}x{})", canvas_size.w,
+                                 canvas_size.h);
+                }
+            } else {
+                cpu_picture = &hd_frame->fallback();
+                impl_->uploaded = nullptr;
+                impl_->hd.uploaded_valid = false;
+            }
+        }
         t_uploaded = Clock::now();
-        const render::Rgba32Image& rgba = indexed != nullptr ? impl_->cpu_rgba : canvas;
+        const render::Rgba32Image& rgba =
+            indexed != nullptr ? impl_->cpu_rgba : (cpu_picture != nullptr ? *cpu_picture : canvas);
         if (source == nullptr) {
             impl_->ensure_texture(rgba.size, smooth);
             source = impl_->texture;
         }
         const render::Rgba32Image& img = rgba;
-        if (source == impl_->pal.target && source != nullptr) {
+        if ((source == impl_->pal.target || source == impl_->hd.composite) && source != nullptr) {
             impl_->uploaded = nullptr;  // the canvas texture is not current
         } else {
             if (changed != nullptr && impl_->uploaded == &img) {
