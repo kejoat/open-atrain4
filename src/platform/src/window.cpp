@@ -91,9 +91,10 @@ render::Size automatic_window_size() {
     return {base.w * k, base.h * k};
 }
 
-// automatic = the GPU driver first (silent fallback) once its byte-exact check passed on Windows, Linux and macOS
-// (owner decision 2026-12-11, #406). Until then only a requested display effect asks for it.
-constexpr bool kAutoPrefersGpu = false;
+// automatic = the GPU driver first (silent fallback): its effect-off picture is byte-identical to the CPU picture
+// (tests/platform/gpu_byte_exact_test.cpp; owner decision 2026-12-11, #406, #438). Automated runs (hidden windows,
+// headless, offscreen/dummy video) keep SDL's default order unless the GPU driver is asked for.
+constexpr bool kAutoPrefersGpu = true;
 
 // One uniform block for both effect passes (the HLSL cbuffer): 3 x float4.
 struct EffectUniforms {
@@ -119,11 +120,13 @@ float half_gain(float average_scale) {
     return 1.0F + 0.5F * (1.0F / std::max(average_scale, 0.25F) - 1.0F);
 }
 
-SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool want_effects, std::string& note) {
+SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool want_effects, bool hidden,
+                              std::string& note, bool& silent_note) {
     const char* hint = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
     const std::string_view video = text_or(SDL_GetCurrentVideoDriver(), "");
     // SDL_RENDER_DRIVER (debugging) and the dummy driver (headless) keep today's choice.
     const bool fixed_by_env = (hint != nullptr && *hint != '\0') || video == "dummy";
+    const bool automated = hidden || video == "offscreen";
     const char* name = nullptr;
     if (!fixed_by_env) {
         switch (choice) {
@@ -134,7 +137,7 @@ SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool wa
                 name = "gpu";
                 break;
             case RendererChoice::automatic:
-                name = (kAutoPrefersGpu || want_effects) ? "gpu" : nullptr;
+                name = ((kAutoPrefersGpu && !automated) || want_effects) ? "gpu" : nullptr;
                 break;
             case RendererChoice::compatible:
                 break;
@@ -145,6 +148,7 @@ SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool wa
             return r;
         }
         note = std::format("renderer '{}' unavailable ({}); using SDL's default", name, text_or(SDL_GetError(), "?"));
+        silent_note = choice == RendererChoice::automatic && !want_effects;  // the player never asked for the GPU
     }
     return SDL_CreateRenderer(window, nullptr);
 }
@@ -781,9 +785,15 @@ Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
         set_window_icon(impl_->window, options.icon);
     }
     std::string renderer_note;
-    impl_->renderer = create_renderer(impl_->window, options.renderer, options.want_effects, renderer_note);
+    bool renderer_note_silent = false;
+    impl_->renderer = create_renderer(impl_->window, options.renderer, options.want_effects,
+                                      options.hidden || windows_hidden(), renderer_note, renderer_note_silent);
     if (!renderer_note.empty()) {
-        OA4_LOG_WARN("platform", "{}", renderer_note);
+        if (renderer_note_silent) {
+            OA4_LOG_INFO("platform", "{}", renderer_note);
+        } else {
+            OA4_LOG_WARN("platform", "{}", renderer_note);
+        }
     }
     if (impl_->renderer == nullptr) {
         detail::throw_sdl_error("SDL_CreateRenderer",

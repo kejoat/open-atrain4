@@ -37,7 +37,7 @@ shaders are still to come, so on Linux and macOS the effects are not available y
 | `--soft-edge <0..100>` | how far the picture edges fade out (up to 6 % of the screen height) |
 | `--effect-strength <0..100>` | master strength of the preset (default 100); the single parts above are exact values |
 | `--effect-budget-ms <n>` | frame-time budget of the watchdog in milliseconds (default 40, `0` = no watchdog) |
-| `--renderer <auto\|gpu\|compatible\|software>` | which renderer to use; the effects need `gpu`, which `auto` chooses by itself when an effect is requested |
+| `--renderer <auto\|gpu\|compatible\|software>` | which renderer to use; the effects need `gpu`. `auto` (default) tries `gpu` first and quietly falls back to the normal renderer; without an effect the picture is identical |
 
 Example: `openA4 --shader crt-curved --effect-strength 70`, or just `openA4 --scanlines 40`.
 

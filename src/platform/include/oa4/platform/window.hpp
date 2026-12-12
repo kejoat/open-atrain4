@@ -20,8 +20,8 @@
 namespace oa4::platform {
 
 // Which SDL render driver the window asks for (start parameter --renderer, #406).
-//   automatic   today's choice (SDL's default order); the GPU driver first only when a display effect is requested,
-//               and always with a silent fallback (see kAutoPrefersGpu in window.cpp for the planned default)
+//   automatic   the GPU driver first with a silent fallback (#438); SDL's default order in automated runs (hidden
+//               window, headless, offscreen video) unless a display effect is requested
 //   gpu         SDL's "gpu" driver (Direct3D 12 / Vulkan / Metal) with the effect shaders; falls back like automatic
 //   compatible  SDL's default order, never the GPU driver
 //   software    the software renderer

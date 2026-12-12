@@ -106,8 +106,12 @@ openA4 --version
 Display effects (#406, off by default, start parameters and `openA4.json` only): `--crt`, `--shader <preset>`,
 `--scanlines|--crt-mask|--curvature|--vignette <0..100>`, `--effect-strength`, `--effect-budget-ms`, `--renderer
 auto|gpu|compatible|software`. They need the GPU renderer (Direct3D 12, Vulkan or Metal; on Linux a Vulkan driver is needed, in a VM Mesa's lavapipe works: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`; SDL picks the backend and the matching precompiled shader blob is loaded). `--gpu-shot <png> --frames <n>` opens a
-hidden window and writes the frame as the GPU drew it (effect screenshots, no visible window); the byte-exact check of
-the GPU path without an effect is `--renderer gpu --gpu-shot a.png --window-shot b.png` followed by
+hidden window and writes the frame as the GPU drew it (effect screenshots, no visible window); `--renderer auto` (default, #438) tries the `gpu` driver first and falls back to SDL's default silently (INFO log line);
+hidden/headless/offscreen runs keep SDL's default unless `--renderer gpu`, `--gpu-shot` or an effect is given. The
+byte-exact test (`tests/platform/gpu_byte_exact_test.cpp`, tag `[gpu]`, part of `oa4_tests`) presents a pattern through
+the `gpu` renderer and compares the read-back pixel for pixel; it skips with a log line without a GPU. On Linux without
+a GPU: `xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./oa4_tests "[gpu]"`. A manual check on
+the real game picture is `--renderer gpu --gpu-shot a.png --window-shot b.png` followed by
 `py -3 -I scripts/compare-shots.py a.png b.png --ignore <ImGui version text rectangle>`. Shaders: `src/platform/shaders/`,
 the blobs (DXIL, SPIR-V, MSL) are committed in `src/platform/src/shader_blobs/` so normal builds need no shader compiler.
 After editing a shader run `scripts/setup-shader-tools.sh linux win` once (pinned, hash-checked DirectX Shader Compiler
