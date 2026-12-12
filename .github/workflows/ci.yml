@@ -47,7 +47,7 @@ env:
   CLANG_FORMAT_SPEC: "clang-format~=21.1.0"
 
 jobs:
-  # Decides which heavy jobs run: a change set of only docs/website/markdown skips the C++ build, test and package jobs
+  # Decides which heavy jobs run: a change set of only docs, wiki content (website/src/content/**) and markdown skips the C++ build, test and package jobs
   # (guard still runs always; the website job runs when website/** changed). Anything else counts as code, so new
   # top-level paths are safe by default. push to main and the nightly run always run everything; other runs (pull
   # requests, branch pushes, workflow_dispatch) compare against the merge base with origin/main, not just the last
@@ -148,10 +148,21 @@ jobs:
           BASE_INPUT: ${{ github.event.inputs.base }}
           SKIP_DUP: ${{ steps.dup.outputs.skip_dup }}
           LAST_GREEN: ${{ steps.green.outputs.last_green }}
+          BEFORE: ${{ github.event.before }}
         run: |
           if [ "$SKIP_DUP" = true ]; then
             echo "same SHA already passed the gate on another branch: build, test and package jobs are skipped (#75, #432)"
             echo "code=false" >> "$GITHUB_OUTPUT"; echo "website=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # #467: a push to main with no known green full run used to run everything even for a wiki-only push. If this
+          # push itself (before..HEAD) changed only pure docs, take the light tier; otherwise fall through (fail safe).
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && [ -z "$LAST_GREEN" ] && [ -n "$BEFORE" ] \
+             && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            res="$(git diff --name-only "$BEFORE" HEAD | bash scripts/ci/classify-changes.sh)"
+            if grep -q 'docs_only=true' <<< "$res" && grep -q 'website=true' <<< "$res"; then
+              echo "push changed only docs/wiki ($res): light tier even without a known green full run (#467)"
+              echo "code=false" >> "$GITHUB_OUTPUT"; echo "website=true" >> "$GITHUB_OUTPUT"; exit 0
+            fi
           fi
           if [ "$EVENT" = schedule ] || { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ] && [ -z "$LAST_GREEN" ]; }; then
             echo "main (nightly, or no known green full run): everything runs"
@@ -163,18 +174,11 @@ jobs:
           else base="$(git merge-base origin/main HEAD)"; fi
           git diff --name-only "$base" HEAD > changed.txt
           echo "base $base, $(wc -l < changed.txt) changed files"; cat changed.txt
-          # light = docs, website, issue templates, markdown outside the code folders
-          code=false; website=false
-          while IFS= read -r f; do
-            case "$f" in website/*) website=true ;; esac
-            case "$f" in
-              docs/*|website/*|.github/ISSUE_TEMPLATE/*|.github/PULL_REQUEST_TEMPLATE*) ;;
-              src/*|tests/*|cmake/*|scripts/*|packaging/*|installer/*) code=true ;;
-              *.md) ;;
-              *) code=true ;;
-            esac
-          done < changed.txt
-          echo "code=$code website=$website"
+          # light = pure docs (docs/**, website/src/content/** wiki, templates, markdown); other website/ files keep the
+          # full tier (#467). Rules live in scripts/ci/classify-changes.sh (unit-checked with example file lists).
+          res="$(bash scripts/ci/classify-changes.sh < changed.txt)"
+          echo "$res"
+          code="$(sed -n 's/.*code=\([a-z]*\).*/\1/p' <<< "$res")"; website="$(sed -n 's/.*website=\([a-z]*\).*/\1/p' <<< "$res")"
           echo "code=$code" >> "$GITHUB_OUTPUT"; echo "website=$website" >> "$GITHUB_OUTPUT"
 
   website:
