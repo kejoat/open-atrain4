@@ -66,6 +66,11 @@ struct IndexedFrame {
     const render::Framebuffer8* pixels = nullptr;
     const formats::Palette* base = nullptr;
     std::span<const render::PaletteRegion> regions{};
+    // Only this part of the canvas (empty = all), enlarged by the whole number `prescale` with nearest neighbour: the
+    // same as render::crop_scaled on the converted frame (the focus view, #461). The regions stay in canvas pixels. The
+    // Presentation's logical size is then crop * prescale.
+    render::Rect crop{};
+    std::int32_t prescale = 1;
 };
 
 // What became of the requested display effect (log line and tests).

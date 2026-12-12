@@ -77,3 +77,65 @@ TEST_CASE("the GPU palette lookup equals the CPU conversion at every fade step",
     }
     oa4::platform::set_windows_hidden(false);
 }
+
+// #461: the focus view shows a part of the canvas enlarged by a whole number, sharp (dest = the enlarged size) or
+// stretched further with linear filtering; the GPU does the crop and enlargement, the CPU path is crop_scaled.
+TEST_CASE("the GPU palette lookup crops and enlarges like crop_scaled", "[platform][gpu][palette][i461]") {
+    const oa4::platform::Platform platform({.app_name = "oa4-gpu-palette-test", .headless = false});
+    oa4::platform::set_windows_hidden(true);
+    const oa4::render::Size window_size{200, 150};
+    oa4::platform::Window gpu({.title = "oa4-gpu-crop",
+                               .size = {window_size.w, window_size.h},
+                               .imgui = false,
+                               .renderer = oa4::platform::RendererChoice::gpu,
+                               .gpu_palette = true,
+                               .hidden = true});
+    if (!gpu.gpu_palette_ready()) {
+        oa4::platform::set_windows_hidden(false);
+        SKIP("no GPU renderer with palette shader here (" << gpu.renderer_info().name << ")");
+    }
+    oa4::platform::Window cpu({.title = "oa4-cpu-crop",
+                               .size = {window_size.w, window_size.h},
+                               .imgui = false,
+                               .renderer = oa4::platform::RendererChoice::gpu,
+                               .gpu_palette = false,
+                               .hidden = true});
+    oa4::render::Framebuffer8 fb(kSize);
+    for (std::int32_t y = 0; y < kSize.h; ++y) {
+        for (std::int32_t x = 0; x < kSize.w; ++x) {
+            fb.put({x, y}, static_cast<std::uint8_t>(x * 5 + y * 3));
+        }
+    }
+    const oa4::formats::Palette base = test_palette();
+    oa4::formats::Palette other = test_palette();
+    for (auto& c : other.colors) {
+        c = {c.b, c.r, c.g};
+    }
+    const oa4::render::PaletteRegion regions[] = {{.rect = {20, 10, 18, 14}, .palette = &other}};
+    const oa4::render::Rect crop{12, 6, 40, 30};
+    struct Case {
+        std::int32_t prescale;
+        oa4::render::Presentation where;
+    };
+    const Case cases[] = {
+        {4, {.logical = {160, 120}, .dest = {20, 15, 160, 120}, .scale = 1}},                // sharp
+        {3, {.logical = {120, 90}, .dest = {0, 0, 200, 150}, .scale = 0, .smooth = true}},   // stretched, linear
+        {1, {.logical = {40, 30}, .dest = {10, 10, 160, 120}, .scale = 0, .smooth = true}},  // no prescale
+    };
+    for (const Case& c : cases) {
+        const auto run = [&](oa4::platform::Window& w) {
+            std::vector<std::uint8_t> out;
+            w.grab_next_frame([&out](const oa4::render::Rgba32Image& img) { out = img.bytes; });
+            w.present_indexed({.pixels = &fb, .base = &base, .regions = regions, .crop = crop, .prescale = c.prescale},
+                              c.where);
+            return out;
+        };
+        const std::vector<std::uint8_t> a = run(gpu);
+        const std::vector<std::uint8_t> b = run(cpu);
+        INFO("prescale " << c.prescale);
+        REQUIRE_FALSE(a.empty());
+        CHECK(a == b);
+        CHECK(gpu.gpu_palette_ready());
+    }
+    oa4::platform::set_windows_hidden(false);
+}

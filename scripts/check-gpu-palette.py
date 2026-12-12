@@ -4,7 +4,7 @@
 
     py -3 -I scripts/check-gpu-palette.py --exe openA4.exe --data <game data folder> [--verbose]
 
-Needs a GPU renderer (Direct3D 12 for now) and the imported game data; no window is shown, no sound is played.
+Needs a GPU renderer (Direct3D 12, or Vulkan with lavapipe under WSL) and the imported game data; no window is shown, no sound is played.
 Exit 0 = all screens identical, 1 = a difference or a fallback to the CPU, 2 = a run failed.
 """
 import argparse
@@ -26,7 +26,14 @@ SCREENS = {
     "dual": ["--load", "1", "--press", "dual", "--frames", "40"],
     "bank": ["--load", "1", "--press", "bank", "--frames", "40"],
     "options": ["--load", "1", "--press", "options", "--frames", "40"],
-    "news": ["--new-game", "1", "--frames", "40"],  # the newspaper is a focus view: still the CPU path
+    "news": ["--new-game", "1", "--frames", "40"],  # the newspaper is a focus view (cropped and enlarged on the GPU, #461)
+    "news-classic": ["--classic", "--new-game", "1", "--frames", "40"],
+    # Larger text (#286): the modal dialog enlarged by the presentation; the settings file is written by run()
+    "zoom-options": ["--load", "1", "--press", "options", "--frames", "40"],
+    "zoom-bank": ["--load", "1", "--press", "bank", "--frames", "40"],
+    "zoom-stocks": ["--load", "1", "--press", "stocks", "--frames", "40"],
+    # The map editor draws through the same lookup (#461); it has no --gpu-shot, so its window read-back is compared
+    "editor": ["--editor", "--frames", "20"],
 }
 # A headless run (software renderer, no window) dismisses the newspaper and saves slot 1 for the --load screens.
 MAKE_SAVE = '{"do":"frames","n":20}\n{"do":"key","name":"enter"}\n{"do":"frames","n":40}\n{"do":"save","slot":1}\n'
@@ -34,9 +41,14 @@ MAKE_SAVE = '{"do":"frames","n":20}\n{"do":"key","name":"enter"}\n{"do":"frames"
 
 def run(a, work, name, args, mode):
     shot = work / f"{name}-{mode}.png"
+    settings = work / "user" / "openA4.json"
+    if name.startswith("zoom"):
+        settings.write_text('{"extras":{"larger_text":true}}', encoding="utf-8")
+    elif settings.exists():
+        settings.unlink()
     cmd = [a.exe, "--data", a.data, "--user-dir", str(work / "user"), "--no-intro", "--no-videos", "--mute",
            "--renderer", "gpu", "--window", a.window, "--log-level", "info", *args, "--gpu-palette", mode,
-           "--gpu-shot", str(shot)]
+           "--window-shot" if name.startswith("editor") else "--gpu-shot", str(shot)]
     child_env = dict(os.environ)
     child_env["SDL_AUDIODRIVER"] = "dummy"
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)

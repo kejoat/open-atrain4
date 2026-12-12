@@ -70,4 +70,51 @@ void apply_dialog_zoom(Rgba32Image& image, const DialogZoom& zoom) {
     }
 }
 
+void apply_dialog_zoom(Framebuffer8& fb, const DialogZoom& zoom) {
+    const Rect& s = zoom.source;
+    const Rect& d = zoom.dest;
+    const Size size = fb.size();
+    if (zoom.k < 2 || d.x < 0 || d.y < 0 || d.x + d.w > size.w || d.y + d.h > size.h || s.x + s.w > size.w ||
+        s.y + s.h > size.h) {
+        return;
+    }
+    const auto w = static_cast<std::size_t>(size.w);
+    const std::span<std::uint8_t> px = fb.pixels();
+    std::vector<std::uint8_t> copy(static_cast<std::size_t>(s.w) * static_cast<std::size_t>(s.h));
+    for (std::int32_t row = 0; row < s.h; ++row) {
+        std::memcpy(copy.data() + static_cast<std::size_t>(row) * static_cast<std::size_t>(s.w),
+                    px.data() + static_cast<std::size_t>(s.y + row) * w + static_cast<std::size_t>(s.x),
+                    static_cast<std::size_t>(s.w));
+    }
+    for (std::int32_t y = 0; y < d.h; ++y) {
+        const std::uint8_t* from = copy.data() + static_cast<std::size_t>(y / zoom.k) * static_cast<std::size_t>(s.w);
+        std::uint8_t* to = px.data() + static_cast<std::size_t>(d.y + y) * w + static_cast<std::size_t>(d.x);
+        for (std::int32_t x = 0; x < d.w; ++x) {
+            to[x] = from[x / zoom.k];
+        }
+    }
+}
+
+std::vector<PaletteRegion> zoomed_regions(Size canvas, const formats::Palette* base,
+                                          std::span<const PaletteRegion> regions, const DialogZoom& zoom) {
+    std::vector<PaletteRegion> out(regions.begin(), regions.end());
+    const Rect& s = zoom.source;
+    const Rect& d = zoom.dest;
+    if (zoom.k < 2 || d.x < 0 || d.y < 0 || d.x + d.w > canvas.w || d.y + d.h > canvas.h || s.x + s.w > canvas.w ||
+        s.y + s.h > canvas.h) {
+        return out;  // apply_dialog_zoom does nothing either
+    }
+    out.push_back({.rect = d, .palette = base});
+    for (const PaletteRegion& r : regions) {
+        const Rect part = intersect(r.rect, s);
+        if (r.palette == nullptr || part.empty()) {
+            continue;
+        }
+        out.push_back(
+            {.rect = {d.x + (part.x - s.x) * zoom.k, d.y + (part.y - s.y) * zoom.k, part.w * zoom.k, part.h * zoom.k},
+             .palette = r.palette});
+    }
+    return out;
+}
+
 }  // namespace oa4::render

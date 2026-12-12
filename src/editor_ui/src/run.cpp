@@ -171,13 +171,13 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
         const render::Presentation where = render::compute_presentation(window.pixel_size(), scaling);
         window.begin_ui_frame();
         shell.frame(where);
-        render::to_rgba32(shell.framebuffer(), resources.palette, rgba);
         if (!o.window_shot.empty() && o.frames != 0 && frame + 1 == o.frames) {
             window.grab_next_frame(
                 [path = o.window_shot](const render::Rgba32Image& img) { write_png(path, img, "window"); });
         }
         const bool shot_frame = host.wait_ <= 1;  // the last of the frames a shot step asked for
         if (shot_frame && !host.map_shot_.empty()) {
+            render::to_rgba32(shell.framebuffer(), resources.palette, rgba);
             if (!write_png(host.map_shot_, rgba, "map picture")) {
                 result = 1;
             }
@@ -189,7 +189,8 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
             });
             host.window_shot_.clear();
         }
-        window.present(rgba, where);
+        // The palette lookup runs on the GPU where it can (#461); the picture is the same as to_rgba32's.
+        window.present_indexed({.pixels = &shell.framebuffer(), .base = &resources.palette}, where);
         host.wait_ -= std::min<std::uint64_t>(host.wait_, 1);
         shell.autosave_tick(std::chrono::steady_clock::now());
         ++frame;

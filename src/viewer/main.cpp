@@ -455,7 +455,6 @@ int run_viewer(const Options& options, const std::string& command_line) {
 
     const oa4::formats::Palette palette = oa4::viewer::palette_332();
     oa4::render::Framebuffer8 canvas;
-    oa4::render::Rgba32Image rgba;
     oa4::platform::FramePacer pacer(options.fps);
     oa4::render::Presentation logged{};
     std::uint64_t frame = 0;
@@ -485,8 +484,7 @@ int run_viewer(const Options& options, const std::string& command_line) {
         if (vsync_changed) {
             window.set_vsync(state.vsync);
         }
-        oa4::render::to_rgba32(canvas, palette, rgba);
-        window.present(rgba, p);
+        window.present_indexed({.pixels = &canvas, .base = &palette}, p);
 
         ++frame;
         if (options.frames != 0 && frame >= options.frames) {

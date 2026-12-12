@@ -356,7 +356,6 @@ std::uint64_t Browser::run(platform::Window& window, std::uint64_t max_frames, s
     window.set_title("OpenA4 viewer - " + data_.root().string());
     platform::FramePacer pacer(fps);
     render::Framebuffer8 canvas(kCanvasSize);
-    render::Rgba32Image rgba;
     std::uint64_t frame = 0;
     while (running_) {
         where_ = layout(window);
@@ -368,8 +367,7 @@ std::uint64_t Browser::run(platform::Window& window, std::uint64_t max_frames, s
         canvas_ = &canvas;
         window.begin_ui_frame();
         draw_ui(window);
-        render::to_rgba32(canvas, current_palette(), rgba);
-        window.present(rgba, where_);
+        window.present_indexed({.pixels = &canvas, .base = &current_palette()}, where_);
         ++frame;
         if (max_frames != 0 && frame >= max_frames) {
             OA4_LOG_INFO("viewer", "stopping after {} frames (--frames)", frame);
