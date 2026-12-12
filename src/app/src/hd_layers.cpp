@@ -50,6 +50,9 @@ void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& fram
     render::to_rgba32(canvas, *palettes.base, regions, out);
 
     const bool window_on = palettes.window != nullptr;
+    // The window palette areas decide which pixels the window palette applies to (the GPU planes' selector byte).
+    const bool areas_changed =
+        !have_last_ || last_window_on_ != window_on || (window_on && last_areas_ != palettes.window_areas);
     const bool palette_changed =
         !have_last_ || last_base_ != *palettes.base || last_window_on_ != window_on ||
         (window_on && (last_window_ != *palettes.window || last_areas_ != palettes.window_areas));
@@ -149,6 +152,7 @@ void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& fram
     const std::int32_t k = frame.picture_scale;
     by_tag_.assign(plane->placement_count() + 2, {});
     bool any_picture = false;
+    frame_canvas_ = &canvas;
     if (k > 1) {
         for (std::size_t tag = 2; tag < by_tag_.size(); ++tag) {
             const ui::PicturePlacement* pl = plane->placement(static_cast<std::uint16_t>(tag));
@@ -159,15 +163,42 @@ void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& fram
         }
     }
     const render::Size ui_size{canvas.width() * k, canvas.height() * k};
+    // The planes depend on the pictures and on where the window palette applies, not on the palettes themselves.
+    bool as_planes = gpu_pictures_on_ && any_picture && gpu_.canvas != nullptr;  // the GPU path needs the GPU map
+    if (as_planes && art_generation_ != art_->generation()) {
+        pic_refs_.clear();  // ids of the references are valid within one art generation
+    }
+    if (as_planes) {
+        for (const ArtSource::HdPicture& hp : by_tag_) {
+            if (hp.image != nullptr && hp.image->true_colour() && hp.reference != nullptr &&
+                reference_id(hp.reference) < 0) {
+                as_planes = false;  // more references than the GPU table has rows
+                break;
+            }
+        }
+    }
+    if (as_planes) {
+        pic_cpu_stale_ = true;  // ui_rgba_ is not kept up to date while the GPU has the layer
+    }
     if (any_picture) {
-        const bool full = !pictures_on_ || ui_scale_ != k || ui_rgba_.size != ui_size || palette_changed ||
-                          art_generation_ != art_->generation() || plane != last_plane_ ||
-                          plane->generation() != plane_generation_;
+        const bool plane_size_changed =
+            as_planes ? pic_idx_.size() != static_cast<std::size_t>(ui_size.w) * static_cast<std::size_t>(ui_size.h)
+                      : ui_rgba_.size != ui_size;
+        const bool full = !pictures_on_ || ui_scale_ != k || plane_size_changed ||
+                          (as_planes ? areas_changed : palette_changed) || as_planes != gpu_pictures_ ||
+                          (!as_planes && pic_cpu_stale_) || art_generation_ != art_->generation() ||
+                          plane != last_plane_ || plane->generation() != plane_generation_;
         const render::Rect dirty =
             full ? render::Rect{0, 0, canvas.width(), canvas.height()} : clip_to(plane->take_dirty(), canvas.size());
         if (full) {
-            ui_rgba_.size = ui_size;
-            ui_rgba_.bytes.assign(static_cast<std::size_t>(ui_size.w) * static_cast<std::size_t>(ui_size.h) * 4, 0);
+            if (as_planes) {
+                pic_idx_.assign(static_cast<std::size_t>(ui_size.w) * static_cast<std::size_t>(ui_size.h), 0);
+                pic_col_.assign(pic_idx_.size(), 0);
+            } else {
+                ui_rgba_.size = ui_size;
+                ui_rgba_.bytes.assign(static_cast<std::size_t>(ui_size.w) * static_cast<std::size_t>(ui_size.h) * 4, 0);
+                pic_cpu_stale_ = false;
+            }
             static_cast<void>(plane->take_dirty());
             flat_all_ = true;
         }
@@ -175,13 +206,18 @@ void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& fram
         art_generation_ = art_->generation();
         last_plane_ = plane;
         plane_generation_ = plane->generation();
+        gpu_pictures_ = as_planes;
+        if (as_planes) {
+            flat_all_ = true;  // flatten() (the CPU path) draws everything again when it is used next
+        }
         if (!dirty.empty()) {
-            build_pictures(canvas, *plane, palettes, dirty, full);
+            build_pictures(canvas, *plane, palettes, dirty, full, as_planes);
             ++ui_out_;
             ui_change_.full = full;
             ui_change_.rect = {dirty.x * k, dirty.y * k, dirty.w * k, dirty.h * k};
         }
     } else {
+        gpu_pictures_ = false;
         static_cast<void>(plane->take_dirty());
     }
     if (pictures_on_ != any_picture) {
@@ -304,12 +340,59 @@ void HdComposer::ensure_map_cpu() {
     ++map_out_;
 }
 
-void HdComposer::build_pictures(const render::Framebuffer8& canvas, ui::LayerPlane& plane,
-                                const FramePalettes& palettes, render::Rect rect, bool full) {
+int HdComposer::reference_id(const formats::Palette* reference) {
+    for (std::size_t i = 0; i < pic_refs_.size(); ++i) {
+        if (pic_refs_[i] == reference) {
+            return static_cast<int>(i);
+        }
+    }
+    if (pic_refs_.size() >= 32) {
+        return -1;
+    }
+    pic_refs_.push_back(reference);
+    return static_cast<int>(pic_refs_.size() - 1);
+}
+
+HdComposer::GpuPictures HdComposer::gpu_pictures() const noexcept {
+    if (!gpu_pictures_) {
+        return {};
+    }
+    return {.on = true,
+            .size = {frame_canvas_ != nullptr ? frame_canvas_->width() * ui_scale_ : 0,
+                     frame_canvas_ != nullptr ? frame_canvas_->height() * ui_scale_ : 0},
+            .indices = pic_idx_,
+            .colours = pic_col_,
+            .version = ui_out_,
+            .change = ui_change_,
+            .base = &last_base_,
+            .window = last_window_on_ ? &last_window_ : nullptr,
+            .references = pic_refs_};
+}
+
+void HdComposer::ensure_pictures_cpu() {
+    if (!pic_cpu_stale_ || !pictures_on_ || frame_canvas_ == nullptr || frame_plane_ == nullptr) {
+        return;
+    }
+    const std::int32_t k = ui_scale_;
+    const render::Size ui_size{frame_canvas_->width() * k, frame_canvas_->height() * k};
+    ui_rgba_.size = ui_size;
+    ui_rgba_.bytes.assign(static_cast<std::size_t>(ui_size.w) * static_cast<std::size_t>(ui_size.h) * 4, 0);
+    const FramePalettes palettes{
+        .base = &last_base_, .window = last_window_on_ ? &last_window_ : nullptr, .window_areas = last_areas_};
+    // The plane is the one of the last compose(); the tags it holds are what the planes were built from.
+    build_pictures(*frame_canvas_, *frame_plane_, palettes, {0, 0, frame_canvas_->width(), frame_canvas_->height()},
+                   true, false);
+    pic_cpu_stale_ = false;
+    flat_all_ = true;
+    ++ui_out_;
+}
+
+void HdComposer::build_pictures(const render::Framebuffer8& canvas, const ui::LayerPlane& plane,
+                                const FramePalettes& palettes, render::Rect rect, bool full, bool planes) {
     const std::int32_t k = ui_scale_;
     const auto tags = plane.tags();
     const auto w = static_cast<std::size_t>(canvas.width());
-    const auto out_w = static_cast<std::size_t>(ui_rgba_.size.w);
+    const auto out_w = static_cast<std::size_t>(planes ? canvas.width() * k : ui_rgba_.size.w);
     const std::span<const render::Rect> areas = palettes.window != nullptr
                                                     ? std::span<const render::Rect>(palettes.window_areas)
                                                     : std::span<const render::Rect>{};
@@ -349,10 +432,38 @@ void HdComposer::build_pictures(const render::Framebuffer8& canvas, ui::LayerPla
             if (art != nullptr) {
                 s = plane.source_pixel(tag, {x, y});
             }
-            const formats::Palette& pal = !areas.empty() && in_any(areas, {x, y}) ? *palettes.window : *palettes.base;
-            render::TrueColourLookup* tc =
-                s && art->image->true_colour() && art->reference != nullptr ? lookup(pal, *art->reference) : nullptr;
+            const bool window_px = !areas.empty() && in_any(areas, {x, y});
+            const formats::Palette& pal = window_px ? *palettes.window : *palettes.base;
+            render::TrueColourLookup* tc = !planes && s && art->image->true_colour() && art->reference != nullptr
+                                               ? lookup(pal, *art->reference)
+                                               : nullptr;
+            const int ref_id = s && art->image->true_colour() && art->reference != nullptr && planes
+                                   ? reference_id(art->reference)
+                                   : -1;
             for (std::int32_t v = 0; v < k; ++v) {
+                if (planes) {
+                    const std::size_t at =
+                        static_cast<std::size_t>(y * k + v) * out_w + static_cast<std::size_t>(x * k);
+                    for (std::int32_t u = 0; u < k; ++u) {
+                        if (!s) {
+                            pic_idx_[at + static_cast<std::size_t>(u)] = 0;
+                            pic_col_[at + static_cast<std::size_t>(u)] = 0;
+                            continue;
+                        }
+                        const formats::HdImage& hd = *art->image;
+                        const std::size_t hi =
+                            static_cast<std::size_t>(s->y * k + v) * hd.width + static_cast<std::size_t>(s->x * k + u);
+                        std::uint32_t sel = 0x80U | (window_px ? 0x40U : 0U);
+                        std::uint32_t rgb = 0;
+                        if (ref_id >= 0 && hd.colours[hi] != 0) {
+                            sel |= 0x20U | static_cast<std::uint32_t>(ref_id);
+                            rgb = hd.colours[hi] & 0xFFFFFFU;
+                        }
+                        pic_idx_[at + static_cast<std::size_t>(u)] = hd.indices[hi];
+                        pic_col_[at + static_cast<std::size_t>(u)] = (sel << 24U) | rgb;
+                    }
+                    continue;
+                }
                 std::uint8_t* o = ui_rgba_.bytes.data() +
                                   ((static_cast<std::size_t>(y * k + v)) * out_w + static_cast<std::size_t>(x * k)) * 4;
                 for (std::int32_t u = 0; u < k; ++u, o += 4) {

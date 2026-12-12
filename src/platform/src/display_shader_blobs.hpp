@@ -51,4 +51,14 @@ alignas(4) inline constexpr unsigned char kHdDxil[] = {
 #include "shader_blobs/display_hd.dxil.inc"
 };
 
+alignas(4) inline constexpr unsigned char kPicturesDxil[] = {
+#include "shader_blobs/display_pictures.dxil.inc"
+};
+alignas(4) inline constexpr unsigned char kPicturesSpirv[] = {
+#include "shader_blobs/display_pictures.spv.inc"
+};
+inline constexpr unsigned char kPicturesMsl[] = {
+#include "shader_blobs/display_pictures.msl.inc"
+};
+
 }  // namespace oa4::platform::shaders

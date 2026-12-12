@@ -146,5 +146,173 @@ TEST_CASE("the GPU HD recolouring equals render::to_rgba32 of the HD canvas", "[
     sweep("partial update");
     CHECK_FALSE(fell_back);
     CHECK(gpu.gpu_hd_ready());
+
+    // #463: the canvas over the map is uploaded only where it changed: opaque patches that come, move and go (also
+    // one that makes many tiles dirty at once, which takes the whole-upload branch) must show exactly the CPU picture.
+    const formats::Palette& now = base_palette;
+    render::to_rgba32(hd, now, reference, {}, expected);
+    const auto fill = [&](render::Rect r, std::uint8_t alpha) {
+        for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+            for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                std::uint8_t* px = layers_off.bytes.data() + static_cast<std::size_t>(y) * layers_off.pitch() +
+                                   static_cast<std::size_t>(x) * 4;
+                px[0] = static_cast<std::uint8_t>(x * 4 + alpha);
+                px[1] = static_cast<std::uint8_t>(y * 5);
+                px[2] = 77;
+                px[3] = alpha;
+            }
+        }
+    };
+    const render::Rect steps[][2] = {{{2, 3, 9, 7}, {0, 0, 0, 0}},     {{2, 3, 9, 7}, {40, 30, 12, 10}},
+                                     {{50, 40, 14, 8}, {2, 3, 9, 7}},  {{0, 0, kLogical.w, kLogical.h}, {0, 0, 0, 0}},
+                                     {{20, 20, 3, 3}, {20, 20, 3, 3}}, {{0, 0, kLogical.w, kLogical.h}, {0, 0, 0, 0}}};
+    int step = 0;
+    for (const auto& s2 : steps) {
+        const bool clear = (step % 3) == 2;
+        if (clear) {
+            fill({0, 0, kLogical.w, kLogical.h}, 0);
+        }
+        fill(s2[0], 255);
+        if (!s2[1].empty()) {
+            fill(s2[1], 255);
+        }
+        std::vector<std::uint8_t> got;
+        gpu.grab_next_frame([&got](const render::Rgba32Image& img) { got = img.bytes; });
+        const platform::HdGpuFrame frame{.map = {.canvas = &hd,
+                                                 .palette = &now,
+                                                 .reference = &reference,
+                                                 .version = version,
+                                                 .base_version = version,
+                                                 .full = false,
+                                                 .changed = {},
+                                                 .view = all,
+                                                 .px = 1},
+                                         .canvas = &layers_off,
+                                         .scale = kScale,
+                                         .fallback = [&]() -> const render::Rgba32Image& {
+                                             fell_back = true;
+                                             return expected;
+                                         }};
+        gpu.present_hd(frame, {.logical = picture, .dest = {0, 0, picture.w, picture.h}, .scale = 1});
+        REQUIRE(got.size() == expected.bytes.size());
+        std::vector<std::uint8_t> want = expected.bytes;
+        for (std::int32_t y = 0; y < picture.h; ++y) {
+            for (std::int32_t x = 0; x < picture.w; ++x) {
+                const std::uint8_t* c = layers_off.bytes.data() +
+                                        static_cast<std::size_t>(y / kScale) * layers_off.pitch() +
+                                        static_cast<std::size_t>(x / kScale) * 4;
+                if (c[3] == 255) {
+                    std::uint8_t* o = want.data() + (static_cast<std::size_t>(y) * static_cast<std::size_t>(picture.w) +
+                                                     static_cast<std::size_t>(x)) *
+                                                        4;
+                    o[0] = c[0];
+                    o[1] = c[1];
+                    o[2] = c[2];
+                }
+            }
+        }
+        INFO("canvas step " << step);
+        CHECK(got == want);
+        ++step;
+    }
+    CHECK_FALSE(fell_back);
+
+    // #463: the picture layer as planes (index, true colour, selector byte), recoloured by the GPU with the palettes of
+    // the moment: transparent pixels, plain indices, the window palette, true colours against three references, and
+    // palette changes (fade, tint) without touching the planes again.
+    CHECK(gpu.gpu_hd_pictures_ready());
+    if (gpu.gpu_hd_pictures_ready()) {
+        const std::size_t n = static_cast<std::size_t>(picture.w) * static_cast<std::size_t>(picture.h);
+        std::vector<std::uint8_t> idx(n);
+        std::vector<std::uint32_t> col(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            idx[i] = static_cast<std::uint8_t>(rng() & 255U);
+            std::uint32_t sel = 0;
+            std::uint32_t rgb = 0;
+            switch (rng() % 5) {
+                case 0:
+                    break;  // transparent
+                case 1:
+                    sel = 0x80;
+                    break;
+                case 2:
+                    sel = 0xC0;  // window palette
+                    break;
+                default:
+                    sel = 0x80U | 0x20U | static_cast<std::uint32_t>(rng() % 3) | ((rng() % 2) != 0 ? 0x40U : 0U);
+                    rgb = formats::pack_true_colour({.r = static_cast<std::uint8_t>(rng() & 255U),
+                                                     .g = static_cast<std::uint8_t>(rng() & 255U),
+                                                     .b = static_cast<std::uint8_t>(rng() & 255U)}) &
+                          0xFFFFFFU;
+                    break;
+            }
+            col[i] = (sel << 24U) | rgb;
+        }
+        const formats::Palette window = random_palette(rng);
+        const formats::Palette refs[3] = {random_palette(rng), random_palette(rng), reference};
+        const formats::Palette* ref_ptrs[3] = {&refs[0], &refs[1], &refs[2]};
+        std::uint64_t pic_version = 1;
+        std::uint64_t pic_base = 0;
+        bool pic_full = true;
+        render::Rect pic_changed{};
+        for (const int percent : {100, 70, 30, 100}) {
+            const formats::Palette shown = tinted(base_palette, percent);
+            const formats::Palette now_window = tinted(window, percent);
+            render::to_rgba32(hd, shown, reference, {}, expected);
+            std::vector<std::uint8_t> want = expected.bytes;
+            for (std::size_t i = 0; i < n; ++i) {
+                const std::uint32_t sel = col[i] >> 24U;
+                if (sel == 0) {
+                    continue;
+                }
+                const formats::Palette& pal = (sel & 0x40U) != 0 ? now_window : shown;
+                formats::Rgb c = pal.colors[idx[i]];
+                if ((sel & 0x20U) != 0) {
+                    render::TrueColourLookup lookup(pal, *ref_ptrs[sel & 31U]);
+                    c = lookup.colour(idx[i], formats::unpack_true_colour(col[i] & 0xFFFFFFU));
+                }
+                want[i * 4] = c.r;
+                want[i * 4 + 1] = c.g;
+                want[i * 4 + 2] = c.b;
+            }
+            const platform::HdGpuPictures planes{.size = picture,
+                                                 .indices = idx,
+                                                 .colours = col,
+                                                 .version = pic_version,
+                                                 .base_version = pic_base,
+                                                 .full = pic_full,
+                                                 .changed = pic_changed,
+                                                 .base = &shown,
+                                                 .window = &now_window,
+                                                 .references = ref_ptrs};
+            std::vector<std::uint8_t> got;
+            gpu.grab_next_frame([&got](const render::Rgba32Image& img) { got = img.bytes; });
+            const platform::HdGpuFrame frame{.map = {.canvas = &hd,
+                                                     .palette = &shown,
+                                                     .reference = &reference,
+                                                     .version = version,
+                                                     .base_version = version,
+                                                     .full = false,
+                                                     .changed = {},
+                                                     .view = all,
+                                                     .px = 1},
+                                             .picture_planes = &planes,
+                                             .picture_px = 1,
+                                             .canvas = &layers_off,
+                                             .scale = kScale,
+                                             .fallback = [&]() -> const render::Rgba32Image& {
+                                                 fell_back = true;
+                                                 return expected;
+                                             }};
+            layers_off.bytes.assign(layers_off.bytes.size(), 0);
+            gpu.present_hd(frame, {.logical = picture, .dest = {0, 0, picture.w, picture.h}, .scale = 1});
+            INFO("picture planes at " << percent << " %");
+            REQUIRE(got.size() == want.size());
+            CHECK(got == want);
+            pic_full = false;  // same version again: the palettes change, the planes stay
+            pic_base = pic_version;
+        }
+        CHECK_FALSE(fell_back);
+    }
     platform::set_windows_hidden(false);
 }

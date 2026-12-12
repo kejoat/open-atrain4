@@ -115,16 +115,16 @@ struct GlowUniforms {
 constexpr float kGlowGain =
     1.0F;  // the bright parts are averaged, so the strength setting alone decides how much is added
 constexpr float kGlowMaxAdd = 0.5F;  // strength 1 adds at most half the blurred picture: more washes the colours out
-// Uniform block of the palette pass (HLSL cbuffer, display_palette.frag.hlsl): palette row 0 is the base palette, rows
-// 1..kMaxRegions the region palettes, colours packed as r | g << 8 | b << 16.
-constexpr std::size_t kMaxRegions = 8;
+// Uniform block of the palette pass (HLSL cbuffer, display_palette.frag.hlsl): the region rectangles. The palettes are
+// rows of a 256 x (kMaxRegions + 1) RGBA texture: row 0 is the base palette, rows 1..kMaxRegions the region palettes.
+constexpr std::size_t kMaxRegions = 64;
+constexpr std::size_t kPicRows = 2 + 32;  // picture layer palette table: base, window, up to 32 references
 struct PaletteUniforms {
     float g0[4];  // canvas w, h, region count, unused
     std::int32_t rects[kMaxRegions][4];
-    std::uint32_t pal[kMaxRegions + 1][formats::Palette::kColors];
     friend bool operator==(const PaletteUniforms&, const PaletteUniforms&) = default;
 };
-static_assert(sizeof(PaletteUniforms) == 16 + 16 * kMaxRegions + 4 * (kMaxRegions + 1) * 256, "no padding");
+static_assert(sizeof(PaletteUniforms) == 16 + 16 * kMaxRegions, "no padding");
 
 // Uniform block of the HD recolouring pass (display_hd.frag.hlsl): the palette shown now, then the reference palette.
 struct HdUniforms {
@@ -133,6 +133,15 @@ struct HdUniforms {
     friend bool operator==(const HdUniforms&, const HdUniforms&) = default;
 };
 static_assert(sizeof(HdUniforms) == 16 + 4 * 2 * 256, "no padding");
+
+// One row of the palette texture: bytes r, g, b, 255.
+void pack_palette_row(const formats::Palette& palette, std::uint32_t* out) noexcept {
+    for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
+        const formats::Rgb c = palette.colors[i];
+        out[i] = static_cast<std::uint32_t>(c.r) | (static_cast<std::uint32_t>(c.g) << 8) |
+                 (static_cast<std::uint32_t>(c.b) << 16) | 0xFF000000U;
+    }
+}
 
 void pack_palette(const formats::Palette& palette, std::uint32_t* out) noexcept {
     for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
@@ -178,6 +187,58 @@ SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool wa
 }
 
 }  // namespace
+
+// A texture of palettes, one per row (256 RGBA8 colours each), and a copy of what it holds so that only changed rows
+// are uploaded (#463).
+struct PaletteTable {
+    SDL_Texture* texture = nullptr;
+    std::vector<std::uint32_t> held;  // rows x 256
+    std::size_t valid = 0;            // rows of `held` the texture holds
+
+    void destroy() noexcept {
+        if (texture != nullptr) {
+            SDL_DestroyTexture(texture);
+            texture = nullptr;
+        }
+        valid = 0;
+    }
+
+    // Uploads the rows of `rows` (count x 256 colours) that differ from the texture, one SDL_UpdateTexture over the
+    // changed span. False = SDL refused.
+    bool upload(const std::vector<std::uint32_t>& rows, std::size_t count, bool* changed = nullptr) {
+        constexpr std::size_t kW = formats::Palette::kColors;
+        std::size_t first = count;
+        std::size_t last = 0;
+        for (std::size_t r = 0; r < count; ++r) {
+            const auto at = static_cast<std::ptrdiff_t>(r * kW);
+            const bool same =
+                r < valid &&
+                std::equal(rows.begin() + at, rows.begin() + at + static_cast<std::ptrdiff_t>(kW), held.begin() + at);
+            if (!same) {
+                first = std::min(first, r);
+                last = r + 1;
+            }
+        }
+        if (changed != nullptr) {
+            *changed = first < last;
+        }
+        if (first >= last) {
+            return true;
+        }
+        const SDL_Rect sr{0, static_cast<int>(first), static_cast<int>(kW), static_cast<int>(last - first)};
+        if (!SDL_UpdateTexture(texture, &sr, rows.data() + first * kW, static_cast<int>(kW * 4))) {
+            return false;
+        }
+        if (held.size() < count * kW) {
+            held.resize(count * kW);
+        }
+        std::copy(rows.begin() + static_cast<std::ptrdiff_t>(first * kW),
+                  rows.begin() + static_cast<std::ptrdiff_t>(last * kW),
+                  held.begin() + static_cast<std::ptrdiff_t>(first * kW));
+        valid = std::max(valid, last);
+        return true;
+    }
+};
 
 struct Window::Impl {
     SDL_Window* window = nullptr;
@@ -236,8 +297,10 @@ struct Window::Impl {
         SDL_Texture* index = nullptr;   // the canvas indices, streaming
         SDL_Palette* dummy = nullptr;   // INDEX8 textures need one to be drawn; our shader reads the raw indices
         SDL_Texture* target = nullptr;  // RGBA result, input of the plain draw or the effect chain
-        render::Size size{};            // index texture
-        render::Size out{};             // target (the whole frame, or the enlarged crop)
+        PaletteTable palettes;          // 256 x (kMaxRegions + 1) RGBA: one palette per row, bound as 2nd sampler
+        SDL_GPUSampler* sampler = nullptr;
+        render::Size size{};  // index texture
+        render::Size out{};   // target (the whole frame, or the enlarged crop)
         bool smooth = false;
         PaletteUniforms uniforms{};
         bool uniforms_valid = false;
@@ -266,8 +329,24 @@ struct Window::Impl {
         render::Size pictures_size{};
         const render::Rgba32Image* pictures_image = nullptr;
         std::uint64_t pictures_version = 0;
-        SDL_Texture* layer_canvas = nullptr;  // the canvas over the layers, uploaded every frame
+        SDL_Texture* layer_canvas = nullptr;  // the canvas over the layers, uploaded where it changed (#463)
         render::Size canvas_size{};
+        std::vector<std::uint8_t> canvas_copy;  // what layer_canvas holds, to find the changed tiles
+        std::size_t canvas_updates = 0;         // SDL_UpdateTexture calls of the canvas layer (tests, bench)
+        std::size_t canvas_bytes = 0;           // bytes uploaded for it, last frame
+        // The picture layer as planes (#463)
+        SDL_GPUShader* pic_shader = nullptr;
+        SDL_GPURenderState* pic_state = nullptr;  // binds the colour plane and the palette table
+        SDL_Texture* pic_index = nullptr;
+        SDL_Texture* pic_colours = nullptr;
+        SDL_Texture* pic_target = nullptr;  // the recoloured layer (alpha 0 where it has nothing)
+        PaletteTable pic_palettes;          // 256 x kPicRows: base, window, references
+        render::Size pic_size{};
+        std::uint64_t pic_uploaded = 0;
+        bool pic_uploaded_valid = false;
+        bool pic_logged = false;
+        bool pic_current = false;  // pic_target shows the planes with the palettes of the table
+        std::vector<std::uint32_t> pic_rows;
         HdUniforms uniforms{};
         bool uniforms_valid = false;
         bool map_current = false;  // map_target holds the recolouring of the uploaded planes with `uniforms`
@@ -275,10 +354,11 @@ struct Window::Impl {
         bool broken = false;  // a GPU call failed: the CPU window picture takes over for the session
     } hd;
     bool want_gpu_palette = true;
-    std::string palette_error;     // why the palette pass is not available (empty = it is, or not tried)
-    render::Rgba32Image cpu_rgba;  // present_indexed's CPU fallback
-    render::Rgba32Image cpu_full;  // ... of a cropped frame: the whole canvas before the crop
-    std::string chain_error;       // why the chain cannot run (empty = it can, or not tried)
+    std::string palette_error;            // why the palette pass is not available (empty = it is, or not tried)
+    std::vector<std::uint32_t> pal_rows;  // the palette rows of the frame being drawn (run_palette)
+    render::Rgba32Image cpu_rgba;         // present_indexed's CPU fallback
+    render::Rgba32Image cpu_full;         // ... of a cropped frame: the whole canvas before the crop
+    std::string chain_error;              // why the chain cannot run (empty = it can, or not tried)
     render::DisplayEffect requested{};
     bool have_request = false;
     bool degraded = false;      // the watchdog dropped to the cheap preset
@@ -336,22 +416,30 @@ struct Window::Impl {
     }
 
     void destroy_hd() noexcept {
-        for (SDL_Texture** t :
-             {&hd.index, &hd.colours, &hd.map_target, &hd.composite, &hd.layer_pictures, &hd.layer_canvas}) {
+        for (SDL_Texture** t : {&hd.index, &hd.colours, &hd.map_target, &hd.composite, &hd.layer_pictures,
+                                &hd.layer_canvas, &hd.pic_index, &hd.pic_colours, &hd.pic_target}) {
             if (*t != nullptr) {
                 SDL_DestroyTexture(*t);
                 *t = nullptr;
             }
         }
+        hd.pic_palettes.destroy();
         if (hd.state != nullptr) {
             SDL_DestroyGPURenderState(hd.state);
             hd.state = nullptr;
+        }
+        if (hd.pic_state != nullptr) {
+            SDL_DestroyGPURenderState(hd.pic_state);
+            hd.pic_state = nullptr;
         }
         if (hd.dummy != nullptr) {
             SDL_DestroyPalette(hd.dummy);
             hd.dummy = nullptr;
         }
         if (chain.device != nullptr) {
+            if (hd.pic_shader != nullptr) {
+                SDL_ReleaseGPUShader(chain.device, hd.pic_shader);
+            }
             if (hd.sampler != nullptr) {
                 SDL_ReleaseGPUSampler(chain.device, hd.sampler);
             }
@@ -361,6 +449,11 @@ struct Window::Impl {
         }
         hd.sampler = nullptr;
         hd.shader = nullptr;
+        hd.pic_shader = nullptr;
+        hd.pic_size = {};
+        hd.pic_uploaded_valid = false;
+        hd.pic_current = false;
+        hd.canvas_copy.clear();
         hd.size = {};
         hd.composite_size = {};
         hd.pictures_size = {};
@@ -384,6 +477,11 @@ struct Window::Impl {
             SDL_DestroyGPURenderState(pal.state);
             pal.state = nullptr;
         }
+        pal.palettes.destroy();
+        if (pal.sampler != nullptr && chain.device != nullptr) {
+            SDL_ReleaseGPUSampler(chain.device, pal.sampler);
+        }
+        pal.sampler = nullptr;
         if (pal.dummy != nullptr) {
             SDL_DestroyPalette(pal.dummy);
             pal.dummy = nullptr;
@@ -411,12 +509,32 @@ struct Window::Impl {
         const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(chain.device);
         for (const Blob& b : blobs) {
             if ((formats & b.format) != 0) {
-                pal.shader = make_shader(b, "palette");
+                pal.shader = make_shader(b, "palette", 2);
                 break;
             }
         }
         if (pal.shader != nullptr) {
-            pal.state = make_state(pal.shader, "palette");
+            pal.palettes.texture = make_texture(
+                renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                {static_cast<std::int32_t>(formats::Palette::kColors), static_cast<std::int32_t>(kMaxRegions + 1)},
+                SDL_BLENDMODE_NONE);
+            pal.sampler = make_nearest_sampler();
+            auto* gpu = gpu_texture(pal.palettes.texture);
+            if (gpu != nullptr && pal.sampler != nullptr) {
+                const SDL_GPUTextureSamplerBinding binding{gpu, pal.sampler};
+                SDL_GPURenderStateCreateInfo ci{};
+                ci.fragment_shader = pal.shader;
+                ci.num_sampler_bindings = 1;
+                ci.sampler_bindings = &binding;
+                pal.state = SDL_CreateGPURenderState(renderer, &ci);
+                if (pal.state == nullptr) {
+                    chain_error = std::format("render state 'palette' failed on {}: {}", info.gpu_driver,
+                                              text_or(SDL_GetError(), "?"));
+                }
+            } else {
+                chain_error =
+                    std::format("palette texture failed on {}: {}", info.gpu_driver, text_or(SDL_GetError(), "?"));
+            }
         }
         if (pal.state == nullptr) {
             palette_error = chain_error.empty() ? "no usable palette shader" : chain_error;
@@ -427,6 +545,21 @@ struct Window::Impl {
         info.gpu_palette = true;
         OA4_LOG_INFO("platform", "GPU palette lookup ready on GPU backend {}", info.gpu_driver);
         init_hd(formats);
+    }
+
+    static SDL_GPUTexture* gpu_texture(SDL_Texture* t) {
+        return t == nullptr ? nullptr
+                            : static_cast<SDL_GPUTexture*>(SDL_GetPointerProperty(
+                                  SDL_GetTextureProperties(t), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, nullptr));
+    }
+
+    SDL_GPUSampler* make_nearest_sampler() {
+        SDL_GPUSamplerCreateInfo si{};
+        si.min_filter = SDL_GPU_FILTER_NEAREST;
+        si.mag_filter = SDL_GPU_FILTER_NEAREST;
+        si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+        si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        return SDL_CreateGPUSampler(chain.device, &si);
     }
 
     // The HD recolouring shader and its sampler; failing costs only the HD GPU path (the CPU window picture stays).
@@ -442,12 +575,7 @@ struct Window::Impl {
                 break;
             }
         }
-        SDL_GPUSamplerCreateInfo si{};
-        si.min_filter = SDL_GPU_FILTER_NEAREST;
-        si.mag_filter = SDL_GPU_FILTER_NEAREST;
-        si.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-        si.address_mode_u = si.address_mode_v = si.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-        hd.sampler = hd.shader != nullptr ? SDL_CreateGPUSampler(chain.device, &si) : nullptr;
+        hd.sampler = hd.shader != nullptr ? make_nearest_sampler() : nullptr;
         if (hd.shader == nullptr || hd.sampler == nullptr) {
             OA4_LOG_WARN("platform", "GPU HD recolouring not available: {}",
                          hd.shader == nullptr ? chain_error : std::string(text_or(SDL_GetError(), "?")));
@@ -455,7 +583,22 @@ struct Window::Impl {
             hd.broken = true;
             return;
         }
-        OA4_LOG_INFO("platform", "GPU HD recolouring ready");
+        const Blob pic_blobs[] = {
+            {SDL_GPU_SHADERFORMAT_DXIL, "main", shaders::kPicturesDxil, sizeof shaders::kPicturesDxil},
+            {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kPicturesSpirv, sizeof shaders::kPicturesSpirv},
+            {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kPicturesMsl, sizeof shaders::kPicturesMsl},
+        };
+        for (const Blob& b : pic_blobs) {
+            if ((formats & b.format) != 0) {
+                hd.pic_shader = make_shader(b, "pictures", 3);
+                break;
+            }
+        }
+        if (hd.pic_shader == nullptr) {
+            OA4_LOG_WARN("platform", "GPU HD picture layer not available: {}", chain_error);
+            chain_error.clear();
+        }
+        OA4_LOG_INFO("platform", "GPU HD recolouring ready{}", hd.pic_shader != nullptr ? " (with picture layer)" : "");
     }
 
     void fail_hd(const char* where) {
@@ -580,6 +723,202 @@ struct Window::Impl {
         return true;
     }
 
+    // The picture layer planes, their palette table and the render state that binds colour plane and table.
+    bool ensure_pic_planes(render::Size size) {
+        if (hd.pic_index != nullptr && hd.pic_size == size) {
+            return true;
+        }
+        for (SDL_Texture** t : {&hd.pic_index, &hd.pic_colours, &hd.pic_target}) {
+            if (*t != nullptr) {
+                SDL_DestroyTexture(*t);
+                *t = nullptr;
+            }
+        }
+        hd.pic_palettes.destroy();
+        if (hd.pic_state != nullptr) {
+            SDL_DestroyGPURenderState(hd.pic_state);
+            hd.pic_state = nullptr;
+        }
+        hd.pic_index =
+            make_texture(renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STREAMING, size, SDL_BLENDMODE_NONE);
+        hd.pic_colours =
+            make_texture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, size, SDL_BLENDMODE_NONE);
+        hd.pic_target =
+            make_texture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, size, SDL_BLENDMODE_BLEND);
+        hd.pic_palettes.texture =
+            make_texture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                         {static_cast<std::int32_t>(formats::Palette::kColors), static_cast<std::int32_t>(kPicRows)},
+                         SDL_BLENDMODE_NONE);
+        if (hd.dummy == nullptr) {
+            hd.dummy = SDL_CreatePalette(256);
+        }
+        SDL_GPUTexture* colour_gpu = gpu_texture(hd.pic_colours);
+        SDL_GPUTexture* table_gpu = gpu_texture(hd.pic_palettes.texture);
+        if (hd.pic_index == nullptr || hd.pic_colours == nullptr || hd.pic_target == nullptr || hd.dummy == nullptr ||
+            !SDL_SetTexturePalette(hd.pic_index, hd.dummy) || colour_gpu == nullptr || table_gpu == nullptr) {
+            fail_hd("picture layer textures");
+            return false;
+        }
+        const SDL_GPUTextureSamplerBinding bindings[] = {{colour_gpu, hd.sampler}, {table_gpu, hd.sampler}};
+        SDL_GPURenderStateCreateInfo ci{};
+        ci.fragment_shader = hd.pic_shader;
+        ci.num_sampler_bindings = 2;
+        ci.sampler_bindings = bindings;
+        hd.pic_state = SDL_CreateGPURenderState(renderer, &ci);
+        if (hd.pic_state == nullptr) {
+            fail_hd("picture layer render state");
+            return false;
+        }
+        const float g0[4] = {static_cast<float>(size.w), static_cast<float>(size.h), 0.0F, 0.0F};
+        if (!SDL_SetGPURenderStateFragmentUniforms(hd.pic_state, 0, g0, sizeof g0)) {
+            fail_hd("picture layer uniforms");
+            return false;
+        }
+        hd.pic_size = size;
+        hd.pic_uploaded_valid = false;
+        hd.pic_current = false;
+        return true;
+    }
+
+    // Uploads the planes (what changed, or all), then the palette table; draws the layer into pic_target when anything
+    // changed. False = a GPU call failed (hd.broken).
+    bool run_pictures(const HdGpuPictures& p) {
+        if (p.size.w <= 0 || p.size.h <= 0 || p.base == nullptr ||
+            p.indices.size() != static_cast<std::size_t>(p.size.w) * static_cast<std::size_t>(p.size.h) ||
+            p.colours.size() != p.indices.size() || p.references.size() > 32) {
+            fail_hd("picture layer planes");
+            return false;
+        }
+        if (!ensure_pic_planes(p.size)) {
+            return false;
+        }
+        const bool partial = !p.full && hd.pic_uploaded_valid && hd.pic_uploaded == p.base_version;
+        if (!partial || p.version != hd.pic_uploaded) {
+            const render::Rect whole{0, 0, p.size.w, p.size.h};
+            const render::Rect r = partial ? render::intersect(p.changed, whole) : whole;
+            if (!r.empty()) {
+                const SDL_Rect sr{r.x, r.y, r.w, r.h};
+                const std::size_t at =
+                    static_cast<std::size_t>(r.y) * static_cast<std::size_t>(p.size.w) + static_cast<std::size_t>(r.x);
+                if (!SDL_UpdateTexture(hd.pic_index, &sr, p.indices.data() + at, p.size.w) ||
+                    !SDL_UpdateTexture(hd.pic_colours, &sr, p.colours.data() + at, p.size.w * 4)) {
+                    fail_hd("picture layer upload");
+                    return false;
+                }
+            }
+            hd.pic_uploaded = p.version;
+            hd.pic_uploaded_valid = true;
+            hd.pic_current = false;
+        }
+        // The palette table: base, window (the base again when there is none), references.
+        const std::size_t rows = 2 + p.references.size();
+        hd.pic_rows.resize(rows * formats::Palette::kColors);
+        pack_palette_row(*p.base, hd.pic_rows.data());
+        pack_palette_row(p.window != nullptr ? *p.window : *p.base, hd.pic_rows.data() + formats::Palette::kColors);
+        for (std::size_t i = 0; i < p.references.size(); ++i) {
+            const formats::Palette& ref = p.references[i] != nullptr ? *p.references[i] : *p.base;
+            pack_palette_row(ref, hd.pic_rows.data() + (2 + i) * formats::Palette::kColors);
+        }
+        bool table_changed = false;
+        if (!hd.pic_palettes.upload(hd.pic_rows, rows, &table_changed)) {
+            fail_hd("picture layer palettes");
+            return false;
+        }
+        if (table_changed) {
+            hd.pic_current = false;
+        }
+        if (!hd.pic_current) {
+            const bool ok = SDL_SetRenderTarget(renderer, hd.pic_target) &&
+                            SDL_SetGPURenderState(renderer, hd.pic_state) &&
+                            SDL_RenderTexture(renderer, hd.pic_index, nullptr, nullptr);
+            SDL_SetGPURenderState(renderer, nullptr);
+            if (!SDL_SetRenderTarget(renderer, nullptr) || !ok) {
+                fail_hd("picture layer draw");
+                return false;
+            }
+            hd.pic_current = true;
+        }
+        if (!hd.pic_logged) {
+            hd.pic_logged = true;
+            OA4_LOG_INFO("platform", "first frame with the HD picture layer through the GPU ({}x{})", p.size.w,
+                         p.size.h);
+        }
+        return true;
+    }
+
+    // The canvas layer: only the 32 x 32 tiles whose pixels differ from what the texture holds are uploaded, runs of
+    // neighbouring tiles in one call (a static map frame changes a few tiles; a scroll or a fade, most of them).
+    bool upload_canvas_layer(const render::Rgba32Image& img) {
+        constexpr std::int32_t kTile = 32;
+        constexpr std::size_t kMaxRuns = 96;  // more calls than this: one whole upload is cheaper
+        const std::size_t pitch = img.pitch();
+        hd.canvas_bytes = 0;
+        hd.canvas_updates = 0;
+        const bool fresh =
+            hd.layer_canvas == nullptr || hd.canvas_size != img.size || hd.canvas_copy.size() != img.bytes.size();
+        if (!fresh) {
+            const std::int32_t cols = (img.size.w + kTile - 1) / kTile;
+            const std::int32_t rows = (img.size.h + kTile - 1) / kTile;
+            std::vector<SDL_Rect> runs;
+            for (std::int32_t ty = 0; ty < rows && runs.size() <= kMaxRuns; ++ty) {
+                const std::int32_t y0 = ty * kTile;
+                const std::int32_t h = std::min(kTile, img.size.h - y0);
+                std::int32_t run = -1;
+                for (std::int32_t tx = 0; tx <= cols; ++tx) {
+                    bool dirty = false;
+                    if (tx < cols) {
+                        const std::int32_t x0 = tx * kTile;
+                        const std::size_t len = static_cast<std::size_t>(std::min(kTile, img.size.w - x0)) * 4;
+                        for (std::int32_t y = y0; y < y0 + h && !dirty; ++y) {
+                            const std::size_t at =
+                                static_cast<std::size_t>(y) * pitch + static_cast<std::size_t>(x0) * 4;
+                            dirty = std::memcmp(img.bytes.data() + at, hd.canvas_copy.data() + at, len) != 0;
+                        }
+                    }
+                    if (dirty && run < 0) {
+                        run = tx;
+                    } else if (!dirty && run >= 0) {
+                        runs.push_back({run * kTile, y0, std::min(tx * kTile, img.size.w) - run * kTile, h});
+                        run = -1;
+                    }
+                }
+            }
+            if (runs.size() <= kMaxRuns) {
+                for (const SDL_Rect& r : runs) {
+                    const std::size_t at = static_cast<std::size_t>(r.y) * pitch + static_cast<std::size_t>(r.x) * 4;
+                    if (!SDL_UpdateTexture(hd.layer_canvas, &r, img.bytes.data() + at, static_cast<int>(pitch))) {
+                        return false;
+                    }
+                    for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+                        const std::size_t row = static_cast<std::size_t>(y) * pitch + static_cast<std::size_t>(r.x) * 4;
+                        std::memcpy(hd.canvas_copy.data() + row, img.bytes.data() + row,
+                                    static_cast<std::size_t>(r.w) * 4);
+                    }
+                    hd.canvas_bytes += static_cast<std::size_t>(r.w) * static_cast<std::size_t>(r.h) * 4;
+                    ++hd.canvas_updates;
+                }
+                return true;
+            }
+        }
+        if (hd.layer_canvas == nullptr || hd.canvas_size != img.size) {
+            if (hd.layer_canvas != nullptr) {
+                SDL_DestroyTexture(hd.layer_canvas);
+            }
+            hd.layer_canvas = make_texture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, img.size,
+                                           SDL_BLENDMODE_BLEND);
+            hd.canvas_size = img.size;
+        }
+        if (hd.layer_canvas == nullptr ||
+            !SDL_UpdateTexture(hd.layer_canvas, nullptr, img.bytes.data(), static_cast<int>(pitch))) {
+            hd.canvas_copy.clear();
+            return false;
+        }
+        hd.canvas_copy = img.bytes;
+        hd.canvas_bytes = img.bytes.size();
+        hd.canvas_updates = 1;
+        return true;
+    }
+
     // The window picture of `f` into hd.composite. False = a GPU call failed (hd.broken, nothing shown yet).
     bool run_hd(const HdGpuFrame& f, bool smooth) {
         const HdGpuMap& m = f.map;
@@ -639,7 +978,14 @@ struct Window::Impl {
             return tex != nullptr &&
                    (!force || SDL_UpdateTexture(tex, nullptr, img.bytes.data(), static_cast<int>(img.pitch())));
         };
-        if (f.pictures != nullptr) {
+        const bool planes = f.picture_planes != nullptr;
+        if (planes && (hd.pic_shader == nullptr || !run_pictures(*f.picture_planes))) {
+            if (!hd.broken) {
+                fail_hd("picture layer");
+            }
+            return false;
+        }
+        if (!planes && f.pictures != nullptr) {
             const bool same_image =
                 hd.pictures_image == f.pictures && hd.layer_pictures != nullptr && hd.pictures_size == f.pictures->size;
             const bool partial = same_image && !f.pictures_full && hd.pictures_version == f.pictures_base_version;
@@ -666,7 +1012,7 @@ struct Window::Impl {
             hd.pictures_image = f.pictures;
             hd.pictures_version = f.pictures_version;
         }
-        if (!upload_layer(hd.layer_canvas, hd.canvas_size, *f.canvas, true)) {
+        if (!upload_canvas_layer(*f.canvas)) {
             fail_hd("canvas layer");
             return false;
         }
@@ -683,14 +1029,18 @@ struct Window::Impl {
         const SDL_FRect map_dst{static_cast<float>(clip.x), static_cast<float>(clip.y),
                                 static_cast<float>(m.canvas->size().w * m.px),
                                 static_cast<float>(m.canvas->size().h * m.px)};
-        const SDL_FRect pic_dst{0, 0,
-                                f.pictures != nullptr ? static_cast<float>(f.pictures->size.w * f.picture_px) : 0.0F,
-                                f.pictures != nullptr ? static_cast<float>(f.pictures->size.h * f.picture_px) : 0.0F};
+        const render::Size pic_size = planes                  ? f.picture_planes->size
+                                      : f.pictures != nullptr ? f.pictures->size
+                                                              : render::Size{};
+        const SDL_FRect pic_dst{0, 0, static_cast<float>(pic_size.w * f.picture_px),
+                                static_cast<float>(pic_size.h * f.picture_px)};
         const SDL_FRect canvas_dst{0, 0, static_cast<float>(comp.w), static_cast<float>(comp.h)};
         ok = ok && SDL_SetRenderTarget(renderer, hd.composite) && SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) &&
              SDL_RenderClear(renderer) && SDL_SetRenderClipRect(renderer, &clip) &&
              SDL_RenderTexture(renderer, hd.map_target, nullptr, &map_dst) && SDL_SetRenderClipRect(renderer, nullptr);
-        if (ok && f.pictures != nullptr) {
+        if (ok && planes) {
+            ok = SDL_RenderTexture(renderer, hd.pic_target, nullptr, &pic_dst);
+        } else if (ok && f.pictures != nullptr) {
             ok = SDL_RenderTexture(renderer, hd.layer_pictures, nullptr, &pic_dst);
         }
         ok = ok && SDL_RenderTexture(renderer, hd.layer_canvas, nullptr, &canvas_dst);
@@ -787,7 +1137,10 @@ struct Window::Impl {
         u.g0[0] = static_cast<float>(size.w);
         u.g0[1] = static_cast<float>(size.h);
         u.g0[2] = static_cast<float>(f.regions.size());
-        pack_palette(*f.base, u.pal[0]);
+        // The palette rows: base, then one per region (a skipped region keeps a copy of the base: never selected).
+        const std::size_t rows = f.regions.size() + 1;
+        pal_rows.resize(rows * formats::Palette::kColors);
+        pack_palette_row(*f.base, pal_rows.data());
         for (std::size_t i = 0; i < f.regions.size(); ++i) {
             const render::PaletteRegion& r = f.regions[i];
             // Clipped like render::to_rgba32 (a null palette skips the region: an empty rectangle).
@@ -800,8 +1153,12 @@ struct Window::Impl {
                 u.rects[i][1] = static_cast<std::int32_t>(y0);
                 u.rects[i][2] = static_cast<std::int32_t>(x1);
                 u.rects[i][3] = static_cast<std::int32_t>(y1);
-                pack_palette(*r.palette, u.pal[i + 1]);
+                pack_palette_row(*r.palette, pal_rows.data() + (i + 1) * formats::Palette::kColors);
             }  // else rect stays 0,0,0,0: matches no pixel
+        }
+        if (!pal.palettes.upload(pal_rows, rows)) {
+            fail_palette("palette upload");
+            return false;
         }
         if (!pal.uniforms_valid || !(u == pal.uniforms)) {
             if (!SDL_SetGPURenderStateFragmentUniforms(pal.state, 0, &u, sizeof u)) {
@@ -1787,6 +2144,10 @@ void Window::present_indexed(const IndexedFrame& frame, const render::Presentati
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where,
                      const std::vector<render::Rect>* changed) {
     present_impl(&canvas, nullptr, nullptr, where, changed);
+}
+
+bool Window::gpu_hd_pictures_ready() const noexcept {
+    return gpu_hd_ready() && impl_->hd.pic_shader != nullptr;
 }
 
 bool Window::gpu_hd_ready() const noexcept {

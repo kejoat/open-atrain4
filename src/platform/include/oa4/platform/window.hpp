@@ -90,12 +90,31 @@ struct HdGpuMap {
     std::int32_t px = 1;                    // window pixels per HD pixel
 };
 
+// The HD picture layer as palette-independent planes, recoloured on the GPU (#463): a palette change (fade, night) only
+// changes the palette table, the planes are uploaded when the layer's tags change. Per layer pixel: the palette index,
+// and a 32-bit value with the true colour (low 24 bits, formats::pack_true_colour) and the selector byte in the top
+// byte: 0 = transparent; else 0x80 | 0x40 (window palette applies) | 0x20 (true colour) | reference palette (0..31).
+struct HdGpuPictures {
+    render::Size size{};  // layer pixels
+    std::span<const std::uint8_t> indices;
+    std::span<const std::uint32_t> colours;
+    std::uint64_t version = 0;
+    std::uint64_t base_version = 0;  // `changed` is relative to this version
+    bool full = true;                // upload everything
+    render::Rect changed{};          // layer pixels changed since base_version (when !full; empty = nothing)
+    const formats::Palette* base = nullptr;
+    const formats::Palette* window = nullptr;               // null: no window palette in this frame
+    std::span<const formats::Palette* const> references{};  // up to 32, the selector's reference index points here
+};
+
 // A window picture made of layers on the GPU (#454): black, the HD map (recoloured by a shader), the picture layer
 // (RGBA with alpha 0 where it has nothing) and the canvas over it (alpha 0 where a layer shows), each drawn nearest
 // neighbour at a whole-number scale. The same picture HdComposer::flatten makes on the CPU.
 struct HdGpuFrame {
     HdGpuMap map{};
     const render::Rgba32Image* pictures = nullptr;  // null: no picture layer
+    // The picture layer as planes (needs gpu_hd_pictures_ready()); when set, `pictures` is not used except by fallback.
+    const HdGpuPictures* picture_planes = nullptr;
     std::uint64_t pictures_version = 0;
     std::int32_t picture_px = 1;  // window pixels per picture-layer pixel
     // What changed since `pictures_base_version` (picture-layer pixels); a window that holds another version, or a new
@@ -221,6 +240,8 @@ public:
     void present_hd(const HdGpuFrame& frame, const render::Presentation& where);
     // present_hd runs on the GPU (shader and textures ready, no failure so far).
     [[nodiscard]] bool gpu_hd_ready() const noexcept;
+    // present_hd can also recolour the picture layer from planes (HdGpuFrame::picture_planes, #463).
+    [[nodiscard]] bool gpu_hd_pictures_ready() const noexcept;
     // A window-sized opaque picture shown in the bars around the canvas instead of black (the title edge fill,
     // render/edge_fill.hpp); null = black bars. It must stay alive until the next set_backdrop; it is uploaded again
     // only when `generation` changes. A picture of another size than the window is ignored (black).
