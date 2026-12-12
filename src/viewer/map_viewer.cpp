@@ -167,6 +167,7 @@ public:
         while (running_) {
             settings_.mode = classic_ ? render::AspectMode::fixed : render::AspectMode::native;
             where_ = render::compute_presentation(window.pixel_size(), settings_);
+            where_.curvature = window.effect_status().curvature;  // the mouse maps through the same warp (#442)
             ensure_canvas();
             while (auto event = window.poll_event()) {
                 handle(*event, window);

@@ -362,3 +362,14 @@ Steps A, C and E in a first, deliberately small form; the rest is split into iss
 Off means off: with no effect `Window::present` makes the same single `SDL_RenderTexture` call as before. Headless runs use
 the software renderer, so golden tests cannot see an effect. Shaders are own code; the techniques (beam profile, barrel
 warp, grille mask) are common knowledge, no third-party shader code was read or used.
+
+### 13.1 Every presenter view (#442)
+
+Each view that calls `Window::present` copies `Window::effect_status().curvature` into its `Presentation`, because only a
+presentation with `curvature > 0` gets the warp (the mouse mapping and the picture must agree): the map (flat and plain
+path), the focus view (`focus_presentation(output, view, curvature)` sets it on the picture and on the mouse mapping, so
+title and intro pictures, Börse and news are covered), the editor (`editor_ui/run.cpp`; selection and brush overlays use
+`logical_to_window` via `to_points`), and the viewer (`openA4-viewer --crt --curvature`, browser, map view, UI demo,
+test pattern). The Modern title cursor sprite follows the curve (`pointer_window_pos`). `--gpu-shot` also works with
+`--editor` and with the viewer's browser. Scaling presets: none added; Modern already fills the window and the focus view
+is sharp-bilinear, Classic stays integer (owner decision, #443 rejected).

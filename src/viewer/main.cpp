@@ -27,6 +27,7 @@
 #include "oa4/platform/frame_pacer.hpp"
 #include "oa4/platform/platform.hpp"
 #include "oa4/platform/window.hpp"
+#include "oa4/render/display_effects.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/scaling.hpp"
 #include "selftest.hpp"
@@ -102,6 +103,11 @@ void print_usage(std::FILE* stream) {
         "  --headless          dummy video/audio drivers and software rendering (CI, no display)\n"
         "  --mute              open no sound device (dummy driver); also OA4_MUTE=1, always on with "
         "--headless/--frames\n"
+        "  --crt               display effect (GPU renderer), the same as openA4 --crt (#442)\n"
+        "  --curvature <0..100> barrel curvature of the effect; the mouse maps through it\n"
+        "  --gpu-shot <png>    hidden window, GPU renderer: write the last frame as the GPU drew it (browser mode, "
+        "needs\n"
+        "                      --frames)\n"
         "  --tone              play the test tone at start\n");
 }
 
@@ -133,6 +139,9 @@ struct Options {
     bool headless = false;
     bool mute = false;
     bool tone = false;
+    oa4::render::EffectSpec effect;  // --crt, --curvature (#442)
+    bool effect_given = false;
+    std::filesystem::path gpu_shot;
 };
 
 // Accepts "--name value" and "--name=value". Returns true if `arg` was this option.
@@ -186,6 +195,18 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& option
             options.mute = true;
         } else if (arg == "--tone") {
             options.tone = true;
+        } else if (arg == "--crt") {
+            options.effect.preset = "crt";
+            options.effect_given = true;
+        } else if (take_option("--curvature", args, i, value, error)) {
+            int pct = 0;
+            if (error.empty() && (!parse_number(value, pct) || pct < 0 || pct > 100)) {
+                error = "--curvature needs a number 0..100, got '" + value + "'";
+            }
+            options.effect.curvature = pct;
+            options.effect_given = true;
+        } else if (take_option("--gpu-shot", args, i, value, error)) {
+            options.gpu_shot = std::filesystem::path{value};
         } else if (arg == "--ui-demo") {
             options.ui_demo = true;
         } else if (take_option("--ui-dump", args, i, value, error)) {
@@ -401,14 +422,31 @@ int run_viewer(const Options& options, const std::string& command_line) {
     if (options.mute || options.frames != 0) {
         oa4::platform::set_audio_silent(true);  // #448: scripted runs never open a sound device
     }
-    // #453: scripted runs (--headless, --frames, --shot) never show a window on the desktop.
-    oa4::platform::set_windows_hidden(options.headless || options.frames != 0 || !options.shot.empty());
+    // #453: scripted runs (--headless, --frames, --shot, --gpu-shot) never show a window on the desktop.
+    oa4::platform::set_windows_hidden(options.headless || options.frames != 0 || !options.shot.empty() ||
+                                      !options.gpu_shot.empty());
+    oa4::render::DisplayEffect effect;
+    if (options.effect_given && !options.headless) {
+        std::string effect_error;
+        if (const auto resolved = oa4::render::resolve_effect(options.effect, &effect_error)) {
+            effect = *resolved;
+        } else {
+            OA4_LOG_WARN("viewer", "display effect ignored: {}", effect_error);
+        }
+    }
     const bool browser_mode = !options.data.empty();
     oa4::platform::Window window({.title = "OpenA4 viewer",
                                   .size = options.window.w > 0 ? options.window
                                           : browser_mode       ? oa4::render::Size{1400, 800}
                                                                : oa4::render::Size{},
-                                  .vsync = options.vsync});
+                                  .vsync = options.vsync,
+                                  .renderer = options.gpu_shot.empty() ? oa4::platform::RendererChoice::automatic
+                                                                       : oa4::platform::RendererChoice::gpu,
+                                  .want_effects = effect.enabled(),
+                                  .hidden = !options.gpu_shot.empty()});
+    if (effect.enabled()) {
+        window.set_display_effect(effect);
+    }
 
     std::optional<oa4::platform::AudioOutput> audio;
     try {
@@ -439,7 +477,7 @@ int run_viewer(const Options& options, const std::string& command_line) {
         const oa4::viewer::DataSet data = oa4::viewer::DataSet::scan(options.data);
         const auto mods = oa4::viewer::make_mod_assets(data, options.mods_dir, options.enable);
         oa4::viewer::Browser browser(data, audio ? &*audio : nullptr, mods.get());
-        const auto frames = browser.run(window, options.frames, options.fps);
+        const auto frames = browser.run(window, options.frames, options.fps, options.gpu_shot);
         OA4_LOG_INFO("viewer", "browser presented {} frames", frames);
         return kExitOk;
     }
@@ -462,10 +500,12 @@ int run_viewer(const Options& options, const std::string& command_line) {
 
     while (state.running) {
         state.presentation = oa4::render::compute_presentation(window.pixel_size(), state.scaling);
+        state.presentation.curvature = window.effect_status().curvature;
         while (auto event = window.poll_event()) {
             handle_event(*event, state, window, audio ? &*audio : nullptr, tone);
         }
         state.presentation = oa4::render::compute_presentation(window.pixel_size(), state.scaling);
+        state.presentation.curvature = window.effect_status().curvature;  // #442
         const auto& p = state.presentation;
         if (p != logged) {
             OA4_LOG_INFO("viewer", "presentation: window {}x{} px, mode {}, canvas {}x{}, k={}, dest {},{} {}x{}",

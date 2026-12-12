@@ -208,6 +208,7 @@ std::uint64_t run_ui_demo(platform::Window& window, const std::filesystem::path&
     render::ScalingSettings scaling;
     scaling.mode = render::AspectMode::fixed;
     render::Presentation where = render::compute_presentation(window.pixel_size(), scaling);
+    where.curvature = window.effect_status().curvature;  // #442
     render::Rgba32Image rgba;
     platform::FramePacer pacer(fps);
     bool shift_left = false;
@@ -216,6 +217,7 @@ std::uint64_t run_ui_demo(platform::Window& window, const std::filesystem::path&
     std::uint64_t frame = 0;
     while (running && !flow.quit_requested()) {
         where = render::compute_presentation(window.pixel_size(), scaling);
+        where.curvature = window.effect_status().curvature;
         while (auto event = window.poll_event()) {
             if (std::holds_alternative<platform::QuitEvent>(*event)) {
                 running = false;
