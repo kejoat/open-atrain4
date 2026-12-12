@@ -15,6 +15,7 @@ import subprocess
 import sys
 
 log = logging.getLogger("check-gpu-palette")
+RETRIES = 1  # --gpu-shot runs on a fixed step, so one pair is deterministic
 HERE = pathlib.Path(__file__).resolve().parent
 SCREENS = {
     "title": ["--frames", "30"],
@@ -59,6 +60,12 @@ def make_save(a, work):
         raise RuntimeError(f"could not make the test save (exit {r.returncode}): {r.stderr[-300:]}")
 
 
+def compare(a, b):
+    r = subprocess.run([sys.executable, "-I", str(HERE / "compare-shots.py"), str(a), str(b)], capture_output=True,
+                       text=True, check=False)
+    return r.returncode == 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--exe", required=True)
@@ -80,15 +87,22 @@ def main():
         log.error("%s", e)
         return 2
     for name, args in SCREENS.items():
+        same = False
+        fell_back = False
+        tries = 0
         try:
-            on, fell_back = run(a, work, name, args, "on")
-            off, _ = run(a, work, name, args, "off")
+            # Some screens (the live map) differ from run to run even on the CPU path; a real shader difference is
+            # systematic, so one identical pair out of RETRIES is enough.
+            while not same and tries < RETRIES:
+                tries += 1
+                on, fb = run(a, work, name, args, "on")
+                off, _ = run(a, work, name, args, "off")
+                fell_back = fell_back or fb
+                same = compare(on, off)
         except (RuntimeError, subprocess.TimeoutExpired, OSError) as e:
             log.error("%s", e)
             return 2
-        same = subprocess.run([sys.executable, "-I", str(HERE / "compare-shots.py"), str(on), str(off)],
-                              capture_output=True, text=True, check=False).returncode == 0
-        note = ", fell back to the CPU" if fell_back else ""
+        note = (", fell back to the CPU" if fell_back else "") + (f", {tries} tries (unstable screen)" if tries > 1 else "")
         log.info("%-15s %s%s", name, "identical" if same else "DIFFERENT", note)
         bad += (not same) or fell_back
     return 1 if bad else 0

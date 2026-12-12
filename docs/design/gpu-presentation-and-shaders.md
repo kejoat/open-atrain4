@@ -390,3 +390,7 @@ canvas is small even at 4K (the window is the canvas times the whole-number zoom
 that stay on the CPU in this step (newspaper and other focus views, HD art): they are the target of the follow-ups
 (#454 and moving focus view / zoom to the GPU). Byte-exact check: `scripts/check-gpu-palette.py` (title, map, Börse with
 regions, split view, bank, options, Classic map and Börse: identical with `--gpu-palette on` and `off`).
+
+### Palette shader pipeline and checks (#25)
+
+`display_palette.frag.hlsl` is built like the effect shaders: `scripts/gen-shaders.py` writes DXIL, SPIR-V and MSL into `src/platform/src/shader_blobs/`, the CI drift check covers it, and `Window` picks the blob by `SDL_GetGPUShaderFormats`. Checks: `scripts/check-gpu-palette.py` (GPU = CPU byte for byte on nine screens; `--gpu-shot` runs on a fixed 1/60 s step, so the pairs are reproducible) on Direct3D 12 and on Vulkan (lavapipe under Xvfb), and the Catch2 case `the GPU palette lookup equals the CPU conversion at every fade step` (exit-fade steps 100 to 0 percent; skipped where no GPU renderer is available). Follow-up for the remaining CPU scenes: #461.

@@ -203,7 +203,8 @@ void print_usage(std::FILE* stream) {
         "                      never in the options menu; a Classic run uses only these start parameters\n"
         "  --renderer <r>      auto (default), gpu (SDL GPU driver, needed for effects), compatible, software\n"
         "  --gpu-palette <on|off>  GPU renderer: palette lookup in a shader (default on), off = CPU conversion (#25)\n"
-        "  --gpu-shot <png>    hidden window, GPU renderer: write the last frame as the GPU drew it (needs --frames)\n"
+        "  --gpu-shot <png>    hidden window, GPU renderer: write the last frame as the GPU drew it (needs --frames;\n"
+        "                      frames advance the game by a fixed 1/60 s)\n"
         "  --mute              no sound device is opened (dummy audio driver); also the setting \"mute\" in "
         "openA4.json\n"
         "                      and the environment variable OA4_MUTE=1. Always on with --headless, --game-script,\n"
@@ -875,7 +876,7 @@ public:
             const auto now = std::chrono::steady_clock::now();
             std::int64_t elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - last).count();
             last = now;
-            if (opts_.headless) {
+            if (opts_.headless || !opts_.gpu_shot.empty()) {  // --gpu-shot: reproducible too (#25 byte-exact checks)
                 elapsed = kHeadlessFrameUs;
             }
             const auto frame_start = now;
