@@ -36,7 +36,7 @@ fehlen noch; unter Linux und macOS sind die Effekte daher noch nicht verfügbar.
 | `--soft-edge <0..100>` | wie weit die Bildränder auslaufen (bis zu 6 % der Bildschirmhöhe) |
 | `--effect-strength <0..100>` | Gesamtstärke des Presets (Standard 100); die Einzelwerte oben sind genaue Werte |
 | `--effect-budget-ms <n>` | Zeitbudget pro Bild für den Wächter in Millisekunden (Standard 40, `0` = kein Wächter) |
-| `--renderer <auto\|gpu\|compatible\|software>` | welcher Renderer; die Effekte brauchen `gpu`, das `auto` bei einem Effekt selbst wählt |
+| `--renderer <auto\|gpu\|compatible\|software>` | welcher Renderer; die Effekte brauchen `gpu`. `auto` (Standard) versucht zuerst `gpu` und fällt leise auf den normalen Renderer zurück; ohne Effekt ist das Bild identisch |
 
 Beispiel: `openA4 --shader crt-curved --effect-strength 70` oder einfach `openA4 --scanlines 40`.
 

@@ -329,8 +329,12 @@ All under milestone 1.1 like #25 and #406. Steps A–G close #406, H–I close #
    either mode** ("like the original"). This replaces the rows of section 6. Classic stays pixel-exact unless a start
    parameter explicitly enables an effect; a Classic run ignores the config file's effect keys.
 2. **`auto` tries the `gpu` driver first**, with a silent fallback, once the byte-exact test (effect off, GPU read-back ==
-   CPU picture) passes on Windows, Linux and macOS. Until then `auto` asks for it only when an effect is requested
-   (`kAutoPrefersGpu` in `window.cpp` flips the default).
+   CPU picture) passes on Windows, Linux and macOS. **Done (#438):** `tests/platform/gpu_byte_exact_test.cpp` presents a
+   pattern through the `gpu` renderer at scale 1 and 2 and compares the read-back with the source pixel by pixel (no game
+   data needed; skips with a log line where no GPU or Vulkan driver exists); `kAutoPrefersGpu` is `true`. `auto` still
+   keeps SDL's default order in automated runs (hidden window, `--headless`, offscreen/dummy video, `SDL_RENDER_DRIVER`
+   set); only `--renderer gpu`, `--gpu-shot` or a requested effect ask for `gpu` there. A failed `gpu` start under `auto`
+   is logged at INFO, not WARN.
 3. **Mods and shader code: still open with the owner.** For now no: mods may only ship parameter presets over our own
    passes (section 5.4).
 4. **"Fill the screen" scaling: check, do not build now.** Checked against `render/scaling.cpp`: Modern (`native` and
