@@ -262,6 +262,9 @@ public:
 
     // Remake scroll extras (all off by default): forwarded to the map scroller.
     void scroll_key_held(render::ScrollDir dir, bool held);
+    // --bench-scenario scroll (#468): held keys only scroll in smooth mode, so the bench turns it on for the run
+    // without touching the saved setting.
+    void force_smooth_scrolling();
     // True when the plain arrow keys scroll the map (#256): Modern, the map screen, nothing modal open.
     [[nodiscard]] bool map_arrows_ready() const;
     // An arrow key of the table's map_arrow_* rows went down / up (`repeat`: auto-repeat). Smooth scrolling holds the
@@ -848,6 +851,7 @@ private:
     // The stock base-price inputs of the player's data (PLT1..3.COL, BASE.DAT) and the day/night option.
     [[nodiscard]] sim::city::BasePriceSource stock_bases() const;
     void apply_scroll_options();
+    bool force_smooth_ = false;  // --bench-scenario scroll: smooth scrolling regardless of the setting
     // Accessibility (#267) and language pack (#269): the process-wide overlay colours and the pack's texts follow the
     // settings (both off in a Classic run).
     void apply_accessibility();

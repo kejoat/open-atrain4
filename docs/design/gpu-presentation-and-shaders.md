@@ -390,10 +390,10 @@ Benchmark gate met (#440: convert + upload at Modern 4K = 9.4 ms on a fast PC, g
 | Game loop: a frame without HD layers, dialog zoom or focus view is only described (base palette, window palette + areas, exit fade, video palette) and not converted | `app/main.cpp` `convert_plain` |
 | Start parameter `--gpu-palette on\|off` (default on, only matters on the `gpu` renderer) | `app/main.cpp` |
 
-Deviation from section 4.3: the palettes are a **uniform array** (9 x 256 packed colours, about 9 KB) instead of a
-256 x N palette texture. Same result, no second sampler binding, no extra texture upload; a palette change (fade,
-day/night) is a uniform update. Anything the first step does not cover (HD layers, more than 8 regions; focus view, dialog zoom, editor and viewer were
-moved by #461, section below) and every GPU failure falls back to the CPU conversion, per frame or for the session
+The first step kept the palettes in a **uniform array** (9 x 256 packed colours) instead of the palette texture of
+section 4.3; #463 replaced it by the texture (see below), which removed the limit of 8 regions. Anything the first step
+did not cover (HD layers; focus view, dialog zoom, editor and viewer were
+moved by #461, HD layers by #454 and #463, sections below) and every GPU failure falls back to the CPU conversion, per frame or for the session
 (`fail_palette`, logged once). `kAutoPrefersGpu` stays false until the owner's three-OS byte-exact condition
 (section 12, point 2) holds. Check: `openA4 --renderer gpu --gpu-shot a.png --window-shot b.png ...` (GPU read-back
 against the CPU picture) and `--gpu-palette off` for the old path. HD recolouring: #454 (section below).
@@ -422,8 +422,7 @@ regions, split view, bank, options, Classic map and Börse: identical with `--gp
   zoom" (base palette over the destination, then each region's part at its enlarged place). A zoomed frame therefore
   needs 2n + 1 palette regions for n window regions; more than 8 falls back to the CPU.
 - **Editor and viewer** call `present_indexed` instead of `to_rgba32` + `present`.
-- **Not moved:** more than 8 regions (a larger table would not fit the 16 KB uniform block that
-  Vulkan guarantees; a palette texture would, if a scene ever needs it).
+- **More than 8 regions** were left to the CPU here; #463 lifted the limit (palette texture, section below).
 - Measured (release, Direct3D 12, 3840x2160 window, 960x540 canvas, hidden, avg ms per frame): newspaper convert 4.1 ->
   0.01, upload 0 -> 0.40, draw 3.25 -> 0.64, whole frame 7.9 -> 1.5. `--press` with `--bench-frames` now presses at
   frame 5 (before, two frames before the end), so the bench measures the screen it names.
@@ -440,9 +439,9 @@ regions, split view, bank, options, Classic map and Börse: identical with `--gp
   in its view (clipped), the CPU picture layer (partial uploads from `HdComposer::picture_change()`), and the canvas
   RGBA (alpha 0 where a layer shows) on top, all nearest neighbour at whole-number scale: the same picture
   `HdComposer::flatten` makes. The effect chain takes that target like any picture.
-- **CPU stays:** the picture layer (per-pixel tags, one reference palette per picture), the alpha mask of the canvas,
-  and every fallback: focus view, dialog zoom, video, smooth scaling, `--gpu-hd off` (the default until the owner decides: a static map is slower on the GPU), a failing GPU call (the window
-  asks `HdGpuFrame::fallback`, which converts the map on the CPU via `ensure_map_cpu()` and flattens).
+- **CPU stays:** the alpha mask of the canvas, and every fallback: focus view, dialog zoom, video, smooth scaling,
+  `--gpu-hd off`, a failing GPU call (the window asks `HdGpuFrame::fallback`, which converts the map and the picture
+  layer on the CPU via `ensure_map_cpu()` / `ensure_pictures_cpu()` and flattens). The picture layer moved with #463.
 - **Check:** `scripts/check-gpu-palette.py --hd-mod <dir>` (mod made by `scripts/make-hd-test-mod.py`, synthetic
   gradients) compares `--gpu-hd on` and `off` on the map, Börse (dimmed palette) and dual view: byte-identical on
   Direct3D 12. Catch2 `the GPU HD recolouring equals render::to_rgba32 of the HD canvas` (random indices and true
@@ -452,3 +451,37 @@ regions, split view, bank, options, Classic map and Börse: identical with `--gp
   uploads the canvas each frame and redraws the whole 4K picture); Börse and other focus views are unchanged (they use
   the CPU picture). The gain is where the CPU converted the whole map: palette changes and scrolling. Not measured
   in a scripted run (no bench mode for scripts), a follow-up if wanted.
+
+### Palette texture, partial canvas upload, picture layer on the GPU, benchmark scenarios (#463, #461 remainder)
+
+- **Palette texture (no more 8-region limit):** the palettes of the palette pass are rows of a 256 x 65 RGBA8 texture
+  (`display_palette.frag.hlsl`, second sampler): row 0 base, row i + 1 region i. Only the region rectangles stay in the
+  uniform block (up to 64, 1 KB). A frame uploads just the rows that differ from what the texture holds
+  (`PaletteTable::upload`), so a static palette costs nothing and a fade one row. More than 64 regions (a zoomed frame
+  needs 2n + 1) still falls back to the CPU. Catch2 `the GPU palette lookup handles many regions and changing palettes`
+  (20 / 64 / 3 / 65 regions, one palette changing between frames) is byte-equal to `render::to_rgba32`.
+- **Partial canvas upload (HD path):** the canvas RGBA over the layers is compared with the copy the window holds, in
+  32 x 32 tiles, and only changed tiles are uploaded (neighbouring tiles in one call; more than 96 runs = one whole
+  upload). No API change: the window keeps its own copy, the caller does not have to track what changed.
+- **Picture layer on the GPU:** `HdComposer::set_gpu_pictures()` makes `compose()` build the layer as palette-independent
+  planes (`HdGpuPictures`: index plane, plane with the true colour in the low 24 bits and a selector byte on top:
+  0 transparent, 0x80 art, 0x40 window palette, 0x20 true colour, low 5 bits = reference palette id). Shader
+  `display_pictures.frag.hlsl` recolours them with the same integer formula as the map shader from a small palette table
+  (row 0 base, row 1 window, rows 2.. the references, up to 32). A palette change (fade, night) therefore rebuilds
+  nothing on the CPU (before: the whole layer, about 30 ms at 4K and art scale 2); the planes are rebuilt only where
+  tags change, or when the window palette areas change. The RGBA layer is built on the CPU only on demand
+  (`ensure_pictures_cpu()`, the fallback and the CPU path). More than 32 references = CPU layer for that frame.
+- **Viewer:** `openA4-viewer` asks for the `gpu` renderer by default (`--renderer auto|gpu|compatible|software`), so its
+  map, browser and UI-demo frames go through `present_indexed`; it falls back like the game.
+- **Benchmark scenarios:** `--bench-frames n --bench-scenario static|scroll|palette|both` (works with `--load`, `--press`
+  and `--bench-json`): scroll pans the map view back and forth (30 frames each way), palette fades the screen palette
+  between 100 and 60 percent every frame. The printed report names scenario and paths.
+- **Measured** (release, D3D12, 3840x2160 window, 960x540 canvas, 2x synthetic art, 1 run of 200 frames, avg ms per
+  frame, `--gpu-hd off` / `on`; the machine was also building, so absolute numbers are noisy): static 6.3 / 7.4, scroll
+  7.3 / 7.8, palette 57.8 / 13.9, scroll + palette 49.7 / 14.4. The GPU path costs about 1 ms more per frame when
+  nothing moves (it redraws the 4K window picture with four layers; the CPU path converts only changed tiles) and
+  3 to 4 times less when the palette changes. A second run (2 x 300 frames, other programs busy, so everything is
+  slower): static 15.5 / 17.7, scroll 15.2 / 17.1, palette 73.0 / 22.3, scroll + palette 69.2 / 19.2.
+- **Decision:** `--gpu-hd` defaults to on. The worst frames (palette changes at day/night, season and fades) drop from
+  about 58 ms to 14 ms; the price is about 1 ms in the common static case, which is far below any frame budget. Every
+  fallback is unchanged and `--gpu-hd off` restores the CPU path.

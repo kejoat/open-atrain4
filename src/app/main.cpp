@@ -177,6 +177,11 @@ void print_usage(std::FILE* stream) {
         "                      (without vsync, so present is the work and not the wait)\n"
         "  --bench-json <file> with --bench-frames: also write the times as JSON (schema 1, docs/performance.md); the\n"
         "                      window is hidden and the GPU is waited for every frame, so draw is the real GPU cost\n"
+        "  --bench-scenario <s>  with --bench-frames: static (default), scroll (the map view pans back and forth),\n"
+        "                      palette (the screen palette fades between 60 and 100 %, like a day/night change) or "
+        "both;\n"
+        "                      so CPU and GPU paths (--gpu-palette, --gpu-hd) are compared on moving pictures too "
+        "(#463)\n"
         "  --zoom <n>          whole-number zoom of the map screen canvas for this run (1..16)\n"
         "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
         "  --window <w>x<h>    window size in points (default: automatic)\n"
@@ -258,8 +263,10 @@ struct Options {
     std::string press_window;          // --press with a window registry name (windows/registry.hpp)
     std::uint64_t frames = 0;
     std::uint64_t bench_frames = 0;
-    fs::path bench_json;  // --bench-json (#440)
-    int zoom = 0;         // 0 = the setting
+    fs::path bench_json;         // --bench-json (#440)
+    bool bench_scroll = false;   // --bench-scenario scroll / both
+    bool bench_palette = false;  // --bench-scenario palette / both
+    int zoom = 0;                // 0 = the setting
     std::int32_t fps = 60;
     oa4::render::Size window{};
     bool fullscreen = false;
@@ -275,7 +282,7 @@ struct Options {
     bool effect_given = false;                   // any of them was on the command line: they replace openA4.json's keys
     oa4::platform::RendererChoice renderer = oa4::platform::RendererChoice::automatic;
     bool gpu_palette = true;  // --gpu-palette
-    bool gpu_hd = false;      // --gpu-hd (off until the owner decides, #454)
+    bool gpu_hd = true;       // --gpu-hd (on by default since #463: palette changes cost 14 ms instead of 58 ms)
     fs::path gpu_shot;        // --gpu-shot: hidden GPU window, the frame as the GPU drew it
 };
 
@@ -525,6 +532,13 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             if (error.empty() && (!parse_number(v, o.bench_frames) || o.bench_frames == 0)) {
                 error = "--bench-frames needs a positive number, got '" + v + "'";
             }
+        } else if (take_option("--bench-scenario", args, i, v, error)) {
+            if (v == "static" || v == "scroll" || v == "palette" || v == "both") {
+                o.bench_scroll = v == "scroll" || v == "both";
+                o.bench_palette = v == "palette" || v == "both";
+            } else if (error.empty()) {
+                error = "--bench-scenario needs static, scroll, palette or both, got '" + v + "'";
+            }
         } else if (take_option("--bench-json", args, i, v, error)) {
             o.bench_json = fs::path{v};
         } else if (take_option("--zoom", args, i, v, error)) {
@@ -560,6 +574,10 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
     }
     if (o.bench_frames != 0 && o.frames == 0) {
         o.frames = o.bench_frames;
+    }
+    if ((o.bench_scroll || o.bench_palette) && o.bench_frames == 0) {
+        print(stderr, "openA4: --bench-scenario needs --bench-frames\n");
+        return kExitUsage;
     }
     if (!o.bench_json.empty() && o.bench_frames == 0) {
         print(stderr, "openA4: --bench-json needs --bench-frames\n");
@@ -898,6 +916,15 @@ public:
                     app_.press(code);
                 }
             }
+            if (opts_.bench_scroll && frame == 0) {
+                app_.force_smooth_scrolling();  // #468: held keys scroll only in smooth mode
+            }
+            if (opts_.bench_scroll && frame >= 5) {
+                // Pan right for 30 frames, left for 30, ...: the map view moves every frame.
+                const bool right = ((frame - 5) / 30) % 2 == 0;
+                app_.scroll_key_held(right ? oa4::render::ScrollDir::left : oa4::render::ScrollDir::right, false);
+                app_.scroll_key_held(right ? oa4::render::ScrollDir::right : oa4::render::ScrollDir::left, true);
+            }
             if (!opts_.shot_view.empty() && opts_.frames >= 3 && frame + 3 == opts_.frames) {
                 app_.shot_view(opts_.shot_view);
             }
@@ -920,6 +947,9 @@ public:
             // The HD map recoloured by a shader (#454): compose() then leaves the map layer to the GPU.
             composer_.set_gpu_map(opts_.gpu_hd && window.gpu_hd_ready() && !app_.focus_view() && !app_.dialog_zoom() &&
                                   !app_.video_playing() && !where_.smooth && where_.scale > 1);
+            composer_.set_gpu_pictures(opts_.gpu_hd && window.gpu_hd_pictures_ready() && !app_.focus_view() &&
+                                       !app_.dialog_zoom() && !app_.video_playing() && !where_.smooth &&
+                                       where_.scale > 1);
             deferred_ = false;
             if (!convert_frame(rgba)) {
                 end_pointer_overlay();
@@ -952,6 +982,7 @@ public:
             const bool gpu_hd = flat && composer_.gpu_map().canvas != nullptr && !focus_view_;
             if (flat && !gpu_hd) {
                 composer_.ensure_map_cpu();
+                composer_.ensure_pictures_cpu();
                 composer_.flatten(rgba, where_.scale, flat_changed_);
             }
             // A full-screen screen of the original shown alone (Modern, wider canvas): its part of the canvas (with
@@ -986,6 +1017,17 @@ public:
             } else if (gpu_hd) {
                 const oa4::render::Size picture_size{rgba.size.w * where_.scale, rgba.size.h * where_.scale};
                 const oa4::app::HdComposer::GpuMap& g = composer_.gpu_map();
+                const oa4::app::HdComposer::GpuPictures gp = composer_.gpu_pictures();
+                const oa4::platform::HdGpuPictures planes{.size = gp.size,
+                                                          .indices = gp.indices,
+                                                          .colours = gp.colours,
+                                                          .version = gp.version,
+                                                          .base_version = gp.change.base_version,
+                                                          .full = gp.change.full,
+                                                          .changed = gp.change.rect,
+                                                          .base = gp.base,
+                                                          .window = gp.window,
+                                                          .references = gp.references};
                 const oa4::platform::HdGpuFrame hd_frame{
                     .map = {.canvas = g.canvas,
                             .palette = &composer_.base_palette(),
@@ -996,7 +1038,8 @@ public:
                             .changed = g.rects,
                             .view = g.view,
                             .px = composer_.map_px(where_.scale)},
-                    .pictures = composer_.has_pictures() ? &composer_.picture_image() : nullptr,
+                    .pictures = composer_.has_pictures() && !gp.on ? &composer_.picture_image() : nullptr,
+                    .picture_planes = gp.on ? &planes : nullptr,
                     .pictures_version = composer_.picture_version(),
                     .picture_px = composer_.picture_px(where_.scale),
                     .pictures_base_version = composer_.picture_change().base_version,
@@ -1006,6 +1049,7 @@ public:
                     .scale = where_.scale,
                     .fallback = [this, &rgba]() -> const oa4::render::Rgba32Image& {
                         composer_.ensure_map_cpu();
+                        composer_.ensure_pictures_cpu();
                         return composer_.flatten(rgba, where_.scale, flat_changed_);
                     }};
                 window.present_hd(hd_frame, {.logical = picture_size,
@@ -1075,6 +1119,13 @@ public:
                                        .hd_pictures = composer_.has_pictures(),
                                        .hd_pixels = composer_.hd_pixels()};
             print(stdout, bench_.text(ctx));
+            print(stdout, std::format("Scenario: {}; GPU palette lookup {}, GPU HD layers {}\n",
+                                      opts_.bench_scroll && opts_.bench_palette ? "scroll + palette"
+                                      : opts_.bench_scroll                      ? "scroll"
+                                      : opts_.bench_palette                     ? "palette"
+                                                                                : "static",
+                                      window.gpu_palette_ready() ? "on" : "off",
+                                      opts_.gpu_hd && window.gpu_hd_ready() ? "on" : "off"));
             print(stdout, std::format("HD layers: map {}, pictures {}, {} canvas pixels from layers\n",
                                       composer_.has_map() ? "on" : "off", composer_.has_pictures() ? "on" : "off",
                                       composer_.hd_pixels()));
@@ -1318,6 +1369,14 @@ private:
         if (screen == nullptr) {
             return false;
         }
+        if (opts_.bench_palette && layers.fade_percent >= 100) {
+            // --bench-scenario palette: a triangle wave 100 -> 60 -> 100 % over 80 frames, a palette change every
+            // frame.
+            const auto phase = static_cast<int>(bench_phase_++ % 80);
+            const int percent = 100 - (phase < 40 ? phase : 80 - phase);
+            bench_palette_ = oa4::render::dimmed_palette(*screen, percent);
+            screen = &bench_palette_;
+        }
         if (layers.fade_percent < 100) {  // the exit fade (#407): the whole screen, windows included
             const oa4::formats::Palette faded = oa4::render::dimmed_palette(*screen, layers.fade_percent);
             convert_plain(faded, nullptr, {}, rgba);
@@ -1472,6 +1531,8 @@ private:
     const Options& opts_;
     LoadedData& data_;
     oa4::app::BenchLog bench_;
+    oa4::formats::Palette bench_palette_{};  // --bench-scenario palette
+    std::uint64_t bench_phase_ = 0;
     oa4::app::audio::PlatformAudioSink sink_;  // before app_: the sound board plays to it until the end
     oa4::app::GameApp app_;
     oa4::app::GameInput input_;                    // after app_: it acts on it

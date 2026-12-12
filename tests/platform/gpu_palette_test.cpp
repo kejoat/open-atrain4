@@ -160,3 +160,56 @@ TEST_CASE("the GPU palette lookup crops and enlarges like crop_scaled", "[platfo
     }
     oa4::platform::set_windows_hidden(false);
 }
+
+// #463: the palettes are rows of a texture, so a frame may have up to 64 regions (it was 8); a palette that changes
+// between frames (only some rows) is re-uploaded.
+TEST_CASE("the GPU palette lookup handles many regions and changing palettes", "[platform][gpu][palette][i463]") {
+    const oa4::platform::Platform platform({.app_name = "oa4-gpu-palette-test", .headless = false});
+    oa4::platform::set_windows_hidden(true);
+    oa4::platform::Window gpu({.title = "oa4-gpu-regions",
+                               .size = {kSize.w, kSize.h},
+                               .imgui = false,
+                               .renderer = oa4::platform::RendererChoice::gpu,
+                               .gpu_palette = true,
+                               .hidden = true});
+    if (!gpu.gpu_palette_ready()) {
+        oa4::platform::set_windows_hidden(false);
+        SKIP("no GPU renderer with palette shader here (" << gpu.renderer_info().name << ")");
+    }
+    oa4::platform::Window cpu({.title = "oa4-cpu-regions",
+                               .size = {kSize.w, kSize.h},
+                               .imgui = false,
+                               .renderer = oa4::platform::RendererChoice::gpu,
+                               .gpu_palette = false,
+                               .hidden = true});
+    oa4::render::Framebuffer8 fb(kSize);
+    for (std::int32_t y = 0; y < kSize.h; ++y) {
+        for (std::int32_t x = 0; x < kSize.w; ++x) {
+            fb.put({x, y}, static_cast<std::uint8_t>(x * 3 + y * 5));
+        }
+    }
+    const oa4::formats::Palette base = test_palette();
+    std::vector<oa4::formats::Palette> palettes(64, base);
+    for (std::size_t i = 0; i < palettes.size(); ++i) {
+        for (std::size_t c = 0; c < palettes[i].colors.size(); ++c) {
+            palettes[i].colors[c] = {static_cast<std::uint8_t>(c + i * 3), static_cast<std::uint8_t>(i * 4),
+                                     static_cast<std::uint8_t>(255 - c)};
+        }
+    }
+    for (const std::size_t count : {std::size_t{20}, std::size_t{64}, std::size_t{3}, std::size_t{65}}) {
+        std::vector<oa4::render::PaletteRegion> regions;
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto x = static_cast<std::int32_t>((i % 8) * 8);
+            const auto y = static_cast<std::int32_t>((i / 8) * 6);
+            regions.push_back({.rect = {x, y, 8, 6}, .palette = &palettes[i % palettes.size()]});
+        }
+        palettes[1].colors[7] = {static_cast<std::uint8_t>(count), 9, 99};  // one row changes between frames
+        const std::vector<std::uint8_t> a = shot(gpu, fb, base, regions);
+        const std::vector<std::uint8_t> b = shot(cpu, fb, base, regions);
+        INFO(count << " regions");
+        REQUIRE_FALSE(a.empty());
+        CHECK(a == b);
+    }
+    CHECK(gpu.gpu_palette_ready());
+    oa4::platform::set_windows_hidden(false);
+}

@@ -123,6 +123,13 @@ public:
     [[nodiscard]] bool has_pictures() const noexcept { return pictures_on_; }
     [[nodiscard]] const render::Rgba32Image& map_image() const noexcept { return map_rgba_; }
     [[nodiscard]] const render::Rgba32Image& picture_image() const noexcept { return ui_rgba_; }
+    // What the last compose() changed in the picture layer: the version before it, whether all of it (else `rect`, in
+    // picture-layer pixels; empty = nothing).
+    struct PictureChange {
+        std::uint64_t base_version = 0;
+        bool full = true;
+        render::Rect rect{};
+    };
     // GPU recolouring of the map layer (#454, platform::Window::present_hd): with it on, compose() leaves the map layer
     // alone (no CPU conversion into map_image()) and only keeps track of what the GPU has to take over; the map is
     // converted on the CPU when asked for (ensure_map_cpu(), compose() with it off). Palette changes need no upload
@@ -146,23 +153,38 @@ public:
     }
     [[nodiscard]] std::int32_t picture_px(std::int32_t scale) const noexcept { return std::max(scale / ui_scale_, 1); }
     [[nodiscard]] std::uint64_t picture_version() const noexcept { return ui_out_; }
-    // What the last compose() changed in the picture layer: the version before it, whether all of it (else `rect`, in
-    // picture-layer pixels; empty = nothing).
-    struct PictureChange {
-        std::uint64_t base_version = 0;
-        bool full = true;
-        render::Rect rect{};
-    };
     [[nodiscard]] const PictureChange& picture_change() const noexcept { return ui_change_; }
     // Converts the map layer on the CPU after GPU frames, so that flatten() and layers() see it.
     void ensure_map_cpu();
+    // GPU recolouring of the picture layer (#463, platform::Window::present_hd): with it on, compose() builds the layer
+    // as palette-independent planes (index, true colour, selector byte, see platform::HdGpuPictures) instead of RGBA,
+    // and a palette change rebuilds nothing. The RGBA layer is built on the CPU when asked for (ensure_pictures_cpu(),
+    // compose() with it off).
+    void set_gpu_pictures(bool on) noexcept { gpu_pictures_on_ = on; }
+    struct GpuPictures {
+        bool on = false;  // the last compose() has the picture layer as planes
+        render::Size size{};
+        std::span<const std::uint8_t> indices{};
+        std::span<const std::uint32_t> colours{};
+        std::uint64_t version = 0;
+        PictureChange change{};  // what changed since change.base_version
+        const formats::Palette* base = nullptr;
+        const formats::Palette* window = nullptr;
+        std::span<const formats::Palette* const> references{};
+    };
+    [[nodiscard]] GpuPictures gpu_pictures() const noexcept;
+    // Builds the RGBA picture layer on the CPU after GPU frames (flatten() and layers() read it).
+    void ensure_pictures_cpu();
     // Canvas pixels shown from a layer in the last compose() (tests, logs).
     [[nodiscard]] std::size_t hd_pixels() const noexcept { return hd_pixels_; }
 
 private:
     // The picture layer in canvas rectangle `rect`: every pixel when `full`, else those whose tag changed.
-    void build_pictures(const render::Framebuffer8& canvas, ui::LayerPlane& plane, const FramePalettes& palettes,
-                        render::Rect rect, bool full);
+    // `planes`: write the GPU planes (pic_idx_, pic_col_) instead of RGBA.
+    void build_pictures(const render::Framebuffer8& canvas, const ui::LayerPlane& plane, const FramePalettes& palettes,
+                        render::Rect rect, bool full, bool planes = false);
+    // Index of `reference` in pic_refs_ (appended), or -1 when more than 32 are in use.
+    int reference_id(const formats::Palette* reference);
     void flatten_rect(const render::Rgba32Image& canvas, render::Rect r);
 
     static constexpr std::int32_t kFlatTile = 16;  // canvas pixels per side of a flatten() tile
@@ -186,6 +208,13 @@ private:
     bool pictures_on_ = false;
     render::Rgba32Image ui_rgba_;
     std::int32_t ui_scale_ = 1;
+    bool gpu_pictures_on_ = false;       // set_gpu_pictures
+    bool gpu_pictures_ = false;          // the last compose() made planes
+    bool pic_cpu_stale_ = false;         // ui_rgba_ lags behind the planes: build it in full before it is used
+    std::vector<std::uint8_t> pic_idx_;  // picture layer planes (GPU)
+    std::vector<std::uint32_t> pic_col_;
+    std::vector<const formats::Palette*> pic_refs_;
+    const render::Framebuffer8* frame_canvas_ = nullptr;  // canvas of the last compose() (ensure_pictures_cpu)
     std::uint64_t ui_out_ = 0;
     PictureChange ui_change_{};
     std::uint64_t art_generation_ = 0;

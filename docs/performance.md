@@ -100,3 +100,20 @@ the owner's fast PC needs 9.4 ms at 4K Modern, so a weaker CPU will be well abov
 #25 (palette lookup on the GPU)**. This stays a hypothesis until a real iGPU laptop is measured (the HD-art case adds
 to it). The effects need no extra budget on this evidence; keep the 40 ms watchdog default until iGPU numbers exist.
 Raw files: `local/tmp/i440/gpu.json`, `software.json`.
+
+## HD art on the GPU (`--gpu-hd`, #463)
+
+`--bench-scenario static|scroll|palette|both` (with `--bench-frames`) measures the map screen at rest, while panning
+(the bench turns smooth scrolling on for the run, whatever the setting says; before #468 the scenario did not move the
+camera), during a palette fade, and both. 4K window, 960x540 canvas, synthetic 2x HD art with pictures, release build,
+D3D12, 3 x 200 frames, mean total ms per frame, `--gpu-hd off` / `on`:
+
+| Scenario | off | on |
+|---|---|---|
+| static | 7.0 | 8.3 |
+| palette | 62.1 | 16.0 |
+| scroll | 57.1 | 30.7 |
+| scroll + palette | 65.2 | 34.0 |
+
+The GPU path wins whenever the picture changes (about 2x while scrolling, 4x in a fade) and costs about 1 ms on a
+static scene (the composite is redrawn every frame). The earlier "scroll" figures (6.4 / 7.7 ms) were a static scene.

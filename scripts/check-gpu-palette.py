@@ -70,6 +70,8 @@ def run(a, work, name, args, mode):
     text = r.stdout + r.stderr
     if hd and mode == "on" and "first frame through the GPU HD recolouring" not in text:
         raise RuntimeError(f"{name}: the HD recolouring did not run (no HD layers, or the CPU took over): {text[-300:]}")
+    if hd and mode == "on" and "first frame with the HD picture layer through the GPU" not in text:
+        raise RuntimeError(f"{name}: the HD picture layer did not run on the GPU (#463): {text[-300:]}")
     return shot, "CPU conversion from now on" in text or "CPU window picture from now on" in text
 
 
