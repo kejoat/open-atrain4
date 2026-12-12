@@ -275,3 +275,24 @@ TEST_CASE("input mapping through the curve: editor and viewer presentations", "[
     CHECK(pointer_window_pos(viewer, {100, 100}) ==
           logical_to_window(viewer, {100 - kPointerHotspot, 100 - kPointerHotspot}));
 }
+
+TEST_CASE("drag delta follows the curve (#450)", "[render][effects][i450]") {
+    Presentation p{.logical = {640, 480}, .dest = {0, 0, 1280, 960}, .scale = 2, .smooth = false};
+    // off: the plain scaled delta
+    CHECK(drag_delta_logical(p, {100, 100}, {140, 120}) == Point{20, 10});
+    p.curvature = 0.6F;
+    // a drag across the curved edge moves more canvas pixels than the plain scaled delta
+    const Point edge = drag_delta_logical(p, {20, 100}, {220, 100});
+    CHECK(edge.x != 100);
+    CHECK(edge.y != 0);  // a horizontal drag also moves vertically on the curve
+    // exact: the difference of the mapped positions, and the per-frame steps add up to the whole drag
+    const Point a = window_to_logical(p, {20, 100});
+    const Point b = window_to_logical(p, {220, 100});
+    CHECK(edge == Point{b.x - a.x, b.y - a.y});
+    Point sum{};
+    for (int x = 20; x < 220; x += 4) {
+        const Point d = drag_delta_logical(p, {x, 100}, {x + 4, 100});
+        sum = {sum.x + d.x, sum.y + d.y};
+    }
+    CHECK(sum == edge);
+}

@@ -148,6 +148,12 @@ Point window_to_logical(const Presentation& p, Point window_pixel) noexcept {
     return {to_i32(x), to_i32(y)};
 }
 
+Point drag_delta_logical(const Presentation& p, Point from_window, Point to_window) noexcept {
+    const Point a = window_to_logical(p, from_window);
+    const Point b = window_to_logical(p, to_window);
+    return {b.x - a.x, b.y - a.y};
+}
+
 Point clamp_to_logical(const Presentation& p, Point logical) noexcept {
     return {std::clamp(logical.x, 0, std::max(p.logical.w - 1, 0)),
             std::clamp(logical.y, 0, std::max(p.logical.h - 1, 0))};
