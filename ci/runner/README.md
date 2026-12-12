@@ -287,4 +287,4 @@ of using GitHub's machines.
 
 ## Hybrid use with GitHub-hosted runners (#457)
 
-The VMs are not the only pool: with the variables set, only `linux-gcc-debug` (always) and `windows-debug` (every second run) go to them; the sanitizer presets and the package jobs run on free GitHub-hosted runners in parallel. Details and reasons: `docs/building.md`, section "Hybrid runner split".
+The VMs are not the only pool: with the variables set, only the sanitizer jobs (`windows-asan` on the Windows VM, `linux-clang-sanitize` on the Linux VM; split re-balanced in #462 after measuring) go to them; windows-debug, linux-gcc-debug, the package jobs and the small jobs run on free GitHub-hosted runners in parallel. Details and reasons: `docs/building.md`, section "Hybrid runner split".
