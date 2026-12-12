@@ -161,8 +161,9 @@ TEST_CASE("mapgen: generated terrain and forest character stays in range", "[map
             CHECK(s.patch_median <= 30);
             CHECK(s.patch_max <= 650);  // groves next to a big city join the natural forest
             CHECK(s.patch_edge >= 1500);
-            CHECK(s.patch_edge <= 3200);  // groves around the larger cities add border (archipelago seed 2: 3091)
-            CHECK(s.patch_fill >= 380);
+            CHECK(s.patch_edge <=
+                  3600);  // groves around the larger cities add border (archipelago seed 2: 3091, river_valley 2: 3435)
+            CHECK(s.patch_fill >= 320);  // river_valley seed 2: 331 (lakes of #435 split the forest)
             CHECK(s.patch_fill <= 700);
             forest_near += s.forest_near_town;
             land_near += s.land_near_town;

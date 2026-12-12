@@ -1130,31 +1130,45 @@ bool Builder::station_line(const Group& g, unsigned a, unsigned b) {
                           "({}, {}) type {} end ({}, {}) out {}",
                           a, s1.cursor.x, s1.cursor.y, s1.type, cell_x(s1.end), cell_y(s1.end), s1.outward, b,
                           s2.cursor.x, s2.cursor.y, s2.type, cell_x(s2.end), cell_y(s2.end), s2.outward);
+            const NetworkReport saved_report = report_;
+            const std::vector<int> saved_rail = rail_cells_;
             const bool built = link(true, g.level, a, b, goals, {}, ends, {s1.end});
             avoid_ = saved;
             if (!built) {
                 continue;
             }
+            int steps = 1;  // history entries of this attempt: the line, then the stations
+            bool all_placed = true;
             for (const auto& [town, s] : {std::pair{a, &s1}, std::pair{b, &s2}}) {
                 sim::cmd::StationTool cmd = editor::station_command(false, s->type, false, s->cursor, g.level);
                 cmd.rails = 1;
                 const editor::Result r = doc_.execute(editor::SimCommand{cmd});
                 if (r.ok()) {
                     ++report_.stations;
+                    ++steps;
                     OA4_LOG_INFO("mapgen", "network: station for town {} at ({}, {}) type {}", town, s->cursor.x,
                                  s->cursor.y, s->type);
                 } else {
-                    ++report_.stations_missing;
+                    all_placed = false;
                     OA4_LOG_WARN("mapgen", "network: no room for a station in town {}: {}", town, r.message);
-                    for (std::size_t k = 1; k < s->cells.size(); k += 2) {
-                        OA4_LOG_DEBUG("mapgen", "network:   row cell ({}, {}) piece {:#x}{}", cell_x(s->cells[k]),
-                                      cell_y(s->cells[k]),
-                                      doc_.map().track_sprite(cell_x(s->cells[k]), cell_y(s->cells[k]), g.level),
-                                      s->cells[k] == s->end ? " (line end)" : "");
-                    }
+                    break;
                 }
             }
-            return true;
+            if (all_placed) {
+                return true;
+            }
+            // A station found no room after all (the line or the first station took it): take the attempt back, the
+            // next site pair is tried.
+            for (int k = 0; k < steps; ++k) {
+                (void)doc_.undo();
+            }
+            report_ = saved_report;
+            rail_cells_ = saved_rail;
+            std::vector<int> all(kGridCells);
+            for (std::size_t k = 0; k < kGridCells; ++k) {
+                all[k] = static_cast<int>(k);
+            }
+            refresh(all);
         }
     }
     return false;

@@ -20,7 +20,8 @@ inline constexpr unsigned kGeneratorVersion = 15;  // 2: heightfield, water, riv
                                                    // 11: rail bridges, levelled gentle slopes (#451); 12: rail stations
                                                    // laid out first, the line runs between their track rows (#456); 13:
                                                    // city plateau, round iso cities, street grid, city_size (#449,
-                                                   // #464); 14: no two bridge decks in one cell, hub fallback (#459); 15: smooth hill ramps, lakes off the valley river (#435)
+                                                   // #464); 14: no two bridge decks in one cell, hub fallback (#459);
+                                                   // 15: smooth hill ramps, lakes off the valley river (#435)
 
 enum class Region : std::uint8_t { island, coast, inland, archipelago, river_valley };
 enum class Hills : std::uint8_t { flat, gentle, medium, steep };
