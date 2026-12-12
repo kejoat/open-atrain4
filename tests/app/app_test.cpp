@@ -7499,6 +7499,31 @@ void start_wide(app::GameApp& a, render::Size size) {
     a.frame(0);
 }
 
+TEST_CASE("bench scroll (#468): the held-key scroll moves the camera although smooth scrolling is off",
+          "[app][scroll][bench]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::Settings settings;
+    REQUIRE_FALSE(settings.extras.smooth_scrolling);
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    start_wide(a, {1350, 1080});
+    const render::Point start = a.camera().pixel();
+    a.scroll_key_held(render::ScrollDir::right, true);
+    for (int i = 0; i < 20; ++i) {
+        a.frame(16000);
+    }
+    const render::Point before = a.camera().pixel();
+    CHECK((before.x == start.x && before.y == start.y));  // the key was ignored
+    a.force_smooth_scrolling();
+    a.scroll_key_held(render::ScrollDir::right, true);
+    for (int i = 0; i < 20; ++i) {
+        a.frame(16000);
+    }
+    const render::Point after = a.camera().pixel();
+    CHECK((after.x != before.x || after.y != before.y));
+    CHECK_FALSE(a.settings().extras.smooth_scrolling);
+}
+
 }  // namespace
 
 TEST_CASE("map edge (#132): a view under the centred bottom bar has the limits of a view ending at the bar",

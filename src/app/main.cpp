@@ -916,6 +916,9 @@ public:
                     app_.press(code);
                 }
             }
+            if (opts_.bench_scroll && frame == 0) {
+                app_.force_smooth_scrolling();  // #468: held keys scroll only in smooth mode
+            }
             if (opts_.bench_scroll && frame >= 5) {
                 // Pan right for 30 frames, left for 30, ...: the map view moves every frame.
                 const bool right = ((frame - 5) / 30) % 2 == 0;

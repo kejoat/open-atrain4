@@ -3655,7 +3655,7 @@ void GameApp::redraw_after_picture() {
 void GameApp::apply_scroll_options() {
     ui::ScrollOptions o = ui::ScrollOptions::classic();
     o.step = views_[0].step;
-    o.smooth = settings_.extras.smooth_scrolling;
+    o.smooth = settings_.extras.smooth_scrolling || force_smooth_;
     o.edge = settings_.extras.edge_scrolling;
     o.wheel = settings_.extras.wheel == WheelMode::scroll;
     // The Classic canvas is the original's view; magnified levels only while the wheel zooms, up to the setting.
@@ -3673,6 +3673,11 @@ void GameApp::apply_scroll_options() {
     }
     o.drag = settings_.extras.drag_scrolling;
     scroller_.set_options(o);
+}
+
+void GameApp::force_smooth_scrolling() {
+    force_smooth_ = true;
+    apply_scroll_options();
 }
 
 void GameApp::scroll_key_held(render::ScrollDir dir, bool held) {
