@@ -17,6 +17,7 @@
 #include "oa4/render/display_effects.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/geometry.hpp"
+#include "oa4/render/hd_canvas.hpp"
 #include "oa4/render/scaling.hpp"
 
 namespace oa4::platform {
@@ -71,6 +72,42 @@ struct IndexedFrame {
     // Presentation's logical size is then crop * prescale.
     render::Rect crop{};
     std::int32_t prescale = 1;
+};
+
+// The HD map layer of a window picture, recoloured on the GPU (#454). The HD canvas planes are uploaded (only what
+// changed) and a shader applies `palette` and the anchor formula of `reference` exactly as render::to_rgba32 does.
+struct HdGpuMap {
+    const render::HdCanvas* canvas = nullptr;
+    const formats::Palette* palette = nullptr;    // the palette shown now
+    const formats::Palette* reference = nullptr;  // the palette the true colours were anchored to
+    std::uint64_t version = 0;                    // changes with every new picture of the canvas
+    // The version the previous frame handed over: `changed` is relative to it. A window that does not hold that
+    // version (new texture, a frame that did not go through here) uploads everything.
+    std::uint64_t base_version = 0;
+    bool full = true;                       // upload everything (the view moved, a new canvas)
+    std::span<const render::Rect> changed;  // HD rectangles that changed since base_version (when !full)
+    render::Rect view{};                    // the map view on the canvas, canvas pixels
+    std::int32_t px = 1;                    // window pixels per HD pixel
+};
+
+// A window picture made of layers on the GPU (#454): black, the HD map (recoloured by a shader), the picture layer
+// (RGBA with alpha 0 where it has nothing) and the canvas over it (alpha 0 where a layer shows), each drawn nearest
+// neighbour at a whole-number scale. The same picture HdComposer::flatten makes on the CPU.
+struct HdGpuFrame {
+    HdGpuMap map{};
+    const render::Rgba32Image* pictures = nullptr;  // null: no picture layer
+    std::uint64_t pictures_version = 0;
+    std::int32_t picture_px = 1;  // window pixels per picture-layer pixel
+    // What changed since `pictures_base_version` (picture-layer pixels); a window that holds another version, or a new
+    // layer image, uploads it whole.
+    std::uint64_t pictures_base_version = 0;
+    bool pictures_full = true;
+    render::Rect pictures_changed{};
+    const render::Rgba32Image* canvas = nullptr;  // the canvas in RGBA
+    std::int32_t scale = 1;                       // window pixels per canvas pixel; the picture is canvas * scale
+    // The CPU window picture of this frame, asked for when a GPU call fails (HdComposer::flatten); never
+    // null-returning.
+    std::function<const render::Rgba32Image&()> fallback;
 };
 
 // What became of the requested display effect (log line and tests).
@@ -177,6 +214,13 @@ public:
     // gpu_palette_ready() first to skip their own conversion.
     void present_indexed(const IndexedFrame& frame, const render::Presentation& where);
     [[nodiscard]] bool gpu_palette_ready() const noexcept;
+    // HD map recolouring and layer composition on the GPU (#454): presents the window picture of `frame` (its size is
+    // canvas * scale; `where` is as for present() with the picture as canvas). Draws the CPU picture of
+    // frame.fallback() when a GPU call fails; callers use it only when gpu_palette_ready() and the frame needs no CPU
+    // post step (focus view, dialog zoom).
+    void present_hd(const HdGpuFrame& frame, const render::Presentation& where);
+    // present_hd runs on the GPU (shader and textures ready, no failure so far).
+    [[nodiscard]] bool gpu_hd_ready() const noexcept;
     // A window-sized opaque picture shown in the bars around the canvas instead of black (the title edge fill,
     // render/edge_fill.hpp); null = black bars. It must stay alive until the next set_backdrop; it is uploaded again
     // only when `generation` changes. A picture of another size than the window is ignored (black).
@@ -206,8 +250,8 @@ public:
     void set_bench_sync(bool enabled);
 
 private:
-    void present_impl(const render::Rgba32Image* canvas, const IndexedFrame* indexed, const render::Presentation& where,
-                      const std::vector<render::Rect>* changed);
+    void present_impl(const render::Rgba32Image* canvas, const IndexedFrame* indexed, const HdGpuFrame* hd,
+                      const render::Presentation& where, const std::vector<render::Rect>* changed);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

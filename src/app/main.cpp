@@ -203,6 +203,8 @@ void print_usage(std::FILE* stream) {
         "                      never in the options menu; a Classic run uses only these start parameters\n"
         "  --renderer <r>      auto (default), gpu (SDL GPU driver, needed for effects), compatible, software\n"
         "  --gpu-palette <on|off>  GPU renderer: palette lookup in a shader (default on), off = CPU conversion (#25)\n"
+        "  --gpu-hd <on|off>       GPU renderer: HD map recolouring and layers in shaders (default on), off = CPU "
+        "(#454)\n"
         "  --gpu-shot <png>    hidden window, GPU renderer: write the last frame as the GPU drew it (needs --frames;\n"
         "                      frames advance the game by a fixed 1/60 s)\n"
         "  --mute              no sound device is opened (dummy audio driver); also the setting \"mute\" in "
@@ -273,6 +275,7 @@ struct Options {
     bool effect_given = false;                   // any of them was on the command line: they replace openA4.json's keys
     oa4::platform::RendererChoice renderer = oa4::platform::RendererChoice::automatic;
     bool gpu_palette = true;  // --gpu-palette
+    bool gpu_hd = false;      // --gpu-hd (off until the owner decides, #454)
     fs::path gpu_shot;        // --gpu-shot: hidden GPU window, the frame as the GPU drew it
 };
 
@@ -503,6 +506,12 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                 o.gpu_palette = v == "on";
             } else if (error.empty()) {
                 error = "--gpu-palette needs on or off, got '" + v + "'";
+            }
+        } else if (take_option("--gpu-hd", args, i, v, error)) {
+            if (v == "on" || v == "off") {
+                o.gpu_hd = v == "on";
+            } else if (error.empty()) {
+                error = "--gpu-hd needs on or off, got '" + v + "'";
             }
         } else if (take_option("--gpu-shot", args, i, v, error)) {
             o.gpu_shot = fs::path{v};
@@ -908,6 +917,9 @@ public:
             // GPU palette lookup (#25, #461): a frame without HD layers goes to the window as indices (the dialog zoom
             // and the focus view are done on them); HD layers convert on the CPU as before.
             allow_defer_ = window.gpu_palette_ready() && !composer_.has_map() && !composer_.has_pictures();
+            // The HD map recoloured by a shader (#454): compose() then leaves the map layer to the GPU.
+            composer_.set_gpu_map(opts_.gpu_hd && window.gpu_hd_ready() && !app_.focus_view() && !app_.dialog_zoom() &&
+                                  !app_.video_playing() && !where_.smooth && where_.scale > 1);
             deferred_ = false;
             if (!convert_frame(rgba)) {
                 end_pointer_overlay();
@@ -934,12 +946,16 @@ public:
             // canvas over the layers, as hd_layers.hpp describes).
             const bool flat = hd_composed_ && !dialog_zoom_ && !app_.video_playing() && !where_.smooth &&
                               where_.scale > 1 && (composer_.has_map() || composer_.has_pictures());
-            if (flat) {
+            focus_view_ = app_.focus_view();
+            // The GPU draws the layers itself when the map is its to recolour; the focus view crops the finished
+            // window picture on the CPU, so it (and every CPU-only frame) gets the CPU picture.
+            const bool gpu_hd = flat && composer_.gpu_map().canvas != nullptr && !focus_view_;
+            if (flat && !gpu_hd) {
+                composer_.ensure_map_cpu();
                 composer_.flatten(rgba, where_.scale, flat_changed_);
             }
             // A full-screen screen of the original shown alone (Modern, wider canvas): its part of the canvas (with
             // the HD art when the window picture has it), enlarged by a whole number for sharp scaling.
-            focus_view_ = app_.focus_view();
             if (focus_view_) {
                 focus_ = oa4::render::focus_presentation(window.pixel_size(), *focus_view_, where_.curvature);
                 if (have_rgba) {  // else the window crops and enlarges the indices itself
@@ -967,6 +983,37 @@ public:
                 } else {
                     window.present(focus_rgba_, focus_where);
                 }
+            } else if (gpu_hd) {
+                const oa4::render::Size picture_size{rgba.size.w * where_.scale, rgba.size.h * where_.scale};
+                const oa4::app::HdComposer::GpuMap& g = composer_.gpu_map();
+                const oa4::platform::HdGpuFrame hd_frame{
+                    .map = {.canvas = g.canvas,
+                            .palette = &composer_.base_palette(),
+                            .reference = g.reference,
+                            .version = g.version,
+                            .base_version = g.base_version,
+                            .full = g.full,
+                            .changed = g.rects,
+                            .view = g.view,
+                            .px = composer_.map_px(where_.scale)},
+                    .pictures = composer_.has_pictures() ? &composer_.picture_image() : nullptr,
+                    .pictures_version = composer_.picture_version(),
+                    .picture_px = composer_.picture_px(where_.scale),
+                    .pictures_base_version = composer_.picture_change().base_version,
+                    .pictures_full = composer_.picture_change().full,
+                    .pictures_changed = composer_.picture_change().rect,
+                    .canvas = &rgba,
+                    .scale = where_.scale,
+                    .fallback = [this, &rgba]() -> const oa4::render::Rgba32Image& {
+                        composer_.ensure_map_cpu();
+                        return composer_.flatten(rgba, where_.scale, flat_changed_);
+                    }};
+                window.present_hd(hd_frame, {.logical = picture_size,
+                                             .dest = where_.dest,
+                                             .scale = 1,
+                                             .smooth = false,
+                                             .curvature = where_.curvature,
+                                             .effect_grid = where_.logical});
             } else if (flat) {
                 const oa4::render::Rgba32Image& picture = composer_.window_picture();
                 window.present(picture,

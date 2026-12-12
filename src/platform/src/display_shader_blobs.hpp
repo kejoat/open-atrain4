@@ -41,5 +41,14 @@ inline constexpr unsigned char kGlowMsl[] = {
 inline constexpr unsigned char kPaletteMsl[] = {
 #include "shader_blobs/display_palette.msl.inc"
 };
+inline constexpr unsigned char kHdMsl[] = {
+#include "shader_blobs/display_hd.msl.inc"
+};
+alignas(4) inline constexpr unsigned char kHdSpirv[] = {
+#include "shader_blobs/display_hd.spv.inc"
+};
+alignas(4) inline constexpr unsigned char kHdDxil[] = {
+#include "shader_blobs/display_hd.dxil.inc"
+};
 
 }  // namespace oa4::platform::shaders

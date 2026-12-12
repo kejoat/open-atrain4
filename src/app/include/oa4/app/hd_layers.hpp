@@ -123,6 +123,39 @@ public:
     [[nodiscard]] bool has_pictures() const noexcept { return pictures_on_; }
     [[nodiscard]] const render::Rgba32Image& map_image() const noexcept { return map_rgba_; }
     [[nodiscard]] const render::Rgba32Image& picture_image() const noexcept { return ui_rgba_; }
+    // GPU recolouring of the map layer (#454, platform::Window::present_hd): with it on, compose() leaves the map layer
+    // alone (no CPU conversion into map_image()) and only keeps track of what the GPU has to take over; the map is
+    // converted on the CPU when asked for (ensure_map_cpu(), compose() with it off). Palette changes need no upload
+    // then.
+    void set_gpu_map(bool on) noexcept { gpu_map_ = on; }
+    struct GpuMap {
+        const render::HdCanvas* canvas = nullptr;  // null: the last compose() has no GPU map layer
+        const formats::Palette* reference = nullptr;
+        std::uint64_t version = 0;
+        std::uint64_t base_version = 0;  // `rects` are relative to this version
+        bool full = true;                // upload everything
+        std::vector<render::Rect> rects{};
+        render::Rect view{};  // map view on the canvas
+    };
+    [[nodiscard]] const GpuMap& gpu_map() const noexcept { return gpu_; }
+    // The palette the last compose() showed the map layer with (the GPU recolours with it).
+    [[nodiscard]] const formats::Palette& base_palette() const noexcept { return last_base_; }
+    // Window pixels per HD pixel of the map layer / of the picture layer at whole-number presentation `scale`.
+    [[nodiscard]] std::int32_t map_px(std::int32_t scale) const noexcept {
+        return std::max(scale * map_magnifier_.scale() / map_scale_, 1);
+    }
+    [[nodiscard]] std::int32_t picture_px(std::int32_t scale) const noexcept { return std::max(scale / ui_scale_, 1); }
+    [[nodiscard]] std::uint64_t picture_version() const noexcept { return ui_out_; }
+    // What the last compose() changed in the picture layer: the version before it, whether all of it (else `rect`, in
+    // picture-layer pixels; empty = nothing).
+    struct PictureChange {
+        std::uint64_t base_version = 0;
+        bool full = true;
+        render::Rect rect{};
+    };
+    [[nodiscard]] const PictureChange& picture_change() const noexcept { return ui_change_; }
+    // Converts the map layer on the CPU after GPU frames, so that flatten() and layers() see it.
+    void ensure_map_cpu();
     // Canvas pixels shown from a layer in the last compose() (tests, logs).
     [[nodiscard]] std::size_t hd_pixels() const noexcept { return hd_pixels_; }
 
@@ -140,6 +173,11 @@ private:
     render::Rgba32Image map_rgba_;
     std::uint64_t map_version_ = 0;  // of the source picture converted last
     std::uint64_t map_out_ = 0;      // version handed to the window
+    bool gpu_map_ = false;           // set_gpu_map
+    bool map_cpu_stale_ = false;     // map_rgba_ lags behind the GPU's map: convert in full before it is used
+    GpuMap gpu_{};
+    bool gpu_have_ = false;  // gpu_ followed a previous version of the canvas
+    render::Size gpu_size_{};
     render::Magnifier map_magnifier_{};
     std::int32_t map_scale_ = 1;
     formats::Palette map_palette_{};  // the palette map_rgba_ was converted with
@@ -149,6 +187,7 @@ private:
     render::Rgba32Image ui_rgba_;
     std::int32_t ui_scale_ = 1;
     std::uint64_t ui_out_ = 0;
+    PictureChange ui_change_{};
     std::uint64_t art_generation_ = 0;
     std::vector<ArtSource::HdPicture> by_tag_;     // per tag, for this frame
     std::vector<std::uint16_t> last_tags_;         // the plane's tags at the last picture build
