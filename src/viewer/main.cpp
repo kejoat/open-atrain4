@@ -451,15 +451,15 @@ int run_viewer(const Options& options, const std::string& command_line) {
         }
     }
     const bool browser_mode = !options.data.empty();
-    oa4::platform::Window window({.title = "OpenA4 viewer",
-                                  .size = options.window.w > 0 ? options.window
-                                          : browser_mode       ? oa4::render::Size{1400, 800}
-                                                               : oa4::render::Size{},
-                                  .vsync = options.vsync,
-                                  .renderer = options.gpu_shot.empty() ? options.renderer
-                                                                       : oa4::platform::RendererChoice::gpu,
-                                  .want_effects = effect.enabled(),
-                                  .hidden = !options.gpu_shot.empty()});
+    oa4::platform::Window window(
+        {.title = "OpenA4 viewer",
+         .size = options.window.w > 0 ? options.window
+                 : browser_mode       ? oa4::render::Size{1400, 800}
+                                      : oa4::render::Size{},
+         .vsync = options.vsync,
+         .renderer = options.gpu_shot.empty() ? options.renderer : oa4::platform::RendererChoice::gpu,
+         .want_effects = effect.enabled(),
+         .hidden = !options.gpu_shot.empty()});
     if (effect.enabled()) {
         window.set_display_effect(effect);
     }
