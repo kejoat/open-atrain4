@@ -130,6 +130,7 @@ openA4 --data <imported data folder or your game folder>
 openA4 --data <folder> --new-game 1        # straight into a new game on map 1
 openA4 --data <folder> --load 3            # load save slot 3
 openA4 --data <folder> --classic           # one run in the original 640 x 480 picture
+openA4 --data <folder> --mute              # no sound in this run
 ```
 
 - **First start:** borderless fullscreen on your monitor with a sharp whole-number zoom. F11 switches to a window;
@@ -140,6 +141,10 @@ openA4 --data <folder> --classic           # one run in the original 640 x 480 p
   A Classic run plays the original exactly: vanilla rules (no bug fixes, no gameplay tweaks, no remake extras), no
   mods, and a System menu with only the original's rows. Your stored choices stay untouched for the next Modern start.
   Saves made in Classic are vanilla; a save that uses remake rules or mods is refused in Classic with a message.
+- **No sound:** `--mute` opens no sound device for that run. The same switch as a setting is `"mute": true` in
+  `openA4.json`, or set the environment variable `OA4_MUTE=1`. It is always on in the scripted and test modes.
+- **Picture:** the graphics card draws by default (`--renderer auto`); `--renderer compatible` or `software` pick the
+  older ways, and the optional [display effects](/open-atrain4/remake/display-effects/) have their own start parameters.
 - **Your files** (saves, settings, log, crash reports) live in `%APPDATA%\OpenA4` on Windows and
   `~/.local/share/OpenA4` on Linux. A file `portable.txt` next to the program keeps them in a `userdata` folder beside
   it instead.
