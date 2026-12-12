@@ -465,7 +465,8 @@ regions, split view, bank, options, Classic map and Börse: identical with `--gp
   frame, `--gpu-hd off` / `on`; the machine was also building, so absolute numbers are noisy): static 6.3 / 7.4, scroll
   7.3 / 7.8, palette 57.8 / 13.9, scroll + palette 49.7 / 14.4. The GPU path costs about 1 ms more per frame when
   nothing moves (it redraws the 4K window picture with four layers; the CPU path converts only changed tiles) and
-  4 times less when the palette changes.
+  3 to 4 times less when the palette changes. A second run (2 x 300 frames, other programs busy, so everything is
+  slower): static 15.5 / 17.7, scroll 15.2 / 17.1, palette 73.0 / 22.3, scroll + palette 69.2 / 19.2.
 - **Decision:** `--gpu-hd` defaults to on. The worst frames (palette changes at day/night, season and fades) drop from
   about 58 ms to 14 ms; the price is about 1 ms in the common static case, which is far below any frame budget. Every
   fallback is unchanged and `--gpu-hd off` restores the CPU path.
