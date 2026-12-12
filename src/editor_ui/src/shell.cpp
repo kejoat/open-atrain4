@@ -2558,10 +2558,24 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
         cursor_ = hit->cell;
     }
     if (ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0F)) {
-        const float scale = static_cast<float>(std::max(where.scale, 1));
         const ImVec2 s = io.DisplayFramebufferScale;
-        view_.scroll_pixels({static_cast<std::int32_t>(std::lround(-io.MouseDelta.x * s.x / scale)) * view_.zoom(),
-                             static_cast<std::int32_t>(std::lround(-io.MouseDelta.y * s.y / scale)) * view_.zoom()});
+        render::Point d{};
+        if (where.curvature > 0.0F) {
+            // Map both pointer positions through the curve so the map follows the pointer where the player sees it
+            // (#450).
+            const auto win = [&s](ImVec2 pos) {
+                return render::Point{static_cast<std::int32_t>(std::floor(pos.x * s.x)),
+                                     static_cast<std::int32_t>(std::floor(pos.y * s.y))};
+            };
+            const ImVec2 prev{io.MousePos.x - io.MouseDelta.x, io.MousePos.y - io.MouseDelta.y};
+            const render::Point m = render::drag_delta_logical(where, win(prev), win(io.MousePos));
+            d = {-m.x, -m.y};
+        } else {
+            const float scale = static_cast<float>(std::max(where.scale, 1));
+            d = {static_cast<std::int32_t>(std::lround(-io.MouseDelta.x * s.x / scale)),
+                 static_cast<std::int32_t>(std::lround(-io.MouseDelta.y * s.y / scale))};
+        }
+        view_.scroll_pixels({d.x * view_.zoom(), d.y * view_.zoom()});
     }
     const Modifiers mods{.ctrl = io.KeyCtrl, .shift = io.KeyShift, .alt = io.KeyAlt};
     if (io.MouseWheel != 0.0F) {

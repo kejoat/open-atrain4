@@ -60,6 +60,11 @@ struct Presentation {
 // result lies outside the canvas when the window pixel is on a bar. Returns {0, 0} for an empty dest.
 [[nodiscard]] Point window_to_logical(const Presentation& presentation, Point window_pixel) noexcept;
 
+// Canvas-pixel movement between two window pixels (a drag): the difference of the two window_to_logical results, so it
+// follows the curvature (#450) and the per-frame steps add up exactly. Without curvature it equals the plain scaled
+// delta.
+[[nodiscard]] Point drag_delta_logical(const Presentation& presentation, Point from_window, Point to_window) noexcept;
+
 // Clamps a canvas point to the canvas (for a game-drawn mouse cursor).
 [[nodiscard]] Point clamp_to_logical(const Presentation& presentation, Point logical) noexcept;
 
