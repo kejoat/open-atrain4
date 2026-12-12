@@ -16,6 +16,7 @@
 // "game rules". Needs the game's transport tables (the EXE); with synthetic or empty tables it builds what they allow.
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "oa4/editor/document.hpp"
@@ -28,7 +29,8 @@ struct NetworkLink {
     unsigned from = 0;  // town index (placement order of TownReport::towns)
     unsigned to = 0;
     bool rail = false;
-    unsigned cells = 0;  // cells of the built path (both ends included)
+    unsigned cells = 0;                       // cells of the built path (both ends included)
+    std::vector<std::pair<int, int>> path{};  // the cells (x, y) from the start to the goal, for tests (#459)
 };
 
 struct NetworkReport {

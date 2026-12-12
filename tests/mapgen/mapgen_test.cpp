@@ -1,11 +1,13 @@
 // Map generator skeleton (#409): PRNG and sub-seeds, parameter JSON and validation, determinism by seed, and that the
 // result saves as a map folder that opens again and validates. Synthetic data only.
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <set>
 #include <string>
 
@@ -17,6 +19,7 @@
 #include "oa4/editor/scenario.hpp"
 #include "oa4/editor/tower.hpp"
 #include "oa4/editor/validator.hpp"
+#include "oa4/editor/vehicle_tools.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mapgen/generator.hpp"
 #include "oa4/mapgen/heightfield.hpp"
@@ -27,6 +30,8 @@
 #include "oa4/mapgen/scenario.hpp"
 #include "oa4/mapgen/towns.hpp"
 #include "oa4/mapgen/vegetation.hpp"
+#include "oa4/sim/simulation.hpp"
+#include "oa4/sim/transport/transport_world.hpp"
 #include "oa4/world/exe_tables.hpp"
 
 using namespace oa4::mapgen;
@@ -682,7 +687,61 @@ struct ShareRun {
     std::string hash{};
     unsigned stations = 0;
     unsigned missing = 0;  // stations and bus stops the network step found no room for
+    unsigned broken = 0;   // links with a step no vehicle can drive (#459)
 };
+
+// Walks every built rail link cell by cell on the finished map: some level of the next cell holds a piece of the link's
+// class that a vehicle can enter along the step, and some level of this cell one that it can leave back by. Bridges
+// (ramp on the ground level, deck on level 4) pass because levels are tried freely, a lost piece does not.
+unsigned count_broken_links(const oa4::editor::Document& doc, const oa4::mapgen::NetworkReport& report) {
+    namespace tr = oa4::sim::transport;
+    const tr::Tables& tables = doc.network().tables;
+    const auto enters = [&](int cls, int x, int y, int heading) {
+        for (int l = 0; l < tr::kDrLevels; ++l) {
+            const std::uint8_t p = doc.map().track_sprite(x, y, l);
+            if (p != tr::kNoSprite && tr::route_next(tables, cls, p, heading) != -1) {
+                return true;
+            }
+        }
+        return false;
+    };
+    // The synthetic tables know no slope pieces: a ramp cannot be walked there, so maps with bridges are only checked
+    // with the game's own tables.
+    const oa4::editor::Tables game = test_tables();  // empty without A4_TEST_EXE
+    const bool real_tables =
+        tr::neighbour(game.transport, 64, 64, 5).x != 64 || tr::neighbour(game.transport, 64, 64, 5).y != 64;
+    for (int y = 0; y < 128 && !real_tables; ++y) {
+        for (int x = 0; x < 128; ++x) {
+            if (doc.map().track_sprite(x, y, 4) != tr::kNoSprite) {
+                return 0;
+            }
+        }
+    }
+    unsigned broken = 0;
+    for (const oa4::mapgen::NetworkLink& link : report.links) {
+        if (!link.rail) {
+            continue;  // road links start and end on junctions of the tree, the rail line is one piece end to end
+        }
+        const int cls = link.rail ? tr::kClassRail : tr::kClassRoad;
+        for (std::size_t i = 0; i + 1 < link.path.size(); ++i) {
+            const auto [x1, y1] = link.path[i];
+            const auto [x2, y2] = link.path[i + 1];
+            int heading = -1;
+            for (int d = 0; d < 8 && heading < 0; ++d) {
+                const tr::Cell n = tr::neighbour(tables, x1, y1, d);
+                heading = (n.x == x2 && n.y == y2) ? d : -1;
+            }
+            if (heading < 0 || !enters(cls, x2, y2, heading) || !enters(cls, x1, y1, (heading + 4) & 7)) {
+                INFO("rail link " << link.from << " -> " << link.to << " breaks at step " << i << " (" << x1 << ", "
+                                  << y1 << ") -> (" << x2 << ", " << y2 << ")");
+                CHECK(false);
+                ++broken;
+                break;
+            }
+        }
+    }
+    return broken;
+}
 
 ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::uint64_t seed) {
     Params p = make(seed, region, region == Region::archipelago ? 55 : 20, Hills::medium, 3);  // islands need sea
@@ -708,8 +767,10 @@ ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::ui
             }
         }
     }
-    return {r.towns_connected, static_cast<unsigned>(towns.towns.size()), doc->state_hash(), r.stations,
-            r.stations_missing};
+    const unsigned broken = count_broken_links(*doc, r);
+    return {r.towns_connected,  static_cast<unsigned>(towns.towns.size()),
+            doc->state_hash(),  r.stations,
+            r.stations_missing, broken};
 }
 
 }  // namespace
@@ -950,4 +1011,105 @@ TEST_CASE("mapgen: write_preview puts THUMB.PNG next to the map and the map stil
     CHECK(oa4::editor::count_severity(oa4::editor::validate_folder(dir), oa4::editor::Severity::error) == 0);
     // A missing folder is a clear error.
     CHECK_THROWS_AS(write_preview(*doc, dir / "does-not-exist"), MapgenError);
+}
+
+TEST_CASE("mapgen: a train drives the generated rail line, over its bridge, from one station to the other (#459)",
+          "[mapgen][network][train]") {
+    namespace tr = oa4::sim::transport;
+    namespace sc = oa4::sim::cmd;
+    const oa4::editor::Tables real = test_tables();
+    const bool have_exe =
+        tr::neighbour(real.transport, 64, 64, 5).x != 64 || tr::neighbour(real.transport, 64, 64, 5).y != 64;
+    if (!have_exe) {
+        SKIP("needs the game's tables (A4_TEST_EXE): the synthetic ones build no bridges and no slopes");
+    }
+    const oa4::editor::Tables tables = real;
+    struct Case {
+        Region region;
+        std::uint64_t seed;
+    };
+    unsigned with_deck = 0;
+    unsigned driven = 0;
+    for (const Case c : {Case{Region::archipelago, 1}, Case{Region::river_valley, 1}, Case{Region::river_valley, 4}}) {
+        INFO(to_string(c.region) << " " << c.seed);
+        Params p = make(c.seed, c.region, c.region == Region::archipelago ? 55 : 20, Hills::medium, 3);
+        p.opt_towns = true;
+        p.opt_vegetation = true;
+        p.opt_network = true;
+        p.towns = 8;
+        p.forest_share = 15;
+        const auto doc = generate(p, tables);
+        const tr::Network& stations = doc->network();
+        std::vector<std::size_t> active;
+        for (std::size_t i = 0; i < 60; ++i) {
+            if (stations.stations.active(i)) {
+                active.push_back(i);
+            }
+        }
+        if (active.size() < 2) {
+            continue;  // no rail line on this map: nothing to drive
+        }
+        ++driven;
+        const std::size_t first = active[0];
+        const std::size_t last = active[1];
+        // A rail piece on level 4 is a deck (or elevated line) of the rail line.
+        bool rail_deck = false;
+        for (int y = 0; y < 128 && !rail_deck; ++y) {
+            for (int x = 0; x < 128 && !rail_deck; ++x) {
+                const std::uint8_t piece = doc->map().track_sprite(x, y, 4);
+                for (int h = 0; piece != tr::kNoSprite && h < 8 && !rail_deck; ++h) {
+                    rail_deck = tr::route_next(tables.transport, tr::kClassRail, piece, h) != -1;
+                }
+            }
+        }
+        with_deck += rail_deck ? 1U : 0U;
+
+        const int level = stations.stations.level(first);
+        const auto run = [&](const sc::Command& cmd) { return doc->execute(oa4::editor::SimCommand{cmd}); };
+        REQUIRE(run(sc::VehicleBuy{.slot = 0, .model = 18, .cars = 2}).ok());
+        bool placed = false;  // on a track cell next to the first station
+        for (int dy = -3; dy <= 3 && !placed; ++dy) {
+            for (int dx = -3; dx <= 3 && !placed; ++dx) {
+                const int x = stations.stations.x(first) + dx;
+                const int y = stations.stations.y(first) + dy;
+                placed = tr::MapLayers::inside(x, y) && doc->map().track_sprite(x, y, level) != tr::kNoSprite &&
+                         run(oa4::editor::place_command(0, {x, y}, level)).ok();
+            }
+        }
+        REQUIRE(placed);
+        REQUIRE(
+            run(sc::ScheduleSet{.slot = 0, .stop = static_cast<int>(first), .departure = 14, .pm = 0, .turn = 0}).ok());
+        REQUIRE(
+            run(sc::ScheduleSet{.slot = 0, .stop = static_cast<int>(last), .departure = 14, .pm = 0, .turn = 0}).ok());
+
+        tr::Network net = doc->network();
+        oa4::sim::GameState state = doc->av().state;
+        state.cash = 12'500'000;
+        tr::TransportWorld world{net};
+        oa4::sim::Simulation sim{state, world};
+        bool on_deck = false;
+        bool at_first = false;
+        bool at_last = false;
+        for (int step = 0; step < 6000 && !((on_deck || !rail_deck) && at_first && at_last); ++step) {
+            REQUIRE(sim.run_ticks(4) == oa4::sim::Outcome::running);
+            const tr::Vehicle& v = net.vehicles[0];
+            REQUIRE(v.on_map());
+            for (const tr::Car& car : v.cars) {
+                on_deck = on_deck || (car.level & 0x0FU) == 4U;
+            }
+            // The last stopping place of the train is the station it called at.
+            const auto called = [&](std::size_t s) {
+                return std::abs(v.last_x - net.stations.x(s)) + std::abs(v.last_y - net.stations.y(s)) <= 4;
+            };
+            at_first = at_first || (v.countdown != 0 && called(first));
+            at_last = at_last || (v.countdown != 0 && called(last));
+        }
+        CHECK(at_first);
+        CHECK(at_last);
+        if (rail_deck) {
+            CHECK(on_deck);
+        }
+    }
+    CHECK(driven >= 2);
+    CHECK(with_deck >= 1);  // river_valley 4 carries a rail bridge
 }
