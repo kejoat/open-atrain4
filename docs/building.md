@@ -105,11 +105,20 @@ openA4 --version
 
 Display effects (#406, off by default, start parameters and `openA4.json` only): `--crt`, `--shader <preset>`,
 `--scanlines|--crt-mask|--curvature|--vignette <0..100>`, `--effect-strength`, `--effect-budget-ms`, `--renderer
-auto|gpu|compatible|software`. They need the GPU renderer (Direct3D 12 for now). `--gpu-shot <png> --frames <n>` opens a
-hidden window and writes the frame as the GPU drew it (effect screenshots, no visible window); the byte-exact check of
-the GPU path without an effect is `--renderer gpu --gpu-shot a.png --window-shot b.png` followed by
-`py -3 -I scripts/compare-shots.py a.png b.png --ignore <ImGui version text rectangle>`. Shaders: `src/platform/shaders/`,
-regenerate the committed blobs with `py -3 -I scripts/gen-shaders.py` (Windows SDK dxc).
+auto|gpu|compatible|software`. They need the GPU renderer (Direct3D 12, Vulkan or Metal; on Linux a Vulkan driver is needed, in a VM Mesa's lavapipe works: `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`; SDL picks the backend and the matching precompiled shader blob is loaded). `--gpu-shot <png> --frames <n>` opens a
+hidden window and writes the frame as the GPU drew it (effect screenshots, no visible window); `--renderer auto` (default, #438) tries the `gpu` driver first and falls back to SDL's default silently (INFO log line);
+hidden/headless/offscreen runs keep SDL's default unless `--renderer gpu`, `--gpu-shot` or an effect is given. The
+byte-exact test (`tests/platform/gpu_byte_exact_test.cpp`, tag `[gpu]`, part of `oa4_tests`) presents a pattern through
+the `gpu` renderer and compares the read-back pixel for pixel; it skips with a log line without a GPU. On Linux without
+a GPU: `xvfb-run -a env VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json ./oa4_tests "[gpu]"`. A manual check on
+the real game picture is `--renderer gpu --gpu-shot a.png --window-shot b.png` followed by
+`py -3 -I scripts/compare-shots.py a.png b.png --ignore <ImGui version text rectangle>`. On the GPU renderer the palette lookup of plain frames runs in a shader too (#25; `--gpu-palette off` = CPU conversion; `py -3 -I scripts/check-gpu-palette.py --exe <openA4.exe> --data <data>` compares both paths byte for byte on several screens). Shaders: `src/platform/shaders/`,
+the blobs (DXIL, SPIR-V, MSL) are committed in `src/platform/src/shader_blobs/` so normal builds need no shader compiler.
+After editing a shader run `scripts/setup-shader-tools.sh linux win` once (pinned, hash-checked DirectX Shader Compiler
+v1.10.2611 and SPIRV-Cross vulkan-sdk-1.4.363.0, installed into `local/tools/shader`), then
+`py -3 -I scripts/gen-shaders.py --targets dxil` on Windows and `python3 scripts/gen-shaders.py --targets spirv,msl` on Linux
+or in WSL (`wsl -d Ubuntu -- python3 ...`), and commit the result. CI runs the same with `--check` and fails when a blob is
+out of date. Tool licences: DXC LLVM/NCSA-style, SPIRV-Cross Apache-2.0; build-time only, not shipped.
 
 Without `--data` the game uses the imported game in the player data folder (`<user dir>/data`); when there is none it
 first shows the import screen (ImGui, German/English: CD drives, image and folder dialogs, progress, result;
@@ -770,6 +779,16 @@ environment of every CTest test (`CMakeLists.txt`, `tests/CMakeLists.txt`), and 
 do the same in your own scripts that start OpenA4. The headless DOSBox tool runs the original with `[mixer] nosound = on`,
 `mididevice = none` and the dummy SDL audio driver. Test: `tests/platform/audio_silent_test.cpp`.
 
+**No windows from automated runs (#453).** Every automated mode creates its SDL window hidden (`SDL_WINDOW_HIDDEN`)
+and never calls `SDL_ShowWindow` or raises/focuses a window: `--headless`, `--game-script`, `--editor-script`, `--shot`,
+`--window-shot`, `--gpu-shot`, `--frames`, `--press`, `--press-window` and `--bench-frames` of `openA4`, and
+`--headless`, `--frames` and `--shot` of the viewer. `--gpu-shot` and `--bench-frames` still use the GPU renderer,
+just on a hidden window. `oa4::platform::set_windows_hidden()` / `windows_hidden()` (`window.hpp`) carry the mode;
+a headless Platform turns it on, and the environment variable `OA4_HIDE_WINDOWS=1` forces it. Safety net like the
+audio one: CTest sets `SDL_VIDEO_DRIVER=offscreen` and `OA4_HIDE_WINDOWS=1` for every
+test (`CMakeLists.txt`, `tests/CMakeLists.txt`) and `build.ps1` exports them around `ctest`; do the same in your own
+scripts that start OpenA4 for tests. Test: `tests/platform/window_hidden_test.cpp`.
+
 Besides the unit tests, CTest runs `viewer.smoke-headless` (`openA4-viewer --headless --frames 3 --tone`: SDL's
 dummy video and audio drivers with the software renderer, so it needs no display or sound card; LeakSanitizer
 suppressions for system libraries in `tests/viewer/lsan.supp`), `viewer.smoke-browser` and `viewer.selftest-synthetic`
@@ -876,6 +895,8 @@ The **Windows installer** is built only on `main` (push, nightly, manual run on 
 The package jobs run in the full tier (e.g. `gh workflow run ci.yml --ref <branch> -f full=true`); their artifacts
 are not published. Release builds come from `.github/workflows/release.yml`, which runs only for a pushed `v*` tag
 and creates a **draft** GitHub release from `package.yml`'s packages (the release process: [`release.md`](release.md)).
+
+**Hybrid runner split (#457).** The self-hosted VMs and the free GitHub-hosted runners work in parallel, so a run no longer queues behind other runs on the two VMs. With the variables on (push, nightly, manual runs of this repository), `linux (linux-gcc-debug)` always runs on the Linux VM, `windows (windows-debug)` on the Windows VM in every second run (parity of `github.run_number`, output `windows_odd`; expressions have no modulo) and on `windows-latest` in the others, and `windows (windows-asan)`, `linux (linux-clang-sanitize)` and both package jobs always on GitHub-hosted runners. Why: the single Windows VM is the bottleneck, alternating halves its queue while keeping its warm cache in use; the sanitizer and package jobs are the heaviest and only run in the full tier, where parallel hosted machines help most. Hosted jobs use the Actions cache (sccache plus vcpkg binary cache and downloads, keyed by OS, preset and `vcpkg.json`), so only the first run on a new key is slow. The gate is unchanged; pull requests never use the VMs. Remove the variables and everything runs hosted.
 
 **Self-hosted runners (optional).** The owner can move the heavy jobs onto his own VMs (kit and step-by-step
 setup: [`ci/runner/README.md`](../ci/runner/README.md)). The `changes` job decides with two outputs:

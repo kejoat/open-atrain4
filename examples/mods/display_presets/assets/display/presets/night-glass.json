@@ -1,0 +1,7 @@
+{
+  "name": { "en": "Night glass", "de": "Nachtglas" },
+  "effect": "crt-curved",
+  "strength": 60,
+  "curvature": 30,
+  "vignette": 45
+}

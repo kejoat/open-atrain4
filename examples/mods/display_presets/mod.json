@@ -1,0 +1,14 @@
+{
+  "manifest": 1,
+  "id": "display_presets",
+  "name": { "en": "Display presets (sample)", "de": "Anzeige-Voreinstellungen (Beispiel)" },
+  "description": {
+    "en": "Sample display mod: two parameter presets for OpenA4's own screen effects, started with --shader display_presets:<preset>.",
+    "de": "Beispiel-Anzeigemod: zwei Parameter-Voreinstellungen für die eigenen Bildschirmeffekte von OpenA4, gestartet mit --shader display_presets:<Voreinstellung>."
+  },
+  "version": "1.0.0",
+  "authors": ["OpenA4 contributors"],
+  "license": "CC0-1.0",
+  "game": "*",
+  "tags": ["graphics"]
+}

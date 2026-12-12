@@ -1,5 +1,9 @@
 {
   "region": "island",
-  "towns": 4,
+  "water_share": 0,
+  "hills": "flat",
+  "rivers": 0,
+  "towns": 2,
+  "opt_vegetation": false,
   "name": "CTEST GEN"
 }

@@ -51,6 +51,7 @@ my_mods/lost_state: FAILED, 1 error(s), 1 warning(s)
 | `compat` | the mod's `game` range and `api` against this OpenA4 | wrong OpenA4 version or Lua API | missing or mismatched dependencies (the mod is checked alone) |
 | `art` | the files below `hd/` ([HD art](hd-art.md)): path, PNG format, alpha, size a multiple of the scale (the exact size and the palette are checked when the game loads the art) | each bad file | — |
 | `assets` | fonts, sounds and music ([assets.md](assets.md#what-the-files-must-look-like)): font names, sheet size and metrics, sound formats (WAV, Ogg Vorbis, CD-format FLAC), sample rate, length, music track names | each bad file | characters and umlauts a font leaves out (the game font's glyphs are drawn for them) |
+| `presets` | `assets/display/presets/<id>.json` ([display presets](display-presets.md)): file name, JSON, built-in effect name, values 0..100, no unknown keys | each bad file with its JSON pointer | — |
 | `rules` | every file of `contents.rules`: known keys, whole numbers, inside each key's range ([rule-patches.md](rule-patches.md)) | each rejected file with the key and value | a key set by two of your files |
 | `texts` | `texts/en.json` and `texts/de.json`: format, keys, characters of the game font, the ids and fit of `remake` texts and the message box fit of `messages` ([assets.md](assets.md#texts)) | each rejected text | — |
 | `maps` | every `maps/<folder>/map.json` and the original-map guard ([assets.md](assets.md#new-maps)) | each rejected map | — |

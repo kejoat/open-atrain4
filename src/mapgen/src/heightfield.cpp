@@ -85,7 +85,7 @@ Shape shape_for(const Params& p) {
             s.period = 20;
             break;
         case Region::river_valley:
-            s.noise_weight = 500;
+            s.noise_weight = 760;  // troughs of the noise, not the valley floor, take the extra water (#435)
             s.period = 30;
             break;
     }
@@ -176,7 +176,9 @@ std::vector<std::int32_t> elevation(const Params& p, std::uint64_t seed, const B
                     const std::int64_t across = across_x ? u : v;
                     const int along_cell = across_x ? y : x;
                     const std::int64_t off = std::abs(across - valley_bend(dr, along_cell));
-                    m = std::clamp<std::int64_t>(260 + off * 700 / 1000, 0, 1000);
+                    // The floor is no lower than the noise troughs next to it: extra water share becomes lakes off the
+                    // river, not a wider river (#435).
+                    m = std::clamp<std::int64_t>(430 + off * 600 / 1000, 0, 1000);
                     break;
                 }
             }
@@ -237,8 +239,13 @@ struct Quantiser {
 
 // Sea level `t`: heights of all corner points from the elevation field (land in whole levels so that there are
 // plateaus to build on, shallow water at the coast, deeper further out).
+//
+// Hills rise by one quarter per corner step at most and never stall on a slope: the noise ramp only caps the height
+// (ridges and summits), the slope itself follows the corner distance from the foot (#435), so a hill reads as one
+// smooth ramp like the shipped ones instead of a stack of contour terraces.
 std::vector<std::uint8_t> quantise(const Quantiser& q, int t) {
     std::vector<std::uint8_t> h(kGridCells, kDeep);
+    std::vector<int> cap(kGridCells, 0);  // rise the noise allows, in quarters
     const int span = std::max(1, q.emax - t);
     const int flat = span / 4;  // the first quarter above the sea is the plain at ground level
     for (int y = 0; y < kGridSize; ++y) {
@@ -246,16 +253,45 @@ std::vector<std::uint8_t> quantise(const Quantiser& q, int t) {
             const int d = (*q.e)[at(x, y)] - t;
             int value = kDeep;
             if (d >= 0) {
-                const int quarters = q.levels * 4;  // hills rise in quarter levels: plains stay flat
+                const int quarters = q.levels * 4 * 5 / 4;  // a little taller than wanted: the slope limit trims it
                 // Linear from the plain to the top: ridges and peaks instead of one flat plateau.
                 const std::int64_t ramp = std::clamp<std::int64_t>(
                     d < flat ? 0 : static_cast<std::int64_t>(d - flat) * 1024 / (span - flat + 1), 0, 1024);
-                const int rise = static_cast<int>(ramp * quarters / 1024);
-                value = kLand + rise;
+                cap[at(x, y)] = static_cast<int>(ramp * quarters / 1024);
+                value = kLand;
             } else {
                 value = -d <= 70 ? kShallow : -d <= 170 ? kMid : kDeep;
             }
             h[at(x, y)] = static_cast<std::uint8_t>(value);
+        }
+    }
+    // Corner distance from the foot (water or plain), by breadth-first search over the cell neighbourhood.
+    std::vector<int> dist(kGridCells, -1);
+    std::queue<std::pair<int, int>> todo;
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            if (cap[at(x, y)] == 0) {
+                dist[at(x, y)] = 0;
+                todo.emplace(x, y);
+            }
+        }
+    }
+    while (!todo.empty()) {
+        const auto [x, y] = todo.front();
+        todo.pop();
+        std::array<std::pair<int, int>, 6> nb{};
+        const int n = neighbours_of(x, y, nb);
+        for (int i = 0; i < n; ++i) {
+            const auto [nx, ny] = nb[static_cast<std::size_t>(i)];
+            if (dist[at(nx, ny)] < 0) {
+                dist[at(nx, ny)] = dist[at(x, y)] + 1;
+                todo.emplace(nx, ny);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < kGridCells; ++i) {
+        if (cap[i] > 0) {
+            h[i] = static_cast<std::uint8_t>(kLand + std::min(cap[i], dist[i]));
         }
     }
     return h;

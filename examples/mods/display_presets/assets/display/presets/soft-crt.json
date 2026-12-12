@@ -1,0 +1,8 @@
+{
+  "name": { "en": "Soft CRT", "de": "Weiches CRT" },
+  "effect": "crt",
+  "strength": 80,
+  "scanlines": 35,
+  "mask": 25,
+  "vignette": 20
+}

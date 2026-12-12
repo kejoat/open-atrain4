@@ -7,10 +7,12 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "oa4/formats/palette.hpp"
 #include "oa4/platform/events.hpp"
 #include "oa4/render/display_effects.hpp"
 #include "oa4/render/framebuffer.hpp"
@@ -20,8 +22,8 @@
 namespace oa4::platform {
 
 // Which SDL render driver the window asks for (start parameter --renderer, #406).
-//   automatic   today's choice (SDL's default order); the GPU driver first only when a display effect is requested,
-//               and always with a silent fallback (see kAutoPrefersGpu in window.cpp for the planned default)
+//   automatic   the GPU driver first with a silent fallback (#438); SDL's default order in automated runs (hidden
+//               window, headless, offscreen video) unless a display effect is requested
 //   gpu         SDL's "gpu" driver (Direct3D 12 / Vulkan / Metal) with the effect shaders; falls back like automatic
 //   compatible  SDL's default order, never the GPU driver
 //   software    the software renderer
@@ -39,6 +41,7 @@ struct WindowOptions {
     bool imgui = true;  // set up Dear ImGui (needed for begin_ui_frame)
     RendererChoice renderer = RendererChoice::automatic;
     bool want_effects = false;  // a display effect is requested: automatic tries the GPU driver
+    bool gpu_palette = true;    // on the GPU renderer the palette lookup runs in a shader (#25); false = CPU
     bool hidden = false;        // never shown (GPU read-back screenshots without a visible window)
     // Title-bar and task-switcher icon; empty = none. On Windows leave it empty: SDL's window class already loads the
     // executable's icon resource, which holds a hand-made image per size.
@@ -54,6 +57,15 @@ struct RendererInfo {
     // The GPU render driver is in use ("gpu") and the effect shaders were created: set_display_effect can work.
     bool gpu_effects = false;
     std::string gpu_driver{};  // behind "gpu": "direct3d12", "vulkan", "metal"
+    // present_indexed does the palette lookup in a shader (#25); false = it converts on the CPU like before.
+    bool gpu_palette = false;
+};
+
+// An 8-bit frame with its palettes, for Window::present_indexed: the same data render::to_rgba32 takes.
+struct IndexedFrame {
+    const render::Framebuffer8* pixels = nullptr;
+    const formats::Palette* base = nullptr;
+    std::span<const render::PaletteRegion> regions{};
 };
 
 // What became of the requested display effect (log line and tests).
@@ -61,13 +73,20 @@ struct EffectStatus {
     bool requested = false;
     bool active = false;  // drawn now
     bool cheap = false;   // running as the cheap preset (asked for, or after the watchdog)
-    int passes = 0;       // 0, 1 or 2
+    int passes = 0;       // shader passes: 0 .. 3 (first, mask, glow)
     // Barrel amount (0..1) the picture is drawn with; callers that map the mouse (render::Presentation::curvature)
     // copy it into their Presentation, and only a Presentation with curvature > 0 gets the warp.
     float curvature = 0.0F;
     std::string reason{};  // why it is not active / was reduced; empty when fine
 };
 // NOLINTEND(readability-redundant-member-init)
+
+// Hidden-window mode (#453): automated runs (tests, headless, scripts, screenshots, benchmarks) never show a window on
+// the developer's desktop. On for headless Platforms, set by the apps for their automated modes, and when the
+// environment variable OA4_HIDE_WINDOWS is set (not empty, not 0; CTest sets it). Every Window created while it is on
+// is created SDL_WINDOW_HIDDEN, and no code calls SDL_ShowWindow or raises/focuses a window.
+void set_windows_hidden(bool hidden) noexcept;
+[[nodiscard]] bool windows_hidden() noexcept;
 
 class Window {
 public:
@@ -112,6 +131,8 @@ public:
     bool set_vsync(bool enabled);
     void set_fullscreen(bool enabled);
     [[nodiscard]] bool fullscreen() const;
+    // The SDL window is hidden (WindowOptions::hidden or windows_hidden()).
+    [[nodiscard]] bool hidden() const;
     // Graphics settings (issue #180). The fullscreen display modes of the window's display in pixels, each size once,
     // largest first; empty when SDL cannot tell (e.g. the dummy driver).
     [[nodiscard]] std::vector<render::Size> fullscreen_modes() const;
@@ -144,6 +165,13 @@ public:
     // window picture, D6 (b)); a new texture or another image is always uploaded whole.
     void present(const render::Rgba32Image& canvas, const render::Presentation& where,
                  const std::vector<render::Rect>* changed = nullptr);
+    // GPU palette lookup (#25): uploads the 8-bit frame (a quarter of the RGBA bytes) and its palettes and converts it
+    // in a shader, byte-equal to render::to_rgba32(pixels, base, regions). Without GPU support (gpu_palette_ready()
+    // false, or a failing GPU pass) it converts on the CPU and calls present(), so it always draws. Callers use it only
+    // for a plain frame (no HD layers, no CPU post step such as dialog zoom or focus view) and check
+    // gpu_palette_ready() first to skip their own conversion.
+    void present_indexed(const IndexedFrame& frame, const render::Presentation& where);
+    [[nodiscard]] bool gpu_palette_ready() const noexcept;
     // A window-sized opaque picture shown in the bars around the canvas instead of black (the title edge fill,
     // render/edge_fill.hpp); null = black bars. It must stay alive until the next set_backdrop; it is uploaded again
     // only when `generation` changes. A picture of another size than the window is ignored (black).
@@ -160,7 +188,21 @@ public:
     // presents and passes it to `sink` once. Works with the dummy video driver (--headless).
     void grab_next_frame(std::function<void(const render::Rgba32Image&)> sink);
 
+    // Benchmark (#440): milliseconds of the last present(): `upload_ms` = canvas to texture (CPU copy), `draw_ms` = the
+    // rest (scaling, effect passes, ImGui) up to the end of the frame. Without set_bench_sync a GPU renderer only
+    // queues the work, so draw_ms is then the CPU cost of recording it.
+    struct PresentTimes {
+        double upload_ms = 0;
+        double draw_ms = 0;
+    };
+    [[nodiscard]] PresentTimes last_present_times() const noexcept;
+    // Waits for the GPU to finish every present() (reads one pixel back before presenting), so draw_ms is the real
+    // frame cost. Only for --bench-frames; it costs one pipeline stall per frame.
+    void set_bench_sync(bool enabled);
+
 private:
+    void present_impl(const render::Rgba32Image* canvas, const IndexedFrame* indexed, const render::Presentation& where,
+                      const std::vector<render::Rect>* changed);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

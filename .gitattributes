@@ -14,3 +14,4 @@ packaging/linux/AppRun text eol=lf
 # (also the .conf files); the Windows part keeps CRLF
 ci/runner/** text eol=lf
 ci/runner/windows/*.ps1 text eol=crlf
+*.inc text eol=lf

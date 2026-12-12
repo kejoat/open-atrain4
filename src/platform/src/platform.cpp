@@ -16,6 +16,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/platform/audio.hpp"
+#include "oa4/platform/window.hpp"
 #include "sdl_error.hpp"
 
 namespace oa4::platform {
@@ -133,7 +134,8 @@ Platform::Platform(const InitOptions& options) : headless_(options.headless) {
     if (options.headless) {
         set_hint(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
         set_hint(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
-        set_audio_silent(true);  // also for AudioOutput, which sets the dummy driver itself
+        set_windows_hidden(true);  // #453
+        set_audio_silent(true);    // also for AudioOutput, which sets the dummy driver itself
         set_hint(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE);
     }
 
@@ -164,6 +166,7 @@ Platform::~Platform() {
     OA4_LOG_DEBUG("platform", "SDL_Quit");
     SDL_Quit();
     set_audio_silent(false);
+    set_windows_hidden(false);
     SDL_SetLogOutputFunction(SDL_GetDefaultLogOutputFunction(), nullptr);
     g_alive = false;
 }

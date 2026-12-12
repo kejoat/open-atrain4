@@ -284,3 +284,7 @@ of using GitHub's machines.
 | `daily-update.sh`, `opena4-daily-update.service`, `opena4-daily-update.timer` | morning maintenance at 05:00: drain the runners, `apt-get full-upgrade`, Docker cleanup, reboot (step 14) |
 | `52opena4-unattended-upgrades`, `needrestart-opena4.conf` | daytime updates: all Ubuntu updates except Docker, no service restarts that would kill a job, no reboot |
 | `windows/` | the kit for the Windows VM |
+
+## Hybrid use with GitHub-hosted runners (#457)
+
+The VMs are not the only pool: with the variables set, only `linux-gcc-debug` (always) and `windows-debug` (every second run) go to them; the sanitizer presets and the package jobs run on free GitHub-hosted runners in parallel. Details and reasons: `docs/building.md`, section "Hybrid runner split".

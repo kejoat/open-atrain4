@@ -194,8 +194,8 @@ position. The shader uses the same formula and constant. Curvature is mild by de
 | `mask` | type aperture / slot / shadow, strength | phosphor pattern in window pixels; needs ≥ 3 px per source pixel |
 | `curvature` | amount, corner radius | barrel warp; mouse mapping follows (4.4) |
 | `vignette` | strength | darker edges, cheap |
-| `glow` | strength, radius | second pass on a half-size target, added back (phosphor bloom) |
-| `soft_edge` | width | soft fade into the bars in widescreen (issue #25's "soft widescreen edge") |
+| `glow` | strength | bright-pass + box downsample into a target of window size / 8 (1080p; /16 at 4K), added back with additive blending and linear upscale (phosphor bloom); built in #439, the radius follows the window height, cheap variant = coarser target and 2 taps per axis |
+| `soft_edge` | width | fade to black at the picture edges (up to 6 % of the height), part of the first pass; built in #439 |
 
 ### 5.2 Presets shipped
 
@@ -329,8 +329,12 @@ All under milestone 1.1 like #25 and #406. Steps A–G close #406, H–I close #
    either mode** ("like the original"). This replaces the rows of section 6. Classic stays pixel-exact unless a start
    parameter explicitly enables an effect; a Classic run ignores the config file's effect keys.
 2. **`auto` tries the `gpu` driver first**, with a silent fallback, once the byte-exact test (effect off, GPU read-back ==
-   CPU picture) passes on Windows, Linux and macOS. Until then `auto` asks for it only when an effect is requested
-   (`kAutoPrefersGpu` in `window.cpp` flips the default).
+   CPU picture) passes on Windows, Linux and macOS. **Done (#438):** `tests/platform/gpu_byte_exact_test.cpp` presents a
+   pattern through the `gpu` renderer at scale 1 and 2 and compares the read-back with the source pixel by pixel (no game
+   data needed; skips with a log line where no GPU or Vulkan driver exists); `kAutoPrefersGpu` is `true`. `auto` still
+   keeps SDL's default order in automated runs (hidden window, `--headless`, offscreen/dummy video, `SDL_RENDER_DRIVER`
+   set); only `--renderer gpu`, `--gpu-shot` or a requested effect ask for `gpu` there. A failed `gpu` start under `auto`
+   is logged at INFO, not WARN.
 3. **Mods and shader code: still open with the owner.** For now no: mods may only ship parameter presets over our own
    passes (section 5.4).
 4. **"Fill the screen" scaling: check, do not build now.** Checked against `render/scaling.cpp`: Modern (`native` and
@@ -354,7 +358,7 @@ Steps A, C and E in a first, deliberately small form; the rest is split into iss
 | Renderer choice (`--renderer auto\|gpu\|compatible\|software`), GPU driver with fallback, `RendererInfo.gpu_effects` | `platform/src/window.cpp` |
 | Effect model, presets, density rules, warp + inverse, watchdog (pure, unit-tested) | `render/display_effects.*`, `tests/render/display_effects_test.cpp` |
 | Chain: pass 1 geometry + scanlines + vignette (own HLSL), pass 2 aperture-grille mask via a window-sized target | `platform/shaders/*.frag.hlsl`, `Window::draw_effect` |
-| DXIL blobs generated with the Windows SDK's dxc, committed | `scripts/gen-shaders.py`, `platform/src/display_shader_blobs.hpp` |
+| DXIL, SPIR-V and MSL blobs from one HLSL source (#437): dxc v1.10.2611 for DXIL and SPIR-V, SPIRV-Cross vulkan-sdk-1.4.363.0 for MSL; committed as `.inc`, regenerated and compared by a CI job (`shaders`). Chosen over build-time compilation: no compiler in normal builds, no new dependency, reviewable diffs. `Window::init_chain` picks the blob for the backend's `SDL_GetGPUShaderFormats` (MSL entry `main0`). Verified: D3D12 (byte-exact off, effect on) and Vulkan via lavapipe under WSL (byte-exact off, effect on, scanlines match D3D12 visually; 5% of pixels differ by float rounding). Linux needs SDL's Vulkan driver: `vcpkg.json` enables the `vulkan` feature of sdl3 on Linux (without it SDL has no GPU driver and the renderer falls back). Metal is **unverified** (no Mac; CI macOS only compiles) | `scripts/gen-shaders.py`, `scripts/setup-shader-tools.sh`, `platform/src/shader_blobs/`, `platform/src/display_shader_blobs.hpp` |
 | Mouse mapping through the curve | `Presentation::curvature`, `window_to_logical`, `logical_to_window` |
 | `--gpu-shot <png>`: hidden window, GPU read-back of the last frame (effect screenshots, byte-exact "off" check) | `app/main.cpp` |
 | Settings keys, start parameters | `app/src/user_data.cpp`, `app/main.cpp` |
@@ -362,3 +366,46 @@ Steps A, C and E in a first, deliberately small form; the rest is split into iss
 Off means off: with no effect `Window::present` makes the same single `SDL_RenderTexture` call as before. Headless runs use
 the software renderer, so golden tests cannot see an effect. Shaders are own code; the techniques (beam profile, barrel
 warp, grille mask) are common knowledge, no third-party shader code was read or used.
+
+### 13.1 Every presenter view (#442)
+
+Each view that calls `Window::present` copies `Window::effect_status().curvature` into its `Presentation`, because only a
+presentation with `curvature > 0` gets the warp (the mouse mapping and the picture must agree): the map (flat and plain
+path), the focus view (`focus_presentation(output, view, curvature)` sets it on the picture and on the mouse mapping, so
+title and intro pictures, Börse and news are covered), the editor (`editor_ui/run.cpp`; selection and brush overlays use
+`logical_to_window` via `to_points`), and the viewer (`openA4-viewer --crt --curvature`, browser, map view, UI demo,
+test pattern). The Modern title cursor sprite follows the curve (`pointer_window_pos`). `--gpu-shot` also works with
+`--editor` and with the viewer's browser. Scaling presets: none added; Modern already fills the window and the focus view
+is sharp-bilinear, Classic stays integer (owner decision, #443 rejected).
+
+## 14. GPU palette lookup, first step (issue #25, branch `feat-25-gpu-palette`)
+
+Benchmark gate met (#440: convert + upload at Modern 4K = 9.4 ms on a fast PC, gate 3 ms). Built for plain frames only:
+
+| Piece | Where |
+|---|---|
+| `Window::present_indexed(IndexedFrame, Presentation)`, `gpu_palette_ready()`, `RendererInfo::gpu_palette` | `platform/include/oa4/platform/window.hpp`, `window.cpp` |
+| Shader: INDEX8 texel fetch, palette row 0 = base, rows 1..8 = `PaletteRegion`s (later region wins), integer packed colours | `platform/shaders/display_palette.frag.hlsl` (DXIL committed; SPIR-V/MSL come with #437) |
+| Result goes into a canvas-sized RGBA target that feeds the plain draw or the effect chain unchanged | `Window::Impl::run_palette` |
+| Game loop: a frame without HD layers, dialog zoom or focus view is only described (base palette, window palette + areas, exit fade, video palette) and not converted | `app/main.cpp` `convert_plain` |
+| Start parameter `--gpu-palette on\|off` (default on, only matters on the `gpu` renderer) | `app/main.cpp` |
+
+Deviation from section 4.3: the palettes are a **uniform array** (9 x 256 packed colours, about 9 KB) instead of a
+256 x N palette texture. Same result, no second sampler binding, no extra texture upload; a palette change (fade,
+day/night) is a uniform update. Anything the first step does not cover (HD layers, dialog zoom, focus view, editor,
+viewer, more than 8 regions) and every GPU failure falls back to the CPU conversion, per frame or for the session
+(`fail_palette`, logged once). `kAutoPrefersGpu` stays false until the owner's three-OS byte-exact condition
+(section 12, point 2) holds. Check: `openA4 --renderer gpu --gpu-shot a.png --window-shot b.png ...` (GPU read-back
+against the CPU picture) and `--gpu-palette off` for the old path. HD recolouring: issue #454.
+
+Measured (release build, Direct3D 12, `--bench-frames 300 --gpu-shot`, hidden window, Modern map screen, canvas 960x540 at
+zoom 4 on a 3840x2160 window, fast PC): convert + upload CPU path about 1.4 ms (convert 0.2 ms, present 1.2 ms), GPU
+palette path about 0.95 ms (convert 0.01 ms, present 0.9 ms). Both are well under the 3 ms gate, because the Modern
+canvas is small even at 4K (the window is the canvas times the whole-number zoom). The 9.4 ms of #440 belongs to scenes
+that stay on the CPU in this step (newspaper and other focus views, HD art): they are the target of the follow-ups
+(#454 and moving focus view / zoom to the GPU). Byte-exact check: `scripts/check-gpu-palette.py` (title, map, Börse with
+regions, split view, bank, options, Classic map and Börse: identical with `--gpu-palette on` and `off`).
+
+### Palette shader pipeline and checks (#25)
+
+`display_palette.frag.hlsl` is built like the effect shaders: `scripts/gen-shaders.py` writes DXIL, SPIR-V and MSL into `src/platform/src/shader_blobs/`, the CI drift check covers it, and `Window` picks the blob by `SDL_GetGPUShaderFormats`. Checks: `scripts/check-gpu-palette.py` (GPU = CPU byte for byte on nine screens; `--gpu-shot` runs on a fixed 1/60 s step, so the pairs are reproducible) on Direct3D 12 and on Vulkan (lavapipe under Xvfb), and the Catch2 case `the GPU palette lookup equals the CPU conversion at every fade step` (exit-fade steps 100 to 0 percent; skipped where no GPU renderer is available). Follow-up for the remaining CPU scenes: #461.

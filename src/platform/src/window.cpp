@@ -6,14 +6,18 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <iterator>
+#include <string_view>
 
 #include "display_shader_blobs.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/edge_fill.hpp"
+#include "oa4/render/framebuffer.hpp"
 #include "sdl_error.hpp"
 
 namespace oa4::platform {
@@ -88,28 +92,60 @@ render::Size automatic_window_size() {
     return {base.w * k, base.h * k};
 }
 
-// automatic = the GPU driver first (silent fallback) once its byte-exact check passed on Windows, Linux and macOS
-// (owner decision 2026-12-11, #406). Until then only a requested display effect asks for it.
-constexpr bool kAutoPrefersGpu = false;
+// automatic = the GPU driver first (silent fallback): its effect-off picture is byte-identical to the CPU picture
+// (tests/platform/gpu_byte_exact_test.cpp; owner decision 2026-12-11, #406, #438). Automated runs (hidden windows,
+// headless, offscreen/dummy video) keep SDL's default order unless the GPU driver is asked for.
+constexpr bool kAutoPrefersGpu = true;
 
 // One uniform block for both effect passes (the HLSL cbuffer): 3 x float4.
 struct EffectUniforms {
     float g0[4];  // source grid w, h, destination w, h
     float g1[4];  // scanline strength, mask strength, barrel k, vignette
-    float g2[4];  // scanline gain, mask gain, scanline profile
+    float g2[4];  // scanline gain, mask gain, scanline profile, soft edge
     friend bool operator==(const EffectUniforms&, const EffectUniforms&) = default;
 };
+
+// The glow shader reads the same 3 x float4 block with its own meaning.
+struct GlowUniforms {
+    float g0[4];  // source grid w, h, destination w, h (pixels)
+    float g1[4];  // taps per axis, cell size in window pixels, gain, unused
+    float g2[4];
+    friend bool operator==(const GlowUniforms&, const GlowUniforms&) = default;
+};
+constexpr float kGlowGain =
+    1.0F;  // the bright parts are averaged, so the strength setting alone decides how much is added
+constexpr float kGlowMaxAdd = 0.5F;  // strength 1 adds at most half the blurred picture: more washes the colours out
+// Uniform block of the palette pass (HLSL cbuffer, display_palette.frag.hlsl): palette row 0 is the base palette, rows
+// 1..kMaxRegions the region palettes, colours packed as r | g << 8 | b << 16.
+constexpr std::size_t kMaxRegions = 8;
+struct PaletteUniforms {
+    float g0[4];  // canvas w, h, region count, unused
+    std::int32_t rects[kMaxRegions][4];
+    std::uint32_t pal[kMaxRegions + 1][formats::Palette::kColors];
+    friend bool operator==(const PaletteUniforms&, const PaletteUniforms&) = default;
+};
+static_assert(sizeof(PaletteUniforms) == 16 + 16 * kMaxRegions + 4 * (kMaxRegions + 1) * 256, "no padding");
+
+void pack_palette(const formats::Palette& palette, std::uint32_t* out) noexcept {
+    for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
+        const formats::Rgb c = palette.colors[i];
+        out[i] = static_cast<std::uint32_t>(c.r) | (static_cast<std::uint32_t>(c.g) << 8) |
+                 (static_cast<std::uint32_t>(c.b) << 16);
+    }
+}
 
 // Keeps the average brightness roughly where it was: half of the exact compensation (the other half would clip whites).
 float half_gain(float average_scale) {
     return 1.0F + 0.5F * (1.0F / std::max(average_scale, 0.25F) - 1.0F);
 }
 
-SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool want_effects, std::string& note) {
+SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool want_effects, bool hidden,
+                              std::string& note, bool& silent_note) {
     const char* hint = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
     const std::string_view video = text_or(SDL_GetCurrentVideoDriver(), "");
     // SDL_RENDER_DRIVER (debugging) and the dummy driver (headless) keep today's choice.
     const bool fixed_by_env = (hint != nullptr && *hint != '\0') || video == "dummy";
+    const bool automated = hidden || video == "offscreen";
     const char* name = nullptr;
     if (!fixed_by_env) {
         switch (choice) {
@@ -120,7 +156,7 @@ SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool wa
                 name = "gpu";
                 break;
             case RendererChoice::automatic:
-                name = (kAutoPrefersGpu || want_effects) ? "gpu" : nullptr;
+                name = ((kAutoPrefersGpu && !automated) || want_effects) ? "gpu" : nullptr;
                 break;
             case RendererChoice::compatible:
                 break;
@@ -131,6 +167,7 @@ SDL_Renderer* create_renderer(SDL_Window* window, RendererChoice choice, bool wa
             return r;
         }
         note = std::format("renderer '{}' unavailable ({}); using SDL's default", name, text_or(SDL_GetError(), "?"));
+        silent_note = choice == RendererChoice::automatic && !want_effects;  // the player never asked for the GPU
     }
     return SDL_CreateRenderer(window, nullptr);
 }
@@ -166,8 +203,10 @@ struct Window::Impl {
     bool imgui_renderer = false;
     ImGuiStyle base_style{};  // unscaled, for set_ui_scale
     float ui_scale = 1.0F;
-    bool imgui_frame = false;    // begin_ui_frame() called, ImGui::Render() pending
-    bool cursor_hidden = false;  // set_system_cursor_visible(false): re-applied after the ImGui backend touched it
+    bool bench_sync = false;       // set_bench_sync
+    Window::PresentTimes times{};  // last present() (benchmark)
+    bool imgui_frame = false;      // begin_ui_frame() called, ImGui::Render() pending
+    bool cursor_hidden = false;    // set_system_cursor_visible(false): re-applied after the ImGui backend touched it
     RendererInfo info;
 
     // Display effect chain (#406). Only a "gpu" renderer with created shaders can run it.
@@ -177,10 +216,32 @@ struct Window::Impl {
         SDL_GPUShader* mask_shader = nullptr;
         SDL_GPURenderState* scan_state = nullptr;
         SDL_GPURenderState* mask_state = nullptr;
-        SDL_Texture* mid = nullptr;  // pass 1's result in window pixels, input of the mask pass
+        SDL_GPUShader* glow_shader = nullptr;
+        SDL_GPURenderState* glow_state = nullptr;
+        SDL_Texture* mid = nullptr;  // pass 1's result in window pixels, input of the mask and glow passes
         render::Size mid_size{};
+        SDL_Texture* small = nullptr;  // glow target (window size / divisor), added over the picture
+        render::Size small_size{};
     } chain;
-    std::string chain_error;  // why the chain cannot run (empty = it can, or not tried)
+    // GPU palette lookup (#25): the 8-bit canvas as an INDEX8 texture, a shader that applies the palettes into
+    // `target`.
+    struct PalettePass {
+        SDL_GPUShader* shader = nullptr;
+        SDL_GPURenderState* state = nullptr;
+        SDL_Texture* index = nullptr;   // the canvas indices, streaming
+        SDL_Palette* dummy = nullptr;   // INDEX8 textures need one to be drawn; our shader reads the raw indices
+        SDL_Texture* target = nullptr;  // RGBA result, input of the plain draw or the effect chain
+        render::Size size{};
+        bool smooth = false;
+        PaletteUniforms uniforms{};
+        bool uniforms_valid = false;
+        bool logged = false;  // the first GPU frame was logged
+        bool broken = false;  // a GPU call failed: the CPU conversion takes over for the session
+    } pal;
+    bool want_gpu_palette = true;
+    std::string palette_error;     // why the palette pass is not available (empty = it is, or not tried)
+    render::Rgba32Image cpu_rgba;  // present_indexed's CPU fallback
+    std::string chain_error;       // why the chain cannot run (empty = it can, or not tried)
     render::DisplayEffect requested{};
     bool have_request = false;
     bool degraded = false;      // the watchdog dropped to the cheap preset
@@ -190,6 +251,8 @@ struct Window::Impl {
     bool have_last_present = false;
     EffectUniforms uniforms{};
     bool uniforms_valid = false;
+    GlowUniforms glow_uniforms{};
+    bool glow_uniforms_valid = false;
     mutable bool logged_density = false;  // the "scanlines dropped, window too small" note is logged once
     EffectStatus status;
 
@@ -211,6 +274,7 @@ struct Window::Impl {
             ImGui::DestroyContext();
         }
         imgui = imgui_renderer = imgui_platform = imgui_context = false;
+        destroy_palette();
         destroy_chain();
         if (texture != nullptr) {
             SDL_DestroyTexture(texture);
@@ -234,10 +298,178 @@ struct Window::Impl {
         }
     }
 
+    void destroy_palette() noexcept {
+        if (pal.index != nullptr) {
+            SDL_DestroyTexture(pal.index);
+            pal.index = nullptr;
+        }
+        if (pal.target != nullptr) {
+            SDL_DestroyTexture(pal.target);
+            pal.target = nullptr;
+        }
+        if (pal.state != nullptr) {
+            SDL_DestroyGPURenderState(pal.state);
+            pal.state = nullptr;
+        }
+        if (pal.dummy != nullptr) {
+            SDL_DestroyPalette(pal.dummy);
+            pal.dummy = nullptr;
+        }
+        if (pal.shader != nullptr && chain.device != nullptr) {
+            SDL_ReleaseGPUShader(chain.device, pal.shader);
+        }
+        pal.shader = nullptr;
+        pal.size = {};
+        pal.uniforms_valid = false;
+        info.gpu_palette = false;
+    }
+
+    // Creates the palette shader; any failure leaves the CPU conversion in place.
+    void init_palette() {
+        if (!want_gpu_palette) {
+            palette_error = "switched off (--gpu-palette off)";
+            return;
+        }
+        const Blob blobs[] = {
+            {SDL_GPU_SHADERFORMAT_DXIL, "main", shaders::kPaletteDxil, sizeof shaders::kPaletteDxil},
+            {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kPaletteSpirv, sizeof shaders::kPaletteSpirv},
+            {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kPaletteMsl, sizeof shaders::kPaletteMsl},
+        };
+        const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(chain.device);
+        for (const Blob& b : blobs) {
+            if ((formats & b.format) != 0) {
+                pal.shader = make_shader(b, "palette");
+                break;
+            }
+        }
+        if (pal.shader != nullptr) {
+            pal.state = make_state(pal.shader, "palette");
+        }
+        if (pal.state == nullptr) {
+            palette_error = chain_error.empty() ? "no usable palette shader" : chain_error;
+            chain_error.clear();
+            destroy_palette();
+            return;
+        }
+        info.gpu_palette = true;
+        OA4_LOG_INFO("platform", "GPU palette lookup ready on GPU backend {}", info.gpu_driver);
+    }
+
+    void fail_palette(const char* where) {
+        detail::warn_sdl_error("GPU palette",
+                               std::format("{} on {}: CPU conversion from now on", where, info.gpu_driver));
+        palette_error = std::format("GPU pass failed ({})", where);
+        pal.broken = true;
+        info.gpu_palette = false;
+        SDL_SetGPURenderState(renderer, nullptr);
+        SDL_SetRenderTarget(renderer, nullptr);
+    }
+
+    bool ensure_palette_textures(render::Size size) {
+        if (pal.index != nullptr && pal.size == size) {
+            return true;
+        }
+        if (pal.index != nullptr) {
+            SDL_DestroyTexture(pal.index);
+            pal.index = nullptr;
+        }
+        if (pal.target != nullptr) {
+            SDL_DestroyTexture(pal.target);
+            pal.target = nullptr;
+        }
+        pal.index = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STREAMING, size.w, size.h);
+        pal.target = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, size.w, size.h);
+        if (pal.index == nullptr || pal.target == nullptr) {
+            fail_palette("textures");
+            return false;
+        }
+        if (pal.dummy == nullptr) {
+            pal.dummy = SDL_CreatePalette(256);
+        }
+        if (pal.dummy == nullptr || !SDL_SetTexturePalette(pal.index, pal.dummy)) {
+            fail_palette("texture palette");
+            return false;
+        }
+        if (!SDL_SetTextureBlendMode(pal.index, SDL_BLENDMODE_NONE) ||
+            !SDL_SetTextureScaleMode(pal.index, SDL_SCALEMODE_NEAREST) ||
+            !SDL_SetTextureBlendMode(pal.target, SDL_BLENDMODE_NONE)) {
+            fail_palette("texture modes");
+            return false;
+        }
+        pal.size = size;
+        pal.smooth = true;  // force the scale mode on the next frame
+        pal.uniforms_valid = false;
+        OA4_LOG_DEBUG("platform", "palette pass textures {}x{} created", size.w, size.h);
+        return true;
+    }
+
+    // Uploads the indices and runs the palette shader into pal.target. False = fall back to the CPU conversion.
+    bool run_palette(const IndexedFrame& f, bool smooth) {
+        const render::Size size = f.pixels->size();
+        if (!ensure_palette_textures(size)) {
+            return false;
+        }
+        if (pal.smooth != smooth) {
+            if (!SDL_SetTextureScaleMode(pal.target, smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST)) {
+                detail::warn_sdl_error("SDL_SetTextureScaleMode", smooth ? "linear" : "nearest");
+            }
+            pal.smooth = smooth;
+        }
+        const std::span<const std::uint8_t> px = f.pixels->pixels();
+        if (!SDL_UpdateTexture(pal.index, nullptr, px.data(), size.w)) {
+            fail_palette("index upload");
+            return false;
+        }
+        PaletteUniforms u{};
+        u.g0[0] = static_cast<float>(size.w);
+        u.g0[1] = static_cast<float>(size.h);
+        u.g0[2] = static_cast<float>(f.regions.size());
+        pack_palette(*f.base, u.pal[0]);
+        for (std::size_t i = 0; i < f.regions.size(); ++i) {
+            const render::PaletteRegion& r = f.regions[i];
+            // Clipped like render::to_rgba32 (a null palette skips the region: an empty rectangle).
+            const std::int64_t x0 = std::max<std::int64_t>(r.rect.x, 0);
+            const std::int64_t y0 = std::max<std::int64_t>(r.rect.y, 0);
+            const std::int64_t x1 = std::min<std::int64_t>(std::int64_t{r.rect.x} + r.rect.w, size.w);
+            const std::int64_t y1 = std::min<std::int64_t>(std::int64_t{r.rect.y} + r.rect.h, size.h);
+            if (r.palette != nullptr && x0 < x1 && y0 < y1) {
+                u.rects[i][0] = static_cast<std::int32_t>(x0);
+                u.rects[i][1] = static_cast<std::int32_t>(y0);
+                u.rects[i][2] = static_cast<std::int32_t>(x1);
+                u.rects[i][3] = static_cast<std::int32_t>(y1);
+                pack_palette(*r.palette, u.pal[i + 1]);
+            }  // else rect stays 0,0,0,0: matches no pixel
+        }
+        if (!pal.uniforms_valid || !(u == pal.uniforms)) {
+            if (!SDL_SetGPURenderStateFragmentUniforms(pal.state, 0, &u, sizeof u)) {
+                fail_palette("uniforms");
+                return false;
+            }
+            pal.uniforms = u;
+            pal.uniforms_valid = true;
+        }
+        const bool ok = SDL_SetRenderTarget(renderer, pal.target) && SDL_SetGPURenderState(renderer, pal.state) &&
+                        SDL_RenderTexture(renderer, pal.index, nullptr, nullptr);
+        SDL_SetGPURenderState(renderer, nullptr);
+        if (!SDL_SetRenderTarget(renderer, nullptr) || !ok) {
+            fail_palette("draw");
+            return false;
+        }
+        return true;
+    }
+
     void destroy_chain() noexcept {
         if (chain.mid != nullptr) {
             SDL_DestroyTexture(chain.mid);
             chain.mid = nullptr;
+        }
+        if (chain.small != nullptr) {
+            SDL_DestroyTexture(chain.small);
+            chain.small = nullptr;
+        }
+        if (chain.glow_state != nullptr) {
+            SDL_DestroyGPURenderState(chain.glow_state);
+            chain.glow_state = nullptr;
         }
         if (chain.scan_state != nullptr) {
             SDL_DestroyGPURenderState(chain.scan_state);
@@ -255,16 +487,29 @@ struct Window::Impl {
                 SDL_ReleaseGPUShader(chain.device, chain.mask_shader);
             }
         }
-        chain.scan_shader = chain.mask_shader = nullptr;
+        if (chain.device != nullptr && chain.glow_shader != nullptr) {
+            SDL_ReleaseGPUShader(chain.device, chain.glow_shader);
+        }
+        chain.scan_shader = chain.mask_shader = chain.glow_shader = nullptr;
+        uniforms_valid = glow_uniforms_valid = false;
         info.gpu_effects = false;
     }
 
-    SDL_GPUShader* make_shader(const unsigned char* code, std::size_t size, const char* what) {
+    // One precompiled blob per SDL GPU shader format (scripts/gen-shaders.py); SPIRV-Cross renames main to main0 for
+    // MSL.
+    struct Blob {
+        SDL_GPUShaderFormat format;
+        const char* entry;
+        const unsigned char* code;
+        std::size_t size;
+    };
+
+    SDL_GPUShader* make_shader(const Blob& blob, const char* what) {
         SDL_GPUShaderCreateInfo ci{};
-        ci.code = code;
-        ci.code_size = size;
-        ci.entrypoint = "main";
-        ci.format = SDL_GPU_SHADERFORMAT_DXIL;
+        ci.code = blob.code;
+        ci.code_size = blob.size;
+        ci.entrypoint = blob.entry;
+        ci.format = blob.format;
         ci.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
         ci.num_samplers = 1;
         ci.num_uniform_buffers = 1;
@@ -300,22 +545,53 @@ struct Window::Impl {
         }
         info.gpu_driver = text_or(SDL_GetGPUDeviceDriver(chain.device), "?");
         const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(chain.device);
-        if ((formats & SDL_GPU_SHADERFORMAT_DXIL) == 0) {
+        // Preference order: the backend's own format first (Direct3D 12, Vulkan, Metal).
+        const Blob scan[] = {
+            {SDL_GPU_SHADERFORMAT_DXIL, "main", shaders::kScanDxil, sizeof shaders::kScanDxil},
+            {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kScanSpirv, sizeof shaders::kScanSpirv},
+            {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kScanMsl, sizeof shaders::kScanMsl},
+        };
+        const Blob mask[] = {
+            {SDL_GPU_SHADERFORMAT_DXIL, "main", shaders::kMaskDxil, sizeof shaders::kMaskDxil},
+            {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kMaskSpirv, sizeof shaders::kMaskSpirv},
+            {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kMaskMsl, sizeof shaders::kMaskMsl},
+        };
+        const Blob glow[] = {
+            {SDL_GPU_SHADERFORMAT_DXIL, "main", shaders::kGlowDxil, sizeof shaders::kGlowDxil},
+            {SDL_GPU_SHADERFORMAT_SPIRV, "main", shaders::kGlowSpirv, sizeof shaders::kGlowSpirv},
+            {SDL_GPU_SHADERFORMAT_MSL, "main0", shaders::kGlowMsl, sizeof shaders::kGlowMsl},
+        };
+        const Blob* scan_blob = nullptr;
+        const Blob* mask_blob = nullptr;
+        const Blob* glow_blob = nullptr;
+        for (std::size_t i = 0; i < std::size(scan); ++i) {
+            if ((formats & scan[i].format) != 0) {
+                scan_blob = &scan[i];
+                mask_blob = &mask[i];
+                glow_blob = &glow[i];
+                break;
+            }
+        }
+        init_palette();
+        if (scan_blob == nullptr) {
             chain_error =
-                std::format("no effect shader for the '{}' GPU backend (formats 0x{:x}; only DXIL is built in)",
+                std::format("no effect shader for the '{}' GPU backend (formats 0x{:x}; built in: DXIL, SPIR-V, MSL)",
                             info.gpu_driver, static_cast<std::uint64_t>(formats));
             return;
         }
-        chain.scan_shader = make_shader(shaders::kScanDxil, sizeof shaders::kScanDxil, "scan");
-        chain.mask_shader =
-            chain.scan_shader != nullptr ? make_shader(shaders::kMaskDxil, sizeof shaders::kMaskDxil, "mask") : nullptr;
-        if (chain.mask_shader != nullptr) {
+        chain.scan_shader = make_shader(*scan_blob, "scan");
+        chain.mask_shader = chain.scan_shader != nullptr ? make_shader(*mask_blob, "mask") : nullptr;
+        chain.glow_shader = chain.mask_shader != nullptr ? make_shader(*glow_blob, "glow") : nullptr;
+        if (chain.glow_shader != nullptr) {
             chain.scan_state = make_state(chain.scan_shader, "scan");
         }
         if (chain.scan_state != nullptr) {
             chain.mask_state = make_state(chain.mask_shader, "mask");
         }
-        if (chain.mask_state == nullptr) {
+        if (chain.mask_state != nullptr) {
+            chain.glow_state = make_state(chain.glow_shader, "glow");
+        }
+        if (chain.glow_state == nullptr) {
             destroy_chain();
             return;
         }
@@ -354,7 +630,12 @@ struct Window::Impl {
         status.requested = have_request && requested.enabled();
         status.active = e.has_value();
         status.cheap = degraded || (e && e->cheap);
-        status.passes = e ? (render::effect_passes(*e).mask ? 2 : 1) : 0;
+        if (e) {
+            const render::EffectPasses plan = render::effect_passes(*e);
+            status.passes = 1 + (plan.mask ? 1 : 0) + (plan.glow ? 1 : 0);
+        } else {
+            status.passes = 0;
+        }
         // Seeded from the request, not from the active frame: curvature alone only becomes active once the caller
         // maps the mouse through the warp (gate in frame_effect), which needs this value first.
         const bool can_warp = have_request && info.gpu_effects && !switched_off;
@@ -376,15 +657,38 @@ struct Window::Impl {
             return;
         }
         chain.mid_size = size;
+        // Linear: the glow pass takes bilinear taps; the one-to-one reads of the mask and the final copy do not change.
         if (!SDL_SetTextureBlendMode(chain.mid, SDL_BLENDMODE_NONE) ||
-            !SDL_SetTextureScaleMode(chain.mid, SDL_SCALEMODE_NEAREST)) {
+            !SDL_SetTextureScaleMode(chain.mid, SDL_SCALEMODE_LINEAR)) {
             detail::warn_sdl_error("SDL_SetTexture*Mode", "effect target");
+        }
+    }
+
+    void ensure_small(render::Size size) {
+        if (chain.small != nullptr && chain.small_size == size) {
+            return;
+        }
+        if (chain.small != nullptr) {
+            SDL_DestroyTexture(chain.small);
+            chain.small = nullptr;
+        }
+        chain.small = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, size.w, size.h);
+        if (chain.small == nullptr) {
+            detail::warn_sdl_error("SDL_CreateTexture", std::format("glow target {}x{}", size.w, size.h));
+            return;
+        }
+        chain.small_size = size;
+        // Added over the picture (its colour modulation is the glow strength), upscaled with linear filtering.
+        if (!SDL_SetTextureBlendMode(chain.small, SDL_BLENDMODE_ADD) ||
+            !SDL_SetTextureScaleMode(chain.small, SDL_SCALEMODE_LINEAR)) {
+            detail::warn_sdl_error("SDL_SetTexture*Mode", "glow target");
         }
     }
 
     // Draws the canvas texture through the effect passes; false = nothing (or not everything) was drawn, the caller
     // then draws it plainly. A failing pass switches the effect off for the session.
-    bool draw_effect(const render::DisplayEffect& e, const render::Presentation& where, const SDL_FRect& dst) {
+    bool draw_effect(const render::DisplayEffect& e, const render::Presentation& where, const SDL_FRect& dst,
+                     SDL_Texture* src) {
         const render::EffectPasses plan = render::effect_passes(e);
         const render::Size grid = where.effect_grid.w > 0 ? where.effect_grid : where.logical;
         EffectUniforms u{};
@@ -396,6 +700,7 @@ struct Window::Impl {
         u.g1[1] = e.mask;
         u.g1[2] = e.curvature * render::kMaxBarrel;
         u.g1[3] = e.vignette;
+        u.g2[3] = e.soft_edge;
         // Both profiles darken by the scanline strength at their darkest and by half of it on average.
         u.g2[0] = half_gain(1.0F - e.scanlines / 2.0F);
         u.g2[2] = e.scan_profile == render::ScanProfile::row ? 1.0F : 0.0F;
@@ -410,25 +715,57 @@ struct Window::Impl {
             uniforms_valid = true;
         }
         bool ok = true;
-        if (plan.mask) {
+        if (plan.mask || plan.glow) {
             ensure_mid({where.dest.w, where.dest.h});
             ok = chain.mid != nullptr;
+            const render::GlowGeometry gg = render::glow_geometry(where.dest.h, e.cheap);
+            if (ok && plan.glow) {
+                ensure_small({std::max(where.dest.w / gg.divisor, 1), std::max(where.dest.h / gg.divisor, 1)});
+                ok = chain.small != nullptr;
+                GlowUniforms gu{};
+                std::copy(std::begin(u.g0), std::end(u.g0), std::begin(gu.g0));
+                gu.g1[0] = static_cast<float>(gg.taps);
+                gu.g1[1] = static_cast<float>(gg.divisor);
+                gu.g1[2] = kGlowGain;
+                if (ok && (!glow_uniforms_valid || !(gu == glow_uniforms))) {
+                    ok = SDL_SetGPURenderStateFragmentUniforms(chain.glow_state, 0, &gu, sizeof gu);
+                    glow_uniforms = gu;
+                    glow_uniforms_valid = ok;
+                }
+            }
             if (ok) {
                 const SDL_FRect whole{0.0F, 0.0F, static_cast<float>(where.dest.w), static_cast<float>(where.dest.h)};
                 ok = SDL_SetRenderTarget(renderer, chain.mid) && SDL_SetGPURenderState(renderer, chain.scan_state) &&
-                     SDL_RenderTexture(renderer, texture, nullptr, &whole);
+                     SDL_RenderTexture(renderer, src, nullptr, &whole);
                 SDL_SetGPURenderState(renderer, nullptr);
+                if (ok && plan.glow) {
+                    const SDL_FRect part{0.0F, 0.0F, static_cast<float>(chain.small_size.w),
+                                         static_cast<float>(chain.small_size.h)};
+                    ok = SDL_SetRenderTarget(renderer, chain.small) &&
+                         SDL_SetGPURenderState(renderer, chain.glow_state) &&
+                         SDL_RenderTexture(renderer, chain.mid, nullptr, &part);
+                    SDL_SetGPURenderState(renderer, nullptr);
+                }
                 if (!SDL_SetRenderTarget(renderer, nullptr)) {
                     detail::warn_sdl_error("SDL_SetRenderTarget", "window");
                     ok = false;
                 }
-                ok = ok && SDL_SetGPURenderState(renderer, chain.mask_state) &&
-                     SDL_RenderTexture(renderer, chain.mid, nullptr, &dst);
-                SDL_SetGPURenderState(renderer, nullptr);
+                if (ok && plan.mask) {
+                    ok = SDL_SetGPURenderState(renderer, chain.mask_state) &&
+                         SDL_RenderTexture(renderer, chain.mid, nullptr, &dst);
+                    SDL_SetGPURenderState(renderer, nullptr);
+                } else if (ok) {
+                    ok = SDL_RenderTexture(renderer, chain.mid, nullptr, &dst);
+                }
+                if (ok && plan.glow) {
+                    const auto level =
+                        static_cast<std::uint8_t>(std::lround(std::clamp(e.glow, 0.0F, 1.0F) * kGlowMaxAdd * 255.0F));
+                    ok = SDL_SetTextureColorMod(chain.small, level, level, level) &&
+                         SDL_RenderTexture(renderer, chain.small, nullptr, &dst);
+                }
             }
         } else {
-            ok = SDL_SetGPURenderState(renderer, chain.scan_state) &&
-                 SDL_RenderTexture(renderer, texture, nullptr, &dst);
+            ok = SDL_SetGPURenderState(renderer, chain.scan_state) && SDL_RenderTexture(renderer, src, nullptr, &dst);
             SDL_SetGPURenderState(renderer, nullptr);
         }
         if (!ok) {
@@ -607,12 +944,29 @@ struct Window::Impl {
     }
 };
 
+namespace {
+std::atomic<bool> g_windows_hidden{false};
+}  // namespace
+
+void set_windows_hidden(bool hidden) noexcept {
+    g_windows_hidden = hidden;
+}
+
+bool windows_hidden() noexcept {
+    const char* v = SDL_getenv("OA4_HIDE_WINDOWS");
+    return g_windows_hidden.load() || (v != nullptr && *v != '\0' && std::string_view{v} != "0");
+}
+
+bool Window::hidden() const {
+    return (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_HIDDEN) != 0;
+}
+
 Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
     OA4_LOG_SCOPE("Window::Window", "title={} size={}x{} fullscreen={} vsync={}", options.title, options.size.w,
                   options.size.h, options.fullscreen, options.vsync);
     const render::Size size = (options.size.w > 0 && options.size.h > 0) ? options.size : automatic_window_size();
     SDL_WindowFlags flags = SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    if (options.hidden) {
+    if (options.hidden || windows_hidden()) {
         flags |= SDL_WINDOW_HIDDEN;
     }
     if (options.resizable) {
@@ -630,15 +984,22 @@ Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
         set_window_icon(impl_->window, options.icon);
     }
     std::string renderer_note;
-    impl_->renderer = create_renderer(impl_->window, options.renderer, options.want_effects, renderer_note);
+    bool renderer_note_silent = false;
+    impl_->renderer = create_renderer(impl_->window, options.renderer, options.want_effects,
+                                      options.hidden || windows_hidden(), renderer_note, renderer_note_silent);
     if (!renderer_note.empty()) {
-        OA4_LOG_WARN("platform", "{}", renderer_note);
+        if (renderer_note_silent) {
+            OA4_LOG_INFO("platform", "{}", renderer_note);
+        } else {
+            OA4_LOG_WARN("platform", "{}", renderer_note);
+        }
     }
     if (impl_->renderer == nullptr) {
         detail::throw_sdl_error("SDL_CreateRenderer",
                                 std::format("window={}x{} SDL_RENDER_DRIVER={}", size.w, size.h,
                                             text_or(SDL_GetHint(SDL_HINT_RENDER_DRIVER), "(auto)")));
     }
+    impl_->want_gpu_palette = options.gpu_palette;
     impl_->info.name = text_or(SDL_GetRendererName(impl_->renderer), "?");
     impl_->info.max_texture_size = static_cast<std::int32_t>(SDL_GetNumberProperty(
         SDL_GetRendererProperties(impl_->renderer), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0));
@@ -966,12 +1327,12 @@ void Window::set_display_effect(const render::DisplayEffect& effect) {
                      m.status.reason);
         return;
     }
-    OA4_LOG_INFO(
-        "platform",
-        "display effect on: scanlines {:.2f}, mask {:.2f}, curvature {:.2f}, vignette {:.2f}{} (GPU backend {}, "
-        "budget {:.0f} ms)",
-        effect.scanlines, effect.mask, effect.curvature, effect.vignette, effect.cheap ? ", cheap" : "",
-        m.info.gpu_driver, effect.budget_ms);
+    OA4_LOG_INFO("platform",
+                 "display effect on: scanlines {:.2f}, mask {:.2f}, curvature {:.2f}, vignette {:.2f}, glow {:.2f}, "
+                 "soft edge {:.2f}{} (GPU backend {}, "
+                 "budget {:.0f} ms)",
+                 effect.scanlines, effect.mask, effect.curvature, effect.vignette, effect.glow, effect.soft_edge,
+                 effect.cheap ? ", cheap" : "", m.info.gpu_driver, effect.budget_ms);
 }
 
 const EffectStatus& Window::effect_status() const noexcept {
@@ -1034,15 +1395,57 @@ void Window::grab_next_frame(std::function<void(const render::Rgba32Image&)> sin
     impl_->grab = std::move(sink);
 }
 
+Window::PresentTimes Window::last_present_times() const noexcept {
+    return impl_->times;
+}
+
+void Window::set_bench_sync(bool enabled) {
+    impl_->bench_sync = enabled;
+}
+
+bool Window::gpu_palette_ready() const noexcept {
+    return impl_->info.gpu_palette && !impl_->pal.broken;
+}
+
+void Window::present_indexed(const IndexedFrame& frame, const render::Presentation& where) {
+    Impl& m = *impl_;
+    if (frame.pixels == nullptr || frame.base == nullptr) {
+        throw PlatformError("present_indexed", "", "no frame or palette");
+    }
+    const bool usable = gpu_palette_ready() && frame.regions.size() <= kMaxRegions && frame.pixels->width() > 0 &&
+                        frame.pixels->height() > 0;
+    if (usable) {
+        present_impl(nullptr, &frame, where, nullptr);  // converts on the CPU itself if a GPU call fails
+        return;
+    }
+    render::to_rgba32(*frame.pixels, *frame.base, frame.regions, m.cpu_rgba);
+    present_impl(&m.cpu_rgba, nullptr, where, nullptr);
+}
+
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where,
                      const std::vector<render::Rect>* changed) {
+    present_impl(&canvas, nullptr, where, changed);
+}
+
+void Window::present_impl(const render::Rgba32Image* canvas_in, const IndexedFrame* indexed,
+                          const render::Presentation& where, const std::vector<render::Rect>* changed) {
+    static const render::Rgba32Image kNoCanvas{};
+    const render::Rgba32Image& canvas = canvas_in != nullptr ? *canvas_in : kNoCanvas;
+    const render::Size canvas_size = indexed != nullptr ? indexed->pixels->size() : canvas.size;
     SDL_Renderer* r = impl_->renderer;
+    using Clock = std::chrono::steady_clock;
+    const auto ms_since = [](Clock::time_point a, Clock::time_point b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
+    const auto t_start = Clock::now();
+    auto t_up_start = t_start;
+    auto t_uploaded = t_start;
     impl_->watch(std::chrono::steady_clock::now());
     // The opaque canvas covers the whole output when there are no bars around it: clearing first only costs a
     // full-screen fill (several ms at 4K on the software renderer) and changes no pixel.
     int out_w = 0;
     int out_h = 0;
-    const bool has_canvas = canvas.size.w > 0 && canvas.size.h > 0 && !where.dest.empty();
+    const bool has_canvas = canvas_size.w > 0 && canvas_size.h > 0 && !where.dest.empty();
     const bool covers = has_canvas && SDL_GetCurrentRenderOutputSize(r, &out_w, &out_h) && where.dest.x <= 0 &&
                         where.dest.y <= 0 && where.dest.x + where.dest.w >= out_w &&
                         where.dest.y + where.dest.h >= out_h;
@@ -1051,8 +1454,8 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
         (!SDL_SetRenderDrawColor(r, 0, 0, 0, SDL_ALPHA_OPAQUE) || !SDL_RenderClear(r))) {
         detail::warn_sdl_error("SDL_RenderClear", impl_->info.name);
     }
-    if (canvas.size.w > 0 && canvas.size.h > 0 && !where.dest.empty()) {
-        if (canvas.bytes.size() != canvas.pitch() * static_cast<std::size_t>(canvas.size.h)) {
+    if (canvas_size.w > 0 && canvas_size.h > 0 && !where.dest.empty()) {
+        if (indexed == nullptr && canvas.bytes.size() != canvas.pitch() * static_cast<std::size_t>(canvas.size.h)) {
             OA4_LOG_ERROR("platform", "canvas {}x{} has {} bytes, expected {}", canvas.size.w, canvas.size.h,
                           canvas.bytes.size(), canvas.pitch() * static_cast<std::size_t>(canvas.size.h));
             throw PlatformError("present", "", "canvas byte count does not match its size");
@@ -1060,35 +1463,62 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
         const std::optional<render::DisplayEffect> effect = impl_->frame_effect(where);
         impl_->update_status(effect);
         // Barrel distortion samples between source pixels: linear filtering keeps the curve smooth.
-        impl_->ensure_texture(canvas.size, where.smooth || (effect && effect->curvature > 0.0F));
-        if (changed != nullptr && impl_->uploaded == &canvas) {
-            // Only the changed parts of the image the texture already holds.
-            const render::Rect all{0, 0, canvas.size.w, canvas.size.h};
-            for (const render::Rect& c : *changed) {
-                const render::Rect part = render::intersect(c, all);
-                if (part.empty()) {
-                    continue;
+        t_up_start = Clock::now();
+        const bool smooth = where.smooth || (effect && effect->curvature > 0.0F);
+        SDL_Texture* source = nullptr;
+        if (indexed != nullptr) {
+            if (impl_->run_palette(*indexed, smooth)) {
+                source = impl_->pal.target;
+                if (!impl_->pal.logged) {
+                    impl_->pal.logged = true;
+                    OA4_LOG_INFO("platform", "first frame through the GPU palette lookup ({}x{}, {} region(s))",
+                                 canvas_size.w, canvas_size.h, indexed->regions.size());
                 }
-                const SDL_Rect rect{part.x, part.y, part.w, part.h};
-                const std::uint8_t* first = canvas.bytes.data() + static_cast<std::size_t>(part.y) * canvas.pitch() +
-                                            static_cast<std::size_t>(part.x) * 4;
-                if (!SDL_UpdateTexture(impl_->texture, &rect, first, static_cast<int>(canvas.pitch()))) {
-                    detail::throw_sdl_error("SDL_UpdateTexture",
-                                            std::format("part {},{} {}x{} of {}x{}", part.x, part.y, part.w, part.h,
-                                                        canvas.size.w, canvas.size.h));
-                }
+            } else {
+                // A GPU call failed: this frame (and all later ones) converts on the CPU.
+                render::to_rgba32(*indexed->pixels, *indexed->base, indexed->regions, impl_->cpu_rgba);
+                impl_->uploaded = nullptr;
             }
-        } else if (!SDL_UpdateTexture(impl_->texture, nullptr, canvas.bytes.data(), static_cast<int>(canvas.pitch()))) {
-            detail::throw_sdl_error("SDL_UpdateTexture",
-                                    std::format("{}x{} pitch {}", canvas.size.w, canvas.size.h, canvas.pitch()));
         }
-        // A caller that passes `changed` keeps drawing into this image; any other present uploads in full.
-        impl_->uploaded = changed != nullptr ? &canvas : nullptr;
+        t_uploaded = Clock::now();
+        const render::Rgba32Image& rgba = indexed != nullptr ? impl_->cpu_rgba : canvas;
+        if (source == nullptr) {
+            impl_->ensure_texture(rgba.size, smooth);
+            source = impl_->texture;
+        }
+        const render::Rgba32Image& img = rgba;
+        if (source == impl_->pal.target && source != nullptr) {
+            impl_->uploaded = nullptr;  // the canvas texture is not current
+        } else {
+            if (changed != nullptr && impl_->uploaded == &img) {
+                // Only the changed parts of the image the texture already holds.
+                const render::Rect all{0, 0, img.size.w, img.size.h};
+                for (const render::Rect& c : *changed) {
+                    const render::Rect part = render::intersect(c, all);
+                    if (part.empty()) {
+                        continue;
+                    }
+                    const SDL_Rect rect{part.x, part.y, part.w, part.h};
+                    const std::uint8_t* first = img.bytes.data() + static_cast<std::size_t>(part.y) * img.pitch() +
+                                                static_cast<std::size_t>(part.x) * 4;
+                    if (!SDL_UpdateTexture(impl_->texture, &rect, first, static_cast<int>(img.pitch()))) {
+                        detail::throw_sdl_error("SDL_UpdateTexture",
+                                                std::format("part {},{} {}x{} of {}x{}", part.x, part.y, part.w, part.h,
+                                                            img.size.w, img.size.h));
+                    }
+                }
+            } else if (!SDL_UpdateTexture(impl_->texture, nullptr, img.bytes.data(), static_cast<int>(img.pitch()))) {
+                detail::throw_sdl_error("SDL_UpdateTexture",
+                                        std::format("{}x{} pitch {}", img.size.w, img.size.h, img.pitch()));
+            }
+            // A caller that passes `changed` keeps drawing into this image; any other present uploads in full.
+            impl_->uploaded = changed != nullptr ? &img : nullptr;
+        }
         const SDL_FRect dst{static_cast<float>(where.dest.x), static_cast<float>(where.dest.y),
                             static_cast<float>(where.dest.w), static_cast<float>(where.dest.h)};
         // Off means off: without an effect this is the one plain draw call of every build before #406.
-        if (!(effect && impl_->draw_effect(*effect, where, dst)) &&
-            !SDL_RenderTexture(r, impl_->texture, nullptr, &dst)) {
+        if (!(effect && impl_->draw_effect(*effect, where, dst, source)) &&
+            !SDL_RenderTexture(r, source, nullptr, &dst)) {
             detail::warn_sdl_error("SDL_RenderTexture", std::format("dest {},{} {}x{}", where.dest.x, where.dest.y,
                                                                     where.dest.w, where.dest.h));
         }
@@ -1127,6 +1557,14 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
             }
         }
     }
+    if (impl_->bench_sync) {
+        const SDL_Rect one{0, 0, 1, 1};
+        if (SDL_Surface* px = SDL_RenderReadPixels(r, &one)) {
+            SDL_DestroySurface(px);
+        }
+    }
+    const double upload_ms = ms_since(t_up_start, t_uploaded);
+    impl_->times = {.upload_ms = upload_ms, .draw_ms = ms_since(t_start, Clock::now()) - upload_ms};
     if (!SDL_RenderPresent(r)) {
         detail::warn_sdl_error("SDL_RenderPresent", impl_->info.name);
     }

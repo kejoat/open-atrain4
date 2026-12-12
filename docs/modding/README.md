@@ -35,6 +35,7 @@ installed now.
 | [scripting.md](scripting.md) | the Lua sandbox: libraries, limits, errors and the log, storage, randomness |
 | [lua-api.md](lua-api.md) | every Lua function and hook (generated from the code) |
 | [determinism.md](determinism.md) | the rules a sim script must follow so games stay the same on every PC and after a load |
+| [display-presets.md](display-presets.md) | parameter presets for the screen effects (`--shader <mod>:<preset>`) |
 | [mod-check.md](mod-check.md) | checking and packaging a mod: `openA4-cli mod check` |
 | [example-monthly-subsidy.md](example-monthly-subsidy.md) | a Lua mod explained line by line |
 

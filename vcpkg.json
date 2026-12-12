@@ -23,6 +23,11 @@
     "sol2",
     "sdl3",
     {
+      "name": "sdl3",
+      "features": ["vulkan"],
+      "platform": "linux"
+    },
+    {
       "name": "imgui",
       "features": ["docking-experimental", "sdl3-binding", "sdl3-renderer-binding"]
     }

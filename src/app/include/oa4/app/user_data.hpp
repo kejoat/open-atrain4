@@ -191,7 +191,8 @@ struct Settings {
     bool editor_expert = false;           // map editor expert mode (#71); off = the simple mode for players
     int zoom = 0;  // whole-number zoom of the map screen canvas; 0 = automatic (render::auto_zoom)
     // Display effects (#406, openA4.json "display_effect", "display_effect_strength", "display_scanlines",
-    // "display_mask", "display_curvature", "display_vignette", "display_effect_budget_ms"): off by default, no entry in
+    // "display_mask", "display_curvature", "display_vignette", "display_glow", "display_soft_edge",
+    // "display_effect_budget_ms"): off by default, no entry in
     // the options menu; the start parameters (--crt, --shader ...) replace them, and a Classic run ignores them.
     render::EffectSpec display_effect{};
     Extras extras{};
