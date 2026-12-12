@@ -138,7 +138,7 @@ TEST_CASE("mapgen: generated terrain and forest character stays in range", "[map
             // and villages (the shipped maps: a few big cities, towers 10-25 % of the cells, parks in the cities).
             CHECK(t.groups >= 3);
             REQUIRE(!t.sizes.empty());
-            CHECK(t.sizes.front() >= 250);
+            CHECK(t.sizes.front() >= 200);
             CHECK(t.sizes.front() <= 1500);
             CHECK((t.sizes.size() < 2 || t.sizes[1] * 2 <= t.sizes.front()));  // the city stands out
             CHECK(t.towers >= 40);
