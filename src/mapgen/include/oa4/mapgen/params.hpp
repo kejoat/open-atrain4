@@ -13,13 +13,14 @@
 
 namespace oa4::mapgen {
 
-inline constexpr unsigned kGeneratorVersion = 13;  // 2: heightfield, water, rivers (#410); 3: smoother hills; 4:
+inline constexpr unsigned kGeneratorVersion = 14;  // 2: heightfield, water, rivers (#410); 3: smoother hills; 4:
                                                    // vegetation (#411); 5: towns (#412); 6: transport network (#413);
                                                    // 7: scenario (#414); 8: terrain character (#426); 9: network across
                                                    // forest, water (#430); 10: cities, parks, protected towers (#429);
                                                    // 11: rail bridges, levelled gentle slopes (#451); 12: rail stations
                                                    // laid out first, the line runs between their track rows (#456); 13:
-                                                   // city plateau, round iso cities, street grid (#449)
+                                                   // city plateau, round iso cities, street grid, city_size (#449,
+                                                   // #464); 14: no two bridge decks in one cell, hub fallback (#459)
 
 enum class Region : std::uint8_t { island, coast, inland, archipelago, river_valley };
 enum class Hills : std::uint8_t { flat, gentle, medium, steep };
