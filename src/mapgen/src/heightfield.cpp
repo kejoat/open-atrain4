@@ -518,19 +518,13 @@ bool reserve_city(std::vector<std::uint8_t>& h, const Box& box, std::uint64_t se
     const int size = std::min(box.x1 - box.x0, box.y1 - box.y0);
     // Share of the box per size (#449); along the cell axes the disc spans 1.4 radius rows and 0.7 radius columns, so
     // the radius is capped to keep the disc inside the box (about a third of the box at most).
-    const int percent = city_size == CitySize::small ? 14 : (city_size == CitySize::large ? 40 : 28);
-    const int radius = std::min(size * percent / 100, (size / 2 - 2) * 100 / 142);
-    if (radius < 10) {
-        return false;
-    }
-    // Window used to rank sites (a rectangle of about the disc's size, kept inside the box).
-    const int half_rows = std::min(radius * 3 / 2 + 2, size / 2 - 4);
-    const int half_cols = radius * 4 / 5 + 1;
-    const int lo_x = box.x0 + half_cols + 2;
-    const int hi_x = box.x1 - half_cols - 3;
-    const int lo_y = box.y0 + half_rows + 2;
-    const int hi_y = box.y1 - half_rows - 3;
-    if (hi_x < lo_x || hi_y < lo_y) {
+    const int cap = (size / 2 - 2) * 100 / 142;
+    const auto radius_for = [&](CitySize s) {
+        const int percent = s == CitySize::small ? 14 : (s == CitySize::large ? 40 : 28);
+        return std::min(size * percent / 100, cap);
+    };
+    const int medium_radius = radius_for(CitySize::medium);
+    if (radius_for(city_size) < 10 || medium_radius < 10) {
         return false;
     }
     // Summed-area tables of land and water corners.
@@ -554,20 +548,100 @@ bool reserve_city(std::vector<std::uint8_t>& h, const Box& box, std::uint64_t se
         const int y1 = std::min(kGridSize, cy + ry + 1);
         return sat(t, x1, y1) - sat(t, x0, y1) - sat(t, x1, y0) + sat(t, x0, y0);
     };
-    Rng rng(sub_seed(seed, Stage::heights, 1));
-    long long best = -1;
-    for (int y = lo_y; y <= hi_y; ++y) {
-        for (int x = lo_x; x <= hi_x; ++x) {
-            const int on_land = sum(land, x, y, half_cols, half_rows);
-            const int near_water = std::min(sum(wet, x, y, half_cols + 8, half_rows + 8), 900);
-            const long long score = static_cast<long long>(on_land) * 8 + near_water +
-                                    static_cast<long long>(rng.below(static_cast<std::uint64_t>(radius) * 12));
-            if (score > best) {
-                best = score;
-                out = {.x = x, .y = y, .radius = radius};
+    const auto dry = [&](int x, int y) {
+        for (const auto& c : terrain::cell_corners(x, y)) {
+            if (h[at(c.x, c.y)] < kLand) {
+                return false;
             }
         }
+        return true;
+    };
+    // Land the city can use: the dry cells of the disc connected to its centre (the city grows contiguously from
+    // there, so land cut off by water does not count).
+    const auto disc_land = [&](const CitySite& c) {
+        const int r2 = c.radius * c.radius;
+        if (!dry(c.x, c.y)) {
+            return 0;
+        }
+        std::vector<char> seen(static_cast<std::size_t>(kGridSize) * kGridSize, 0);
+        std::vector<std::pair<int, int>> todo{{c.x, c.y}};
+        seen[static_cast<std::size_t>(c.y) * kGridSize + static_cast<std::size_t>(c.x)] = 1;
+        int n = 0;
+        while (!todo.empty()) {
+            const auto [x, y] = todo.back();
+            todo.pop_back();
+            ++n;
+            for (const auto& [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) {
+                const int nx = x + dx;
+                const int ny = y + dy;
+                if (nx < 0 || ny < 0 || nx >= kGridSize || ny >= kGridSize || c.dist2(nx, ny) > r2 || !dry(nx, ny)) {
+                    continue;
+                }
+                char& s = seen[static_cast<std::size_t>(ny) * kGridSize + static_cast<std::size_t>(nx)];
+                if (s == 0) {
+                    s = 1;
+                    todo.emplace_back(nx, ny);
+                }
+            }
+        }
+        return n;
+    };
+    // Best site for a disc of this radius: the window of about the disc's size with the most land corners (a little
+    // water around it is a bonus). Returns false when the window does not fit the box.
+    const auto pick = [&](int radius, CitySite& site) {
+        const int half_rows = std::min(radius * 3 / 2 + 2, size / 2 - 4);
+        const int half_cols = radius * 4 / 5 + 1;
+        const int lo_x = box.x0 + half_cols + 2;
+        const int hi_x = box.x1 - half_cols - 3;
+        const int lo_y = box.y0 + half_rows + 2;
+        const int hi_y = box.y1 - half_rows - 3;
+        if (hi_x < lo_x || hi_y < lo_y) {
+            return false;
+        }
+        Rng rng(sub_seed(seed, Stage::heights, 1));
+        long long best = -1;
+        for (int y = lo_y; y <= hi_y; ++y) {
+            for (int x = lo_x; x <= hi_x; ++x) {
+                const int on_land = sum(land, x, y, half_cols, half_rows);
+                const int near_water = std::min(sum(wet, x, y, half_cols + 8, half_rows + 8), 900);
+                const long long score = static_cast<long long>(on_land) * 8 + near_water +
+                                        static_cast<long long>(rng.below(static_cast<std::uint64_t>(radius) * 12));
+                if (!dry(x, y)) {  // the city grows from its centre: water there wastes the plateau (#464)
+                    continue;
+                }
+                if (score > best) {
+                    best = score;
+                    site = {.x = x, .y = y, .radius = radius};
+                }
+            }
+        }
+        return true;
+    };
+    CitySite medium;
+    if (!pick(medium_radius, medium)) {
+        return false;
     }
+    out = medium;
+    const int medium_land = disc_land(medium);
+    // The size must stay monotone (#464): water can cut a bigger disc so that it holds less usable land than the medium
+    // one. Large shrinks only as far as needed to hold clearly more land (down to the medium disc itself), small never
+    // gets more land than medium (else it takes the medium site).
+    if (city_size == CitySize::large) {
+        for (int r = std::max(radius_for(CitySize::large), medium_radius); r > medium_radius; r -= 2) {
+            CitySite c;
+            if (pick(r, c) && disc_land(c) * 100 >= medium_land * 125) {
+                out = c;
+                break;
+            }
+        }
+    } else if (city_size == CitySize::small) {
+        const int r = radius_for(CitySize::small);
+        CitySite c;
+        out = pick(r, c) && disc_land(c) * 100 <= medium_land * 60
+                  ? c
+                  : CitySite{.x = medium.x, .y = medium.y, .radius = r};
+    }
+    const int radius = out.radius;
     const int r2 = radius * radius;
     for (int y = 0; y < kGridSize; ++y) {
         for (int x = 0; x < kGridSize; ++x) {

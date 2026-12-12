@@ -231,6 +231,21 @@ TEST_CASE("mapgen: the city size parameter sets the main city's area", "[mapgen]
             CHECK(medium * 12 < large * 10);
         }
     }
+    // Monotone on every region and seed (#464): water must not make "large" smaller than "medium".
+    for (const mapgen::Region region : {mapgen::Region::island, mapgen::Region::archipelago, mapgen::Region::inland,
+                                        mapgen::Region::coast, mapgen::Region::river_valley}) {
+        for (const std::uint64_t seed : {1ULL, 2ULL, 3ULL}) {
+            const auto area = [&](CitySize size) {
+                return test::measure_towns(build(size, region, seed, false)->map()).sizes.front();
+            };
+            const unsigned small = area(CitySize::small);
+            const unsigned medium = area(CitySize::medium);
+            const unsigned large = area(CitySize::large);
+            INFO(mapgen::to_string(region) << " seed " << seed << ": " << small << " / " << medium << " / " << large);
+            CHECK(small <= medium);
+            CHECK(medium <= large);
+        }
+    }
     // Deterministic, and the network on the large city still validates.
     const auto a = build(CitySize::large, mapgen::Region::coast, 2, true);
     const auto b = build(CitySize::large, mapgen::Region::coast, 2, true);
