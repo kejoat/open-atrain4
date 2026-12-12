@@ -99,6 +99,8 @@ void print_usage(std::FILE* stream) {
         "  --window <w>x<h>    window size in points (default: automatic)\n"
         "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
         "  --no-vsync          do not wait for the display refresh\n"
+        "  --renderer <r>      gpu (default: SDL GPU driver, palette lookup in a shader, #461; falls back by itself),\n"
+        "                      auto (SDL's default order), compatible, software\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display)\n"
         "  --mute              open no sound device (dummy driver); also OA4_MUTE=1, always on with "
         "--headless/--frames\n"
@@ -130,6 +132,7 @@ struct Options {
     std::uint64_t frames = 0;  // 0 = until closed
     std::int32_t fps = 60;
     bool vsync = true;
+    oa4::platform::RendererChoice renderer = oa4::platform::RendererChoice::gpu;
     bool headless = false;
     bool mute = false;
     bool tone = false;
@@ -182,6 +185,19 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& option
             options.headless = true;
         } else if (arg == "--no-vsync") {
             options.vsync = false;
+        } else if (take_option("--renderer", args, i, value, error)) {
+            using oa4::platform::RendererChoice;
+            if (value == "auto") {
+                options.renderer = RendererChoice::automatic;
+            } else if (value == "gpu") {
+                options.renderer = RendererChoice::gpu;
+            } else if (value == "compatible") {
+                options.renderer = RendererChoice::compatible;
+            } else if (value == "software") {
+                options.renderer = RendererChoice::software;
+            } else if (error.empty()) {
+                error = "--renderer needs auto, gpu, compatible or software, got '" + value + "'";
+            }
         } else if (arg == "--mute") {
             options.mute = true;
         } else if (arg == "--tone") {
@@ -408,7 +424,8 @@ int run_viewer(const Options& options, const std::string& command_line) {
                                   .size = options.window.w > 0 ? options.window
                                           : browser_mode       ? oa4::render::Size{1400, 800}
                                                                : oa4::render::Size{},
-                                  .vsync = options.vsync});
+                                  .vsync = options.vsync,
+                                  .renderer = options.renderer});
 
     std::optional<oa4::platform::AudioOutput> audio;
     try {
