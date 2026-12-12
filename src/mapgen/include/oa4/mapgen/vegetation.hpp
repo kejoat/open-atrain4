@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "oa4/editor/document.hpp"
+#include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/params.hpp"
 
 namespace oa4::mapgen {
@@ -24,6 +25,8 @@ inline constexpr unsigned kVegetationStackBudget = 440;
 
 // Pure function of (params, seed, the terrain in `doc`); changes `doc` only through commands, as one undo step.
 // Throws MapgenError when a command is refused.
-VegetationReport apply_vegetation(editor::Document& doc, const Params& params, std::uint64_t seed);
+// `reserved`: the plateaus kept free for the main city (#449); no forest or field there.
+VegetationReport apply_vegetation(editor::Document& doc, const Params& params, std::uint64_t seed,
+                                  const std::vector<CitySite>& reserved = {});
 
 }  // namespace oa4::mapgen

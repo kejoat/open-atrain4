@@ -27,12 +27,40 @@ struct Box {  // the used part of the grid (params.extent), cells x0..x1-1 and y
 };
 [[nodiscard]] Box extent_box(unsigned extent_percent) noexcept;
 
+// A place the terrain keeps flat for the main city (#449): the heightfield levels the land inside the disc, vegetation
+// leaves it free and the towns stage grows the city there.
+// The map cells lie on a slanted grid (odd rows shifted half a cell, transport.md 3.2): the cell axes run along the
+// odd directions, u = x + (y + 1) / 2 and v = y / 2 - x count cells along them (y = u + v), and a disc in (u, v) is
+// round on the screen. Cities are grown in these coordinates (#449).
+[[nodiscard]] constexpr int iso_u(int x, int y) noexcept {
+    return x + (y + 1) / 2;
+}
+[[nodiscard]] constexpr int iso_v(int x, int y) noexcept {
+    return y / 2 - x;
+}
+[[nodiscard]] constexpr int iso_x(int u, int v) noexcept {  // inverse: the column of the cell (u, v)
+    return u - (u + v + 1) / 2;
+}
+
+struct CitySite {
+    int x = 0;
+    int y = 0;
+    int radius = 0;  // cells along the axes (a disc in iso_u / iso_v)
+    // Squared iso distance of cell (cx, cy) from the centre.
+    [[nodiscard]] constexpr int dist2(int cx, int cy) const noexcept {
+        const int du = iso_u(cx, cy) - iso_u(x, y);
+        const int dv = iso_v(cx, cy) - iso_v(x, y);
+        return du * du + dv * dv;
+    }
+};
+
 struct Heightfield {
     std::vector<std::uint8_t> heights =
         std::vector<std::uint8_t>(kGridCells, 12);  // corner point (x, y) = [y * 128 + x]
     Box box{};
-    int sea_threshold = 0;  // noise units: land lies above it (diagnostics)
-    unsigned rivers = 0;    // rivers actually carved (may be fewer than requested)
+    int sea_threshold = 0;           // noise units: land lies above it (diagnostics)
+    unsigned rivers = 0;             // rivers actually carved (may be fewer than requested)
+    std::vector<CitySite> cities{};  // land levelled for the main city (only with towns on and a city wanted)
 
     [[nodiscard]] int height(int x, int y) const noexcept {
         return heights[static_cast<std::size_t>(y) * kGridSize + static_cast<std::size_t>(x)];

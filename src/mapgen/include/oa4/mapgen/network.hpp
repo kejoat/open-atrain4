@@ -35,6 +35,7 @@ struct NetworkReport {
     std::vector<NetworkLink> links{};  // built links in build order
     unsigned links_dropped = 0;        // links no attempt could build (refused by a tool, no path)
     unsigned road_cells = 0;
+    unsigned street_cells = 0;  // road cells of the city street grids (#449), also counted in road_cells
     unsigned rail_cells = 0;
     unsigned stations = 0;
     unsigned bus_stops = 0;

@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "oa4/editor/document.hpp"
+#include "oa4/mapgen/heightfield.hpp"
 #include "oa4/mapgen/params.hpp"
 
 namespace oa4::mapgen {
@@ -19,7 +20,13 @@ struct TownSite {
     unsigned size_class = 0;  // 0 village, 1 town, 2 city
     unsigned cells = 0;       // cells built (houses, blocks, towers)
     unsigned towers = 0;
+    int plaza_x = 0;  // city: the 6 x 6 plaza kept open spans x..x+5, y..y+5 (at the rim, towards the nearest town)
+    int plaza_y = 0;
+    std::vector<int> streets{};  // cells (y * 128 + x) a city keeps open for its street grid (#449)
 };
+
+// Spacing of the street lattice in a city (cells between two parallel streets + 1).
+inline constexpr int kStreetSpacing = 8;
 
 struct TownReport {
     std::vector<TownSite> towns{};  // in placement order: the first is the best site (the camera goes there)
@@ -39,6 +46,8 @@ inline constexpr unsigned kTownStackBudget = 480;
 
 // Pure function of (params, seed, the terrain and vegetation in `doc`); changes `doc` only through commands, as one
 // undo step. Throws MapgenError when a command is refused.
-TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_t seed);
+// `reserved`: the plateau of the main city (#449); the first city grows there and gets a street lattice.
+TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_t seed,
+                       const std::vector<CitySite>& reserved = {});
 
 }  // namespace oa4::mapgen

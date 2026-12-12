@@ -324,13 +324,13 @@ TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
     Params empty = with_seed(1);
     empty.opt_vegetation = false;
     empty.opt_towns = false;
-    CHECK(generate(empty, tables)->state_hash() == "f5d1d05782a08d31f4b0b986a47687857131ed96a91687bb8958fee1c0da7fd0");
+    CHECK(generate(empty, tables)->state_hash() == "a5917692068db483031ca35b65acdfa4e440b8a683d1dd27018964b2ea234236");
     CHECK(generate(with_seed(1), tables)->state_hash() ==
-          "1fe158e4be44b3e4d1c91b818230e0cbfea840ea2917d998a30bfff8acda8af2");
+          "a053c6d534517bba44ba6ac70897e780024f2194ea6651632d2c762795310321");
     CHECK(generate(make(2, Region::island, 40, Hills::steep), tables)->state_hash() ==
-          "bb7ad8e98fa5722dcda37866aae11ea2012ff8cc6dbf8db890431c0a00a9e2ae");
+          "5670868f7ef78523a420f5ecec554e7426e55d89a157a0343c216f158af9e4bc");
     CHECK(generate(make(3, Region::archipelago, 50, Hills::medium, 0), tables)->state_hash() ==
-          "cb0aaaf3fbe2060ab22c821a0365975b6e887d20807840a5b134b9c40a604ac4");
+          "81d59748a593c6f5d0968471eb008c808df737199e952e7bb3150ed95c54307b");
 }
 
 TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]") {
@@ -495,8 +495,9 @@ TEST_CASE("mapgen: towns stand on flat land, as many as asked, spaced apart", "[
     // The stage reports its sites: count, spacing and distance to water.
     const auto doc = oa4::editor::Document::create_blank(tables, 10, "T");
     Params p = with_towns(12, true, 6, Region::coast);
-    apply_heightfield(*doc, make_heightfield(p, 12));
-    const TownReport r = apply_towns(*doc, p, 12);
+    const Heightfield field = make_heightfield(p, 12);
+    apply_heightfield(*doc, field);
+    const TownReport r = apply_towns(*doc, p, 12, field.cities);
     CHECK(r.towns.size() == 6);
     for (std::size_t i = 0; i < r.towns.size(); ++i) {
         for (std::size_t j = i + 1; j < r.towns.size(); ++j) {
@@ -613,8 +614,9 @@ TEST_CASE("mapgen: the network joins the towns by road and builds a rail line wi
     const oa4::editor::Tables tables = network_tables();
     const auto doc = oa4::editor::Document::create_blank(tables, 10, "T");
     const Params p = network_params(7, true);
-    apply_heightfield(*doc, make_heightfield(p, 7));
-    const TownReport towns = apply_towns(*doc, p, 7);
+    const Heightfield field = make_heightfield(p, 7);
+    apply_heightfield(*doc, field);
+    const TownReport towns = apply_towns(*doc, p, 7, field.cities);
     REQUIRE(towns.towns.size() == 6);
     const NetworkReport r = apply_network(*doc, p, 7, towns.towns);
     CHECK(r.towns_connected == 6);  // flat land: every town is on the one road tree
@@ -692,9 +694,10 @@ ShareRun network_share(const oa4::editor::Tables& tables, Region region, std::ui
     p.towns = 8;
     p.forest_share = 15;
     const auto doc = oa4::editor::Document::create_blank(tables, 10, "T");
-    apply_heightfield(*doc, make_heightfield(p, seed));
-    apply_vegetation(*doc, p, seed);
-    const TownReport towns = apply_towns(*doc, p, seed);
+    const Heightfield field = make_heightfield(p, seed);
+    apply_heightfield(*doc, field);
+    apply_vegetation(*doc, p, seed, field.cities);
+    const TownReport towns = apply_towns(*doc, p, seed, field.cities);
     const NetworkReport r = apply_network(*doc, p, seed, towns.towns);
     CHECK(oa4::editor::count_severity(oa4::editor::validate(*doc), oa4::editor::Severity::error) == 0);
     unsigned black = 0;  // soil left on slopes by the levelling renders black
@@ -766,14 +769,14 @@ TEST_CASE("mapgen: every rail station and bus stop finds its place on all five r
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     CHECK(generate(network_params(1, true), tables)->state_hash() ==
-          "0a244a46d3aaf7513f50654b129dff84abb4ac06faadadc918fd8519562d34f0");
+          "4fdacdee4e21cc6d8d11af3507fd501f7243fbdc2fd6d70b45722192ab33fe11");
 }
 
 TEST_CASE("mapgen: golden state hash of a hilly map with network, towns and forests", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     Params p = make(1, Region::coast, 30, Hills::medium, 2);
     p.opt_network = true;
-    CHECK(generate(p, tables)->state_hash() == "07c9b489e76403581d04a6f641a29761eda8232bc5694263177d680a37f2c48b");
+    CHECK(generate(p, tables)->state_hash() == "3d26d9d51fbb6cec7239a25a2305919c4f90ff9a19f93edcfde4c04fca6229df");
 }
 
 // --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---
@@ -860,8 +863,9 @@ TEST_CASE("mapgen: the start camera looks at a town, never at open water", "[map
             CHECK(centre.x == cam.first);
             CHECK(centre.y == cam.second);
             const auto towns_doc = oa4::editor::Document::create_blank(tables, 10, "T");
-            apply_heightfield(*towns_doc, make_heightfield(p, seed));
-            const TownReport towns = apply_towns(*towns_doc, p, seed);
+            const Heightfield field = make_heightfield(p, seed);
+            apply_heightfield(*towns_doc, field);
+            const TownReport towns = apply_towns(*towns_doc, p, seed, field.cities);
             if (!towns.towns.empty()) {
                 const CameraCell expect = camera_centred_on(towns.towns[0].x, towns.towns[0].y);
                 CHECK(cam.first == expect.x);

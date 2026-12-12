@@ -511,6 +511,80 @@ Candidate build(const Quantiser& q, const std::vector<std::int32_t>& e, const Bo
     return c;
 }
 
+// The main city's plateau (#449): the disc of the box with the most land corners (a little water around it is a
+// bonus) is levelled to the ground height, with a slope of one quarter per cell around it. Only land is lowered, so
+// the water share and the rivers stay as they were. Returns false when the box is too small for a city.
+bool reserve_city(std::vector<std::uint8_t>& h, const Box& box, std::uint64_t seed, CitySite& out) {
+    const int size = std::min(box.x1 - box.x0, box.y1 - box.y0);
+    const int radius = size * 28 / 100;  // along the cell axes: the disc spans 1.4 radius rows and 0.7 radius columns
+    if (radius < 10) {
+        return false;
+    }
+    const int half_rows = radius * 3 / 2 + 2;  // window used to rank sites (a rectangle of about the disc's size)
+    const int half_cols = radius * 4 / 5 + 1;
+    const int lo_x = box.x0 + half_cols + 2;
+    const int hi_x = box.x1 - half_cols - 3;
+    const int lo_y = box.y0 + half_rows + 2;
+    const int hi_y = box.y1 - half_rows - 3;
+    if (hi_x < lo_x || hi_y < lo_y) {
+        return false;
+    }
+    // Summed-area tables of land and water corners.
+    constexpr int kW = kGridSize + 1;
+    std::vector<int> land(static_cast<std::size_t>(kW) * kW, 0);
+    std::vector<int> wet(static_cast<std::size_t>(kW) * kW, 0);
+    const auto sat = [](std::vector<int>& t, int x, int y) -> int& {
+        return t[static_cast<std::size_t>(y) * kW + static_cast<std::size_t>(x)];
+    };
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            const bool is_land = h[at(x, y)] >= kLand;
+            sat(land, x + 1, y + 1) = sat(land, x, y + 1) + sat(land, x + 1, y) - sat(land, x, y) + (is_land ? 1 : 0);
+            sat(wet, x + 1, y + 1) = sat(wet, x, y + 1) + sat(wet, x + 1, y) - sat(wet, x, y) + (is_land ? 0 : 1);
+        }
+    }
+    const auto sum = [&](std::vector<int>& t, int cx, int cy, int rx, int ry) {
+        const int x0 = std::max(0, cx - rx);
+        const int y0 = std::max(0, cy - ry);
+        const int x1 = std::min(kGridSize, cx + rx + 1);
+        const int y1 = std::min(kGridSize, cy + ry + 1);
+        return sat(t, x1, y1) - sat(t, x0, y1) - sat(t, x1, y0) + sat(t, x0, y0);
+    };
+    Rng rng(sub_seed(seed, Stage::heights, 1));
+    long long best = -1;
+    for (int y = lo_y; y <= hi_y; ++y) {
+        for (int x = lo_x; x <= hi_x; ++x) {
+            const int on_land = sum(land, x, y, half_cols, half_rows);
+            const int near_water = std::min(sum(wet, x, y, half_cols + 8, half_rows + 8), 900);
+            const long long score = static_cast<long long>(on_land) * 8 + near_water +
+                                    static_cast<long long>(rng.below(static_cast<std::uint64_t>(radius) * 12));
+            if (score > best) {
+                best = score;
+                out = {.x = x, .y = y, .radius = radius};
+            }
+        }
+    }
+    const int r2 = radius * radius;
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            std::uint8_t& v = h[at(x, y)];
+            const int d2 = out.dist2(x, y);
+            if (v < kLand || d2 > (radius + 6) * (radius + 6)) {
+                continue;
+            }
+            if (d2 <= r2) {
+                v = kLand;
+            } else {
+                const int d = static_cast<int>(isqrt(d2)) - radius;  // 1..6: one quarter per cell
+                v = static_cast<std::uint8_t>(std::min<int>(v, kLand + d));
+            }
+        }
+    }
+    relax(h);
+    OA4_LOG_INFO("mapgen", "heightfield: city plateau at ({}, {}) radius {}", out.x, out.y, radius);
+    return true;
+}
+
 }  // namespace
 
 Box extent_box(unsigned extent_percent) noexcept {
@@ -606,6 +680,13 @@ Heightfield make_heightfield(const Params& params, std::uint64_t seed) {
     }
     hf.heights = std::move(best.h);
     hf.rivers = best.rivers;
+    if (params.towns >= 2 &&
+        params.town_size != TownSize::small) {  // independent of opt_towns: same terrain with towns off
+        CitySite site;
+        if (reserve_city(hf.heights, hf.box, seed, site)) {
+            hf.cities.push_back(site);
+        }
+    }
     OA4_LOG_INFO("mapgen",
                  "heightfield: sea threshold {}, water {} permille (wanted {}), {} river(s), {} spread violations",
                  hf.sea_threshold, hf.water_permille(), want, hf.rivers, spread_violations(hf));

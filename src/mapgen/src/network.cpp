@@ -212,17 +212,19 @@ private:
     std::vector<std::size_t> comp_id_ = std::vector<std::size_t>(64, 0);      // by town: its road component
     std::vector<int> road_cells_{};                                           // every cell of a built road
     std::vector<int> rail_cells_{};
+    std::vector<std::vector<int>> street_cells_{};  // by town: the cells of its street grid
+    void lay_streets(unsigned town);
 
     [[nodiscard]] int town_cell(unsigned t) const { return idx(towns_[t].x, towns_[t].y); }
 
-    // The 6 x 6 plaza towns.cpp keeps open next to a city core (#429): line ends and stations go there first.
+    // The 6 x 6 plaza towns.cpp keeps open at a city's rim (#429, #449): line ends and stations go there first.
     [[nodiscard]] bool in_plaza(unsigned t, int c) const {
         if (towns_[t].size_class != 2) {
             return false;
         }
-        const int dx = cell_x(c) - towns_[t].x;
-        const int dy = cell_y(c) - towns_[t].y;
-        return dx >= 3 && dx <= 8 && dy >= -3 && dy <= 2;
+        const int dx = cell_x(c) - towns_[t].plaza_x;
+        const int dy = cell_y(c) - towns_[t].plaza_y;
+        return dx >= 0 && dx <= 5 && dy >= 0 && dy <= 5;
     }
 
     [[nodiscard]] bool passable(int i, int level) const {
@@ -847,6 +849,7 @@ void Builder::connect_group(const Group& g) {
     std::vector<std::vector<int>> straights(n);  // road cells of a component that take a side road, by component
     for (std::size_t i = 0; i < n; ++i) {
         comp[i] = i;
+        straights[i] = street_cells_[g.towns[i]];
     }
     const auto live = [&](const std::vector<int>& cells) {
         std::vector<int> out;
@@ -1141,12 +1144,20 @@ void Builder::rail_line(const Group& g) {
         const long long db = pixel_distance2(town_cell(b), town_cell(best));
         return da != db ? da < db : a < b;
     });
-    if (others.size() > 3) {
-        others.resize(3);
+    if (others.size() > 4) {
+        others.resize(4);
     }
     for (const unsigned other : others) {  // stations first: the line runs between their track rows (#456)
         if (station_line(g, best, other)) {
             return;
+        }
+    }
+    // The best town may be shut in (a city between water and hills): the line may join any two towns of the tree.
+    for (std::size_t i = 0; i < others.size(); ++i) {
+        for (std::size_t j = i + 1; j < others.size(); ++j) {
+            if (station_line(g, others[i], others[j])) {
+                return;
+            }
         }
     }
     for (const unsigned other :
@@ -1167,7 +1178,90 @@ void Builder::rail_line(const Group& g) {
     }
 }
 
+// The street grid of a city (#449): the lattice cells the towns stage left open, as straight drags of the road tool.
+// Verticals first, then horizontals, which cross them (the game combines the pieces to junctions). A run the tool
+// refuses is rolled back and skipped; the others stay.
+void Builder::lay_streets(unsigned town) {
+    const std::vector<int>& streets = towns_[town].streets;
+    if (streets.empty()) {
+        return;
+    }
+    OA4_LOG_SCOPE("mapgen::network::lay_streets", "town {} cells {}", town, streets.size());
+    const tr::Tables& tables = doc_.network().tables;
+    const int level = info_[static_cast<Index>(town_cell(town))].level;
+    std::vector<std::uint8_t> open(kGridCells, 0);
+    for (const int c : streets) {
+        const editor::CellInfo& ci = info_[static_cast<Index>(c)];
+        open[static_cast<Index>(c)] =
+            (ci.kind == editor::CellKind::open_land && ci.flat && ci.level == level && !ci.track &&
+             box_.contains(cell_x(c), cell_y(c)) && cell_x(c) >= kEdgeMargin && cell_x(c) < kGridSize - kEdgeMargin &&
+             cell_y(c) >= 2 * level + 2 && cell_y(c) < kGridSize - kEdgeMargin - 2)
+                ? 1
+                : 0;
+    }
+    std::vector<int> laid;
+    // Streets run along the cell axes (the road's straight directions): u counts cells along heading 5, v along 3.
+    std::map<std::pair<int, int>, int> by_key;  // (fixed coordinate, running coordinate) -> cell, per direction
+    const auto run_of = [&](bool along_u) {
+        by_key.clear();
+        for (const int c : streets) {
+            if (open[static_cast<Index>(c)] != 0) {
+                const int u = iso_u(cell_x(c), cell_y(c));
+                const int v = iso_v(cell_x(c), cell_y(c));
+                by_key[along_u ? std::pair{v, u} : std::pair{u, v}] = c;
+            }
+        }
+        for (auto it = by_key.begin(); it != by_key.end();) {
+            std::vector<int> cells{it->second};
+            auto last = it++;
+            while (it != by_key.end() && it->first.first == last->first.first &&
+                   it->first.second == last->first.second + 1) {
+                cells.push_back(it->second);
+                last = it++;
+            }
+            if (cells.size() < 3 || !room()) {
+                continue;
+            }
+            const int first = cells.front();
+            const int end = cells.back();
+            const editor::MapCell from{cell_x(first), cell_y(first)};
+            const editor::MapCell to{cell_x(end), cell_y(end)};
+            const sim::cmd::TrackDrag drag =
+                editor::track_drag_command(tables, tr::TrackTool::road, false, from, to, level);
+            if (drag.steps != static_cast<int>(cells.size()) - 1) {
+                OA4_LOG_DEBUG("mapgen", "streets: run ({}, {})-({}, {}) read as {} steps dir {}", from.x, from.y, to.x,
+                              to.y, drag.steps, drag.dir);
+                continue;
+            }
+            doc_.begin_bulk("city street");
+            const editor::Result r = doc_.execute(editor::SimCommand{drag});
+            if (!r.ok()) {
+                doc_.rollback();
+                OA4_LOG_DEBUG("mapgen", "streets: run ({}, {})-({}, {}) refused: {}", from.x, from.y, to.x, to.y,
+                              r.message);
+                continue;
+            }
+            doc_.commit();
+            laid.insert(laid.end(), cells.begin(), cells.end());
+        }
+    };
+    run_of(true);
+    run_of(false);
+    refresh(laid);
+    std::ranges::sort(laid);
+    laid.erase(std::ranges::unique(laid).begin(), laid.end());
+    street_cells_[town] = laid;
+    road_cells_.insert(road_cells_.end(), laid.begin(), laid.end());
+    report_.road_cells += static_cast<unsigned>(laid.size());
+    report_.street_cells += static_cast<unsigned>(laid.size());
+    OA4_LOG_INFO("mapgen", "network: street grid of town {}: {} road cells", town, laid.size());
+}
+
 NetworkReport Builder::run() {
+    street_cells_.assign(towns_.size(), {});
+    for (unsigned t = 0; t < towns_.size(); ++t) {
+        lay_streets(t);
+    }
     std::vector<Group> groups;
     for (unsigned t = 0; t < towns_.size(); ++t) {
         const int level = info_[static_cast<Index>(town_cell(t))].level;

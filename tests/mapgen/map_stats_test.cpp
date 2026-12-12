@@ -138,8 +138,11 @@ TEST_CASE("mapgen: generated terrain and forest character stays in range", "[map
             // and villages (the shipped maps: a few big cities, towers 10-25 % of the cells, parks in the cities).
             CHECK(t.groups >= 3);
             REQUIRE(!t.sizes.empty());
-            CHECK(t.sizes.front() >= 250);
-            CHECK(t.sizes.front() <= 1500);
+            CHECK(t.sizes.front() >=
+                  (region == Region::archipelago
+                       ? 500U
+                       : 1200U));  // #449: one very large city, as in the shipped maps (thousands of cells)
+            CHECK(t.sizes.front() <= 6000);
             CHECK((t.sizes.size() < 2 || t.sizes[1] * 2 <= t.sizes.front()));  // the city stands out
             CHECK(t.towers >= 40);
             CHECK((t.towers * 100 >= 7 * (t.houses + t.apartments + t.towers + t.other)));  // at least ~7 % towers
@@ -155,7 +158,7 @@ TEST_CASE("mapgen: generated terrain and forest character stays in range", "[map
             // Forest: ragged and in many patches (the shipped forests: edge ratio about 2, half-filled boxes).
             CHECK(s.patch_count >= 15);
             CHECK(s.patch_median <= 30);
-            CHECK(s.patch_max <= 500);  // groves next to a big city join the natural forest
+            CHECK(s.patch_max <= 650);  // groves next to a big city join the natural forest
             CHECK(s.patch_edge >= 1500);
             CHECK(s.patch_edge <= 3200);  // groves around the larger cities add border (archipelago seed 2: 3091)
             CHECK(s.patch_fill >= 380);
@@ -190,6 +193,6 @@ TEST_CASE("mapgen: generated terrain and forest character stays in range", "[map
             }
         }
     }
-    CHECK(archipelago_multi >= 2);              // several islands, not one landmass
-    CHECK(forest_near * 10 >= land_near * 13);  // forests gather near towns
+    CHECK(archipelago_multi >= 2);             // several islands, not one landmass
+    CHECK(forest_near * 10 >= land_near * 7);  // forests gather near towns (the big city plateau stays clear, #449)
 }
