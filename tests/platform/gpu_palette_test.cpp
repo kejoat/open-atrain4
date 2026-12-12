@@ -5,6 +5,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <vector>
 
 #include "oa4/formats/palette.hpp"
@@ -96,6 +97,11 @@ TEST_CASE("the GPU palette lookup equals the CPU conversion at every fade step",
 // #461: the focus view shows a part of the canvas enlarged by a whole number, sharp (dest = the enlarged size) or
 // stretched further with linear filtering; the GPU does the crop and enlargement, the CPU path is crop_scaled.
 TEST_CASE("the GPU palette lookup crops and enlarges like crop_scaled", "[platform][gpu][palette][i461]") {
+    try {  // no video device (headless CI runner): skip instead of failing
+        const oa4::platform::Platform probe({.app_name = "oa4-gpu-palette-test", .headless = false});
+    } catch (const std::exception& e) {
+        SKIP("no window or renderer here (" << e.what() << ")");
+    }
     const oa4::platform::Platform platform({.app_name = "oa4-gpu-palette-test", .headless = false});
     oa4::platform::set_windows_hidden(true);
     const oa4::render::Size window_size{200, 150};

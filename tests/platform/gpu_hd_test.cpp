@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <random>
 #include <vector>
 
@@ -67,6 +68,11 @@ void blit_random(render::HdCanvas& hd, std::mt19937& rng, render::Rect at) {
 }  // namespace
 
 TEST_CASE("the GPU HD recolouring equals render::to_rgba32 of the HD canvas", "[platform][gpu][hd][i454]") {
+    try {  // no video device (headless CI runner): skip instead of failing
+        const oa4::platform::Platform probe({.app_name = "oa4-gpu-hd-test", .headless = false});
+    } catch (const std::exception& e) {
+        SKIP("no window or renderer here (" << e.what() << ")");
+    }
     const platform::Platform platform({.app_name = "oa4-gpu-hd-test", .headless = false});
     platform::set_windows_hidden(true);
     const render::Size picture{kLogical.w * kScale, kLogical.h * kScale};
