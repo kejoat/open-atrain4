@@ -138,6 +138,7 @@ openA4 --data <importierter Datenordner oder dein Spielordner>
 openA4 --data <ordner> --new-game 1        # direkt ein neues Spiel auf Karte 1
 openA4 --data <ordner> --load 3            # Speicherplatz 3 laden
 openA4 --data <ordner> --classic           # ein Lauf im Originalbild 640 x 480
+openA4 --data <ordner> --mute              # kein Ton in diesem Lauf
 ```
 
 - **Erster Start:** randloses Vollbild auf deinem Monitor mit scharfem, ganzzahligem Zoom. F11 wechselt ins Fenster;
@@ -149,6 +150,12 @@ openA4 --data <ordner> --classic           # ein Lauf im Originalbild 640 x 480
   keine Remake-Extras), keine Mods und ein System-Menü nur mit den Zeilen des Originals. Deine gespeicherten
   Einstellungen bleiben für den nächsten Modern-Start unberührt. In Klassisch gespeicherte Spiele sind Originalspiele;
   ein Spielstand mit Remake-Regeln oder Mods wird in Klassisch mit einer Meldung abgelehnt.
+- **Kein Ton:** `--mute` öffnet für diesen Lauf kein Tongerät. Als Einstellung steht derselbe Schalter als
+  `"mute": true` in `openA4.json`, oder setze die Umgebungsvariable `OA4_MUTE=1`. In den Skript- und Testmodi ist er
+  immer an.
+- **Bild:** Standardmäßig zeichnet die Grafikkarte (`--renderer auto`); `--renderer compatible` oder `software` wählen
+  die älteren Wege, und die optionalen [Bildeffekte](/open-atrain4/de/remake/display-effects/) haben eigene
+  Startparameter.
 - **Deine Dateien** (Spielstände, Einstellungen, Protokoll, Absturzberichte) liegen unter Windows in
   `%APPDATA%\OpenA4`, unter Linux in `~/.local/share/OpenA4`. Eine Datei `portable.txt` neben dem Programm legt sie
   stattdessen in einen Ordner `userdata` daneben.

@@ -1,6 +1,6 @@
 ---
 title: Bildeffekte - Scanlines und CRT-Look
-description: Optionale Retro-Bildeffekte des Remakes (Scanlines, Farbstreifen, Vignette, leichte Wölbung), nur per Startparameter oder Einstellungsdatei einschaltbar, standardmäßig aus, mit Sparvariante und einem Wächter, der sie bei zu langsamem Bild abschaltet.
+description: Optionale Retro-Bildeffekte des Remakes (Scanlines, Farbstreifen, Vignette, leichte Wölbung, Leuchten, weiche Ränder), nur per Startparameter oder Einstellungsdatei einschaltbar, standardmäßig aus, mit Sparvariante und einem Wächter, der sie bei zu langsamem Bild abschaltet.
 sidebar:
   order: 6
 ---
@@ -8,7 +8,8 @@ sidebar:
 import Status from '../../../../components/Status.astro';
 
 OpenA4 kann sein Bild wie ein alter Röhrenmonitor zeichnen: dunkle Lücken zwischen den Pixelzeilen (**Scanlines**), feine
-rot-grün-blaue Streifen (**Maske**), dunklere Ecken (**Vignette**) und eine leichte Wölbung (**Krümmung**). Die Effekte
+rot-grün-blaue Streifen (**Maske**), dunklere Ecken (**Vignette**), eine leichte Wölbung (**Krümmung**), einen weichen Schein um helle Bereiche (**Glow**)
+und Bildränder, die sanft auslaufen (**Soft Edge**). Die Effekte
 sind **standardmäßig aus**, und das Bild bleibt genau wie es ist, solange du keinen anforderst. Sie ändern nur, wie das
 fertige Bild gezeigt wird: Regeln, Spielstände und Screenshots bleiben unberührt.
 
@@ -17,10 +18,16 @@ oder in der Einstellungsdatei ein, wie im Original, das ebenfalls keinen solchen
 
 ## Was du brauchst
 
-Die Effekte zeichnet die Grafikkarte über SDLs *GPU*-Renderer. Unter Windows ist das Direct3D 12. Kann dein PC das nicht
-(virtuelle Maschine, Remote-Desktop, sehr alte Grafik), startet das Spiel trotzdem, schreibt eine Zeile ins Protokoll
-(`display effect requested but not available`) und zeigt das normale Bild. Die Vulkan- und Metal-Fassungen der Shader
-fehlen noch; unter Linux und macOS sind die Effekte daher noch nicht verfügbar.
+Die Effekte zeichnet die Grafikkarte über SDLs *GPU*-Renderer. Unter Windows ist das Direct3D 12, unter Linux Vulkan und unter macOS Metal; die Metal-Fassung konnte noch nicht auf
+einem echten Mac ausprobiert werden. Kann dein PC das nicht (virtuelle Maschine, Remote-Desktop, sehr alte Grafik),
+startet das Spiel trotzdem, schreibt eine Zeile ins Protokoll (`display effect requested but not available`) und zeigt
+das normale Bild.
+
+Nach 1.0 ist der GPU-Renderer auch die **Voreinstellung**: Ein normaler Start (`--renderer auto`) versucht ihn zuerst und
+fällt leise auf den normalen Renderer zurück, wenn der PC es nicht kann. Ohne Effekt ist das Bild genau dasselbe wie
+vorher. Auf dem GPU-Renderer wandelt die Grafikkarte auch die Farbtabelle des Spiels ins fertige Bild um
+(`--gpu-palette on`, Standard); `--gpu-palette off` bringt den alten Weg über den Prozessor zurück. Beide liefern dasselbe
+Bild, Byte für Byte.
 
 ## Startparameter
 
@@ -37,6 +44,7 @@ fehlen noch; unter Linux und macOS sind die Effekte daher noch nicht verfügbar.
 | `--effect-strength <0..100>` | Gesamtstärke des Presets (Standard 100); die Einzelwerte oben sind genaue Werte |
 | `--effect-budget-ms <n>` | Zeitbudget pro Bild für den Wächter in Millisekunden (Standard 40, `0` = kein Wächter) |
 | `--renderer <auto\|gpu\|compatible\|software>` | welcher Renderer; die Effekte brauchen `gpu`. `auto` (Standard) versucht zuerst `gpu` und fällt leise auf den normalen Renderer zurück; ohne Effekt ist das Bild identisch |
+| `--gpu-palette <on\|off>` | auf dem `gpu`-Renderer: die Grafikkarte übernimmt die Farbumwandlung (Standard `on`); `off` nutzt den Prozessor |
 
 Beispiel: `openA4 --shader crt-curved --effect-strength 70` oder einfach `openA4 --scanlines 40`.
 
@@ -92,5 +100,18 @@ gleichmäßig bleiben. Classic behält die ganzzahlige Skalierung mit schwarzen 
 Um einen Look ohne sichtbares Fenster zu prüfen, zeichnet `--gpu-shot <datei.png> --frames <n>` (auch mit `--editor`)
 das letzte Bild in einem versteckten Fenster und speichert es.
 
-<Status kind="hypothesis" /> Wie die Presets auf einem 4K-Bildschirm und auf der Grafik eines Laptops aussehen, wird noch
-gemessen; melde dich, wenn ein Effekt dir Bilder kostet.
+## Miss deinen PC
+
+Willst du wissen, was ein Bild auf deinem PC kostet, oder uns helfen herauszufinden, wie sich die Effekte auf schwacher
+Grafik verhalten? `openA4 --bench-frames <n>` spielt *n* Bilder lang ein neues Spiel und gibt für jeden Teil eines
+Bildes (Farbumwandlung, Hochladen, Zeichnen, Simulation, Karte, Oberfläche und das Ganze) Mittelwert, 95. Perzentil und
+Maximum in Millisekunden aus. Mit `--bench-json <datei>` werden die Zahlen als Datei geschrieben; das Fenster bleibt dann
+versteckt. Für eine ganze Runde hat das Repository ein Hilfsskript, das 36 kurze Läufe macht (Classic und Modern, 1080p,
+1440p und 4K, jedes Preset) und nur Python braucht. Wie man es startet, die Zahlen liest und was man zurückschickt,
+steht in den [Leistungshinweisen](https://github.com/kejoat/open-atrain4/blob/main/docs/performance.md) (englisch).
+Die Ergebnisdatei enthält deinen Prozessor, den Grafiktreiber und die Zeiten, keine persönlichen Daten und keine
+Spieldaten.
+
+Auf einem schnellen Desktop-PC kosten die Presets nichts Messbares (etwa 0,1 ms pro Bild, auch bei 4K). <Status kind="hypothesis" />
+Wie sie sich auf der integrierten Grafik eines Laptops verhalten, ist noch offen; Messungen von schwächeren Rechnern
+sind willkommen, und melde dich, wenn ein Effekt dir Bilder kostet.
