@@ -17,8 +17,8 @@ TEST_CASE("a headless Platform creates hidden windows", "[platform][window]") {
 }
 
 TEST_CASE("hidden mode and WindowOptions::hidden hide a window of a non-headless Platform", "[platform][window]") {
-    // The offscreen video driver keeps even a mistake from reaching the desktop.
-    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    // The dummy video driver keeps even a mistake from reaching the desktop (offscreen leaks EGL memory under LSan).
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     const oa4::platform::Platform platform({.app_name = "oa4-window-test", .headless = false});
     {
         oa4::platform::set_windows_hidden(true);

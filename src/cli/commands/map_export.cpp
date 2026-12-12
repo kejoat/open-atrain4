@@ -159,12 +159,13 @@ int run_map_dosbox(const Context& ctx) {
     if (!r.ok || !save_slot) {
         return report_export(r);
     }
+    const auto save_no = save_slot.value_or(0U);  // value_or: avoids a false maybe-uninitialized under -O2
     // The SAVnn needs the map as a document (start cash and date come from its OPENA4.JSON).
     try {
         save::IoReport io;
         const auto doc = editor::Document::open(args->positional[1], {}, io);
         const editor::ExportResult sv = editor::export_scenario_save_to_dosbox(
-            *doc, drive_c, *save_slot, {.validate = {}, .overwrite = args->has("--force")}, args->has("--backup"));
+            *doc, drive_c, save_no, {.validate = {}, .overwrite = args->has("--force")}, args->has("--backup"));
         const int map_code = report_export(r);
         const int save_code = report_export(sv);
         return map_code == kExitOk ? save_code : map_code;
