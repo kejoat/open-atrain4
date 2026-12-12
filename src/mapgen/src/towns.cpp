@@ -274,7 +274,7 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
                         room += (g.free[idx(x, y)] != 0 && r.dist2(x, y) <= r.radius * r.radius) ? 1U : 0U;
                     }
                 }
-                reserved_want = room * 85 / 100;
+                reserved_want = room * (params.city_size == CitySize::large ? 95U : 85U) / 100;
                 reserved_radius = r.radius + 2;
                 keep_out.push_back(r);
                 size_class = 2U;

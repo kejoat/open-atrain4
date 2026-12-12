@@ -39,6 +39,7 @@ offenen Karte zurück. Auf die Platte wird erst beim Speichern geschrieben.
 | Waldanteil an Land | 0 bis 40 %, nur mit der Option Pflanzen. |
 | Anzahl Städte und Dörfer | 2 bis 16. |
 | Größe der Städte | **klein**, **gemischt** oder **groß**: wie groß und hoch die Städte werden. |
+| Größe der Hauptstadt | **klein** (kompakte Stadt), **mittel** (Standard) oder **groß** (Metropole wie die größten Städte der mitgelieferten Karten). |
 | Schwierigkeit | **leicht**, **normal** oder **schwer**: wie viel Startkapital du bekommst (20, 12,5 oder 7,5 Millionen Einheiten zu 10 DM). Startdatum ist der 1. April des Jahres 1. |
 | Kartenname | Bis 16 Zeichen. Leer ergibt `RANDOM <Startwert>`. |
 | Szenario-Profil | Der Slot 1 bis 10, dessen Szenario-Profil die Karte nutzt (siehe [Eigene Karte bauen](/open-atrain4/de/modding/map-editor/)). |
@@ -94,7 +95,7 @@ openA4-cli map validate out/RANDOM
 `--params` nimmt eine JSON-Datei oder Inline-JSON. Schlüssel: `seed`, `region` (`island`, `coast`, `inland`,
 `archipelago`, `river_valley`), `extent` (50..100), `water_share` (0..70), `hills` (`flat`, `gentle`, `medium`,
 `steep`), `rivers` (0..6), `forest_share` (0..40), `towns` (2..16), `town_size` (`small`, `mixed`, `large`),
-`opt_towns`, `opt_vegetation`, `opt_network` (true/false; alle drei false = leere Karte), `difficulty` (`easy`,
+`city_size` (`small`, `medium`, `large`), `opt_towns`, `opt_vegetation`, `opt_network` (true/false; alle drei false = leere Karte), `difficulty` (`easy`,
 `normal`, `hard`), `slot` (1 bis 10), `name`. `--exe` gibt dem Generator die Tabellen des Spiels; das Verkehrsnetz
 braucht sie. Mit `--drive-c <DOSBox-Laufwerk C> --slot N` landet die Karte direkt in einem DOSBox-Slot. Unbekannte
 Schlüssel und Werte außerhalb des Bereichs werden mit dem Feldnamen abgelehnt. Die Generator-Version (derzeit 7) wird

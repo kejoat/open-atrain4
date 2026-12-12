@@ -281,6 +281,8 @@ constexpr UiText kForest{"Waldanteil an Land (%)", "Forest share of land (%)"};
 constexpr UiText kTowns{"Anzahl Städte und Dörfer", "Number of towns and villages"};
 constexpr UiText kTownSize{"Größe der Städte", "Town size"};
 constexpr std::array<UiText, 3> kTownSizes{{{"klein", "small"}, {"gemischt", "mixed"}, {"groß", "large"}}};
+constexpr UiText kCitySize{"Größe der Hauptstadt", "Main city size"};
+constexpr std::array<UiText, 3> kCitySizes{{{"klein", "small"}, {"mittel", "medium"}, {"groß", "large"}}};
 constexpr UiText kOptions{"Was soll erzeugt werden?", "What to generate"};
 constexpr UiText kEmpty{"Leere Karte (nur Gelände und Wasser)", "Empty map (terrain and water only)"};
 constexpr UiText kOptTowns{"Städte und Dörfer", "Towns and villages"};
@@ -462,6 +464,7 @@ inline std::vector<UiText> all_tool_texts() {
     out.push_back(generate::kForest);
     out.push_back(generate::kTowns);
     out.push_back(generate::kTownSize);
+    out.push_back(generate::kCitySize);
     out.push_back(generate::kOptions);
     out.push_back(generate::kEmpty);
     out.push_back(generate::kOptTowns);
@@ -483,6 +486,7 @@ inline std::vector<UiText> all_tool_texts() {
     out.insert(out.end(), generate::kRegions.begin(), generate::kRegions.end());
     out.insert(out.end(), generate::kHillNames.begin(), generate::kHillNames.end());
     out.insert(out.end(), generate::kTownSizes.begin(), generate::kTownSizes.end());
+    out.insert(out.end(), generate::kCitySizes.begin(), generate::kCitySizes.end());
     out.insert(out.end(), generate::kDifficulties.begin(), generate::kDifficulties.end());
     return out;
 }

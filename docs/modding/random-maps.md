@@ -60,6 +60,7 @@ unordered containers in the output path). Seeds are reproducible only within one
 | `forest_share` | percent of the land, 0..40 (needs `opt_vegetation`) | 10 |
 | `towns` | 2..16 | 6 |
 | `town_size` | `small`, `mixed`, `large` | `mixed` |
+| `city_size` | area of the main city: `small` (compact town, about 700 cells), `medium` (about 2-3k), `large` (about 4-5k, near the shipped maps); absent = `medium` | `medium` |
 | `opt_towns` | towns or villages | true |
 | `opt_vegetation` | forest and fields | true |
 | `opt_network` | roads between the towns, one rail line with two stations, bus stops (needs `--exe` tables and at least 2 towns) | false |

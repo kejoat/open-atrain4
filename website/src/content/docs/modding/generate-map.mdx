@@ -35,6 +35,7 @@ before. Nothing is written to disk until you save.
 | Forest share of land | 0 to 40 %, only with the vegetation option. |
 | Number of towns and villages | 2 to 16. |
 | Town size | **Small**, **mixed** or **large**: how big and how tall the towns grow. |
+| Main city size | **Small** (a compact town), **medium** (the default) or **large** (a metropolis close to the shipped maps' biggest cities). |
 | Difficulty | **Easy**, **normal** or **hard**: how much start cash you get (20, 12.5 or 7.5 million units of 10 DM). The start date is 1 April of year 1. |
 | Map name | Up to 16 characters. Empty gives `RANDOM <seed>`. |
 | Scenario profile | The slot 1 to 10 whose scenario profile the map uses (see [Make your own map](/open-atrain4/modding/map-editor/#export-to-the-original-game)). |
@@ -88,7 +89,7 @@ openA4-cli map validate out/RANDOM
 
 `--params` takes a JSON file or inline JSON. Keys: `seed`, `region` (`island`, `coast`, `inland`, `archipelago`,
 `river_valley`), `extent` (50..100), `water_share` (0..70), `hills` (`flat`, `gentle`, `medium`, `steep`), `rivers`
-(0..6), `forest_share` (0..40), `towns` (2..16), `town_size` (`small`, `mixed`, `large`), `opt_towns`,
+(0..6), `forest_share` (0..40), `towns` (2..16), `town_size` (`small`, `mixed`, `large`), `city_size` (`small`, `medium`, `large`), `opt_towns`,
 `opt_vegetation`, `opt_network` (true/false; all three false = empty map), `difficulty` (`easy`, `normal`, `hard`),
 `slot` (1 to 10), `name`. `--exe` gives the generator the game's tables; the transport network needs them. Add
 `--drive-c <DOSBox drive C> --slot N` to copy the map straight into a DOSBox slot. Unknown keys and out-of-range values

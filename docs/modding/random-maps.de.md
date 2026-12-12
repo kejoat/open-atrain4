@@ -40,9 +40,9 @@ Version.
 Beispiel und Tabelle siehe die [englische Fassung](random-maps.md): die Schlüssel heißen `seed`, `region`
 (`island`, `coast`, `inland`, `archipelago`, `river_valley`), `extent` (50..100), `water_share` (0..70), `hills`
 (`flat`, `gentle`, `medium`, `steep`), `rivers` (0..6), `forest_share` (0..40), `towns` (2..16), `town_size`
-(`small`, `mixed`, `large`), `opt_towns`, `opt_vegetation`, `opt_network`, `difficulty` (`easy`, `normal`, `hard`),
+(`small`, `mixed`, `large`), `city_size` (`small`, `medium`, `large`: Fläche der Hauptstadt, fehlt = `medium`), `opt_towns`, `opt_vegetation`, `opt_network`, `difficulty` (`easy`, `normal`, `hard`),
 `slot` (1..10), `name` (höchstens 16 Zeichen), `version`. Standardwerte: Küste, 100 %, Wasser 25 %, mittlere Hügel, 2
-Flüsse, Wald 10 %, 6 Städte, gemischt, Städte und Pflanzen an, Verkehrsnetz aus, normal, Slot 10, Name
+Flüsse, Wald 10 %, 6 Städte, gemischt, Hauptstadt mittel, Städte und Pflanzen an, Verkehrsnetz aus, normal, Slot 10, Name
 `RANDOM <seed>`. Alle drei `opt_*` aus = leere Karte (nur Gelände und Wasser). Unbekannte Schlüssel, falsche Typen und
 Werte außerhalb des Bereichs werden mit dem Feldnamen abgelehnt (Exit-Code 2).
 

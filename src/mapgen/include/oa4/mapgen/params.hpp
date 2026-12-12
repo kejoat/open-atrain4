@@ -24,6 +24,7 @@ inline constexpr unsigned kGeneratorVersion = 13;  // 2: heightfield, water, riv
 enum class Region : std::uint8_t { island, coast, inland, archipelago, river_valley };
 enum class Hills : std::uint8_t { flat, gentle, medium, steep };
 enum class TownSize : std::uint8_t { small, mixed, large };
+enum class CitySize : std::uint8_t { small, medium, large };  // the main city's area (#449)
 enum class Difficulty : std::uint8_t { easy, normal, hard };
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
@@ -38,6 +39,7 @@ struct Params {
     unsigned forest_share = 10;  // percent of land, 0..40
     unsigned towns = 6;          // 2..16
     TownSize town_size = TownSize::mixed;
+    CitySize city_size = CitySize::medium;  // absent in older parameter files = medium (output unchanged)
     bool opt_towns = true;
     bool opt_vegetation = true;
     bool opt_network = false;
@@ -50,6 +52,7 @@ struct Params {
 [[nodiscard]] std::string_view to_string(Region v) noexcept;
 [[nodiscard]] std::string_view to_string(Hills v) noexcept;
 [[nodiscard]] std::string_view to_string(TownSize v) noexcept;
+[[nodiscard]] std::string_view to_string(CitySize v) noexcept;
 [[nodiscard]] std::string_view to_string(Difficulty v) noexcept;
 
 // Every problem of `p` as "field: what is wrong (allowed range)"; empty when valid. Reports all, not just the first.

@@ -514,13 +514,17 @@ Candidate build(const Quantiser& q, const std::vector<std::int32_t>& e, const Bo
 // The main city's plateau (#449): the disc of the box with the most land corners (a little water around it is a
 // bonus) is levelled to the ground height, with a slope of one quarter per cell around it. Only land is lowered, so
 // the water share and the rivers stay as they were. Returns false when the box is too small for a city.
-bool reserve_city(std::vector<std::uint8_t>& h, const Box& box, std::uint64_t seed, CitySite& out) {
+bool reserve_city(std::vector<std::uint8_t>& h, const Box& box, std::uint64_t seed, CitySize city_size, CitySite& out) {
     const int size = std::min(box.x1 - box.x0, box.y1 - box.y0);
-    const int radius = size * 28 / 100;  // along the cell axes: the disc spans 1.4 radius rows and 0.7 radius columns
+    // Share of the box per size (#449); along the cell axes the disc spans 1.4 radius rows and 0.7 radius columns, so
+    // the radius is capped to keep the disc inside the box (about a third of the box at most).
+    const int percent = city_size == CitySize::small ? 14 : (city_size == CitySize::large ? 40 : 28);
+    const int radius = std::min(size * percent / 100, (size / 2 - 2) * 100 / 142);
     if (radius < 10) {
         return false;
     }
-    const int half_rows = radius * 3 / 2 + 2;  // window used to rank sites (a rectangle of about the disc's size)
+    // Window used to rank sites (a rectangle of about the disc's size, kept inside the box).
+    const int half_rows = std::min(radius * 3 / 2 + 2, size / 2 - 4);
     const int half_cols = radius * 4 / 5 + 1;
     const int lo_x = box.x0 + half_cols + 2;
     const int hi_x = box.x1 - half_cols - 3;
@@ -683,7 +687,7 @@ Heightfield make_heightfield(const Params& params, std::uint64_t seed) {
     if (params.towns >= 2 &&
         params.town_size != TownSize::small) {  // independent of opt_towns: same terrain with towns off
         CitySite site;
-        if (reserve_city(hf.heights, hf.box, seed, site)) {
+        if (reserve_city(hf.heights, hf.box, seed, params.city_size, site)) {
             hf.cities.push_back(site);
         }
     }

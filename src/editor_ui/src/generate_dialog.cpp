@@ -89,6 +89,7 @@ void GenerateDialog::fill(const mapgen::Params& p) {
     region_ = static_cast<int>(p.region);
     hills_ = static_cast<int>(p.hills);
     town_size_ = static_cast<int>(p.town_size);
+    city_size_ = static_cast<int>(p.city_size);
     difficulty_ = static_cast<int>(p.difficulty);
     extent_ = static_cast<int>(p.extent);
     water_ = static_cast<int>(p.water_share);
@@ -134,6 +135,7 @@ std::optional<mapgen::Params> GenerateDialog::params(std::string* error) const {
     p.region = static_cast<mapgen::Region>(std::clamp(region_, 0, 4));
     p.hills = static_cast<mapgen::Hills>(std::clamp(hills_, 0, 3));
     p.town_size = static_cast<mapgen::TownSize>(std::clamp(town_size_, 0, 2));
+    p.city_size = static_cast<mapgen::CitySize>(std::clamp(city_size_, 0, 2));
     p.difficulty = static_cast<mapgen::Difficulty>(std::clamp(difficulty_, 0, 2));
     p.extent = static_cast<unsigned>(extent_);
     p.water_share = static_cast<unsigned>(water_);
@@ -325,6 +327,8 @@ std::unique_ptr<editor::Document> GenerateDialog::ui(Lang lang) {
     ImGui::SliderInt(tx(g::kTowns, lang), &towns_, 2, 16);
     ImGui::SetNextItemWidth(18.0F * em);
     combo(tx(g::kTownSize, lang), town_size_, g::kTownSizes, lang);
+    ImGui::SetNextItemWidth(18.0F * em);
+    combo(tx(g::kCitySize, lang), city_size_, g::kCitySizes, lang);
 
     ImGui::SeparatorText(tx(g::kOptions, lang));
     if (ImGui::Checkbox(tx(g::kEmpty, lang), &empty_map_) && !empty_map_) {

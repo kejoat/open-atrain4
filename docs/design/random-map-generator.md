@@ -76,6 +76,7 @@ One parameter set, stored as JSON, also written into `OPENA4.JSON` of the result
 | `forest_share` | share of land with forest | 10 % | 0..40 % |
 | `towns` | number of towns | 6 | 2..16 |
 | `town_size` | mix: small, mixed, large (tower count and storeys) | mixed | enum |
+| `city_size` | main city area: small, medium, large (#449; plateau 14 / 28 / 40 % of the box, capped to fit) | medium | enum |
 | `opt_towns` | option check box: towns or villages | on | bool |
 | `opt_vegetation` | option check box: vegetation (forest, fields) | on | bool |
 | `opt_network` | option check box: transport network (towns connected, first stations) | off | bool |

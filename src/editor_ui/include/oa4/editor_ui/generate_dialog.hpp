@@ -72,6 +72,7 @@ private:
     int region_ = 1;
     int hills_ = 2;
     int town_size_ = 1;
+    int city_size_ = 1;
     int difficulty_ = 1;
     int extent_ = 100;
     int water_ = 25;
