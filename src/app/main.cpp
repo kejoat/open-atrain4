@@ -208,7 +208,7 @@ void print_usage(std::FILE* stream) {
         "                      never in the options menu; a Classic run uses only these start parameters\n"
         "  --renderer <r>      auto (default), gpu (SDL GPU driver, needed for effects), compatible, software\n"
         "  --gpu-palette <on|off>  GPU renderer: palette lookup in a shader (default on), off = CPU conversion (#25)\n"
-        "  --gpu-hd <on|off>       GPU renderer: HD map recolouring and layers in shaders (default off), off = CPU "
+        "  --gpu-hd <on|off>       GPU renderer: HD map recolouring and layers in shaders (default on), off = CPU "
         "(#454)\n"
         "  --gpu-shot <png>    hidden window, GPU renderer: write the last frame as the GPU drew it (needs --frames;\n"
         "                      frames advance the game by a fixed 1/60 s)\n"
