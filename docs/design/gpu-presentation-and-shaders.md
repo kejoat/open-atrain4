@@ -373,3 +373,35 @@ title and intro pictures, Börse and news are covered), the editor (`editor_ui/r
 test pattern). The Modern title cursor sprite follows the curve (`pointer_window_pos`). `--gpu-shot` also works with
 `--editor` and with the viewer's browser. Scaling presets: none added; Modern already fills the window and the focus view
 is sharp-bilinear, Classic stays integer (owner decision, #443 rejected).
+
+## 14. GPU palette lookup, first step (issue #25, branch `feat-25-gpu-palette`)
+
+Benchmark gate met (#440: convert + upload at Modern 4K = 9.4 ms on a fast PC, gate 3 ms). Built for plain frames only:
+
+| Piece | Where |
+|---|---|
+| `Window::present_indexed(IndexedFrame, Presentation)`, `gpu_palette_ready()`, `RendererInfo::gpu_palette` | `platform/include/oa4/platform/window.hpp`, `window.cpp` |
+| Shader: INDEX8 texel fetch, palette row 0 = base, rows 1..8 = `PaletteRegion`s (later region wins), integer packed colours | `platform/shaders/display_palette.frag.hlsl` (DXIL committed; SPIR-V/MSL come with #437) |
+| Result goes into a canvas-sized RGBA target that feeds the plain draw or the effect chain unchanged | `Window::Impl::run_palette` |
+| Game loop: a frame without HD layers, dialog zoom or focus view is only described (base palette, window palette + areas, exit fade, video palette) and not converted | `app/main.cpp` `convert_plain` |
+| Start parameter `--gpu-palette on\|off` (default on, only matters on the `gpu` renderer) | `app/main.cpp` |
+
+Deviation from section 4.3: the palettes are a **uniform array** (9 x 256 packed colours, about 9 KB) instead of a
+256 x N palette texture. Same result, no second sampler binding, no extra texture upload; a palette change (fade,
+day/night) is a uniform update. Anything the first step does not cover (HD layers, dialog zoom, focus view, editor,
+viewer, more than 8 regions) and every GPU failure falls back to the CPU conversion, per frame or for the session
+(`fail_palette`, logged once). `kAutoPrefersGpu` stays false until the owner's three-OS byte-exact condition
+(section 12, point 2) holds. Check: `openA4 --renderer gpu --gpu-shot a.png --window-shot b.png ...` (GPU read-back
+against the CPU picture) and `--gpu-palette off` for the old path. HD recolouring: issue #454.
+
+Measured (release build, Direct3D 12, `--bench-frames 300 --gpu-shot`, hidden window, Modern map screen, canvas 960x540 at
+zoom 4 on a 3840x2160 window, fast PC): convert + upload CPU path about 1.4 ms (convert 0.2 ms, present 1.2 ms), GPU
+palette path about 0.95 ms (convert 0.01 ms, present 0.9 ms). Both are well under the 3 ms gate, because the Modern
+canvas is small even at 4K (the window is the canvas times the whole-number zoom). The 9.4 ms of #440 belongs to scenes
+that stay on the CPU in this step (newspaper and other focus views, HD art): they are the target of the follow-ups
+(#454 and moving focus view / zoom to the GPU). Byte-exact check: `scripts/check-gpu-palette.py` (title, map, Börse with
+regions, split view, bank, options, Classic map and Börse: identical with `--gpu-palette on` and `off`).
+
+### Palette shader pipeline and checks (#25)
+
+`display_palette.frag.hlsl` is built like the effect shaders: `scripts/gen-shaders.py` writes DXIL, SPIR-V and MSL into `src/platform/src/shader_blobs/`, the CI drift check covers it, and `Window` picks the blob by `SDL_GetGPUShaderFormats`. Checks: `scripts/check-gpu-palette.py` (GPU = CPU byte for byte on nine screens; `--gpu-shot` runs on a fixed 1/60 s step, so the pairs are reproducible) on Direct3D 12 and on Vulkan (lavapipe under Xvfb), and the Catch2 case `the GPU palette lookup equals the CPU conversion at every fade step` (exit-fade steps 100 to 0 percent; skipped where no GPU renderer is available). Follow-up for the remaining CPU scenes: #461.

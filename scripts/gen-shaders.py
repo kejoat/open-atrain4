@@ -23,7 +23,7 @@ log = logging.getLogger("gen-shaders")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC_DIR = ROOT / "src" / "platform" / "shaders"
 OUT_DIR = ROOT / "src" / "platform" / "src" / "shader_blobs"
-SHADERS = ["display_scan", "display_mask", "display_glow"]
+SHADERS = ["display_scan", "display_mask", "display_glow", "display_palette"]
 EXT = {"dxil": "dxil", "spirv": "spv", "msl": "msl"}
 
 
