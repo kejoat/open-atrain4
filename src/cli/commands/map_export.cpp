@@ -130,6 +130,12 @@ int run_map_export(const Context& ctx) {
     return report_export(editor::export_package(*doc, out_path, s, originals, options));
 }
 
+// GCC 13 -O2 flags the guarded std::optional<unsigned> payload as maybe-uninitialized (false positive; value_or and
+// copies did not help), and the Linux package job builds with -Werror.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 int run_map_dosbox(const Context& ctx) {
     std::string error;
     constexpr std::array<std::string_view, 3> kValues{"--drive-c", "--slot", "--save-slot"};
@@ -174,5 +180,8 @@ int run_map_dosbox(const Context& ctx) {
         return kExitError;
     }
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 }  // namespace oa4::cli
