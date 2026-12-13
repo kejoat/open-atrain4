@@ -29,6 +29,12 @@ vorher. Auf dem GPU-Renderer wandelt die Grafikkarte auch die Farbtabelle des Sp
 (`--gpu-palette on`, Standard); `--gpu-palette off` bringt den alten Weg über den Prozessor zurück. Beide liefern dasselbe
 Bild, Byte für Byte.
 
+Die Grafikkarte übernimmt inzwischen noch mehr. Mit `--gpu-hd on` (**Standard**) verarbeitet sie auch die hochauflösende
+Karte, die hochauflösende Bildebene und die Farbwechsel (Tag und Nacht, Jahreszeiten, Überblendungen). Dadurch sind
+Bilder mit Farbwechsel um ein Mehrfaches schneller als auf dem Prozessor. Auch die Fokusansicht (Zeitung u. ä.), die
+Dialoge mit größerer Schrift und der Karteneditor werden so gezeichnet. Gibt es auf deinem PC Probleme, bringt
+`--gpu-hd off` den Weg über den Prozessor zurück; das Bild ist dasselbe. <Status kind="code" />
+
 ## Startparameter
 
 | Parameter | Bedeutung |
@@ -45,6 +51,7 @@ Bild, Byte für Byte.
 | `--effect-budget-ms <n>` | Zeitbudget pro Bild für den Wächter in Millisekunden (Standard 40, `0` = kein Wächter) |
 | `--renderer <auto\|gpu\|compatible\|software>` | welcher Renderer; die Effekte brauchen `gpu`. `auto` (Standard) versucht zuerst `gpu` und fällt leise auf den normalen Renderer zurück; ohne Effekt ist das Bild identisch |
 | `--gpu-palette <on\|off>` | auf dem `gpu`-Renderer: die Grafikkarte übernimmt die Farbumwandlung (Standard `on`); `off` nutzt den Prozessor |
+| `--gpu-hd <on\|off>` | auf dem `gpu`-Renderer: die Grafikkarte zeichnet auch die hochauflösende Karte und Bildebene und übernimmt die Farbwechsel (Standard `on`); `off` nutzt den Prozessor |
 
 Beispiel: `openA4 --shader crt-curved --effect-strength 70` oder einfach `openA4 --scanlines 40`.
 
@@ -106,7 +113,9 @@ Willst du wissen, was ein Bild auf deinem PC kostet, oder uns helfen herauszufin
 Grafik verhalten? `openA4 --bench-frames <n>` spielt *n* Bilder lang ein neues Spiel und gibt für jeden Teil eines
 Bildes (Farbumwandlung, Hochladen, Zeichnen, Simulation, Karte, Oberfläche und das Ganze) Mittelwert, 95. Perzentil und
 Maximum in Millisekunden aus. Mit `--bench-json <datei>` werden die Zahlen als Datei geschrieben; das Fenster bleibt dann
-versteckt. Für eine ganze Runde hat das Repository ein Hilfsskript, das 36 kurze Läufe macht (Classic und Modern, 1080p,
+versteckt. `--bench-scenario <static|scroll|palette|both>` bestimmt, was gemessen wird: die ruhende Karte (Standard),
+beim Scrollen, bei einer Farbüberblendung wie beim Tag-Nacht-Wechsel oder beides. Beim Scrollen und bei Überblendungen
+bringt `--gpu-hd` am meisten. Für eine ganze Runde hat das Repository ein Hilfsskript, das 36 kurze Läufe macht (Classic und Modern, 1080p,
 1440p und 4K, jedes Preset) und nur Python braucht. Wie man es startet, die Zahlen liest und was man zurückschickt,
 steht in den [Leistungshinweisen](https://github.com/kejoat/open-atrain4/blob/main/docs/performance.md) (englisch).
 Die Ergebnisdatei enthält deinen Prozessor, den Grafiktreiber und die Zeiten, keine persönlichen Daten und keine

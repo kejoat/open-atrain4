@@ -28,6 +28,12 @@ back to the normal renderer when the PC cannot do it. Without an effect the pict
 the GPU renderer the graphics card also turns the game's colour table into the final picture (`--gpu-palette on`, the
 default); `--gpu-palette off` brings back the old way on the processor. Both give the same picture, byte for byte.
 
+The graphics card also does more of the work now. With `--gpu-hd on` (the **default**) the high-resolution map, the
+high-resolution picture layer and the colour changes (day and night, seasons, fades) are handled on the graphics card
+too. That makes the frames in which the colours change several times faster than the processor path. The focus view
+(newspaper and similar), the larger-text dialogs and the map editor are drawn this way as well. If something goes wrong
+on your PC, `--gpu-hd off` brings back the processor path; the picture is the same. <Status kind="code" />
+
 ## Start parameters
 
 | Parameter | Meaning |
@@ -44,6 +50,7 @@ default); `--gpu-palette off` brings back the old way on the processor. Both giv
 | `--effect-budget-ms <n>` | frame-time budget of the watchdog in milliseconds (default 40, `0` = no watchdog) |
 | `--renderer <auto\|gpu\|compatible\|software>` | which renderer to use; the effects need `gpu`. `auto` (default) tries `gpu` first and quietly falls back to the normal renderer; without an effect the picture is identical |
 | `--gpu-palette <on\|off>` | on the `gpu` renderer: let the graphics card do the colour conversion (default `on`); `off` uses the processor |
+| `--gpu-hd <on\|off>` | on the `gpu` renderer: let the graphics card also draw the high-resolution map and picture layer and the colour changes (default `on`); `off` uses the processor |
 
 Example: `openA4 --shader crt-curved --effect-strength 70`, or just `openA4 --scanlines 40`.
 
@@ -102,7 +109,9 @@ the last frame in a hidden window and saves it.
 Want to know what a frame costs on your PC, or help us find out how the effects behave on weak graphics? `openA4
 --bench-frames <n>` plays a new game for *n* frames and prints, for each part of a frame (colour conversion, upload,
 drawing, simulation, map, interface and the total), the average, the 95th percentile and the maximum in milliseconds.
-Add `--bench-json <file>` to write the numbers as a file; the window is then hidden. For a full round the repository has a
+Add `--bench-json <file>` to write the numbers as a file; the window is then hidden. `--bench-scenario <static|scroll|palette|both>`
+chooses what is measured: the map at rest (default), while it scrolls, during a colour fade like a day and night change,
+or both. Scrolling and fades are where `--gpu-hd` helps most. For a full round the repository has a
 helper script that runs 36 short tests (Classic and Modern, 1080p, 1440p and 4K, every preset) and needs only Python.
 How to run it, how to read the numbers and what to send back is described in
 [the performance notes](https://github.com/kejoat/open-atrain4/blob/main/docs/performance.md). The result file holds
