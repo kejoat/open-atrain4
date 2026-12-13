@@ -114,11 +114,16 @@ struct Candidate {
 
 // The cell with the best score that keeps `spacing` to every chosen town and has `min_patch` flat cells around it.
 bool best_site(const std::vector<Candidate>& cands, const std::vector<TownSite>& chosen, int spacing, int min_patch,
-               int min_big, Candidate& out) {
+               int min_big, Candidate& out, const std::vector<CitySite>& keep_out) {
     bool found = false;
     const auto rank = [&](const Candidate& c) { return min_big > 0 ? c.city_score : c.score; };
     for (const Candidate& c : cands) {
         if (c.patch < min_patch || c.big < min_big || (found && rank(c) <= rank(out))) {
+            continue;
+        }
+        // Other towns keep clear of the main city's plateau (they would grow into it).
+        if (std::ranges::any_of(
+                keep_out, [&](const CitySite& k) { return k.dist2(c.x, c.y) < (k.radius + 8) * (k.radius + 8); })) {
             continue;
         }
         bool apart = true;
@@ -142,7 +147,7 @@ struct Blob {
 
 // Grows a blob of `want` cells from (cx, cy): the cheapest frontier cell first, cost = squashed squared distance plus
 // jitter, so the outline is oval and ragged like the original's towns.
-Blob grow(const Grid& g, int cx, int cy, unsigned want, int radius, Rng& rng) {
+Blob grow(const Grid& g, int cx, int cy, unsigned want, int radius, Rng& rng, bool iso) {
     const int ax = static_cast<int>(rng.range(8, 13));
     const int ay = static_cast<int>(rng.range(8, 13));
     // Ragged outline: the jitter grows with the town, so a city is not a perfect oval either.
@@ -151,13 +156,17 @@ Blob grow(const Grid& g, int cx, int cy, unsigned want, int radius, Rng& rng) {
     std::priority_queue<Entry, std::vector<Entry>, std::greater<>> frontier;
     std::set<std::pair<int, int>> seen;
     const auto push = [&](int x, int y) {
-        if (!inside(x, y) || std::abs(x - cx) > radius || std::abs(y - cy) > radius || !seen.insert({x, y}).second ||
-            g.free[idx(x, y)] == 0 || g.town_of[idx(x, y)] != 0xFF) {
+        if (!inside(x, y)) {
             return;
         }
-        const int dx = (x - cx) * ax;
-        const int dy = (y - cy) * ay;
-        const int cost = dx * dx + dy * dy + static_cast<int>(rng.below(jitter));
+        // A city is round on the screen: distances along the cell axes (u, v); the others are ovals of the array.
+        const int dx = iso ? iso_u(x, y) - iso_u(cx, cy) : x - cx;
+        const int dy = iso ? iso_v(x, y) - iso_v(cx, cy) : y - cy;
+        if (std::abs(dx) > radius || std::abs(dy) > radius || !seen.insert({x, y}).second || g.free[idx(x, y)] == 0 ||
+            g.town_of[idx(x, y)] != 0xFF) {
+            return;
+        }
+        const int cost = (dx * ax) * (dx * ax) + (dy * ay) * (dy * ay) + static_cast<int>(rng.below(jitter));
         frontier.emplace(cost, y, x);
     };
     Blob blob;
@@ -177,7 +186,8 @@ Blob grow(const Grid& g, int cx, int cy, unsigned want, int radius, Rng& rng) {
 
 }  // namespace
 
-TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_t seed) {
+TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_t seed,
+                       const std::vector<CitySite>& reserved) {
     OA4_LOG_SCOPE("mapgen::apply_towns", "seed={} towns={} size={}", seed, params.towns, to_string(params.town_size));
     Rng rng(sub_seed(seed, Stage::towns));
     const std::uint64_t seed_grove = rng.next();
@@ -242,17 +252,39 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
     }
 
     TownReport report;
+    std::vector<CitySite> keep_out;  // the main city's plateau once it is placed
     std::vector<TownSite> sites;
     std::vector<Blob> blobs;
     for (unsigned n = 0; n < wanted; ++n) {
         Candidate c;
         bool found = false;
         unsigned size_class = 1;
-        if (n < cities) {
+        unsigned reserved_want = 0;
+        int reserved_radius = 0;
+        if (n == 0 && cities > 0 && !reserved.empty()) {
+            // The main city grows on the plateau the heightfield levelled for it (#449).
+            const CitySite& r = reserved.front();
+            c = {.x = r.x, .y = r.y, .patch = window(r.x, r.y, kWindow), .big = window(r.x, r.y, kBigWindow)};
+            found = g.free[idx(r.x, r.y)] != 0;
+            if (found) {
+                // About three quarters of the disc (the lattice of streets keeps a part of it open).
+                unsigned room = 0;
+                for (int y = 0; y < kGridSize; ++y) {
+                    for (int x = 0; x < kGridSize; ++x) {
+                        room += (g.free[idx(x, y)] != 0 && r.dist2(x, y) <= r.radius * r.radius) ? 1U : 0U;
+                    }
+                }
+                reserved_want = room * (params.city_size == CitySize::large ? 95U : 85U) / 100;
+                reserved_radius = r.radius + 2;
+                keep_out.push_back(r);
+                size_class = 2U;
+            }
+        }
+        if (n < cities && !found) {
             // A city wants room: relax the free area before the spacing.
             for (const int spacing : kSpacing) {
                 for (const int big : kMinBig) {
-                    found = best_site(cands, sites, spacing, kMinPatch.back(), big, c);
+                    found = best_site(cands, sites, spacing, kMinPatch.back(), big, c, keep_out);
                     if (found) {
                         break;
                     }
@@ -268,7 +300,7 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
                 if (found) {
                     break;
                 }
-                found = best_site(cands, sites, spacing, patch, 0, c);
+                found = best_site(cands, sites, spacing, patch, 0, c, keep_out);
             }
             if (found) {
                 break;
@@ -295,10 +327,12 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
                 size_class = 1;
             }
         }
-        const unsigned want = size_class == 0   ? static_cast<unsigned>(rng.range(12, 30))
+        const unsigned want = reserved_want > 0 ? reserved_want
+                              : size_class == 0 ? static_cast<unsigned>(rng.range(12, 30))
                               : size_class == 1 ? static_cast<unsigned>(rng.range(45, 130))
                                                 : static_cast<unsigned>(rng.range(450, 1200));
-        Blob blob = grow(g, c.x, c.y, want, kClassRadius[size_class], rng);
+        Blob blob = grow(g, c.x, c.y, want, reserved_want > 0 ? reserved_radius : kClassRadius[size_class], rng,
+                         size_class == 2);
         for (const auto& [x, y] : blob.cells) {
             g.town_of[idx(x, y)] = static_cast<std::uint8_t>(n);
         }
@@ -332,6 +366,47 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
         }
     };
     int protected_left = kMaxProtected;
+    // The plaza of a city lies at its rim facing the nearest other town: the rail line leaves from there, a core
+    // surrounded by buildings and streets would shut it in (#449).
+    for (std::size_t t = 0; t < sites.size(); ++t) {
+        TownSite& site = sites[t];
+        site.plaza_x = site.x + 3;
+        site.plaza_y = site.y - 3;
+        if (site.size_class != 2) {
+            continue;
+        }
+        int tx = site.x + 40;
+        int ty = site.y;
+        int best = 1 << 30;
+        for (std::size_t o = 0; o < sites.size(); ++o) {
+            const int d = std::abs(sites[o].x - site.x) + std::abs(sites[o].y - site.y);
+            if (o != t && d < best) {
+                best = d;
+                tx = sites[o].x;
+                ty = sites[o].y;
+            }
+        }
+        const int len = std::max(1, std::max(std::abs(tx - site.x), std::abs(ty - site.y)));
+        int rim_x = site.x;
+        int rim_y = site.y;
+        for (int step = 0; step <= 3 * len; ++step) {
+            const int px = site.x + (tx - site.x) * step / len;
+            const int py = site.y + (ty - site.y) * step / len;
+            if (!inside(px, py) || g.town_of[idx(px, py)] != static_cast<std::uint8_t>(t)) {
+                break;
+            }
+            rim_x = px;
+            rim_y = py;
+        }
+        // Pull back from the rim by about four cells along the ray.
+        const int pull = std::min(4, std::max(std::abs(rim_x - site.x), std::abs(rim_y - site.y)));
+        const int sx = rim_x == site.x ? 0 : (rim_x > site.x ? 1 : -1);
+        const int sy = rim_y == site.y ? 0 : (rim_y > site.y ? 1 : -1);
+        const int cx = rim_x - sx * pull * std::abs(tx - site.x) / len;
+        const int cy = rim_y - sy * pull * std::abs(ty - site.y) / len;
+        site.plaza_x = std::clamp(cx - 2, 1, kGridSize - 8);
+        site.plaza_y = std::clamp(cy - 3, 1, kGridSize - 8);
+    }
     for (std::size_t t = 0; t < sites.size(); ++t) {
         TownSite& site = sites[t];
         const std::vector<std::pair<int, int>>& cells = blobs[t].cells;
@@ -344,7 +419,7 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
         // Parks: 2 x 2 clusters of the park tool's sprites around seeds in the middle ring of towns and cities.
         std::map<std::pair<int, int>, std::uint8_t> parks;
         if (site.size_class >= 1 && n >= 40) {
-            const unsigned seeds = site.size_class == 2 ? n / 70 : 1U;
+            const unsigned seeds = site.size_class == 2 ? std::min(n / 70, 10U) : 1U;
             for (unsigned k = 0; k < seeds; ++k) {
                 const auto at = static_cast<unsigned>(rng.range(n / 5, n - 1));
                 const auto sprite = static_cast<std::uint8_t>(kParkFirst + rng.below(4));
@@ -363,14 +438,23 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
             const bool tower_here = i < tower_cells && (site.size_class < 2 || rng.chance(1, 3));
             // Streets: a lattice of free cells outside the centre (sparser in a city, which is mostly built up).
             // A city keeps a plaza next to the core open: room for the stations of the network and for the player.
-            const bool plaza =
-                site.size_class == 2 && x - site.x >= 3 && x - site.x <= 8 && y - site.y >= -3 && y - site.y <= 2;
+            const bool plaza = site.size_class == 2 && x - site.plaza_x >= 0 && x - site.plaza_x <= 5 &&
+                               y - site.plaza_y >= 0 && y - site.plaza_y <= 5;
             if (plaza) {
                 continue;
             }
-            const bool street = !is_park && i >= (site.size_class == 2 ? n / 6 : tower_cells + 4) &&
-                                ((x - site.x) % 4 == 0 || (y - site.y) % 4 == 0) &&
-                                (site.size_class == 2 ? rng.chance(1, 2) : rng.chance(2, 3));
+            if (site.size_class == 2) {
+                // A city keeps a regular lattice of streets open; the network stage lays roads on it (#449).
+                const int phase = kStreetSpacing / 2;
+                const int u = iso_u(x, y) - iso_u(site.x, site.y);
+                const int v = iso_v(x, y) - iso_v(site.x, site.y);
+                if ((u + 1024 + phase) % kStreetSpacing == 0 || (v + 1024 + phase) % kStreetSpacing == 0) {
+                    site.streets.push_back(static_cast<int>(idx(x, y)));
+                    continue;
+                }
+            }
+            const bool street = site.size_class != 2 && !is_park && i >= tower_cells + 4 &&
+                                ((x - site.x) % 4 == 0 || (y - site.y) % 4 == 0) && rng.chance(2, 3);
             if (street) {
                 continue;
             }
@@ -457,7 +541,7 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
                 for (const TownSite& s : sites) {
                     near = std::min(near, std::max(std::abs(s.x - x), std::abs(s.y - y)));
                 }
-                if (near > kMaxRadius + 4) {
+                if (near > 64) {
                     continue;
                 }
                 bool touches = false;
@@ -479,7 +563,7 @@ TownReport apply_towns(editor::Document& doc, const Params& params, std::uint64_
             town_cells += s.cells;
         }
         const std::size_t want =
-            std::min<std::size_t>(grove.size() * 55 / 100, std::clamp<unsigned>(town_cells * 4 / 5, 12, 200));
+            std::min<std::size_t>(grove.size() * 55 / 100, std::clamp<unsigned>(town_cells * 4 / 5, 12, 600));
         for (std::size_t r = 0; r < want; ++r) {
             const int x = static_cast<int>(grove[r] % kGridSize);
             const int y = static_cast<int>(grove[r] / kGridSize);

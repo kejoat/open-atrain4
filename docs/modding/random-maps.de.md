@@ -40,9 +40,9 @@ Version.
 Beispiel und Tabelle siehe die [englische Fassung](random-maps.md): die Schlüssel heißen `seed`, `region`
 (`island`, `coast`, `inland`, `archipelago`, `river_valley`), `extent` (50..100), `water_share` (0..70), `hills`
 (`flat`, `gentle`, `medium`, `steep`), `rivers` (0..6), `forest_share` (0..40), `towns` (2..16), `town_size`
-(`small`, `mixed`, `large`), `opt_towns`, `opt_vegetation`, `opt_network`, `difficulty` (`easy`, `normal`, `hard`),
+(`small`, `mixed`, `large`), `city_size` (`small`, `medium`, `large`: Fläche der Hauptstadt, fehlt = `medium`), `opt_towns`, `opt_vegetation`, `opt_network`, `difficulty` (`easy`, `normal`, `hard`),
 `slot` (1..10), `name` (höchstens 16 Zeichen), `version`. Standardwerte: Küste, 100 %, Wasser 25 %, mittlere Hügel, 2
-Flüsse, Wald 10 %, 6 Städte, gemischt, Städte und Pflanzen an, Verkehrsnetz aus, normal, Slot 10, Name
+Flüsse, Wald 10 %, 6 Städte, gemischt, Hauptstadt mittel, Städte und Pflanzen an, Verkehrsnetz aus, normal, Slot 10, Name
 `RANDOM <seed>`. Alle drei `opt_*` aus = leere Karte (nur Gelände und Wasser). Unbekannte Schlüssel, falsche Typen und
 Werte außerhalb des Bereichs werden mit dem Feldnamen abgelehnt (Exit-Code 2).
 
@@ -56,9 +56,9 @@ Werte außerhalb des Bereichs werden mit dem Feldnamen abgelehnt (Exit-Code 2).
 
 ## Generator-Version
 
-`kGeneratorVersion` ist 12. Eine Änderung, die die Ausgabe bestehender Parameter ändert, erhöht sie. Verlauf: 2
+`kGeneratorVersion` ist 16. Eine Änderung, die die Ausgabe bestehender Parameter ändert, erhöht sie. Verlauf: 2
 Höhenfeld, Wasser, Flüsse; 3 sanftere Hügel, mäandernde Flüsse; 4 Pflanzen; 5 Städte; 6 Verkehrsnetz; 7
-Szenariofelder; 8 Geländecharakter; 9 Netz über Wald und Wasser; 10 Großstädte; 11 Eisenbahnbrücken und eingeebnete Hänge; 12 glatte Hügelrampen, Seen neben dem Talfluss. Die Golden-Tests (`tests/mapgen`) halten SHA-256 der erzeugten Dateien fest.
+Szenariofelder; 8 Geländecharakter; 9 Netz über Wald und Wasser; 10 Großstädte; 11 Eisenbahnbrücken und eingeebnete Hänge; 12 Bahnhöfe zuerst; 13 Stadtplateau, Straßenraster, Stadtgröße (#449, #464); 14 keine zwei Brückendecks in einer Zelle, Ersatz-Bahnlinie (#459); 15 glatte Hangrampen, Seen neben dem Talfluss (#435). Die Golden-Tests (`tests/mapgen`) halten SHA-256 der erzeugten Dateien fest.
 
 ## Grenzen
 

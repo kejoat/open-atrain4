@@ -22,6 +22,7 @@ std::string_view enum_name(const std::array<std::string_view, N>& names, E v) no
 constexpr std::array<std::string_view, 5> kRegions{"island", "coast", "inland", "archipelago", "river_valley"};
 constexpr std::array<std::string_view, 4> kHills{"flat", "gentle", "medium", "steep"};
 constexpr std::array<std::string_view, 3> kTownSizes{"small", "mixed", "large"};
+constexpr std::array<std::string_view, 3> kCitySizes{"small", "medium", "large"};
 constexpr std::array<std::string_view, 3> kDifficulties{"easy", "normal", "hard"};
 
 template <class E, std::size_t N>
@@ -61,6 +62,9 @@ std::string_view to_string(Hills v) noexcept {
 }
 std::string_view to_string(TownSize v) noexcept {
     return enum_name(kTownSizes, v);
+}
+std::string_view to_string(CitySize v) noexcept {
+    return enum_name(kCitySizes, v);
 }
 std::string_view to_string(Difficulty v) noexcept {
     return enum_name(kDifficulties, v);
@@ -114,6 +118,7 @@ save::Json to_json(const Params& p) {
     j.set("forest_share", num(p.forest_share));
     j.set("towns", num(p.towns));
     j.set("town_size", save::Json::string(std::string(to_string(p.town_size))));
+    j.set("city_size", save::Json::string(std::string(to_string(p.city_size))));
     j.set("opt_towns", save::Json::boolean(p.opt_towns));
     j.set("opt_vegetation", save::Json::boolean(p.opt_vegetation));
     j.set("opt_network", save::Json::boolean(p.opt_network));
@@ -186,6 +191,8 @@ ParseResult from_json(const save::Json& j) {
             uint_field(p.towns);
         } else if (key == "town_size") {
             enum_field(kTownSizes, p.town_size);
+        } else if (key == "city_size") {
+            enum_field(kCitySizes, p.city_size);
         } else if (key == "opt_towns") {
             bool_field(p.opt_towns);
         } else if (key == "opt_vegetation") {

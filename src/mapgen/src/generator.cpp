@@ -51,13 +51,13 @@ std::unique_ptr<editor::Document> generate(const Params& params, const editor::T
 
     // Stage 4: forests with growth stages and fields on flat land (the check box "vegetation").
     if (params.opt_vegetation) {
-        apply_vegetation(*doc, params, seed);
+        apply_vegetation(*doc, params, seed, field.cities);
     }
 
     // Stage 5: towns and villages on flat land near water, with a few groves around them (the check box "towns").
     TownReport towns;
     if (params.opt_towns) {
-        towns = apply_towns(*doc, params, seed);
+        towns = apply_towns(*doc, params, seed, field.cities);
     }
 
     // Stage 6: the towns joined by road and a starting rail line with the first stations, built with the game's own

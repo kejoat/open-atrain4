@@ -60,6 +60,7 @@ unordered containers in the output path). Seeds are reproducible only within one
 | `forest_share` | percent of the land, 0..40 (needs `opt_vegetation`) | 10 |
 | `towns` | 2..16 | 6 |
 | `town_size` | `small`, `mixed`, `large` | `mixed` |
+| `city_size` | area of the main city: `small` (compact town, about 700 cells), `medium` (about 2-3k), `large` (about 4-5k, near the shipped maps); absent = `medium` | `medium` |
 | `opt_towns` | towns or villages | true |
 | `opt_vegetation` | forest and fields | true |
 | `opt_network` | roads between the towns, one rail line with two stations, bus stops (needs `--exe` tables and at least 2 towns) | false |
@@ -81,9 +82,9 @@ out-of-range values are refused with the field name (exit code 2): a typo never 
 
 ## Generator version
 
-`kGeneratorVersion` (`src/mapgen/include/oa4/mapgen/params.hpp`) is 12. A change that alters the output of existing
+`kGeneratorVersion` (`src/mapgen/include/oa4/mapgen/params.hpp`) is 16. A change that alters the output of existing
 parameters bumps it. History: 2 heightfield, water, rivers; 3 smoother hills and meandering rivers; 4 vegetation; 5
-towns; 6 transport network; 7 scenario fields; 8 terrain character; 9 network across forest and water; 10 cities; 11 rail bridges and levelled slopes; 12 smooth hill ramps, lakes beside the valley river. The golden tests (`tests/mapgen`) pin the SHA-256 of generated files;
+towns; 6 transport network; 7 scenario fields; 8 terrain character; 9 network across forest and water; 10 cities; 11 rail bridges and levelled slopes; 12 stations laid out first; 13 city plateau, street grid, city size (#449, #464); 14 no two bridge decks in one cell, hub fallback line (#459); 15 smooth hill ramps, lakes beside the valley river (#435); 16 narrow valley lakes, city plateau only where the city reaches, rail line checks (#460, #469, #466). The golden tests (`tests/mapgen`) pin the SHA-256 of generated files;
 change them only on an intended output change.
 
 ## Limits

@@ -37,7 +37,8 @@ std::int64_t cluster(std::uint64_t seed, int x, int y, int period) {
 
 }  // namespace
 
-VegetationReport apply_vegetation(editor::Document& doc, const Params& params, std::uint64_t seed) {
+VegetationReport apply_vegetation(editor::Document& doc, const Params& params, std::uint64_t seed,
+                                  const std::vector<CitySite>& reserved) {
     OA4_LOG_SCOPE("mapgen::apply_vegetation", "seed={} forest_share={}", seed, params.forest_share);
     Rng rng(sub_seed(seed, Stage::vegetation));
     const std::uint64_t seed_forest = rng.next();
@@ -52,7 +53,9 @@ VegetationReport apply_vegetation(editor::Document& doc, const Params& params, s
             if (info.kind != editor::CellKind::water) {
                 ++report.land_cells;
             }
-            if (info.kind == editor::CellKind::open_land && info.flat && !info.track && box.contains(x, y)) {
+            const bool kept = std::ranges::any_of(
+                reserved, [&](const CitySite& c) { return c.dist2(x, y) <= (c.radius + 1) * (c.radius + 1); });
+            if (info.kind == editor::CellKind::open_land && info.flat && !info.track && box.contains(x, y) && !kept) {
                 cells.push_back({.x = x,
                                  .y = y,
                                  .level = info.level,
