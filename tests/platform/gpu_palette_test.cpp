@@ -164,6 +164,11 @@ TEST_CASE("the GPU palette lookup crops and enlarges like crop_scaled", "[platfo
 // #463: the palettes are rows of a texture, so a frame may have up to 64 regions (it was 8); a palette that changes
 // between frames (only some rows) is re-uploaded.
 TEST_CASE("the GPU palette lookup handles many regions and changing palettes", "[platform][gpu][palette][i463]") {
+    try {  // no video device (headless CI runner): skip instead of failing
+        const oa4::platform::Platform probe({.app_name = "oa4-gpu-palette-test", .headless = false});
+    } catch (const std::exception& e) {
+        SKIP("no window or renderer here (" << e.what() << ")");
+    }
     const oa4::platform::Platform platform({.app_name = "oa4-gpu-palette-test", .headless = false});
     oa4::platform::set_windows_hidden(true);
     oa4::platform::Window gpu({.title = "oa4-gpu-regions",
