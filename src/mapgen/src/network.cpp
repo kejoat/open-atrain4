@@ -271,7 +271,7 @@ private:
               const std::vector<int>& own, const LineEnds& ends = {}, const std::vector<int>& first = {});
     void connect_group(const Group& g);
     void rail_line(const Group& g);
-    void place_stations(const std::vector<int>& cells, unsigned town, bool bus, int level);
+    void place_stations(const std::vector<int>& cells, unsigned town, bool bus, int level, int reach = 1);
     [[nodiscard]] std::vector<Site> station_sites(unsigned town, int level);
     [[nodiscard]] bool station_line(const Group& g, unsigned a, unsigned b);
     [[nodiscard]] bool hub_station_line(const Group& g, unsigned a, unsigned b);
@@ -946,10 +946,10 @@ void Builder::connect_group(const Group& g) {
 }
 
 // A station or bus stop for a town: the first cell near it that the station tool accepts.
-void Builder::place_stations(const std::vector<int>& cells, unsigned town, bool bus, int level) {
+void Builder::place_stations(const std::vector<int>& cells, unsigned town, bool bus, int level, int reach) {
     const int centre = town_cell(town);
     std::vector<int> near;
-    const long long limit = static_cast<long long>(kStationRadius) * 32;
+    const long long limit = static_cast<long long>(kStationRadius) * 32 * reach;
     for (const int c : cells) {
         if (pixel_distance2(c, centre) <= limit * limit && std::ranges::find(near, c) == near.end()) {
             near.push_back(c);
@@ -965,8 +965,8 @@ void Builder::place_stations(const std::vector<int>& cells, unsigned town, bool 
         const long long db = pixel_distance2(b, centre);
         return da != db ? da < db : a < b;
     });
-    if (near.size() > 48) {
-        near.resize(48);
+    if (near.size() > 160) {  // the first ones nearly always work; the rest is the fallback of a hemmed-in town
+        near.resize(160);
     }
     // A city gets the large station first (types 4..7), every other town the small one (0..3).
     const std::array<int, 2> types =
@@ -991,6 +991,14 @@ void Builder::place_stations(const std::vector<int>& cells, unsigned town, bool 
             OA4_LOG_DEBUG("mapgen", "network: {} at ({}, {}) refused: {}", bus ? "bus stop" : "station", cell_x(c),
                           cell_y(c), r.message);
         }
+    }
+    if (reach == 1) {  // nothing fits near the middle: look twice as far out before giving up
+        const unsigned before = bus ? report_.bus_stops : report_.stations;
+        place_stations(cells, town, bus, level, 2);
+        if ((bus ? report_.bus_stops : report_.stations) > before) {
+            return;
+        }
+        --report_.stations_missing;  // the nested call counted the failure once; this call counts it below
     }
     ++report_.stations_missing;
     OA4_LOG_WARN("mapgen", "network: no room for a {} in town {}", bus ? "bus stop" : "station", town);

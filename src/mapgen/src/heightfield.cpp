@@ -433,6 +433,42 @@ unsigned carve_rivers(std::vector<std::uint8_t>& h, const std::vector<std::int32
     return carved;
 }
 
+// Lakes of a river valley stay narrow (#460; only up to 30 percent water, above that the valley floods anyway): noise
+// troughs on the valley floor would otherwise open the river into a lake-wide basin. Water further than `kMaxDepth`
+// corners from the shore becomes land (marsh and meadow); the share this takes away is made up by the sea-level search,
+// which puts it into more, smaller lakes in the troughs.
+void narrow_lakes(std::vector<std::uint8_t>& h, const Box& box) {
+    constexpr int kMaxDepth = 5;
+    std::vector<int> dist(kGridCells, -1);
+    std::queue<std::pair<int, int>> todo;
+    for (int y = 0; y < kGridSize; ++y) {
+        for (int x = 0; x < kGridSize; ++x) {
+            if (h[at(x, y)] >= kLand || !box.contains(x, y)) {
+                dist[at(x, y)] = 0;
+                todo.emplace(x, y);
+            }
+        }
+    }
+    while (!todo.empty()) {
+        const auto [x, y] = todo.front();
+        todo.pop();
+        std::array<std::pair<int, int>, 6> nb{};
+        const int n = neighbours_of(x, y, nb);
+        for (int i = 0; i < n; ++i) {
+            const auto [nx, ny] = nb[static_cast<std::size_t>(i)];
+            if (dist[at(nx, ny)] < 0) {
+                dist[at(nx, ny)] = dist[at(x, y)] + 1;
+                todo.emplace(nx, ny);
+            }
+        }
+    }
+    for (std::size_t i = 0; i < kGridCells; ++i) {
+        if (h[i] < kLand && dist[i] > kMaxDepth) {
+            h[i] = kLand;
+        }
+    }
+}
+
 // River valley: the river runs along the valley axis from one edge of the box to the other (3 points wide).
 unsigned carve_valley_river(std::vector<std::uint8_t>& h, const Draws& d, const Box& box) {
     const int a0 = d.across_x ? box.y0 : box.x0;
@@ -534,10 +570,13 @@ struct Candidate {
 };
 
 Candidate build(const Quantiser& q, const std::vector<std::int32_t>& e, const Box& box, int t, unsigned rivers,
-                std::uint64_t seed, bool valley) {
+                std::uint64_t seed, bool valley, bool narrow) {
     Candidate c;
     c.h = quantise(q, t);
     if (valley && rivers > 0) {
+        if (narrow) {
+            narrow_lakes(c.h, box);
+        }
         c.rivers = carve_valley_river(c.h, draws_of(seed), box);
         rivers = rivers - 1;
     }
@@ -594,15 +633,15 @@ bool reserve_city(std::vector<std::uint8_t>& h, const Box& box, std::uint64_t se
     };
     // Land the city can use: the dry cells of the disc connected to its centre (the city grows contiguously from
     // there, so land cut off by water does not count).
-    const auto disc_land = [&](const CitySite& c) {
+    const auto disc_set = [&](const CitySite& c, int& n) {
         const int r2 = c.radius * c.radius;
-        if (!dry(c.x, c.y)) {
-            return 0;
-        }
         std::vector<char> seen(static_cast<std::size_t>(kGridSize) * kGridSize, 0);
+        n = 0;
+        if (!dry(c.x, c.y)) {
+            return seen;
+        }
         std::vector<std::pair<int, int>> todo{{c.x, c.y}};
         seen[static_cast<std::size_t>(c.y) * kGridSize + static_cast<std::size_t>(c.x)] = 1;
-        int n = 0;
         while (!todo.empty()) {
             const auto [x, y] = todo.back();
             todo.pop_back();
@@ -620,6 +659,11 @@ bool reserve_city(std::vector<std::uint8_t>& h, const Box& box, std::uint64_t se
                 }
             }
         }
+        return seen;
+    };
+    const auto disc_land = [&](const CitySite& c) {
+        int n = 0;
+        (void)disc_set(c, n);
         return n;
     };
     // Best site for a disc of this radius: the window of about the disc's size with the most land corners (a little
@@ -679,6 +723,23 @@ bool reserve_city(std::vector<std::uint8_t>& h, const Box& box, std::uint64_t se
     }
     const int radius = out.radius;
     const int r2 = radius * radius;
+    // Only the part of the disc the city can reach is levelled (#469): land across water or behind a ridge of the
+    // disc keeps its terrain instead of becoming a bare empty plateau. The skirt follows the levelled part.
+    int reached = 0;
+    const std::vector<char> level_cell = disc_set(out, reached);
+    const auto near_level = [&](int x, int y) {
+        for (int dy = -6; dy <= 6; ++dy) {
+            for (int dx = -6; dx <= 6; ++dx) {
+                const int nx = x + dx;
+                const int ny = y + dy;
+                if (nx >= 0 && ny >= 0 && nx < kGridSize && ny < kGridSize &&
+                    level_cell[static_cast<std::size_t>(ny) * kGridSize + static_cast<std::size_t>(nx)] != 0) {
+                    return std::max(std::abs(dx), std::abs(dy));
+                }
+            }
+        }
+        return 0;
+    };
     for (int y = 0; y < kGridSize; ++y) {
         for (int x = 0; x < kGridSize; ++x) {
             std::uint8_t& v = h[at(x, y)];
@@ -686,11 +747,13 @@ bool reserve_city(std::vector<std::uint8_t>& h, const Box& box, std::uint64_t se
             if (v < kLand || d2 > (radius + 6) * (radius + 6)) {
                 continue;
             }
-            if (d2 <= r2) {
+            if (level_cell[static_cast<std::size_t>(y) * kGridSize + static_cast<std::size_t>(x)] != 0) {
                 v = kLand;
-            } else {
-                const int d = static_cast<int>(isqrt(d2)) - radius;  // 1..6: one quarter per cell
-                v = static_cast<std::uint8_t>(std::min<int>(v, kLand + d));
+            } else if (d2 > r2) {
+                const int d = near_level(x, y);
+                if (d > 0) {
+                    v = static_cast<std::uint8_t>(std::min<int>(v, kLand + d));
+                }
             }
         }
     }
@@ -766,7 +829,7 @@ Heightfield make_heightfield(const Params& params, std::uint64_t seed) {
     Candidate best;
     if (params.water_share == 0) {
         hf.sea_threshold = emin - 1;  // everything is land, no river has a mouth
-        best = build(q, e, hf.box, hf.sea_threshold, 0, seed, false);
+        best = build(q, e, hf.box, hf.sea_threshold, 0, seed, false, false);
     } else {
         // Sea level = the quantile of the field that gives the wanted water share (bisection: the share rises with it).
         int lo = emin - 1;
@@ -774,7 +837,8 @@ Heightfield make_heightfield(const Params& params, std::uint64_t seed) {
         unsigned best_error = ~0U;
         for (int i = 0; i < 16 && lo < hi; ++i) {
             const int mid = lo + (hi - lo) / 2;
-            Candidate c = build(q, e, hf.box, mid, params.rivers, seed, params.region == Region::river_valley);
+            Candidate c = build(q, e, hf.box, mid, params.rivers, seed, params.region == Region::river_valley,
+                                params.water_share <= 30);
             const unsigned share = c.permille;
             const unsigned error = share > want ? share - want : want - share;
             if (error < best_error) {

@@ -329,13 +329,13 @@ TEST_CASE("mapgen: golden state hashes of three seeds", "[mapgen]") {
     Params empty = with_seed(1);
     empty.opt_vegetation = false;
     empty.opt_towns = false;
-    CHECK(generate(empty, tables)->state_hash() == "f221002afa1c8147dfb2ea64373825ba2c58ebfa8d8b570dbbe5bd700e349b1a");
+    CHECK(generate(empty, tables)->state_hash() == "5e09b236e03f3a0e6d73a42391f8fa58cd23f17b92a0cb6b69c8f73ae461cf9d");
     CHECK(generate(with_seed(1), tables)->state_hash() ==
-          "79a0ac5d02b4984b489c162d640be70cea808108329b7ed16137487b633a1019");
+          "580790464594c51cef8ade6e0e2bd8763a6a8d6fd34b89a057b737d17ad91592");
     CHECK(generate(make(2, Region::island, 40, Hills::steep), tables)->state_hash() ==
-          "bc525fb79580c7da15067084203940a6b90ad3f723baa44bdf93dcb1bc86f8c9");
+          "e45639c490faa3cf61cba70f7ef900f2f9b2f80d06e9cc64e6a86b08a2af02c1");
     CHECK(generate(make(3, Region::archipelago, 50, Hills::medium, 0), tables)->state_hash() ==
-          "57fc472ca42f67339b21bfe6e7615b5335094de371d683f5e7306cbfedca1ce8");
+          "85f28f29919108afde544d37d12314b347516a7bee2993101526d0e9d709464b");
 }
 
 TEST_CASE("mapgen: the generated provenance survives save and open", "[mapgen]") {
@@ -827,6 +827,29 @@ TEST_CASE("mapgen: every rail station and bus stop finds its place on all five r
     CHECK(stations > 0);
 }
 
+TEST_CASE("mapgen: river valley lakes stay narrow, no lake-wide basin at 15 percent water (#460)",
+          "[mapgen][heightfield]") {
+    for (const std::uint64_t seed : {1U, 2U, 3U, 22U}) {
+        INFO("seed " << seed);
+        const Params p = make(seed, Region::river_valley, 15, Hills::medium, 3);
+        const Heightfield hf = make_heightfield(p, seed);
+        // No 15 x 15 block of open water: the river and its lakes are at most about a dozen cells wide.
+        int widest = 0;
+        for (int y = 0; y + 15 <= 128; ++y) {
+            for (int x = 0; x + 15 <= 128; ++x) {
+                bool all = true;
+                for (int dy = 0; dy < 15 && all; dy += 2) {
+                    for (int dx = 0; dx < 15 && all; dx += 2) {
+                        all = hf.open_water_cell(x + dx, y + dy);
+                    }
+                }
+                widest += all ? 1 : 0;
+            }
+        }
+        CHECK(widest == 0);
+    }
+}
+
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     CHECK(generate(network_params(1, true), tables)->state_hash() ==
@@ -837,7 +860,7 @@ TEST_CASE("mapgen: golden state hash of a hilly map with network, towns and fore
     const oa4::editor::Tables tables = network_tables();
     Params p = make(1, Region::coast, 30, Hills::medium, 2);
     p.opt_network = true;
-    CHECK(generate(p, tables)->state_hash() == "5bd5d18b10f04dcba9cb632f23d97b2eef34a8515d2300d7e07ea05defc1c8d3");
+    CHECK(generate(p, tables)->state_hash() == "eeeebeb2f6c0262b6b8c0347a78bb2739d24561d0bb338f9bef6e665181c0e2b");
 }
 
 // --- G6 (#414): scenario fields, seed, camera, preview thumbnail ---
@@ -1034,7 +1057,11 @@ TEST_CASE("mapgen: a train drives the generated rail line, over its bridge, from
     };
     unsigned with_deck = 0;
     unsigned driven = 0;
-    for (const Case c : {Case{Region::archipelago, 1}, Case{Region::river_valley, 1}, Case{Region::river_valley, 4}}) {
+    // archipelago 3 and river_valley 2 once missed the second station or got no line at all (#466): a line is a must
+    // there
+    for (const Case c : {Case{Region::archipelago, 1}, Case{Region::river_valley, 1}, Case{Region::river_valley, 4},
+                         Case{Region::archipelago, 3}, Case{Region::river_valley, 2}, Case{Region::archipelago, 4},
+                         Case{Region::river_valley, 3}}) {
         INFO(to_string(c.region) << " " << c.seed);
         Params p = make(c.seed, c.region, c.region == Region::archipelago ? 55 : 20, Hills::medium, 3);
         p.opt_towns = true;
@@ -1049,6 +1076,9 @@ TEST_CASE("mapgen: a train drives the generated rail line, over its bridge, from
             if (stations.stations.active(i)) {
                 active.push_back(i);
             }
+        }
+        if (c.seed == 3 || (c.region == Region::river_valley && c.seed == 2)) {
+            REQUIRE(active.size() >= 2);
         }
         if (active.size() < 2) {
             continue;  // no rail line on this map: nothing to drive
@@ -1114,6 +1144,6 @@ TEST_CASE("mapgen: a train drives the generated rail line, over its bridge, from
             CHECK(on_deck);
         }
     }
-    CHECK(driven >= 2);
+    CHECK(driven >= 6);
     CHECK(with_deck >= 1);  // river_valley 4 carries a rail bridge
 }
