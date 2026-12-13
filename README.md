@@ -29,7 +29,7 @@ under the AGPL-3.0 (see [License](#license)).
 
 ## Install
 
-> **OpenA4 1.0 is out** (December 2026): download it from the [latest release](https://github.com/kejoat/open-atrain4/releases/latest). You can also
+> **OpenA4 1.1 is out** (December 2026; [release notes](docs/release-notes/1.1.0.md)): download it from the [latest release](https://github.com/kejoat/open-atrain4/releases/latest). You can also
 > [build it yourself](docs/building.md).
 
 **1. Download.** Open <https://github.com/kejoat/open-atrain4/releases/latest>, scroll to **Assets** and pick the file
@@ -41,7 +41,7 @@ for your system:
 | Linux (64-bit, e.g. Ubuntu 24.04+, Debian 13, Fedora 40+) | `OpenA4-<version>-x86_64.AppImage` | one file, no install |
 | macOS | no ready-made package | build from source; CI builds it but macOS is best effort and untested by the owner (see [Building](docs/building.md)) |
 
-**2. Start it.** Version 1.0 is not code-signed, so your system shows a warning the first time. That is expected:
+**2. Start it.** Version 1.1 is not code-signed, so your system shows a warning the first time. That is expected:
 
 - **Windows:** double-click the setup. If a blue "Windows protected your PC" window appears, click **More info**, then
   **Run anyway**. The setup asks for your copy of the original (folder, CD image or drive), checks it and imports it

@@ -7,7 +7,7 @@ first-run import).
 
 ## Installing
 
-Released versions (from 1.0) are on the [Releases page](https://github.com/kejoat/open-atrain4/releases/latest) ([release.md](release.md)); test builds come from
+Released versions (from 1.0, latest 1.1) are on the [Releases page](https://github.com/kejoat/open-atrain4/releases/latest) ([release.md](release.md)); test builds come from
 manual CI runs or a local build ([building.md](building.md#release-packages)).
 
 - **Windows** (10/11, x64): run `OpenA4-<version>-setup-x64.exe`. It installs for the current user without
