@@ -433,12 +433,14 @@ unsigned carve_rivers(std::vector<std::uint8_t>& h, const std::vector<std::int32
     return carved;
 }
 
-// Lakes of a river valley stay narrow (#460; only up to 30 percent water, above that the valley floods anyway): noise
-// troughs on the valley floor would otherwise open the river into a lake-wide basin. Water further than `kMaxDepth`
-// corners from the shore becomes land (marsh and meadow); the share this takes away is made up by the sea-level search,
-// which puts it into more, smaller lakes in the troughs.
+// Lakes of a river valley stay narrow (#460; only up to 30 percent water, above that the valley floods anyway). The
+// valley floor is only slightly lower than the noise around it, so the sea-level quantile floods its troughs. Every
+// cell that this cap turns back into land is made up for by the sea-level search raising the level, which floods more
+// of the floor: with a loose cap the water settles into chains of basins just under the cap, wide as a lake. Water
+// further than `kMaxDepth` corners from the shore (3: channels of at most 7 cells across, the main river is 3) becomes
+// land (marsh and meadow); the share is then made up by more channels, braids and small ponds, not by wider water.
 void narrow_lakes(std::vector<std::uint8_t>& h, const Box& box) {
-    constexpr int kMaxDepth = 5;
+    constexpr int kMaxDepth = 3;
     std::vector<int> dist(kGridCells, -1);
     std::queue<std::pair<int, int>> todo;
     for (int y = 0; y < kGridSize; ++y) {

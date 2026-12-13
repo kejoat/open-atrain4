@@ -14,7 +14,7 @@
 namespace oa4::mapgen {
 
 inline constexpr unsigned kGeneratorVersion =
-    16;  // 2: heightfield, water, rivers (#410); 3: smoother hills; 4:
+    17;  // 2: heightfield, water, rivers (#410); 3: smoother hills; 4:
          // vegetation (#411); 5: towns (#412); 6: transport network (#413);
          // 7: scenario (#414); 8: terrain character (#426); 9: network across
          // forest, water (#430); 10: cities, parks, protected towers (#429);
@@ -23,7 +23,8 @@ inline constexpr unsigned kGeneratorVersion =
          // city plateau, round iso cities, street grid, city_size (#449,
          // #464); 14: no two bridge decks in one cell, hub fallback (#459);
          // 15: smooth hill ramps, lakes off the valley river (#435); 16: narrow valley lakes (#460), city plateau
-         // only where the city reaches (#469), rail line checks (#466)
+         // only where the city reaches (#469), rail line checks (#466); 17: valley
+         // water at most 3 corners deep (#460)
 
 enum class Region : std::uint8_t { island, coast, inland, archipelago, river_valley };
 enum class Hills : std::uint8_t { flat, gentle, medium, steep };

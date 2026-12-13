@@ -850,6 +850,42 @@ TEST_CASE("mapgen: river valley lakes stay narrow, no lake-wide basin at 15 perc
     }
 }
 
+TEST_CASE("mapgen: river valley water is river-wide, not basin-wide, on seeds 1-3 at 15 percent (#460)",
+          "[mapgen][heightfield]") {
+    for (const std::uint64_t seed : {1U, 2U, 3U}) {
+        INFO("seed " << seed);
+        const Params p = make(seed, Region::river_valley, 15, Hills::medium, 3);
+        const Heightfield hf = make_heightfield(p, seed);
+        // Depth of every open-water cell below the shore (steps over the cell grid); twice it is the water's width.
+        std::vector<int> depth(128 * 128, -1);
+        std::vector<std::pair<int, int>> todo;
+        for (int y = 0; y < 128; ++y) {
+            for (int x = 0; x < 128; ++x) {
+                if (!hf.open_water_cell(x, y)) {
+                    depth[static_cast<std::size_t>(y * 128 + x)] = 0;
+                    todo.emplace_back(x, y);
+                }
+            }
+        }
+        int deepest = 0;
+        for (std::size_t i = 0; i < todo.size(); ++i) {
+            const auto [x, y] = todo[i];
+            const int d = depth[static_cast<std::size_t>(y * 128 + x)];
+            deepest = std::max(deepest, d);
+            for (const auto& [dx, dy] : {std::pair{1, 0}, std::pair{-1, 0}, std::pair{0, 1}, std::pair{0, -1}}) {
+                const int nx = x + dx;
+                const int ny = y + dy;
+                if (nx >= 0 && ny >= 0 && nx < 128 && ny < 128 && depth[static_cast<std::size_t>(ny * 128 + nx)] < 0) {
+                    depth[static_cast<std::size_t>(ny * 128 + nx)] = d + 1;
+                    todo.emplace_back(nx, ny);
+                }
+            }
+        }
+        INFO("deepest water cell is " << deepest << " steps from the shore");
+        CHECK(deepest <= 4);  // at most about 9 cells across (v16 lakes reached 5-6 steps): a river with bends, no lake
+    }
+}
+
 TEST_CASE("mapgen: golden state hash of a map with network", "[mapgen]") {
     const oa4::editor::Tables tables = network_tables();
     CHECK(generate(network_params(1, true), tables)->state_hash() ==
